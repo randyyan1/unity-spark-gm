@@ -1,0 +1,84 @@
+{
+  "name": "unity-spark-gm",
+  "version": "0.1.0",
+  "description": "Unity Spark GM — Hoops Front Office desktop management game",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "build:assets": "node scripts/build-assets.js",
+    "build:css": "tailwindcss -i styles/input.css -o styles/tailwind.css --minify",
+    "prepare:app": "npm run build:assets && npm run build:css",
+    "start": "npm run prepare:app && electron .",
+    "dist:win": "npm run prepare:app && electron-builder --win",
+    "dist:mac": "npm run prepare:app && electron-builder --mac",
+    "dist": "npm run prepare:app && electron-builder"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/lexend": "^5.1.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "tailwindcss": "^3.4.17"
+  },
+  "build": {
+    "appId": "com.unityspark.gm",
+    "productName": "Unity Spark GM",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "electron/**/*",
+      "src/**/*",
+      "styles/app.css",
+      "styles/tailwind.css",
+      "styles/fonts.css",
+      "styles/fonts/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Unity Spark GM"
+    },
+    "mac": {
+      "category": "public.app-category.sports-games",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Unity Spark GM"
+    }
+  }
+}

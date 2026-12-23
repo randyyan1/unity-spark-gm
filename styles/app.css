@@ -1,0 +1,52 @@
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #090d16;
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+.font-lexend {
+  font-family: 'Lexend', 'Inter', sans-serif;
+}
+
+.spacing-plus .p-4 {
+  padding: 1.25rem;
+}
+
+.spacing-plus .gap-3 {
+  gap: 1rem;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b1220;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #263654;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #374d78;
+}
+
+/* Court canvas */
+#match-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  border-radius: 0.75rem;
+  background: #0d2b22;
+  border: 2px solid #235344;
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+styles/tailwind.css
+styles/fonts.css
+styles/fonts/
