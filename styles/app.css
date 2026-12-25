@@ -1129,3 +1129,4 @@ button.person small { font-weight: 400; }
 .plan-worth { font: 700 26px/1.2 var(--copy); }
 .plan-worth.good { color: #4ade80; }
 .plan-worth.bad { color: #f87171; }
+.plan-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }

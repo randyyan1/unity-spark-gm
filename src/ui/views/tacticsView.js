@@ -98,13 +98,13 @@
           ${worthCard(team, rival)}
           ${card('Philosophy', `<p class="note">One press sets everything on this screen. Change any part of it afterwards.</p>${GM.ui.planStyles(chosen, id => `onclick="GM.actions.setPhilosophy('${id}')"`)}`)}
           ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
-          ${card('Match Plan', `
+        </div>
+      </div>
+      ${card('Match Plan', `<div class="plan-row">
             ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
             ${planChoice('Three-Point Volume', 'threeVolume', THREE_VOLUME)}
             ${planChoice('Defensive Intensity', 'defIntensity', DEF_INTENSITY)}
-            ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}`)}
-        </div>
-      </div>
+            ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}</div>`)}
       <div class="split top">
         ${card('With the ball', setsFor('offense'), rival ? `Against ${rival.name}` : '')}
         ${card('Without the ball', setsFor('defense'), rival ? `Against ${rival.name}` : '')}
