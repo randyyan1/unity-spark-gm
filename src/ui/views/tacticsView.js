@@ -74,6 +74,26 @@
     return `<div class="choice tempo"><span id="tactics-pace-label">Tempo (${now.label})</span><div>${GM.sim.TEMPOS.map(t => `<button class="${t.id === now.id ? 'on' : ''}" aria-pressed="${t.id === now.id}" title="${t.hint}" onclick="GM.actions.setPace(${t.pace}, true)">${t.label}</button>`).join('')}</div><small class="note">${now.hint}</small></div>`;
   }
 
+  /** The offense and defense that would suit these players best against this opponent, once the squad has learned them. */
+  function bestPlanLine(team, opp) {
+    if (!opp) return '';
+    const { OFFENSE_SETS, DEF_SHELLS } = GM.data;
+    const saved = { offense: team.tactics.offense, defense: team.tactics.defense, familiarity: team.tactics.familiarity };
+    let best = null;
+    // Measured as if every system were known equally well, so it shows the fit and the matchup alone.
+    team.tactics.familiarity = { offense: {}, defense: {} };
+    OFFENSE_SETS.forEach(o => DEF_SHELLS.forEach(d => {
+      Object.assign(team.tactics, { offense: o, defense: d });
+      team.tactics.familiarity.offense[o] = 75;
+      team.tactics.familiarity.defense[d] = 75;
+      const total = GM.sim.tacticalEdge(team, opp).total;
+      if (!best || total > best.total) best = { o, d, total };
+    }));
+    Object.assign(team.tactics, saved);
+    if (!best || (best.o === saved.offense && best.d === saved.defense)) return '<p class="note">Your current plan is the best fit for this matchup.</p>';
+    return `<p class="note">Best fit against ${opp.short || opp.name}: ${best.o} with ${best.d}, once the squad knows it. New systems start at 25% known, so a late switch costs you at first.</p>`;
+  }
+
   /** What the coach and the plan are worth against the next opponent, and why. */
   function edgeCard(state, team) {
     const next = GM.sim.nextUserMatch(state);
@@ -84,7 +104,8 @@
     return GM.ui.card('Coach & plan edge', `
       <p class="note">Tactics decide games. A well-coached team whose players fit the system, counter the opponent and know it inside out can beat better rosters, and the edge grows in the playoffs.</p>
       <ul class="edge-list">${edge.reasons.map(r => `<li class="${r.good ? 'good' : 'bad'}">${r.text}</li>`).join('')}</ul>
-      <p class="note">Coach ${sign(edge.parts.coach)}, fit ${sign(edge.parts.fit)}, matchup ${sign(edge.parts.matchup)}, knowledge ${sign(edge.parts.known)} rating points.</p>`,
+      <p class="note">Coach ${sign(edge.parts.coach)}, fit ${sign(edge.parts.fit)}, matchup ${sign(edge.parts.matchup)}, knowledge ${sign(edge.parts.known)} rating points.</p>
+      ${bestPlanLine(team, opp)}`,
       `<b class="${tone}">${sign(edge.total)}${opp ? ` vs ${opp.short || opp.name}` : ''}</b>`);
   }
 

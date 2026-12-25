@@ -56,7 +56,7 @@
       case 'Floor General':
         out.push({
           key: 'tempo', suits: behind > 0 ? 'push' : 'slow',
-          text: behind > 0 ? `We're down ${behind}. Want me to push it and get easy ones, or slow down and run sets?` : `We've got the lead. Do I slow it down and milk the clock, or keep pushing?`,
+          text: behind > 0 ? `We're down ${behind}. Want me to push it and get easy ones, or slow down and run sets?` : behind < 0 ? `We've got the lead. Do I slow it down and milk the clock, or keep pushing?` : `It's even. What pace do you want from me out there?`,
           answers: [
             { id: 'push', label: 'Push the pace', say: 'Push it. Make them run with us.', orders: [['tactic', 'pace', 106]] },
             { id: 'slow', label: 'Slow it down, run sets', say: 'Walk it up. We get a good look every time.', orders: [['tactic', 'pace', 95]] },

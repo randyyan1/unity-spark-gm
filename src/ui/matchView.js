@@ -43,7 +43,11 @@
       viewing: 'full',
       paused: false,
       stage: 'pre',
-      overlay: 'pre',
+      overlay: 'intro',
+      intro: null,
+      fanCam: null,
+      fanAt: 0,
+      seenScore: null,
       tab: 'tactics',
       selected: null,
       keepPlay: false,
@@ -80,6 +84,7 @@
     const url = GM.match.unityUrl();
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
     else startLocal();
+    startIntro();
     refresh();
     return true;
   }
@@ -88,10 +93,12 @@
     if (!s) return;
     cancelAnimationFrame(s.raf);
     clearTimeout(s.drawTimer);
+    clearTimeout(s.introTimer);
+    clearTimeout(s.fanTimer);
     if (s.court) s.court.dispose();
     if (s.unity) s.unity.dispose();
     const host = root();
-    host.classList.remove('unity', 'huddle', 'over');
+    host.classList.remove('unity', 'huddle', 'over', 'intro');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     host.removeEventListener('input', onInput);
@@ -493,6 +500,7 @@
     },
     focus(id) { s.match.setFocus(user().focusTarget === id ? null : id); },
     ask(arg) { answerAsked(arg); },
+    intro(v) { if (v === 'skip') endIntro(); else nextIntro(); },
     double(id) { s.match.setDouble(user().doubleId === id ? null : id); },
     advice(i) {
       const note = s.snap.advice[Number(i)];
@@ -535,6 +543,60 @@
     },
     finish() { finish(); }
   };
+
+  // ---- the show: pregame intro and fan cam -------------------------------------
+
+  /** Welcome, anthem, lineups and rituals before the matchups and the tip. */
+  function startIntro() {
+    s.intro = { steps: GM.ui.matchShow.introSteps(s.match), index: -1 };
+    nextIntro();
+  }
+
+  function nextIntro() {
+    if (!s || s.overlay !== 'intro') return;
+    clearTimeout(s.introTimer);
+    s.intro.index += 1;
+    const step = s.intro.steps[s.intro.index];
+    if (!step) return endIntro();
+    if (s.unity && s.loaded >= 1) s.unity.send('camera', GM.ui.matchShow.CAMERA_FOR[step.kind] || s.camera);
+    s.introTimer = setTimeout(() => { nextIntro(); refresh(); }, step.ms);
+    refresh();
+  }
+
+  function endIntro() {
+    clearTimeout(s.introTimer);
+    if (s.overlay === 'intro') s.overlay = 'pre';
+    s.intro = null;
+    if (s.unity && s.loaded >= 1) s.unity.send('camera', s.camera);
+    refresh();
+  }
+
+  /** After a basket, now and then, the broadcast cuts to a fan's sign in the crowd for a few seconds. */
+  function watchBaskets(frame) {
+    const now = performance.now();
+    const before = s.seenScore;
+    s.seenScore = frame.score.slice();
+    if (!before || s.stage !== 'live' || s.overlay || s.fanCam || s.replay) return;
+    const side = [0, 1].find(i => frame.score[i] > before[i]);
+    if (side == null || frame.score[side] - before[side] < 2) return;
+    // The home crowd celebrates its own team; visiting fans get the odd moment.
+    const chance = side === 0 ? (s.fanAt ? 0.3 : 0.9) : 0.08;
+    if (now - s.fanAt < 30000 || Math.random() > chance) return;
+    const m = s.match;
+    const scored = m.events.filter(e => e.type === 'score' && e.playerId && m.sides[side].players[e.playerId]).pop();
+    const player = scored ? m.sides[side].players[scored.playerId] : m.sides[side].players[m.sides[side].lineup[0]];
+    if (!player) return;
+    const team = GM.core.getTeam(m.sides[side].id) || {};
+    s.fanAt = now;
+    s.fanCam = GM.ui.matchShow.fanCamHtml({ player, box: m.box[player.id], colors: s.colors[side], teamName: m.sides[side].name, city: team.city || m.sides[side].name, seed: GM.ui.matchShow.hash(player.id + now) });
+    s.fanTimer = setTimeout(() => { if (!s) return; s.fanCam = null; refresh(); }, 3200);
+    refresh();
+  }
+
+  function showHtml() {
+    if (s.overlay === 'intro' && s.intro) return GM.ui.matchShow.introHtml(s.match, s.intro.steps, Math.max(0, s.intro.index), s.colors);
+    return s.fanCam || '';
+  }
 
   // ---- questions in the huddle ----------------------------------------------
 
@@ -640,7 +702,8 @@
     const k = e.key.toLowerCase();
     if (k === ' ') {
       e.preventDefault();
-      if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
+      if (s.overlay === 'intro') run('intro:next');
+      else if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
     else if (k === 'c') {
@@ -666,7 +729,8 @@
       <div id="mv-replay" aria-live="polite"></div>
       <div id="mv-line" aria-live="polite"></div>
       <div id="mv-bottom"></div>
-      <div id="mv-overlay"></div>`;
+      <div id="mv-overlay"></div>
+      <div id="mv-show"></div>`;
   }
 
   /** Writes a panel only when its content changed, so open menus and hover states survive. */
@@ -689,9 +753,11 @@
     put('mv-right', rightHtml());
     put('mv-bottom', bottomHtml());
     put('mv-overlay', overlayHtml());
+    put('mv-show', showHtml());
     put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
-    el('mv-overlay').classList.toggle('open', !!s.overlay);
+    el('mv-overlay').classList.toggle('open', !!s.overlay && s.overlay !== 'intro');
     root().classList.toggle('huddle', inHuddle());
+    root().classList.toggle('intro', s.overlay === 'intro');
     root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
@@ -742,6 +808,7 @@
   function drawScore(frame) {
     const m = s.match;
     if (!el('mv-q')) return;
+    if (s.started) watchBaskets(frame);
     const snap = s.snap.sides;
     const live = s.started;
     const set = (id, text) => {
@@ -814,7 +881,7 @@
     return `
       ${pickOne('Offense', 'offense', OFFENSE_SETS)}
       ${pickOne('Defense', 'defense', DEF_SHELLS)}
-      <div class="mv-field"><span>Tempo</span><div class="mv-seg wide">${GM.sim.TEMPOS.map(o => `<button data-do="tactic:pace:${o.pace}" title="${o.hint}" class="${GM.sim.tempoOf(t.pace).id === o.id ? 'on' : ''}">${o.label}</button>`).join('')}</div></div>
+      <div class="mv-field"><span>Tempo</span><div class="mv-seg wide tempo">${GM.sim.TEMPOS.map(o => `<button data-do="tactic:pace:${o.pace}" title="${o.hint}" class="${GM.sim.tempoOf(t.pace).id === o.id ? 'on' : ''}">${o.label}</button>`).join('')}</div></div>
       ${choose('Three-point volume', 'threeVolume', THREE_VOLUME)}
       ${choose('Defensive intensity', 'defIntensity', DEF_INTENSITY)}
       ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}
@@ -969,7 +1036,7 @@
       s.talk.reactions.forEach(r => { (by[r.mood] = by[r.mood] || []).push(r.name.split(' ').slice(1).join(' ')); });
       return `<h4>${GM.match.TALKS[s.talk.type].label}</h4><div class="mv-moods">${Object.entries(by).map(([k, names]) => `<div class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b><span>${names.map(esc).join(', ')}</span></div>`).join('')}</div>`;
     }
-    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
+    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}" title="${esc(s.stage === 'pre' ? t.pre : t.text)}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
   }
 
   function quarterTable() {
@@ -979,7 +1046,7 @@
   }
 
   function overlayHtml() {
-    if (!s.overlay) return '';
+    if (!s.overlay || s.overlay === 'intro') return '';
     if (inHuddle()) return huddleHtml();
     const m = s.match;
     const [h, a] = m.sides;

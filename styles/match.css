@@ -253,3 +253,70 @@
 .mv-ask-r.overruled, .mv-ask-r.changed { color: #fcd34d; }
 .mv-ask.done { opacity: 0.92; }
 .mv-learned { margin: 0; }
+
+/* The show: pregame intro and fan cam, drawn over the arena like a broadcast. */
+#mv-show { position: absolute; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
+#mv-show:empty { display: none; }
+.sh-intro-wrap { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 120%, color-mix(in oklab, var(--c1) 55%, transparent), transparent 60%), linear-gradient(180deg, rgba(3, 5, 10, 0.78), rgba(3, 5, 10, 0.35) 45%, rgba(3, 5, 10, 0.85)); }
+.sh-lights { position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% -10%, transparent 0 7deg, color-mix(in oklab, var(--c2) 16%, transparent) 7deg 9deg); mix-blend-mode: screen; animation: sh-sweep 6s linear infinite; opacity: 0.22; }
+@keyframes sh-sweep { from { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } to { transform: rotate(-6deg); } }
+.sh-center { position: relative; text-align: center; max-width: 900px; padding: 0 24px; animation: sh-rise 0.6s ease-out both; }
+@keyframes sh-rise { from { opacity: 0; transform: translateY(24px) scale(0.98); } to { opacity: 1; transform: none; } }
+.sh-kicker { margin: 0 0 8px; font: 600 15px/1.2 'Barlow Condensed', sans-serif; letter-spacing: 0.22em; text-transform: uppercase; color: color-mix(in oklab, var(--c2) 70%, #fff); }
+.sh-title { margin: 0; font: 800 clamp(40px, 6.2vw, 88px)/0.95 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.01em; color: #fff; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.6); }
+.sh-shout { color: color-mix(in oklab, var(--c1) 35%, #fff); animation: sh-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes sh-pulse { from { transform: scale(0.98); } to { transform: scale(1.03); } }
+.sh-sub { margin: 14px auto 0; max-width: 640px; font-size: 17px; color: #dfe6f3; }
+.sh-vs { margin-top: 26px; display: flex; gap: 22px; justify-content: center; align-items: center; font: 700 26px 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.sh-vs span { display: grid; padding: 10px 18px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); border-bottom: 4px solid var(--c1); }
+.sh-vs small { font: 500 13px 'Inter', sans-serif; color: #b9c4d8; text-transform: none; }
+.sh-vs em { font-style: normal; color: #9fb0ca; font-size: 18px; }
+.sh-card { position: relative; width: min(560px, 90%); padding: 20px 24px; border-radius: 14px; background: rgba(8, 11, 20, 0.86); border-left: 6px solid var(--c2); animation: sh-rise 0.5s ease-out both; }
+.sh-card h2 { margin: 0 0 12px; font: 800 34px 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.sh-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); animation: sh-rise 0.4s ease-out both; }
+.sh-row:nth-child(4) { animation-delay: 0.1s; } .sh-row:nth-child(5) { animation-delay: 0.2s; } .sh-row:nth-child(6) { animation-delay: 0.3s; } .sh-row:nth-child(7) { animation-delay: 0.4s; }
+.sh-row b { font: 800 22px 'Barlow Condensed', sans-serif; color: #9fb0ca; }
+.sh-row span { font-size: 17px; font-weight: 600; }
+.sh-row em { font-style: normal; color: #9fb0ca; }
+.sh-starter { position: relative; display: flex; align-items: center; gap: 34px; animation: sh-slide 0.55s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes sh-slide { from { opacity: 0; transform: translateX(-80px); } to { opacity: 1; transform: none; } }
+.sh-face { width: clamp(180px, 22vw, 300px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 6px solid var(--c2); box-shadow: 0 0 0 10px color-mix(in oklab, var(--c1) 70%, transparent), 0 20px 60px rgba(0, 0, 0, 0.6); background: var(--c1); }
+.sh-face img { width: 100%; height: 100%; object-fit: cover; }
+.sh-name { margin: 0; font: 800 clamp(36px, 5vw, 72px)/0.95 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.sh-name b { color: color-mix(in oklab, var(--c2) 60%, var(--c1)); margin-right: 8px; }
+.sh-ritual { margin: 12px 0 0; display: inline-block; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); font-size: 16px; color: #e6ecf6; }
+.sh-ritual::before { content: 'Ritual: '; color: #9fb0ca; }
+.sh-foot { position: absolute; bottom: 22px; right: 24px; left: 24px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.sh-steps { margin-right: auto; display: flex; gap: 5px; }
+.sh-steps i { width: 22px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.sh-steps i.done { background: rgba(255, 255, 255, 0.55); }
+.sh-steps i.on { background: var(--c2); }
+.sh-fancam { position: absolute; inset: 0; background: #05060a; animation: sh-cut 0.25s ease-out both; }
+@keyframes sh-cut { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.sh-fancam-stage { position: absolute; left: 50%; top: 50%; width: max(100%, 177.78vh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
+.sh-fancam-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sh-fancam-stage .sh-fan, .sh-fancam-stage .sh-sign { animation: sh-bounce 0.5s ease-in-out infinite alternate; }
+.sh-fancam-stage .sh-friend { animation: sh-bounce 0.42s ease-in-out infinite alternate-reverse; }
+@keyframes sh-bounce { from { transform: translateY(0); } to { transform: translateY(-1.4%); } }
+.sh-sign { position: absolute; left: 30.5%; top: 9%; width: 29%; height: 30%; display: flex; align-items: center; justify-content: center; gap: 4%; padding: 2% 3%; box-sizing: border-box;
+  background: #fbfaf4; border-radius: 6px; transform: rotate(-3deg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border: 0.4vw solid var(--c1); }
+.sh-sign b { font: 800 clamp(22px, 3.4vw, 64px)/0.92 'Barlow Condensed', sans-serif; color: var(--c1); text-transform: uppercase; text-align: center; letter-spacing: 0.01em; }
+.sh-sign.face b { font-size: clamp(18px, 2.6vw, 48px); text-align: left; }
+.sh-sign-face { flex: 0 0 auto; height: 88%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--c2); border: 0.3vw solid var(--c1); }
+.sh-sign-face img { width: 100%; height: 100%; object-fit: cover; }
+.sh-bug { position: absolute; top: 96px; left: 290px; padding: 6px 12px; border-radius: 6px; background: var(--c1); color: var(--c2); font: 800 16px 'Barlow Condensed', sans-serif; letter-spacing: 0.18em; }
+.sh-lower { position: absolute; left: 290px; bottom: 120px; display: grid; padding: 10px 18px; border-radius: 10px; background: rgba(5, 7, 12, 0.85); border-left: 6px solid var(--c1); }
+.sh-lower b { font: 800 22px 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.sh-lower span { color: #cbd5e5; }
+
+/* During the intro the arena and the show have the screen to themselves. */
+#match-view.intro #mv-left, #match-view.intro #mv-right, #match-view.intro #mv-bottom, #match-view.intro #mv-line { opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+.mv-seg.tempo { flex-wrap: wrap; }
+.mv-seg.tempo button { flex: 1 1 30%; }
+
+/* In the huddle the team talks are one line each, so the players stay in view. */
+.mv-huddle .mv-talks span { display: none; }
+.mv-huddle .mv-talks button { padding: 7px 10px; }
+.mv-huddle .mv-ask { grid-template-columns: 78px 1fr; padding: 6px 8px; }
+.mv-huddle .mv-ask-face { width: 38px; height: 38px; }
