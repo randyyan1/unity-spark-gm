@@ -153,3 +153,11 @@ test('the player of a coached game did a lot, and usually won', () => {
   }
   assert.ok(winners >= 11, `${winners} of 20`);
 });
+
+test('a new career is still the same league after closing the game before the first action', () => {
+  const GM = loadGame();
+  const names = () => GM.core.getState().players.map(p => p.name).join();
+  const before = names();
+  GM.core.setState(null);
+  assert.equal(names(), before);
+});
