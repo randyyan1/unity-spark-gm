@@ -43,7 +43,57 @@ namespace Bm.Match
         static float YawOf(float heading) => MathF.PI / 2 - heading;
         static float Near(float a, float b) { float d = b - a; while (d > MathF.PI) d -= 2 * MathF.PI; while (d < -MathF.PI) d += 2 * MathF.PI; return a + d; }
 
-        public void Cut() { foreach (var p in cast.Values) p.Restart(); offset = Vector3.Zero; lastHolder = -1; loose = false; }
+        public void Cut() { foreach (var p in cast.Values) p.Restart(); offset = Vector3.Zero; lastHolder = -1; loose = false; nudges.Clear(); dribbler = null; }
+
+        readonly Cue[] cues = new Cue[10];
+        readonly Vector2[] room = new Vector2[10];
+        readonly Dictionary<Agent, Vector2> nudges = new Dictionary<Agent, Vector2>();
+        /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height.</summary>
+        const float Personal = 0.235f;
+
+        /// <summary>
+        /// The engine treats players as points, so two of them can stand in the same spot and their bodies go through
+        /// each other. Each one is moved just far enough apart, the lighter man more, and eased back onto his own
+        /// spot once there is room again. Shoves from <see cref="Collide"/> still lean them into each other.
+        /// </summary>
+        void Separate(Frame f, float dt)
+        {
+            for (int i = 0; i < 10; i++) room[i] = Vector2.Zero;
+            for (int pass = 0; pass < 6; pass++)
+                for (int i = 0; i < 10; i++)
+                    for (int j = i + 1; j < 10; j++)
+                    {
+                        Vector2 d = cues[i].At + room[i] - cues[j].At - room[j];
+                        float gap = d.Length(), need = Personal * (OnFloor[i].Scale + OnFloor[j].Scale);
+                        if (gap >= need) continue;
+                        // Exactly on top of each other: part them sideways from the first one's facing.
+                        d = gap > 1e-4f ? d / gap : new Vector2(MathF.Cos(cues[i].Yaw), -MathF.Sin(cues[i].Yaw));
+                        ref var x = ref f.Agents[i];
+                        ref var y = ref f.Agents[j];
+                        float ma = 0.6f + x.Who.Rt.strength / 100f + (x.Act == Act.Screen ? 1 : 0), mb = 0.6f + y.Who.Rt.strength / 100f + (y.Act == Act.Screen ? 1 : 0);
+                        float into = (need - gap) * (pass == 5 ? 1 : 0.6f);
+                        room[i] += d * (into * mb / (ma + mb));
+                        room[j] -= d * (into * ma / (ma + mb));
+                    }
+            for (int i = 0; i < 10; i++)
+            {
+                var who = f.Agents[i].Who;
+                nudges.TryGetValue(who, out var n);
+                // Out of the way at once (the room needed changes smoothly, so this does not jitter), back onto the
+                // engine's spot gently.
+                if (room[i].LengthSquared() >= n.LengthSquared()) n = room[i];
+                else n += (room[i] - n) * (1 - MathF.Exp(-Math.Max(dt, 0) * 5));
+                float far = n.Length();
+                if (far > 0.45f) n *= 0.45f / far;
+                if (far < 1e-4f && room[i] == Vector2.Zero) { nudges.Remove(who); continue; }
+                nudges[who] = n;
+                ref var c = ref cues[i];
+                c.At += n;
+                c.Ahead1 += n;
+                c.Ahead2 += n;
+                c.Ahead3 += n;
+            }
+        }
 
         void Where(Tape tape, Agent who, int i, float time, out Vector2 at, out float yaw)
         {
@@ -78,7 +128,8 @@ namespace Bm.Match
             {
                 var who = f.Agents[i].Who;
                 var p = OnFloor[i] = For(who);
-                var c = new Cue { Now = now };
+                ref var c = ref cues[i];
+                c = new Cue { Now = now };
                 Where(tape, who, i, now, out c.At, out c.Yaw);
                 Where(tape, who, i, now + 0.2f, out c.Ahead1, out c.Yaw1);
                 Where(tape, who, i, now + 0.4f, out c.Ahead2, out c.Yaw2);
@@ -92,8 +143,9 @@ namespace Bm.Match
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
                 Body(p, f, i, c);
-                p.Update(c, dt);
             }
+            Separate(f, dt);
+            for (int i = 0; i < 10; i++) OnFloor[i].Update(cues[i], dt);
             Collide(f, dt);
             MoveBall(tape, f, raw, dt);
         }
@@ -364,11 +416,16 @@ namespace Bm.Match
 
         static bool AtLine(Frame f, Performer p) => MathF.Abs(MathF.Abs(p.World.X) - 28.2f * Foot) < 0.9f && MathF.Abs(p.World.Z) < 0.9f;
 
-        /// <summary>One bounce every six tenths or so, quicker on the run, with the hand riding the top half.</summary>
+        /// <summary>
+        /// One bounce every six tenths or so, quicker on the run, with the hand riding the top half. A hard cut to the
+        /// other side takes the ball across in front of him on the next bounce, into the other hand.
+        /// </summary>
         Vector3 Dribble(Performer h, float dt)
         {
+            if (h != dribbler) { dribbler = h; hand = handNow = 1; lean = 0; lastSpot = h.World; }
             float before = dribble;
-            float speed = Vector3.Distance(h.World, lastSpot) / Math.Max(dt, 1e-3f);
+            Vector3 moved = (h.World - lastSpot) / Math.Max(dt, 1e-3f);
+            float speed = moved.Length();
             lastSpot = h.World;
             pace += (Math.Min(8, speed) - pace) * Math.Min(1, dt * 5);
             dribble += dt * (1.75f + pace * 0.09f);
@@ -376,14 +433,26 @@ namespace Bm.Match
             float top = 0.98f * h.Scale + pace * 0.02f;
             // Falls faster than it rises off the hand: a pushed ball, not a dropped one.
             float y = t < 0.42f ? 1 - MathF.Pow(t / 0.42f, 1.7f) : t < 0.84f ? 1 - MathF.Pow((0.84f - t) / 0.42f, 1.9f) : 1;
-            if (before - MathF.Floor(before) < 0.42f && t >= 0.42f) Bounced = true;
+            bool floor = before - MathF.Floor(before) < 0.42f && t >= 0.42f;
+            if (floor) Bounced = true;
             Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * (h.Lefty ? -1 : 1);
-            Vector3 at = h.World + h.Forward * (0.38f + pace * 0.055f) + side * (0.36f * h.Scale);
+            // Which way he is going across his own body, in metres a second, smoothed so one stray frame does not count.
+            if (speed < 14) lean += (Vector3.Dot(moved, side) - lean) * Math.Min(1, dt * 6);
+            // Only switch hands as the ball hits the floor, and only for a real cut, so it does not flicker.
+            if (floor && MathF.Abs(lean) > 1.6f && MathF.Sign(lean) != hand) hand = MathF.Sign(lean);
+            // The ball travels across while it is low, never through his legs at hip height.
+            float low = 1 - Math.Max(0, Math.Min(1, (y - 0.15f) / 0.5f));
+            handNow += (hand - handNow) * Math.Min(1, dt * 16 * low);
+            Vector3 at = h.World + h.Forward * (0.38f + pace * 0.055f + 0.12f * (1 - MathF.Abs(handNow))) + side * (0.36f * h.Scale * handNow);
             at.Y = BallRadius + (top - BallRadius) * y;
-            h.Reach(true, at + new Vector3(0, 0.13f, 0) - h.Forward * 0.03f, y > 0.45f ? 1 : 0.55f);
+            // The hand stays with the ball near the top and lets go smoothly as it drops away, instead of snapping.
+            float grip = 0.55f + 0.45f * Smooth01((y - 0.3f) / 0.3f);
+            h.Reach(handNow >= 0, at + new Vector3(0, 0.13f, 0) - h.Forward * 0.03f, grip * Math.Min(1, 0.25f + MathF.Abs(handNow)));
             return at;
         }
+        static float Smooth01(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
         Vector3 lastSpot;
-        float pace;
+        float pace, lean, hand = 1, handNow = 1;
+        Performer dribbler;
     }
 }

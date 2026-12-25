@@ -48,7 +48,7 @@
   const SOFT_SKIN = T => T.ShaderChunk.lights_physical_pars_fragment.replace(
     'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
     `float rawNL = dot(geometryNormal, directLight.direction);
-     vec3 wrap = vec3(0.21, 0.12, 0.08);
+     vec3 wrap = vec3(0.16, 0.085, 0.06);
      vec3 seep = clamp((rawNL + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
      reflectedLight.directDiffuse += seep * directLight.color * diffuseBRDF * (1.0 - F);`
   );
@@ -85,7 +85,9 @@
     float crownLeft(vec4 grow) { return 1.0 - smoothstep(0.25, 0.9, uHairline) * grow.z; }`;
 
   function skin(T, u) {
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.6 });
+    // Two shines, as on real skin: a broad soft one from the surface, and a small sharp one from the oil on it. One
+    // broad shine alone is what made the players look like clay or wax. A faint sheen catches the light at the edges.
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.42, clearcoat: 0.16, clearcoatRoughness: 0.34, sheen: 0.22, sheenRoughness: 0.85, sheenColor: new T.Color('#ffd9c4') });
     return patch(m, 'player-skin', u, {
       soft: true,
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; ${SKIN_VARYINGS}`,
@@ -111,6 +113,11 @@
         sheet = pow(max(sheet, vec3(0.001)), vec3(uContrast));
         // Blood under the skin: a little warmer in the cheeks, nose, ears and lips of the young.
         diffuseColor.rgb = uTone * sheet;
+        // Skin is never one even colour: blotches a few centimetres across, a little redder or browner, and a touch less
+        // orange overall than the paint on the sheets.
+        float blotch = noise3(vRest * 26.0) * 0.6 + noise3(vRest * 61.0) * 0.4;
+        diffuseColor.rgb *= mix(vec3(0.95, 0.985, 1.0), vec3(1.045, 0.975, 0.955), blotch) * (0.955 + 0.09 * noise3(vRest * 9.0 + 4.0));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.9);
         float inHair = hairInside(vGrow, vRest);
         float follicle = even(noise3(vRest * seen(vec3(1500.0))), 1500.0);
         float cover = smoothstep(-0.005, 0.008, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
@@ -121,7 +128,8 @@
         diffuseColor.rgb *= mix(vec3(1.0), vec3(hollow, hollow * hollow, hollow * hollow) , 0.45);
         diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);`,
       rough: `
-        roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w, 0.42, 0.85);`,
+        // Oilier and drier patches, so the shine breaks up instead of covering him like a glaze.
+        roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.16, 0.4, 0.88);`,
       normal: `
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.001, uLines) + pores * 0.00012, 1.0);`
@@ -239,8 +247,10 @@
         diffuseColor.rgb = base * (0.93 + 0.09 * smoothstep(0.12, 0.3, length(knit))) * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));
         if (!gl_FrontFacing) diffuseColor.rgb *= 0.35;`,
       normal: `
-        float creases = noise3(vRest * vec3(38.0, 15.0, 38.0) + 3.0) * 0.65 + noise3(vRest * vec3(80.0, 34.0, 80.0)) * 0.35;
-        normal = bumped(normal, -vViewPosition, creases * 0.0028 + smoothstep(0.0, uBand, vEdge) * -0.0007 - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
+        // Cloth hangs, so its small creases run up and down and are long and thin, not round lumps. The big folds are
+        // already in the shape from the cloth simulation, so these only need to be faint.
+        float creases = noise3(vRest * vec3(70.0, 9.0, 70.0) + 3.0) * 0.6 + noise3(vRest * vec3(150.0, 22.0, 150.0)) * 0.4;
+        normal = bumped(normal, -vViewPosition, creases * 0.0016 + smoothstep(0.0, uBand, vEdge) * -0.0007 - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
     });
   }
 
