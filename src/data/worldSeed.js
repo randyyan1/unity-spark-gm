@@ -46,11 +46,24 @@
     { id: 'LAL', name: 'Los Angeles Lakers', short: 'LAL', city: 'Los Angeles', conf: 'West', gName: 'South Bay Lakers', ownerType: 'win_now', prestige: 92, salary: 159 }
   ];
 
+  // [primary, secondary] kit colours for the match court.
+  const TEAM_COLORS = {
+    BOS: ['#0b7a43', '#f4f4f0'],
+    OKC: ['#1382c8', '#f26b3c'],
+    DEN: ['#15294f', '#fdc02f'],
+    NYK: ['#1f5fae', '#f5842b'],
+    DAL: ['#1257a8', '#b9c2ca'],
+    MIL: ['#14532d', '#eee1c6'],
+    MIN: ['#1d3a63', '#7ac143'],
+    LAL: ['#5a2d86', '#fdb927']
+  };
+
   Object.assign(GM.data, {
     FIRST_NAMES,
     LAST_NAMES,
     FIBA_TOURNAMENTS,
     FIBA_COUNTRIES_INIT,
-    TEAM_SEED
+    TEAM_SEED,
+    TEAM_COLORS
   });
 })(window.GM = window.GM || {});

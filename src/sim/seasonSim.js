@@ -9,6 +9,7 @@
 
     GM.sim.runSeasonEnd(state);
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
+    if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
 
     state.season += 1;
     state.year += 1;
@@ -86,7 +87,15 @@
     return { type: 'new_season', message: `Season ${state.season} (${state.year}) initialized!` };
   }
 
-  function playScheduledRound(state) {
+  /** Uses the coached result when this is the game the user just played, otherwise sims it. */
+  function playGame(homeId, awayId, { liveMatch = null, isPlayoff = false } = {}) {
+    if (liveMatch && liveMatch.homeId === homeId && liveMatch.awayId === awayId) {
+      return GM.sim.commitLiveGame(liveMatch, { isPlayoff });
+    }
+    return GM.sim.simGamePair(homeId, awayId, { isPlayoff });
+  }
+
+  function playScheduledRound(state, liveMatch) {
     GM.sim.ensureSchedule(state);
     const roundNumber = state.gamesPlayed + 1;
     const round = GM.sim.getRound(state, roundNumber);
@@ -94,8 +103,7 @@
     if (round) {
       round.games.forEach(g => {
         if (g.played) return;
-        const res = GM.sim.simGamePair(g.homeId, g.awayId);
-        results.push(res);
+        results.push(playGame(g.homeId, g.awayId, { liveMatch }));
       });
       GM.sim.markRoundPlayed(state, roundNumber, results);
     } else {
@@ -107,7 +115,7 @@
     return results;
   }
 
-  function advanceDay() {
+  function advanceDay({ liveMatch = null } = {}) {
     const { CBA, PHASES, INJURY_TYPES } = GM.data;
     const {
       getState,
@@ -131,6 +139,7 @@
       return startNewSeason();
     }
 
+    if (GM.sim.fillRosters) GM.sim.fillRosters(state, { includeUser: true });
     if (state.phaseIndex === 0) state.phaseIndex = 1;
     state.dayOfYear = (state.dayOfYear || 1) + 1;
 
@@ -198,7 +207,7 @@
 
     const ut = getUserTeam();
     if (state.phaseIndex >= 1 && state.phaseIndex <= 3 && state.gamesPlayed < CBA.REG_GAMES) {
-      playScheduledRound(state);
+      playScheduledRound(state, liveMatch);
       state.gamesPlayed += 1;
       if (state.meetingCooldown > 0) state.meetingCooldown -= 1;
 
@@ -260,7 +269,7 @@
         state.phaseIndex = 2;
       }
     } else if (state.phaseIndex === 5 && state.playoffs) {
-      GM.sim.advancePlayoffsDay();
+      GM.sim.advancePlayoffsDay(liveMatch);
     } else if (state.phaseIndex === 0 || state.gamesPlayed >= CBA.REG_GAMES) {
       GM.sim.advanceScouting();
     }
@@ -281,6 +290,7 @@
     startNewSeason,
     advanceDay,
     simGames,
+    playGame,
     playScheduledRound
   });
 })(window.GM = window.GM || {});

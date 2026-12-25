@@ -192,8 +192,20 @@ function createWindow() {
               }
               var dayAfterAdvance = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var exportPayload = window.GM && GM.bridge ? GM.bridge.exportSignals() : null;
+              var match = null;
+              if (window.GM && GM.ui.matchView) {
+                var playedBefore = GM.core.getState().gamesPlayed;
+                GM.actions.openMatch();
+                var court = GM.ui.matchView.session.court.kind;
+                GM.ui.matchView.run('tip');
+                for (var i = 0; i < 40; i++) GM.ui.matchView.step(0.05);
+                var onCourt = GM.ui.matchView.session.playback.frame().players.length;
+                GM.ui.matchView.run('skip:end');
+                GM.ui.matchView.run('finish');
+                match = { court: court, onCourt: onCourt, played: GM.core.getState().gamesPlayed - playedBefore };
+              }
               if (window.GM && GM.actions) {
-                GM.actions.resetCareerConfirm();
+                GM.actions.resetCareer();
               }
               return {
                 desktopApi: desktopApi,
@@ -206,6 +218,7 @@ function createWindow() {
                 interview: interview,
                 fan: fan,
                 bridge: bridge,
+                match: match,
                 exportAvg: exportPayload && exportPayload.roster
               };
             })();
@@ -221,6 +234,7 @@ function createWindow() {
             payload.interview >= 2 &&
             !!payload.fan &&
             payload.bridge && payload.bridge.present === true &&
+            payload.match && payload.match.onCourt >= 10 && payload.match.played === 1 &&
             payload.errors.length === 0;
 
           console.log(`SMOKE_RESULT:${JSON.stringify(payload)}`);

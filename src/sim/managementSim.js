@@ -200,6 +200,15 @@
       }
       p.contractYears = Math.max(0, (p.contractYears || 1) - 1);
       if (p.contractYears <= 0) {
+        const aiClub = p.teamId !== state.userTeamId;
+        const asking = marketSalary(p);
+        const affordable = aiClub && getWageRoom(p.teamId) + (p.salary || 0) >= asking;
+        if (affordable && Math.random() < (p.overall >= 78 ? 0.85 : 0.6)) {
+          p.salary = asking;
+          p.contractYears = 1 + Math.floor(Math.random() * 3);
+          return;
+        }
+        p.leftTeamId = p.teamId;
         const wasUser = p.teamId === state.userTeamId;
         const name = p.name;
         p.teamId = null;

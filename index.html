@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles/fonts.css" />
   <link rel="stylesheet" href="styles/tailwind.css" />
   <link rel="stylesheet" href="styles/app.css" />
+  <link rel="stylesheet" href="styles/match.css" />
 </head>
 <body class="min-h-screen bg-obs-bg text-slate-100 antialiased">
   <!-- App Shell -->
@@ -62,6 +63,9 @@
     <div id="generic-modal" class="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-obs-panel border border-obs-border shadow-2xl p-5 sm:p-6 space-y-4"></div>
   </div>
 
+  <!-- Coached match, full screen -->
+  <div id="match-view" class="hidden"></div>
+
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
@@ -87,6 +91,7 @@
   <script defer src="src/sim/scoutingSim.js"></script>
   <script defer src="src/sim/scheduleSim.js"></script>
   <script defer src="src/sim/managementSim.js"></script>
+  <script defer src="src/sim/rosterSim.js"></script>
   <script defer src="src/sim/matchSim.js"></script>
   <script defer src="src/sim/playoffsSim.js"></script>
   <script defer src="src/sim/fibaSim.js"></script>
@@ -102,13 +107,18 @@
   <script defer src="src/sim/seasonSim.js"></script>
 
   <!-- Match Engine / Viewer -->
-  <script defer src="src/match/live2dViewer.js"></script>
+  <script defer src="vendor/three.js"></script>
+  <script defer src="src/match/matchEngine.js"></script>
+  <script defer src="src/match/playback.js"></script>
+  <script defer src="src/match/court2d.js"></script>
+  <script defer src="src/match/court3d.js"></script>
 
   <!-- UI -->
   <script defer src="src/ui/chips.js"></script>
   <script defer src="src/ui/kit.js"></script>
   <script defer src="src/ui/modals.js"></script>
   <script defer src="src/ui/playerProfile.js"></script>
+  <script defer src="src/ui/matchView.js"></script>
   <script defer src="src/ui/shell.js"></script>
   <script defer src="src/ui/views/homeView.js"></script>
   <script defer src="src/ui/views/inboxView.js"></script>

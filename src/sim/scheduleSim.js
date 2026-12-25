@@ -55,6 +55,24 @@
     return { round: round.round, ...game };
   }
 
+  /** The game the user can coach today, or null when there is none (offseason, eliminated, dismissed). */
+  function nextUserMatch(state) {
+    if (state.job?.status === 'fired') return null;
+    if (state.phaseIndex === 5 && state.playoffs) {
+      const series = state.playoffs.series.find(
+        s => !s.winner && (s.a === state.userTeamId || s.b === state.userTeamId)
+      );
+      return series
+        ? { homeId: series.a, awayId: series.b, isPlayoff: true, label: `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
+        : null;
+    }
+    if (state.phaseIndex > 3 || state.gamesPlayed >= 82) return null;
+    const fixture = nextUserFixture(state);
+    return fixture && !fixture.played
+      ? { homeId: fixture.homeId, awayId: fixture.awayId, isPlayoff: false, label: `Game ${fixture.round} of 82` }
+      : null;
+  }
+
   function markRoundPlayed(state, roundNumber, results) {
     const round = getRound(state, roundNumber);
     if (!round) return;
@@ -72,6 +90,7 @@
     ensureSchedule,
     getRound,
     nextUserFixture,
+    nextUserMatch,
     markRoundPlayed
   });
 })(window.GM = window.GM || {});

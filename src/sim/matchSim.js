@@ -170,7 +170,7 @@
 
   function simGamePair(homeId, awayId, options = {}) {
     const { isPlayoff = false, logPlay = false } = options;
-    const { getTeam, getState } = GM.core;
+    const { getTeam } = GM.core;
 
     const ht = getTeam(homeId);
     const at = getTeam(awayId);
@@ -189,6 +189,15 @@
     hScore = Math.max(78, hScore);
     aScore = Math.max(78, aScore);
 
+    return commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff, logPlay });
+  }
+
+  /** Writes one finished game to standings, stats, condition, money, inbox and board. */
+  function commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff = false, logPlay = false, live = null }) {
+    const { getState } = GM.core;
+    const homeId = ht.id;
+    const awayId = at.id;
+
     if (!isPlayoff) {
       ht.ptsFor += hScore;
       ht.ptsAgainst += aScore;
@@ -204,12 +213,22 @@
         at.w += 1;
         ht.l += 1;
         at.gw += 1;
-        at.gl += 1;
+        ht.gl += 1;
       }
     }
 
-    applyBoxScore(hRot.players, hRot.minutesById, hScore);
-    applyBoxScore(aRot.players, aRot.minutesById, aScore);
+    if (live) {
+      [...hRot.players, ...aRot.players].forEach(p => {
+        const line = live.box[p.id];
+        if (!line) return;
+        p.pts += line.pts;
+        p.reb += line.oreb + line.dreb;
+        p.ast += line.ast;
+      });
+    } else {
+      applyBoxScore(hRot.players, hRot.minutesById, hScore);
+      applyBoxScore(aRot.players, aRot.minutesById, aScore);
+    }
 
     if (GM.sim.applyPostGameCondition) {
       GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hScore);
@@ -232,7 +251,8 @@
     const state = getState();
     const involvesUser = homeId === state.userTeamId || awayId === state.userTeamId;
     if (involvesUser || logPlay) {
-      result.events = buildPlayLog(ht, at, hScore, aScore, hRot, aRot);
+      result.events = live ? live.events : buildPlayLog(ht, at, hScore, aScore, hRot, aRot);
+      if (live) Object.assign(result, { decisions: live.decisions, coach: live.coach, quarters: live.quarters });
       state.lastMatch = result;
       if (GM.core.pushInbox) {
         const userHome = homeId === state.userTeamId;
@@ -240,7 +260,7 @@
         GM.core.pushInbox({
           category: 'result',
           title: `${won ? 'Win' : 'Loss'}: ${ht.short} ${hScore} – ${aScore} ${at.short}`,
-          body: `${ht.name} ${hScore}, ${at.name} ${aScore}. Rotation and match plan were applied.`,
+          body: live ? live.summary : `${ht.name} ${hScore}, ${at.name} ${aScore}. Rotation and match plan were applied.`,
           entityType: 'team',
           entityId: state.userTeamId
         });
@@ -257,8 +277,39 @@
     return result;
   }
 
+  /** Records a game the user coached. Minutes, points and morale come from what happened on the floor. */
+  function commitLiveGame(live, { isPlayoff = false } = {}) {
+    const { getTeam, findPlayerById, clamp } = GM.core;
+    const rotationFor = teamId => {
+      const players = Object.keys(live.box)
+        .filter(id => live.box[id].teamId === teamId && live.box[id].min > 0)
+        .map(findPlayerById)
+        .filter(Boolean);
+      const minutesById = {};
+      players.forEach(p => { minutesById[p.id] = Math.max(1, Math.round(live.box[p.id].min)); });
+      return { players, minutesById };
+    };
+    const result = commitGame({
+      ht: getTeam(live.homeId),
+      at: getTeam(live.awayId),
+      hRot: rotationFor(live.homeId),
+      aRot: rotationFor(live.awayId),
+      hScore: live.hScore,
+      aScore: live.aScore,
+      isPlayoff,
+      live
+    });
+    Object.entries(live.moraleDelta || {}).forEach(([id, delta]) => {
+      const p = findPlayerById(id);
+      if (p) p.morale = clamp((p.morale || 76) + delta, 1, 100);
+    });
+    return result;
+  }
+
   Object.assign(GM.sim, {
     simGamePair,
+    commitLiveGame,
+    teamStrength,
     selectRotation,
     defaultMinutes
   });
