@@ -1026,9 +1026,12 @@
       const notes = [];
       const queuedOut = new Set(side.subQueue.map(s => s.outId));
       const queuedIn = new Set(side.subQueue.map(s => s.inId));
-      const freshest = out => bench(side)
-        .filter(p => !p.foulsOut && !queuedIn.has(p.id))
-        .sort((a, b) => ((b.pos === out.pos) - (a.pos === out.pos)) * 5 + (b.overall + b.energy * 0.2) - (a.overall + a.energy * 0.2))[0];
+      const spot = p => ['PG', 'SG', 'SF', 'PF', 'C'].indexOf(p.pos);
+      // Every step away from the position costs a sub five points of rating, so a center never comes on for a tired guard.
+      const freshest = out => {
+        const value = p => p.overall + p.energy * 0.2 - Math.abs(spot(p) - spot(out)) * 5;
+        return bench(side).filter(p => !p.foulsOut && !queuedIn.has(p.id)).sort((x, y) => value(y) - value(x))[0];
+      };
       onFloor(side).forEach(p => {
         if (queuedOut.has(p.id)) return;
         const fouls = box[p.id].pf;

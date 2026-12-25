@@ -120,8 +120,9 @@
   function recordPlayingTime(team, minutesById) {
     const state = GM.core.getState();
     nbaRoster(state, team.id).forEach(p => {
-      if (p.injury) return;
       const mins = Math.round(minutesById[p.id] || 0);
+      // Injuries are rolled before a coached game is recorded, so a player hurt that day still gets the game they played.
+      if (p.injury && !mins) return;
       p.avgMin = p.avgMin == null ? mins : Number((p.avgMin * 0.85 + mins * 0.15).toFixed(1));
       if (mins > 0 && state.phaseIndex !== 5) {
         p.gp = (p.gp || 0) + 1;

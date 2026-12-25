@@ -206,4 +206,17 @@ test('the coach panel and the shirts on court show the same numbers', () => {
   const shirts = spec.teams[0].players;
   shirts.forEach(p => assert.equal(m.sides[0].players[p.id].number, p.number));
   assert.equal(new Set(shirts.map(p => p.number)).size, shirts.length);
+
+test('the assistant replaces a tired guard with a guard, even when the best player on the bench is a center', () => {
+  const GM = loadGame();
+  const m = newMatch(GM, 11);
+  const side = m.sides[0];
+  const tired = side.players[side.lineup.find(id => side.players[id].pos === 'SG')];
+  const [center, guard, ...rest] = Object.values(side.players).filter(p => !side.lineup.includes(p.id));
+  Object.assign(center, { pos: 'C', overall: 85, energy: 95 });
+  Object.assign(guard, { pos: 'SG', overall: 76, energy: 95 });
+  rest.forEach(p => { p.overall = 60; });
+  tired.energy = 40;
+  const note = m.advice().find(n => n.action.type === 'sub' && n.action.outId === tired.id);
+  assert.equal(note.action.inId, guard.id);
 });
