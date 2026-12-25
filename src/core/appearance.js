@@ -161,6 +161,10 @@
       face[gene] = round(clamp(spread * 1.7 * reach, -1.15, 1.15));
     });
     face.browAngle = round(face.browAngle + 0.45); // the base head frowns
+    // Tall in every way at once gives a head that ends in a point.
+    const UPWARDS = { headHeight: 1, foreheadHeight: 1, foreheadSlope: 0.6 };
+    const tall = Object.entries(UPWARDS).reduce((sum, [k, w]) => sum + Math.max(0, face[k]) * w, 0);
+    if (tall > 0.7) Object.keys(UPWARDS).forEach(k => { if (face[k] > 0) face[k] = round((face[k] * 0.7) / tall); });
     const build = buildAt(p, age);
     Object.keys(build).forEach(k => { build[k] = round(build[k]); });
     const metres = (p.heightCm || 200) / 100;
@@ -179,7 +183,7 @@
       beard: beardAt(p, age),
       beardGrey: round(clamp((age - greyFrom + 2.5) / 12)),
       brows: Math.floor(r('brows') * 6),
-      iris: people === 'european' ? pick(IRIS, r('iris')) : r('iris') < 0.85 ? 'brown' : 'lightbrown',
+      iris: people === 'european' ? pick(IRIS, r('iris')) : r('iris') < 0.95 ? 'brown' : 'lightbrown',
       face,
       mood: { smile: round(Math.max(0, r('smile') - 0.45) * 1.3), focus: round(Math.max(0, r('focus') - 0.6)) },
       // 0 to 1. `child` is the boy left in a rookie's face, `old` the change of features, `lines` the skin.

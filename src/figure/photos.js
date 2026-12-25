@@ -8,7 +8,7 @@
   // Finished pictures are kept on disk, so a player is only drawn again when his look, club or number changes.
 
   // Raise this when the models or the lighting change, so old pictures are not reused.
-  const EDITION = 3;
+  const EDITION = 4;
   const SIZES = [160, 360, 720];
   const DRAWN_AT = { 160: 480, 360: 900, 720: 1440 };
   const KEEP = 1400;
@@ -19,6 +19,7 @@
   let working = false;
   let broken = false;
   let slow = 0;
+  let crawling = 0;
   let pause = 0;
   let lost = 0;
   let resting = null;
@@ -134,7 +135,9 @@
       const spent = performance.now() - began;
       if (spent > 700) slow += 1;
       pause = Math.min(500, spent > 120 ? spent : 0);
-      if (spent > 4000 && side === size) return giveUp(); // no graphics card to speak of
+      // No graphics card to speak of. The first few also build the graphics programs, so they do not count alone.
+      crawling = spent > 4000 && side === size ? crawling + 1 : 0;
+      if (crawling > 2) return giveUp();
       toShelf(key, blob);
     }
     photo.url[size] = URL.createObjectURL(blob);
