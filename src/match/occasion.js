@@ -77,7 +77,13 @@
       watch: watchList(homeId)
     };
     const series = fixture.series;
-    if (fixture.isPlayoff && series) {
+    if (series?.playIn || /play-?in/i.test(fixture.label || '')) {
+      // One game, win or go home.
+      night.kind = 'playin';
+      night.round = 'Play-in';
+      night.giveaway = primary;
+      night.towel = secondary;
+    } else if (fixture.isPlayoff && series) {
       const homeIsA = series.a === homeId;
       const round = String(fixture.label || '').split(',')[0] || state?.playoffs?.name || '';
       night.kind = /^NBA Finals/i.test(round) ? 'finals' : 'playoffs';
@@ -88,10 +94,6 @@
       // A shirt and a towel on every seat; buildings switch colours from game to game.
       night.giveaway = night.game % 2 === 1 ? primary : secondary;
       night.towel = night.game % 2 === 1 ? secondary : primary;
-    } else if (/play-?in/i.test(fixture.label || '')) {
-      night.kind = 'playin';
-      night.giveaway = primary;
-      night.towel = secondary;
     } else if (homeGames === 0 && (state?.phaseIndex == null || state.phaseIndex <= 3)) {
       night.kind = 'opener';
       night.giveaway = primary;

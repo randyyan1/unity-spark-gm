@@ -29,6 +29,8 @@ test('a playoff game gives every seat a shirt and a towel and knows the series s
   assert.notEqual(night.giveaway, night.towel);
   const finals = GM.match.occasionFor({ homeId: 'BOS', awayId: 'LAL', isPlayoff: true, series: { a: 'BOS', b: 'LAL', aw: 0, bw: 0 }, label: 'NBA Finals, game 1' });
   assert.equal(finals.kind, 'finals');
+  const playIn = GM.match.occasionFor({ homeId: 'BOS', awayId: 'LAL', isPlayoff: true, series: { a: 'BOS', b: 'LAL', aw: 0, bw: 0, playIn: 'seventh' }, label: 'Play-in, game 1' });
+  assert.equal(playIn.kind, 'playin');
 });
 
 test('the Unity spec carries the night', () => {
