@@ -10,7 +10,7 @@
    */
 
   const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const CROWD = 50000;
+  const CROWD = 19600;
 
   function hash(text) {
     let h = 2166136261;
