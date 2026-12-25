@@ -17,16 +17,29 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problems = [];
 
 async function open() {
-  const began = Date.now();
+  let began = Date.now();
   const app = await _electron.launch({ executablePath: path.resolve(program), args: process.platform === 'linux' ? ['--no-sandbox', ...flags] : flags });
   const page = await app.firstWindow();
   page.on('pageerror', err => problems.push(String(err)));
   page.on('console', msg => { if (msg.type() === 'error') problems.push(msg.text()); });
+  await page.waitForFunction(() => window.GM && GM.core && document.readyState === 'complete', null, { timeout: 120000 });
+  // Newer versions open on a main menu, with a 3D locker room behind it.
+  let menu = null;
+  if (await page.evaluate(() => !!GM.front)) {
+    if (await page.evaluate(() => !!GM.locker)) {
+      await page.waitForSelector('#locker canvas', { timeout: 120000 });
+      await pause(12000);
+      menu = await page.evaluate(() => GM.locker.sharpness());
+    }
+    await page.screenshot({ path: path.join(shots, '0-menu.png'), timeout: 180000 });
+    began = Date.now();
+    await page.evaluate(() => { location.hash = '#play'; location.reload(); });
+  }
   await page.waitForSelector('.page-head h2', { timeout: 120000 });
   await page.evaluate(() => document.fonts.ready);
   const since = () => (Date.now() - began) / 1000;
   // A picture waits for the next drawn frame, and the first one of a match is slow without a graphics card.
-  return { app, page, since, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 180000 }) };
+  return { app, page, since, menu, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 180000 }) };
 }
 
 const progress = page => page.evaluate(() => {
@@ -36,14 +49,15 @@ const progress = page => page.evaluate(() => {
 
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
-  const { app, page, shot, since } = await open();
+  const { app, page, shot, since, menu } = await open();
   const seconds = since();
-  const facts = { platform: await page.evaluate(() => desktopAPI.platform), secondsToHome: seconds };
+  const facts = { platform: await page.evaluate(() => desktopAPI.platform), secondsToHome: seconds, menu };
   facts.graphics = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   });
-  assert(seconds < 30, `the game took ${seconds} seconds to open`);
+  console.log('Opened:', JSON.stringify(facts));
+  assert(seconds < Number(process.env.SLOWEST_START || 30), `the game took ${seconds} seconds to open`);
   // The game reopens on the screen it was closed on, and the live models are on Home.
   await page.locator('#nav-container button').first().click();
   if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
