@@ -1,0 +1,61 @@
+<!-- Draws the crowd atlas from the player bodies. Serve this folder with bodies.bytes, Textures/ and a full three.js build,
+     then save the canvas: eight fans across; seated, cheering and from behind; colour on top, team-colour mask below. -->
+<body style="margin:0;background:transparent"><script src="three-full.js"></script><script src="body.js"></script><script>
+(async () => {
+  const T = THREE, CW = 128, CH = 168, COLS = 8;
+  const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(CW * COLS, CH * 6); r.setClearColor(0, 0); r.autoClear = false; r.setScissorTest(true);
+  document.body.append(r.domElement);
+  const base = new URLSearchParams(location.search).get('base') || '';
+  const B = parseBodies(await (await fetch(base + 'bodies.bytes')).arrayBuffer());
+  const tex = async n => { const t = new T.Texture(await createImageBitmap(await (await fetch(base + 'Textures/' + n + '.png')).blob(), { imageOrientation: 'flipY' })); t.flipY = false; t.colorSpace = 'srgb'; t.needsUpdate = true; return t };
+  const skins = [await tex('skin_dark'), await tex('skin_mid'), await tex('skin_light')], hairs = {};
+  for (const h of ['short01', 'short02', 'short04', 'braid01', 'afro01']) hairs[h] = await tex('hair_' + h);
+  const eyes = await tex('eyes'), suit = await tex('suit');
+  const fans = [[2, 'short02', 0, '#6b4a2c', '#2b3a55'], [0, 'short04', 1, '#111', '#33343a'], [1, 'braid01', 0, '#2a1a12', '#24304a'], [2, 'short01', 2, '#888', '#4a4238'],
+    [0, 'afro01', 0, '#111', '#1d1f26'], [2, 'braid01', 0, '#a9834f', '#35456b'], [1, 'short04', 1, '#15100d', '#505050'], [0, '', 2, '#111', '#2a2d36']];
+  const E = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
+  const I = E(0, 0, 0);
+  function pose(kind, k) {   // world rotation per bone; the rest pose has the arms held out and down
+    const q = B.bones.map(() => I.clone()), set = (n, v) => { const i = B.bones.findIndex(b => b.name === n); q[i] = v };
+    const tilt = Math.sin(k * 7) * .08, up = kind === 1;
+    if (!up) for (const s of ['L', 'R']) { set('Thigh' + s, E(-1.45, 0, 0)); set('Shin' + s, E(.05, 0, 0)) }
+    for (const n of ['Neck', 'Head']) set(n, E(-.05, tilt * 2, tilt));
+    for (const [s, m] of [['L', -1], ['R', 1]]) {
+      const lift = up ? (k % 3 === 0 && s === 'L' ? .5 : 2.15 + .25 * Math.sin(k * 3 + m)) : 0;
+      const arm = up ? E(0, 0, m * lift) : E(-.35, 0, -m * .62), fore = up ? E(0, 0, m * (lift + .35)) : E(-.75, m * -.55, -m * .5);
+      set('Arm' + s, arm); for (const n of ['Forearm', 'Hand', 'Fingers']) set(n + s, fore);
+    }
+    return q;
+  }
+  function draw(cell, fan, kind, mask) {
+    const [skin, hair, build, hc, legs] = fans[fan], q = pose(kind === 1 ? 1 : 0, fan), b = B.builds[build], J = b.joints, P = [];
+    B.bones.forEach((x, i) => { const at = new T.Vector3(J[i * 3], J[i * 3 + 1], J[i * 3 + 2]);
+      P.push(x.parent < 0 ? new T.Vector3(0, kind === 1 ? at.y : .52, 0) : at.sub(new T.Vector3(J[x.parent * 3], J[x.parent * 3 + 1], J[x.parent * 3 + 2])).applyQuaternion(q[x.parent]).add(P[x.parent])) });
+    const s = new T.Scene(); s.add(new T.HemisphereLight('#fff', '#553', 2.4)); const l = new T.DirectionalLight('#fff', 1.8); l.position.set(1, 6, kind === 2 ? -3 : 4); s.add(l);
+    for (const p of B.parts) {
+      const cloth = p.name === 'Suit', h = hair && p.name === 'Hair_' + hair;
+      if (!cloth && !h && !['SkinHands', 'Eyes', 'Brows', 'DressShoes'].includes(p.name)) continue;
+      const pos = new Float32Array(p.n * 3), nor = new Float32Array(p.n * 3), col = new Float32Array(p.n * 3), v = new T.Vector3(), a = new T.Vector3(), leg = new T.Color(legs), white = new T.Color('#e8e8e8');
+      for (let i = 0; i < p.n; i++) {
+        a.set(0, 0, 0); const n = new T.Vector3(); let low = 0;
+        for (let k = 0; k < 4; k++) { const w = p.bw[i * 4 + k] / 255, o = p.bi[i * 4 + k]; if (!w) continue; if ((o >= 10 && o < 14) || o >= 19) low += w;
+          a.addScaledVector(v.set(p.pos[build][i * 3] - J[o * 3], p.pos[build][i * 3 + 1] - J[o * 3 + 1], p.pos[build][i * 3 + 2] - J[o * 3 + 2]).applyQuaternion(q[o]).add(P[o]), w);
+          n.addScaledVector(v.set(p.nrm[build][i * 3], p.nrm[build][i * 3 + 1], p.nrm[build][i * 3 + 2]).applyQuaternion(q[o]), w) }
+        a.toArray(pos, i * 3); n.toArray(nor, i * 3);
+        const isLeg = cloth && (low > .5 || p.pos[build][i * 3 + 1] < 1.12), c = mask ? new T.Color(cloth && !isLeg ? '#fff' : '#000') : cloth ? (isLeg ? leg : white) : h || p.name === 'Brows' ? new T.Color(hc) : p.name === 'DressShoes' ? new T.Color('#ddd') : new T.Color('#fff');
+        c.toArray(col, i * 3);
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('uv', new T.BufferAttribute(p.uv, 2)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(new T.BufferAttribute(p.tris, 1));
+      const M = mask ? T.MeshBasicMaterial : T.MeshLambertMaterial;
+      s.add(new T.Mesh(g, new M({ vertexColors: true, side: 2, alphaTest: h ? .4 : 0, map: h ? hairs[hair] : mask ? null : p.name === 'SkinHands' ? skins[skin] : p.name === 'Eyes' ? eyes : null })));
+    }
+    // Mirrored left to right so the left-handed bodies read the right way round.
+    const c = new T.OrthographicCamera(.75, -.75, 2.32, .35, .1, 10); c.position.set(0, 0, kind === 2 ? -4 : 4); c.lookAt(0, 0, 0); c.updateProjectionMatrix();
+    const x = fan * CW, y = CH * 5 - cell * CH; r.setViewport(x, y, CW, CH); r.setScissor(x, y, CW, CH); r.render(s, c);
+  }
+  r.clear();
+  for (let m = 0; m < 2; m++) for (let k = 0; k < 3; k++) for (let f = 0; f < COLS; f++) draw(m * 3 + k, f, k, m === 1);
+  window.ready = 1;
+})();
+</script>

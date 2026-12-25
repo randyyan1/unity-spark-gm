@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Bm.Match
+{
+    /// <summary>
+    /// The timeout. Five on stools facing the coach, everyone else in a ring behind them, the whole building beyond.
+    /// The main view is from inside the ring, at the coach's own eyes.
+    /// </summary>
+    public sealed class Huddle
+    {
+        enum Beat { Gather, Talk, Break, Done }
+        sealed class Place { public Actor Who; public Vector2 At; public float Yaw, Lean; public bool Seated; public Gesturer Hands = new Gesturer(); public float Nod = -9, NodSize; }
+
+        readonly MatchSim sim;
+        readonly Func<Agent, Actor> actorOf;
+        readonly Actor coach;
+        readonly List<Place> places = new List<Place>();
+        readonly Random rng = new Random(11);
+        readonly Gesturer coachHands = new Gesturer();
+        Beat beat = Beat.Done;
+        float clock, shotAt, coachMove;
+        int shot;
+        Place speaker;
+
+        public Vector2 Centre;
+        public bool Active => beat != Beat.Done;
+        public bool Talking => beat == Beat.Talk;
+        public Vector3 BoardAt, BoardUp, BoardFace;
+        public readonly Shape Stools = new Shape();
+
+        public Huddle(MatchSim sim, Actor coach, Func<Agent, Actor> actorOf) { this.sim = sim; this.coach = coach; this.actorOf = actorOf; }
+
+        public void Begin(Skeleton body)
+        {
+            var side = sim.Sides[Math.Max(0, sim.UserSide)];
+            Centre = new Vector2(side.Index == 0 ? -7.6f : 7.6f, -4.7f);
+            beat = Beat.Gather;
+            clock = 0;
+            shot = -1;
+            shotAt = 0;
+            coachMove = 1.5f;
+            speaker = null;
+            places.Clear();
+            Stools.Clear();
+            void Add(Agent a, float angle, float radius, bool seated)
+            {
+                var actor = actorOf(a);
+                Vector2 dir = new Vector2(MathF.Sin(angle), MathF.Cos(angle)), at = Centre + dir * radius;
+                var p = new Place { Who = actor, At = at, Yaw = MathF.Atan2(-dir.X, -dir.Y), Seated = seated, Lean = 0.45f + 0.35f * (float)rng.NextDouble() };
+                if (actor.Walk == null) actor.Walk = new Walker();
+                var w = actor.Walk;
+                // They come in from where play left them, or off the bench, but never from the far end.
+                Vector3 was = actor.Body.World;
+                Vector2 from = new Vector2(was.X, was.Z);
+                if (from == Vector2.Zero || Vector2.Distance(from, at) > 7) from = at + Vector2.Normalize(from - at + new Vector2(0.01f, 0.2f)) * (4.5f + 2 * (float)rng.NextDouble());
+                w.At = from;
+                w.Speed = Vector2.Zero;
+                w.Yaw = MathF.Atan2(at.X - from.X, at.Y - from.Y);
+                w.Goal = at;
+                w.Face = p.Yaw;
+                w.Top = 2.6f + 0.8f * (float)rng.NextDouble();
+                actor.Body.Restart();
+                places.Add(p);
+                if (seated) Arena.Chair(Stools, new Vector3(at.X, 0, at.Y), p.Yaw, new Vector3(0.03f, 0.03f, 0.035f));
+            }
+            for (int i = 0; i < 5; i++) Add(side.Five[i], (i - 2) * 0.60f, 1.62f, true);
+            var rest = side.Roster.Where(a => !a.OnFloor).Take(9).ToList();
+            for (int i = 0; i < rest.Count; i++) Add(rest[i], (i - (rest.Count - 1) / 2f) * 0.43f, 2.55f + 0.16f * (i % 2), false);
+            var c = coach.Walk;
+            c.Goal = Centre - new Vector2(0, 0.55f);
+            c.At = c.Goal - new Vector2(0.6f, 2.4f);
+            c.Yaw = c.Face = 0;
+            c.Top = 1.8f;
+        }
+
+        /// <summary>The team talk lands: everyone shows how they took it.</summary>
+        public void React(IEnumerable<Reaction> list)
+        {
+            foreach (var r in list)
+            {
+                var p = places.FirstOrDefault(x => x.Who.Player.Spec.id == r.playerId);
+                if (p == null) continue;
+                p.Nod = clock + 0.3f + 0.7f * (float)rng.NextDouble();
+                p.NodSize = r.delta >= 1 ? 1 : r.delta <= -2 ? -1 : 0.3f;
+                if (r.delta >= 4) p.Hands.Do(p.Seated ? Gesture.Fists : Gesture.Clap, p.Nod, 1.8f);
+                else if (r.delta >= 1 && rng.NextDouble() < 0.5) p.Hands.Do(Gesture.Clap, p.Nod, 1.3f);
+                p.Lean = r.delta <= -2 ? 0.95f : r.delta >= 4 ? 0.3f : p.Lean;
+            }
+        }
+
+        public void Speak(Gesture g, string playerId = null)
+        {
+            if (beat != Beat.Talk) return;
+            speaker = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
+            coachHands.Do(g, clock, 1.8f, speaker != null ? speaker.Who.Body.Chest : new Vector3(Centre.X, 1, Centre.Y + 2));
+            coachMove = clock + 3;
+            if (shot == 0 || shot == 3) { shot = 1; shotAt = clock; }
+        }
+
+        public void End() { if (beat == Beat.Gather || beat == Beat.Talk) { beat = Beat.Break; clock = 0; } }
+        public void Skip() => beat = Beat.Done;
+
+        public void Update(float dt, List<Actor> into, Eye eye)
+        {
+            clock += dt;
+            if (beat == Beat.Gather && clock > 3.4f) { beat = Beat.Talk; shot = 1; shotAt = clock; }
+            if (beat == Beat.Break && clock > 2.3f) beat = Beat.Done;
+            Vector3 middle = new Vector3(Centre.X, 1.15f, Centre.Y);
+            Vector3 coachHead = coach.Body.Chest + new Vector3(0, 0.3f, 0);
+            foreach (var p in places)
+            {
+                var body = p.Who.Body;
+                var w = p.Who.Walk;
+                bool in_ = beat == Beat.Break;
+                p.Hands.Apply(body, clock);
+                float nod = clock - p.Nod;
+                Vector3 look = nod > 0 && nod < 1.4f && p.NodSize != 0 ? coachHead + new Vector3(0, p.NodSize < 0 ? -1.3f : 0.4f * MathF.Sin(nod * 11) * p.NodSize, 0) : coachHead;
+                if (p.Lean > 0.75f && MathF.Sin(clock * 0.6f + p.At.X * 5) > 0) look = middle + new Vector3(0, -0.9f, 0);      // staring at the floor, getting breath back
+                body.LookAt = look;
+                if (in_)
+                {
+                    // Hands in, count of three, out.
+                    float t = clock;
+                    Vector2 dir = Vector2.Normalize(p.At - Centre);
+                    w.Goal = Centre + dir * (p.Seated ? 0.85f : 1.35f);
+                    w.Top = 1.9f;
+                    w.Face = MathF.Atan2(-dir.X, -dir.Y);
+                    float up = t > 1.5f ? 0.55f * Math.Min(1, (t - 1.5f) / 0.25f) : 0.05f * MathF.Sin(t * 9);
+                    body.Reach(true, new Vector3(Centre.X + dir.X * 0.1f, 1.35f + up, Centre.Y + dir.Y * 0.1f), Math.Min(1, t / 0.5f));
+                    w.Update(body, clock, dt);
+                }
+                else if (p.Seated && w.There && clock > 0.4f) body.Sit(p.At, p.Yaw, Arena.SeatHeight, p.Lean, clock, dt);
+                else
+                {
+                    if (w.There && !p.Hands.Busy(clock) && p.At.X * 7 % 1 > 0.4f) body.Reach(true, new Vector3(p.At.X, 1.0f * body.Scale + 0.1f, p.At.Y) + body.Forward * 0.1f + new Vector3(body.Forward.Z, 0, -body.Forward.X) * 0.24f, 0.8f);
+                    w.Update(body, clock, dt);
+                }
+                p.Who.Near = true;
+                into.Add(p.Who);
+            }
+            var c = coach.Walk;
+            if (beat == Beat.Talk && clock > coachMove)
+            {
+                // Works round the group, player by player, with the odd look at the board.
+                speaker = rng.NextDouble() < 0.75 ? places[rng.Next(Math.Min(5, places.Count))] : null;
+                coachHands.Do(speaker == null ? Gesture.Palms : rng.NextDouble() < 0.6 ? Gesture.Point : Gesture.Hands, clock, 1.6f, speaker?.Who.Body.Chest ?? middle);
+                coachMove = clock + 2.6f + 2 * (float)rng.NextDouble();
+            }
+            coach.Body.LookAt = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.35f, 0) : middle + new Vector3(0, -0.1f, 1.4f);
+            if (speaker != null) c.Face = MathF.Atan2(speaker.At.X - c.At.X, speaker.At.Y - c.At.Y) * 0.6f;
+            if (beat == Beat.Break) coach.Body.Reach(true, new Vector3(Centre.X, 1.35f + (clock > 1.5f ? 0.5f : 0), Centre.Y - 0.1f), 1);
+            else coachHands.Apply(coach.Body, clock);
+            // The board stays in the off hand.
+            Vector3 f = coach.Body.Forward, r = new Vector3(f.Z, 0, -f.X);
+            Vector3 hold = coach.Body.Chest + f * 0.34f - r * 0.2f - new Vector3(0, 0.2f, 0);
+            coach.Body.Reach(false, hold, 0.95f);
+            c.Update(coach.Body, clock, dt);
+            BoardFace = Vector3.Normalize(new Vector3(0, 1, 0) + f * 0.6f);
+            BoardUp = Vector3.Normalize(Vector3.Cross(Vector3.Cross(BoardFace, f), BoardFace));
+            BoardAt = coach.Body.Left + f * 0.12f + r * 0.06f + new Vector3(0, 0.05f, 0);
+            // From the coach's own eyes there is no coach in the way.
+            if (shot != 1 || beat == Beat.Break) into.Add(coach);
+            Frame(dt, eye, middle);
+        }
+
+        void Frame(float dt, Eye eye, Vector3 mid)
+        {
+            float s = Centre.X < 0 ? 1 : -1;
+            if (beat == Beat.Gather)
+            {
+                // Low across the floor as they come together, scoreboard and far stand behind.
+                float t = Math.Min(1, clock / 3.4f);
+                t = t * t * (3 - 2 * t);
+                eye.Set(new Vector3(Centre.X + s * (4.6f - 1.9f * t), 1.15f + 0.4f * t, Centre.Y - 4.6f + 0.9f * t), mid + new Vector3(0, 0.55f - 0.2f * t, 0.6f), 46 - 5 * t, shot != 0);
+                shot = 0;
+                return;
+            }
+            if (beat == Beat.Break)
+            {
+                eye.Set(new Vector3(Centre.X + s * 0.8f, 0.5f, Centre.Y - 2.3f), mid + new Vector3(0, 0.75f, 0.5f), 58, shot != 9);
+                shot = 9;
+                return;
+            }
+            float held = clock - shotAt;
+            bool cut = false;
+            if (held > (shot == 1 ? 13 : 6)) { shot = shot == 1 ? 2 + rng.Next(3) : 1; shotAt = clock; held = 0; }
+            if (shot != lastShot) { cut = true; lastShot = shot; }
+            if (shot == 1)
+            {
+                // Inside the ring. Eyes drift from face to face and settle on whoever is being spoken to.
+                float pan = MathF.Sin(held * 0.33f) * 0.55f;
+                Vector3 look = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.38f, 0) : mid + new Vector3(MathF.Sin(pan) * 2, 0.02f, MathF.Cos(pan) * 2);
+                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look + new Vector3(0, 0.05f, 0), 54, 2.2f, dt, cut);
+            }
+            else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, 0.12f, 1.2f), 44, cut);
+            else if (shot == 3)
+            {
+                float a = 0.5f + held * 0.05f;
+                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, 0.4f, 0.8f), 40, cut);
+            }
+            else
+            {
+                // Past a player's shoulder, looking back at the coach.
+                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.42f, coach.Body.World.Z), 36, cut);
+            }
+        }
+        int lastShot;
+    }
+}

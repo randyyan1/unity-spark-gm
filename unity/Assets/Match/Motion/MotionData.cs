@@ -95,6 +95,31 @@ namespace Bm.Match
 
         public Clip Named(string name) => Clips[named[name]];
 
+        /// <summary>A place to start standing about, different for every seed. Skips crouches.</summary>
+        public int Stand(int seed, out int frame)
+        {
+            if (stands == null)
+            {
+                stands = new List<(int, int)>();
+                for (int i = 0; i < Clips.Count; i++)
+                {
+                    var c = Clips[i];
+                    if ((c.Tags & Idle) == 0 || (c.Tags & Action) != 0) continue;
+                    for (int f = 0; f + 45 < c.Length; f += 15)
+                    {
+                        bool good = true;
+                        for (int k = f; k < f + 45 && good; k += 5) good = c.Hips[k].Y > 1.14f && Vector2.Distance(c.Root[k], c.Root[f]) < 0.15f && Math.Abs(c.Yaw[k] - c.Yaw[f]) < 0.35f;
+                        if (good) stands.Add((i, f));
+                    }
+                }
+                if (stands.Count == 0) stands.Add((0, 0));
+            }
+            var at = stands[(int)((uint)(seed * 2654435761u) % stands.Count)];
+            frame = at.Item2;
+            return at.Item1;
+        }
+        List<(int, int)> stands;
+
         static Clip Mirror(Clip c, Skeleton body)
         {
             var m = new Clip { Name = c.Name + "~", Tags = c.Tags, Event = c.Event, Length = c.Length, Root = new Vector2[c.Length], Yaw = new float[c.Length], Hips = new Vector3[c.Length], Bones = new Quaternion[c.Bones.Length], Contact = new byte[c.Length] };

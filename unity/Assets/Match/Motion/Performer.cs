@@ -72,6 +72,21 @@ namespace Bm.Match
 
         public Vector3 ToWorld(Vector3 p) => World + Vector3.Transform(p * Scale, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
         Vector3 ToBody(Vector3 p) => Vector3.Transform(p - World, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw)) / Scale;
+        /// <summary>Three rows of a rest-to-world matrix for every bone, as the skinning shader wants them.</summary>
+        public void Rows(Vector4[] into)
+        {
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
+            for (int i = 0; i < Pose.World.Length; i++)
+            {
+                var q = turn * Pose.World[i];
+                Vector3 x = Vector3.Transform(Vector3.UnitX, q) * Scale, y = Vector3.Transform(Vector3.UnitY, q) * Scale, z = Vector3.Transform(Vector3.UnitZ, q) * Scale;
+                Vector3 j = rest[i], at = ToWorld(Pose.Pos[i]) - (x * j.X + y * j.Y + z * j.Z);
+                into[i * 3] = new Vector4(x.X, y.X, z.X, at.X);
+                into[i * 3 + 1] = new Vector4(x.Y, y.Y, z.Y, at.Y);
+                into[i * 3 + 2] = new Vector4(x.Z, y.Z, z.Z, at.Z);
+            }
+        }
+
         public Vector3 Joint(int i) => ToWorld(Pose.Pos[i]);
         public Vector3 Right => Joint(Lefty ? handL : handR);
         public Vector3 Left => Joint(Lefty ? handR : handL);
@@ -117,6 +132,68 @@ namespace Bm.Match
         }
 
         public void Restart() { started = false; }
+
+        /// <summary>
+        /// Seated on something: hips on the seat, feet flat in front, upper body still breathing with a captured
+        /// idle. Lean is how far they fold towards their knees.
+        /// </summary>
+        public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1)
+        {
+            World = new Vector3(at.X, 0, at.Y);
+            Yaw = yaw;
+            var idle = Idle();
+            float f = now * 12 % (idle.Length - 2);
+            Pose.Sample(idle, f);
+            Pose.Local[0] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.6f);
+            for (int i = 1; i < head; i++) Pose.Local[i] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[i], 0.35f);
+            Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.5f) * Pose.Local[1];
+            Pose.Local[head] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean * 0.8f);
+            Pose.Hips = new Vector3(0, seat / Scale + 0.12f, 0);
+            Settle(dt);
+            Pose.Solve(body, rest);
+            float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.17f + 0.05f * MathF.Abs(MathF.Sin(at.X * 13));
+            for (int k = 0; k < 2; k++)
+            {
+                int foot = k == 0 ? footL : footR;
+                float side = k == 0 ? -1 : 1;
+                // Knees ahead of the hips, shins close to upright.
+                Pose.World[foot - 2] = Quaternion.CreateFromYawPitchRoll(side * 0.16f, -1.42f, 0);
+                Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
+                Pose.Refresh(body, rest, foot - 2);
+                Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
+                Pose.Refresh(body, rest, foot - 1);
+                Pose.Reach(body, rest, foot - 2, new Vector3(side * wide, rest[foot].Y, 0.47f + 0.06f * MathF.Sin(at.X * 7 + side)), 1);
+                Pose.World[foot] = Pose.World[foot + 1] = Quaternion.CreateFromYawPitchRoll(side * 0.2f, 0, 0);
+                Pose.Refresh(body, rest, foot);
+            }
+            if (handsOnKnees > 0 && wantL <= 0 && wantR <= 0)
+            {
+                Reach(Lefty, ToWorld(Pose.Pos[thighL + 1] + new Vector3(0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
+                Reach(!Lefty, ToWorld(Pose.Pos[thighR + 1] + new Vector3(-0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
+            }
+            Arms(dt);
+            if (handsOnKnees > 0)
+                for (int k = 0; k < 2; k++)
+                {
+                    // Palms down over the knee, fingers hanging.
+                    int hand = k == 0 ? handL : handR;
+                    float side = k == 0 ? -1 : 1;
+                    Vector3 hang = Vector3.Normalize(new Vector3(-side * 0.25f, -0.75f, 0.6f)), flat = rest[hand + 1] - rest[hand];
+                    Pose.World[hand] = Bm.Match.Pose.Between(flat, hang);
+                    Pose.Local[hand + 1] = Quaternion.Identity;
+                    Pose.Refresh(body, rest, hand);
+                }
+            Gaze(dt);
+            started = false;
+        }
+
+        Clip idleClip;
+        Clip Idle()
+        {
+            if (idleClip != null) return idleClip;
+            foreach (var c in library.Clips) if ((c.Tags & MotionLibrary.Idle) != 0 && c.Speed < 0.35f) return idleClip = c;
+            return idleClip = library.Clips[0];
+        }
 
         public void Update(Cue c, float dt)
         {
@@ -193,6 +270,15 @@ namespace Bm.Match
         void Match(Cue c, bool must)
         {
             searchAt = 0.13f;
+            if ((c.Tags & MotionLibrary.Idle) != 0 && c.Speed.Length() < 0.35f && Vector2.Distance(c.Ahead3, c.At) < 0.25f && MathF.Abs(c.Yaw3 - c.Yaw) < 0.3f)
+            {
+                // Standing around: each person keeps to their own stretch of idling, so no two move alike.
+                if (!must && started && (library.Clips[clip].Tags & MotionLibrary.Idle) != 0) return;
+                if (started) Blend();
+                clip = library.Stand(rest.Length * 7 + (int)(Scale * 9973) + (int)(c.At.X * 31 + 400) + (int)(frame), out int start);
+                frame = start;
+                return;
+            }
             void Put(int k, Vector2 p, float yaw)
             {
                 Vector2 d = MotionLibrary.Turn(p - c.At, c.Yaw) / Scale;
@@ -325,12 +411,23 @@ namespace Bm.Match
                 Vector3 to = ToBody(p) - Pose.Pos[head], from = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
                 if (to.LengthSquared() > 0.04f)
                 {
-                    to = Vector3.Normalize(to);
-                    var q = Bm.Match.Pose.Between(from, to);
-                    float angle = 2 * MathF.Acos(Math.Min(1, Math.Abs(q.W)));
-                    if (angle < 2.3f) want = Quaternion.Slerp(Quaternion.Identity, q, Math.Min(0.75f, 0.9f / Math.Max(0.01f, angle)));
+                    // Turn, then tip: a neck does not roll the head over to look at something.
+                    float turn = MathF.Atan2(to.X, to.Z) - MathF.Atan2(from.X, from.Z);
+                    if (turn > MathF.PI) turn -= 2 * MathF.PI;
+                    if (turn < -MathF.PI) turn += 2 * MathF.PI;
+                    float tip = MathF.Atan2(from.Y, MathF.Sqrt(from.X * from.X + from.Z * from.Z)) - MathF.Atan2(to.Y, MathF.Sqrt(to.X * to.X + to.Z * to.Z));
+                    if (MathF.Abs(turn) < 2.3f)
+                    {
+                        turn = Math.Max(-1.0f, Math.Min(1.0f, turn * 0.8f));
+                        tip = Math.Max(-0.5f, Math.Min(0.6f, tip * 0.8f));
+                        Vector3 side = Vector3.Normalize(new Vector3(from.Z, 0, -from.X));
+                        want = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * Quaternion.CreateFromAxisAngle(side, tip);
+                    }
                 }
             }
+            // Captured idles cock the head; bring it most of the way back to level.
+            Vector3 ear = Vector3.Transform(Vector3.UnitX, Pose.World[head]), nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
+            if (act < 0.5f && tumble < 0.05f) Pose.World[head] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(nose, -0.8f * MathF.Asin(Math.Max(-1, Math.Min(1, ear.Y)))) * Pose.World[head]);
             gaze = Quaternion.Slerp(gaze, want, Math.Min(1, dt * 7));
             Pose.World[head] = Quaternion.Normalize(gaze * Pose.World[head]);
             Pose.Refresh(body, rest, head);

@@ -53,7 +53,7 @@
     const available = squad.filter(p => !p.injury);
     const numbers = jerseys(available.map(p => p.id));
     const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
-    const colors = (GM.data.TEAM_COLORS || {})[teamId] || {};
+    const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
     const starters = [...rotation]
       .sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall)
       .slice(0, 5)
@@ -63,8 +63,8 @@
       id: teamId,
       name: team.name,
       shortName: team.short,
-      primary: colors.primary || '#1f5fae',
-      secondary: colors.secondary || '#ffffff',
+      primary,
+      secondary,
       coach: team.staff?.headCoach?.rating || 78,
       chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
       tactics: {

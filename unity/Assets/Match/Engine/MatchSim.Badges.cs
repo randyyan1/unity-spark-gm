@@ -29,8 +29,10 @@ namespace Bm.Match
             if (a.Badge(badge) == 0 || lastShown.TryGetValue(a, out float t) && Time - t < 25) return;
             lastShown[a] = Time;
             BadgeMoments.Add(new BadgeMoment { time = Time, playerId = a.Spec.id, badge = badge, flaw = flaw });
-            Log("badge", $"{a.Last}: {(badgeNames.TryGetValue(badge, out var name) ? name : badge)}.", a.Team, a);
+            Log("badge", $"{a.Last}: {BadgeName(badge)}.", a.Team, a);
         }
+
+        public static string BadgeName(string id) => badgeNames.TryGetValue(id, out var name) ? name : id;
 
         bool ClutchTime => Q >= 4 && Clock < 300 && Math.Abs(Margin(0)) <= 8;
 

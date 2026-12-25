@@ -62,7 +62,7 @@ U = 'universal-male-young-'
 BUILDS = {
     'guard': {U + 'averagemuscle-averageweight': .3, U + 'maxmuscle-averageweight': .3, U + 'maxmuscle-minweight': .4},
     'wing': {U + 'averagemuscle-averageweight': .1, U + 'maxmuscle-averageweight': .7, U + 'maxmuscle-minweight': .2},
-    'big': {U + 'maxmuscle-averageweight': .72, U + 'maxmuscle-maxweight': .28},
+    'big': {U + 'maxmuscle-averageweight': .92, U + 'maxmuscle-maxweight': .08},
 }
 SHARED = {'african-male-young': .6, 'caucasian-male-young': .4, 'height/male-young-maxmuscle-averageweight-maxheight': .55,
           'proportions/male-young-maxmuscle-averageweight-idealproportions': .6}
