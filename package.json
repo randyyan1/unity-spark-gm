@@ -43,6 +43,7 @@
       "styles/figure.css",
       "styles/match.css",
       "styles/match-theme.css",
+      "styles/loading.css",
       "styles/tailwind.css",
       "styles/fonts.css",
       "styles/fonts/**/*",
