@@ -31,8 +31,8 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[69];
         readonly Vector4[] matrix = new Vector4[69];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, paint, sign, label;
-        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, ballMesh, boardMesh;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, sign, label;
+        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         Mesh netMesh, scoreMesh, stoolMesh, labelMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
@@ -56,6 +56,7 @@ namespace Bm.Match.View
             hair = Make("Hair", 2010);
             set = Make("Set", 2020);
             crowd = Make("Crowd", 2030);
+            towel = Make("Towel", 2031);
             floor = Make("Floor", 2900);
             paint = Make("Sign", 2950);
             sign = Make("Sign", 2960);
@@ -87,6 +88,10 @@ namespace Bm.Match.View
             courtMesh = Keep(Convert.Fill(null, a.Court));
             paintMesh = Keep(Convert.Fill(null, a.Paint));
             crowdMesh = Keep(Convert.Crowd(a.Fans));
+            towelMesh = Keep(Convert.Towels(a.Fans));
+            bannerMesh = Keep(Convert.Fill(null, a.Banners));
+            Shader.SetGlobalVector("_BmGiveaway", Convert.V4(show.Crowd.Shirt));
+            Shader.SetGlobalVector("_BmTowel", Convert.V4(show.Crowd.Towel));
             ballMesh = Keep(Ball());
             scratch.Clear();
             scratch.Box(N.Vector3.Zero, new N.Vector3(0.24f, 0.012f, 0.34f), new N.Vector3(0.75f, 0.52f, 0.3f), 0.35f);
@@ -241,7 +246,11 @@ namespace Bm.Match.View
             bool close = show.Huddle.Active || show.InReplay;
             Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
             Shadows(centre, close ? 5.5f : 10.5f);
-            Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
+            var mood = show.Crowd.Now;
+            Shader.SetGlobalVector("_BmHouse", new Vector4(mood.Lights, -show.Fade * 0.92f, show.Excitement, show.Clock));
+            Shader.SetGlobalVector("_BmCrowd", new Vector4(mood.Stand, mood.Towels, mood.Spin, show.Crowd.Uniform));
+            Shader.SetGlobalVector("_BmCrowd2", new Vector4(mood.Empty, mood.Phones, mood.Chant, mood.Spots));
+            Shader.SetGlobalVector("_BmCrowd3", new Vector4(mood.Distract, mood.Boo, 0, 0));
 
             tailored = false;
             GeometryUtility.CalculateFrustumPlanes(camera, sight);
@@ -260,6 +269,12 @@ namespace Bm.Match.View
             if (!Overhead) Draw(rigMesh, set);
             Draw(crowdMesh, crowd, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
+            if (show.Crowd.Now.Towels > 0.01f || show.Crowd.Now.Distract != 0)
+            {
+                Draw(towelMesh, towel, null, 0);
+                if (Quality == 2) Draw(towelMesh, towel, null, 1);
+            }
+            if (!Overhead) Draw(bannerMesh, label);
             Draw(courtMesh, floor);
             Draw(paintMesh, paint);
             Draw(glassMesh, glass);

@@ -22,6 +22,7 @@ namespace Bm.Match
         public readonly Officials Officials;
         public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
+        public readonly Crowd Crowd;
         public readonly Eye Eye = new Eye();
         public readonly Operator Camera = new Operator();
         public readonly List<Actor> Actors = new List<Actor>();
@@ -46,6 +47,7 @@ namespace Bm.Match
         int moments;                        // how many have been shown
         float replayFrom = -1, replayTo, replayT, replayAt = -99, lastReplay = -99, keyUntil = -1, hudAt, stateAt = -9, squeakAt;
         int replayAngle, lastScore, lastPhase = -1;
+        string crowdSaid = "";
         Agent replayHero;
         BallState lastBall;
 
@@ -57,6 +59,7 @@ namespace Bm.Match
             Sim = new MatchSim(spec);
             Stage = new Stage(library, body);
             Arena = new Arena(spec, letters);
+            Crowd = new Crowd(spec);
             Sideline = new Sideline(Sim, library, body, ActorOf);
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
@@ -136,8 +139,7 @@ namespace Bm.Match
             Actors.Clear();
             Clock += real;
             Fade = Math.Max(0, Fade - real * 3.2f);
-            float cheer = Over ? 0.6f : ClutchFrame ? 0.45f : 0.16f;
-            Excitement += (cheer - Excitement) * (1 - MathF.Exp(-real * 0.35f));
+            Feel(real);
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
@@ -161,6 +163,19 @@ namespace Bm.Match
             Everyone(f, dt > 0 ? Math.Min(dt, 0.1f) : real * 0.0f + 0.0001f);
             Camera.Live(Eye, Stage, Sideline, f, Attack(f), Math.Max(real, dt * 0.6f), Math.Max(0, Sim.UserSide));
             Hud(f);
+        }
+
+        /// <summary>The crowd reads the moment; excitement settles toward how loud the building is.</summary>
+        void Feel(float real)
+        {
+            var f = Now;
+            Crowd.Update(real, f.Q, f.Clock, f.HomeScore, f.AwayScore, f.Phase, f.Offense, Attack(f), Started, AtBreak || Huddle.Active, Over);
+            float cheer = 0.04f + 0.55f * Crowd.Now.Noise;
+            Excitement += (cheer - Excitement) * (1 - MathF.Exp(-real * 0.35f));
+            string said = Crowd.Label + "|" + Crowd.ChantText;
+            if (said == crowdSaid) return;
+            crowdSaid = said;
+            Outbox.Enqueue(new Json().Open().Add("type", "crowd").Add("scene", Crowd.Scene).Add("label", Crowd.Label).Add("chant", Crowd.ChantText).Close().ToString());
         }
 
         bool ClutchFrame { get { var f = Tape[Tape.IndexAt(Play)]; return f.Q >= 4 && f.Clock < 180 && Math.Abs(f.HomeScore - f.AwayScore) <= 8; } }
@@ -265,6 +280,7 @@ namespace Bm.Match
             {
                 case "score":
                     bool big = e.text.Contains("throws it down") || e.pts == 3 || ClutchFrame;
+                    Crowd.Scored(side, e.pts, e.playerId, e.q, Now.Clock);
                     Excitement = side == 0 ? Math.Min(1.05f, Excitement + (big ? 0.5f : 0.2f)) : Math.Max(0.08f, Excitement - 0.1f);
                     Sounds.Add(side == 0 ? Sound.Cheer : Sound.Groan);
                     if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
@@ -329,6 +345,7 @@ namespace Bm.Match
             int me = Math.Max(0, Sim.UserSide);
             switch (name)
             {
+                case "crowd": Crowd.Pregame(a); break;
                 case "start": Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;

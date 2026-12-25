@@ -91,8 +91,14 @@ namespace Bm.Match.View
             }
             show.Sounds.Clear();
             swellRoar *= Mathf.Exp(-dt * 0.55f);
-            crowd.volume = volume * (0.16f + 0.22f * show.Excitement);
-            roar.volume = volume * Mathf.Clamp01(swellRoar * 0.7f + Mathf.Max(0, show.Excitement - 0.5f) * 0.25f);
+            // The building's own level comes from the crowd's mood: hushed for the anthem, a roar for the lights-out intros
+            // and clutch time. A chant pulses the roar in time with the claps the crowd shader shows (1.9 beats a second).
+            var mood = show.Crowd.Now;
+            float beat = Mathf.Repeat(show.Clock * 1.9f, 1f), pulse = mood.Chant * (beat < 0.5f ? 0.35f : -0.15f);
+            crowd.volume = volume * Mathf.Clamp01(0.06f + 0.3f * mood.Noise + 0.08f * show.Excitement);
+            crowd.pitch = 1 - 0.18f * mood.Boo;
+            roar.volume = volume * Mathf.Clamp01(swellRoar * 0.7f + Mathf.Max(0, mood.Noise - 0.55f) * 0.5f + pulse * 0.4f + mood.Boo * 0.2f);
+            roar.pitch = 1 - 0.25f * mood.Boo;
         }
     }
 }

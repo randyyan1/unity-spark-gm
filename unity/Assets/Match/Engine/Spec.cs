@@ -13,6 +13,36 @@ namespace Bm.Match
         public bool autoSubs = true;
         public string label = "";
         public TeamSpec[] teams;
+        public OccasionSpec occasion = new OccasionSpec();   // left out, a plain regular-season night
+    }
+
+    /// <summary>What kind of night it is, so the crowd can behave like that night. The engine ignores it.</summary>
+    [Serializable]
+    public class OccasionSpec
+    {
+        public string kind = "regular";     // preseason, regular, opener, cup, playin, playoffs, finals
+        public string round = "";           // "First round", "Conference finals", "NBA Finals"
+        public int game;                    // game number in a series, 0 outside the playoffs
+        public int homeWins, awayWins;      // series score before tonight
+        public bool rivalry;
+        public string rival = "";           // short name the crowd chants about, "LAKERS"
+        public int homeStreak;              // wins in a row at the start of tonight, negative for losses
+        public int capacity = 19000;        // seats in the building
+        public string giveaway = "";        // shirt handed out on every seat, as a colour; empty for none
+        public string towel = "";           // towel colour on every seat; empty for none
+        public string chant = "";           // what the building shouts on a run, "LET'S GO CELTICS"
+        public WatchSpec[] watch = new WatchSpec[0];
+    }
+
+    /// <summary>A home player who could make history tonight.</summary>
+    [Serializable]
+    public class WatchSpec
+    {
+        public string playerId;
+        public int careerHigh;              // most points he has scored in one game
+        public int teamRecord;              // the club's single-game points record
+        public int careerPoints;            // career points before tonight
+        public int milestone;               // the round number he is chasing (10000, 20000...), 0 for none
     }
 
     [Serializable]

@@ -17,7 +17,9 @@ namespace Bm.Match
         public const int Seats = 12;
         const float BowlX = 17.2f, BowlFar = 10.9f, BowlNear = -13.4f;
 
-        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
+        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape(), Banners = new Shape();
+        /// <summary>The centre-hung video board, as big as a modern NBA one: four faces, LED rings above and below.</summary>
+        public const float JumboY = 12.4f, JumboW = 9.0f, JumboD = 6.0f, JumboH = 4.6f;
         public readonly List<Fan> Fans = new List<Fan>();
         readonly Letters letters;
         readonly TeamSpec home, away;
@@ -135,20 +137,29 @@ namespace Bm.Match
             Wall(0, 0.95f, 0.12f, 0.95f, new Vector4(0.05f, 0.05f, 0.06f, 1), new Vector4(0.05f, 0.05f, 0.06f, 1), new Vector2(0.5f, 0));
             float d = 0.12f, y = 0.55f;
             Wall(0.12f, 0.95f, 0.12f, y, new Vector4(concrete, 0.4f), new Vector4(concrete, 0.3f), new Vector2(0.9f, 0));
-            Tier(ref d, ref y, 20, 0.86f, 0.40f, concrete, seat, rng);
-            // Suites and the ribbon board between the tiers.
-            Wall(d, y, d, y + 1.5f, new Vector4(concrete, 0.5f), new Vector4(concrete, 0.8f), new Vector2(0.9f, 0));
-            Wall(d, y + 1.5f, d, y + 2.5f, new Vector4(0.9f, 0.66f, 0.38f, 1), new Vector4(0.7f, 0.5f, 0.3f, 1), new Vector2(0.5f, 0.055f));
-            Wall(d, y + 2.5f, d - 1.1f, y + 2.5f, new Vector4(concrete, 0.4f), new Vector4(concrete, 0.4f), new Vector2(0.9f, 0));
-            Wall(d - 1.1f, y + 2.5f, d - 1.1f, y + 3.3f, default, Vector4.One, default, true);
-            d -= 1.0f;
-            y += 3.0f;
-            Tier(ref d, ref y, 15, 0.80f, 0.60f, concrete, seat, rng);
-            Wall(d, y, d, y + 5, new Vector4(concrete * 0.6f, 0.6f), new Vector4(concrete * 0.3f, 0.3f), new Vector2(0.9f, 0));
+            // The lower bowl: about 24 rows at a gentle rake, the way the 100 level runs in an NBA building, with tunnels
+            // the players' families and the courtside crowd come up through.
+            Tier(ref d, ref y, 24, 0.84f, 0.40f, concrete, seat, rng, true);
+            // The LED ribbon board that runs right round the bowl, then the club seats.
+            Wall(d, y, d, y + 0.35f, new Vector4(concrete, 0.5f), new Vector4(concrete, 0.6f), new Vector2(0.9f, 0));
+            Wall(d, y + 0.35f, d, y + 1.25f, default, Vector4.One, default, true);
+            Wall(d, y + 1.25f, d + 0.3f, y + 1.25f, new Vector4(concrete, 0.5f), new Vector4(concrete, 0.5f), new Vector2(0.9f, 0));
+            d += 0.3f;
+            y += 1.25f;
+            Tier(ref d, ref y, 6, 0.95f, 0.45f, concrete, seat * 0.8f + new Vector3(0.015f, 0.012f, 0.01f), rng);
+            // A ring of suites with glass fronts, lit from inside, under the second ribbon board.
+            Suites(ref d, ref y, concrete, rng);
+            Wall(d, y, d, y + 0.9f, default, Vector4.One, default, true);
+            Wall(d, y + 0.9f, d - 0.6f, y + 0.9f, new Vector4(concrete, 0.4f), new Vector4(concrete, 0.4f), new Vector2(0.9f, 0));
+            d -= 0.6f;
+            y += 0.9f;
+            // The upper bowl: steeper, so the last row still looks down on the floor.
+            Tier(ref d, ref y, 20, 0.80f, 0.62f, concrete, seat, rng);
+            Wall(d, y, d, y + 6, new Vector4(concrete * 0.6f, 0.6f), new Vector4(concrete * 0.3f, 0.3f), new Vector2(0.9f, 0));
             Courtside(rng);
         }
 
-        void Tier(ref float d, ref float y, int rows, float deep, float rise, Vector3 concrete, Vector3 seat, Random rng)
+        void Tier(ref float d, ref float y, int rows, float deep, float rise, Vector3 concrete, Vector3 seat, Random rng, bool tunnels = false)
         {
             List<Vector2> at = new List<Vector2>();
             List<float> yaw = new List<float>();
@@ -156,18 +167,51 @@ namespace Bm.Match
             {
                 Wall(d, y, d + deep, y, new Vector4(concrete, 0.7f), new Vector4(concrete, 0.35f), new Vector2(0.9f, 0));
                 Wall(d + deep, y, d + deep, y + rise, new Vector4(seat, 0.3f), new Vector4(seat, 0.9f), new Vector2(0.7f, 0));
-                Around(d + deep * 0.55f, 0.56f, at, yaw);
+                // NBA seats are about half a metre wide.
+                Around(d + deep * 0.55f, 0.52f, at, yaw);
                 for (int i = 0; i < at.Count; i++)
                 {
                     // Aisles climb straight out from the floor every nine metres or so.
                     float along = MathF.Abs(MathF.Abs(yaw[i]) % MathF.PI) < 0.01f || MathF.Abs(MathF.Abs(yaw[i]) - MathF.PI) < 0.01f ? at[i].X : at[i].Y;
-                    float cell = along / 7.6f;
-                    if (MathF.Abs(cell - MathF.Round(cell)) < 0.075f || rng.NextDouble() < 0.05) continue;
-                    AddFan(new Vector3(at[i].X + (float)rng.NextDouble() * 0.08f, y + 0.12f, at[i].Y), yaw[i], rng);
+                    float cell = along / 7.6f, off = MathF.Abs(cell - MathF.Round(cell));
+                    if (off < 0.075f || rng.NextDouble() < 0.03) continue;
+                    // A tunnel mouth breaks rows 9 to 14 on every other aisle.
+                    if (tunnels && r >= 8 && r <= 13 && off < 0.2f && ((int)MathF.Round(cell) & 1) == 0)
+                    {
+                        int key = (int)MathF.Round(cell) * 8 + (int)MathF.Round(yaw[i] * 2);
+                        if (r == 8 && portals.Add(key)) Set.Box(new Vector3(at[i].X, y + 1.2f, at[i].Y), new Vector3(2.3f, 2.4f, 0.5f), new Vector3(0.006f), 0.9f, 0, yaw[i], 0.4f);
+                        continue;
+                    }
+                    AddFan(new Vector3(at[i].X + (float)rng.NextDouble() * 0.06f, y + 0.12f, at[i].Y), yaw[i], rng);
                 }
                 d += deep;
                 y += rise;
             }
+        }
+
+        readonly HashSet<int> portals = new HashSet<int>();
+
+        /// <summary>Glass-fronted suites, lit warm from inside, with a few people standing at the glass.</summary>
+        void Suites(ref float d, ref float y, Vector3 concrete, Random rng)
+        {
+            const float H = 2.8f, Deep = 2.6f;
+            Wall(d, y, d + 0.25f, y, new Vector4(concrete, 0.6f), new Vector4(concrete, 0.6f), new Vector2(0.9f, 0));
+            Wall(d + 0.25f, y, d + 0.25f, y + 1.0f, new Vector4(concrete * 1.4f, 0.7f), new Vector4(concrete * 1.4f, 0.9f), new Vector2(0.8f, 0));
+            // The glass, then a warm back wall that glows through it.
+            var p = new List<Vector2>();
+            Even(d + 0.3f, p);
+            for (int i = 0; i < Segments; i++)
+            {
+                int j = (i + 1) % Segments;
+                Glass.Quad(new Vector3(p[j].X, y + 1.0f, p[j].Y), new Vector3(p[i].X, y + 1.0f, p[i].Y), new Vector3(p[i].X, y + H, p[i].Y), new Vector3(p[j].X, y + H, p[j].Y), new Vector4(0.25f, 0.27f, 0.3f, 0.18f), new Vector2(1, 0));
+            }
+            Wall(d + Deep, y, d + Deep, y + H, new Vector4(0.55f, 0.38f, 0.22f, 1), new Vector4(0.42f, 0.3f, 0.2f, 1), new Vector2(0.5f, 0.05f));
+            Wall(d + 0.3f, y + H, d + Deep, y + H, new Vector4(concrete, 0.5f), new Vector4(concrete, 0.5f), new Vector2(0.9f, 0));
+            var at = new List<Vector2>();
+            var yaw = new List<float>();
+            Around(d + 1.1f, 0.9f, at, yaw);
+            for (int i = 0; i < at.Count; i++) if (rng.NextDouble() < 0.4) AddFan(new Vector3(at[i].X, y + 0.55f, at[i].Y), yaw[i], rng);
+            y += H;
         }
 
         void AddFan(Vector3 at, float yaw, Random rng)
@@ -181,13 +225,16 @@ namespace Bm.Match
         void Courtside(Random rng)
         {
             Vector3 dark = new Vector3(0.02f);
-            void Row(float x, float z, float yaw)
+            void Row(float x, float z, float yaw, float lift = 0)
             {
-                Set.Box(new Vector3(x, 0.43f, z), new Vector3(0.5f, 0.07f, 0.5f), dark, 0.5f, 0, yaw);
-                Set.Box(new Vector3(x - MathF.Sin(yaw) * 0.24f, 0.68f, z - MathF.Cos(yaw) * 0.24f), new Vector3(0.5f, 0.5f, 0.06f), dark, 0.5f, 0, yaw);
-                if (rng.NextDouble() < 0.94) AddFan(new Vector3(x, 0.36f, z), yaw, rng);
+                Set.Box(new Vector3(x, 0.43f + lift, z), new Vector3(0.5f, 0.07f, 0.5f), dark, 0.5f, 0, yaw);
+                Set.Box(new Vector3(x - MathF.Sin(yaw) * 0.24f, 0.68f + lift, z - MathF.Cos(yaw) * 0.24f), new Vector3(0.5f, 0.5f, 0.06f), dark, 0.5f, 0, yaw);
+                if (lift > 0) Set.Box(new Vector3(x, lift / 2, z), new Vector3(0.68f, lift, 0.6f), dark * 0.6f, 0.7f, 0, yaw);
+                if (rng.NextDouble() < 0.94) AddFan(new Vector3(x, 0.36f + lift, z), yaw, rng);
             }
+            // Two rows of courtside seats along the far sideline, the second on a low riser, as in every NBA building.
             for (float x = -13.6f; x < 13.7f; x += 0.68f) Row(x, 9.7f, MathF.PI);
+            for (float x = -13.26f; x < 13.4f; x += 0.68f) Row(x, 10.4f, MathF.PI, 0.12f);
             for (int s = -1; s <= 1; s += 2) for (float z = -6.6f; z < 6.7f; z += 0.68f) if (MathF.Abs(z) > 1.9f) Row(s * 16.4f, z, -s * MathF.PI / 2);
         }
 
@@ -206,10 +253,50 @@ namespace Bm.Match
                 }
             for (int i = -3; i <= 3; i++) Rig.Box(new Vector3(i * 7, 18.4f, 0), new Vector3(0.3f, 0.9f, 70), steel);
             for (int j = -3; j <= 3; j++) Rig.Box(new Vector3(0, 18.7f, j * 8), new Vector3(80, 0.6f, 0.3f), steel);
-            // The scoreboard over centre court.
-            Rig.Box(new Vector3(0, 11.6f, 0), new Vector3(6.6f, 3.3f, 4.4f), new Vector3(0.012f), 0.4f);
-            Rig.Box(new Vector3(0, 9.65f, 0), new Vector3(7.4f, 0.42f, 5.2f), new Vector3(0.012f), 0.4f);
-            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Rig.Tube(new Vector3(s * 2.6f, 13.2f, t * 1.7f), new Vector3(s * 2.6f, 18.5f, t * 1.7f), 0.03f, steel);
+            // The centre-hung video board: four big faces, an LED ring above and below, and a small one underneath.
+            Rig.Box(new Vector3(0, JumboY, 0), new Vector3(JumboW + 0.4f, JumboH + 0.4f, JumboD + 0.4f), new Vector3(0.012f), 0.4f);
+            float low = JumboY - JumboH / 2 - 0.2f, high = JumboY + JumboH / 2 + 0.2f;
+            Rig.Box(new Vector3(0, low - 0.35f, 0), new Vector3(JumboW + 1.4f, 0.7f, JumboD + 1.4f), new Vector3(0.012f), 0.4f);
+            Rig.Box(new Vector3(0, high + 0.3f, 0), new Vector3(JumboW + 0.9f, 0.6f, JumboD + 0.9f), new Vector3(0.012f), 0.4f);
+            Band(Rig, JumboW / 2 + 0.71f, JumboD / 2 + 0.71f, low - 0.68f, low - 0.02f);
+            Band(Rig, JumboW / 2 + 0.46f, JumboD / 2 + 0.46f, high + 0.03f, high + 0.57f);
+            Rig.Box(new Vector3(0, low - 1.1f, 0), new Vector3(3.2f, 0.8f, 2.2f), new Vector3(0.012f), 0.4f);
+            Band(Rig, 1.61f, 1.11f, low - 1.48f, low - 0.72f);
+            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Rig.Tube(new Vector3(s * JumboW * 0.4f, high + 0.6f, t * JumboD * 0.38f), new Vector3(s * JumboW * 0.4f, 18.5f, t * JumboD * 0.38f), 0.035f, steel);
+            Rafters();
+        }
+
+        /// <summary>A ring of LED board round a box, chasing in the team's colours.</summary>
+        static void Band(Shape into, float hx, float hz, float y0, float y1)
+        {
+            Vector3[] c = { new Vector3(-hx, 0, -hz), new Vector3(hx, 0, -hz), new Vector3(hx, 0, hz), new Vector3(-hx, 0, hz) };
+            float along = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 a = c[i], b = c[(i + 1) % 4];
+                float next = along + Vector3.Distance(a, b) * 3;
+                into.Sheet(new Vector3(b.X, y0, b.Z), new Vector3(a.X, y0, a.Z), new Vector3(a.X, y1, a.Z), new Vector3(b.X, y1, b.Z),
+                    new Vector2(next, 2), new Vector2(along, 2), new Vector2(along, 2), new Vector2(next, 2), Vector4.One);
+                along = next;
+            }
+        }
+
+        /// <summary>Banners in the rafters over one end, the way every NBA building hangs its history.</summary>
+        void Rafters()
+        {
+            Vector3 cloth = a * 0.9f + new Vector3(0.01f), trim = b * 0.9f + new Vector3(0.01f);
+            Vector4 ink = new Vector4(Shape.Light(b) > 0.3f ? b : new Vector3(0.9f), 1);
+            for (int i = 0; i < 6; i++)
+            {
+                float z = (i - 2.5f) * 2.3f, x = -21.5f, top = 19.2f;
+                Rig.Box(new Vector3(x, top - 2.1f, z), new Vector3(0.04f, 4.0f, 1.7f), cloth, 0.8f);
+                Rig.Box(new Vector3(x + 0.03f, top - 0.35f, z), new Vector3(0.02f, 0.18f, 1.72f), trim, 0.8f);
+                Rig.Box(new Vector3(x + 0.03f, top - 3.95f, z), new Vector3(0.02f, 0.18f, 1.72f), trim, 0.8f);
+                Rig.Tube(new Vector3(x, top - 0.05f, z - 0.85f), new Vector3(x, top - 0.05f, z + 0.85f), 0.025f, new Vector3(0.05f));
+                if (letters == null) continue;
+                Vector3 at = new Vector3(x + 0.05f, top - 1.5f, z), right = new Vector3(0, 0, -1);
+                letters.Write(Banners, home.shortName, at, right, Vector3.UnitY, 0.42f, ink, 0.5f, 1.4f);
+            }
         }
 
         /// <summary>Redraws the scoreboard's four faces.</summary>
@@ -220,24 +307,24 @@ namespace Bm.Match
             for (int f = 0; f < 4; f++)
             {
                 bool wide = f < 2;
-                float s = f % 2 == 0 ? -1 : 1, w = wide ? 6.2f : 4.0f;
+                float s = f % 2 == 0 ? -1 : 1, w = wide ? JumboW - 0.2f : JumboD - 0.2f, k = JumboH / 3.3f;
                 Vector3 n = wide ? new Vector3(0, 0, s) : new Vector3(s, 0, 0), right = wide ? new Vector3(-s, 0, 0) : new Vector3(0, 0, s), up = Vector3.UnitY;
-                Vector3 c = new Vector3(0, 11.6f, 0) + n * (wide ? 2.23f : 3.33f);
+                Vector3 c = new Vector3(0, JumboY, 0) + n * (wide ? JumboD / 2 + 0.23f : JumboW / 2 + 0.23f);
                 void Panel(float x, float y, float pw, float ph, Vector3 col) =>
                     into.Sheet(c + right * (x - pw / 2) + up * (y - ph / 2), c + right * (x + pw / 2) + up * (y - ph / 2), c + right * (x + pw / 2) + up * (y + ph / 2), c + right * (x - pw / 2) + up * (y + ph / 2), -Vector2.One, -Vector2.One, -Vector2.One, -Vector2.One, new Vector4(col, 1));
                 Vector3 o = n * 0.02f;
-                Panel(0, 0, w, 3.0f, new Vector3(0.012f, 0.016f, 0.028f));
+                Panel(0, 0, w, 3.0f * k, new Vector3(0.012f, 0.016f, 0.028f));
                 c += o;
-                Panel(-w * 0.31f, -0.1f, w * 0.34f, 2.6f, Shape.Rgb(home.primary) * 0.55f);
-                Panel(w * 0.31f, -0.1f, w * 0.34f, 2.6f, Shape.Rgb(away.primary) * 0.55f);
+                Panel(-w * 0.31f, -0.1f * k, w * 0.34f, 2.6f * k, Shape.Rgb(home.primary) * 0.55f);
+                Panel(w * 0.31f, -0.1f * k, w * 0.34f, 2.6f * k, Shape.Rgb(away.primary) * 0.55f);
                 c += o;
-                letters.Write(into, home.shortName, c + right * (-w * 0.31f) + up * 0.55f, right, up, 0.42f, white, 0.5f, w * 0.3f);
-                letters.Write(into, away.shortName, c + right * (w * 0.31f) + up * 0.55f, right, up, 0.42f, white, 0.5f, w * 0.3f);
-                letters.Write(into, homeScore.ToString(), c + right * (-w * 0.31f) - up * 0.95f, right, up, 1.0f, white, 0.5f, w * 0.31f);
-                letters.Write(into, awayScore.ToString(), c + right * (w * 0.31f) - up * 0.95f, right, up, 1.0f, white, 0.5f, w * 0.31f);
-                letters.Write(into, period, c + up * 0.75f, right, up, 0.3f, dim, 0.5f, w * 0.25f);
-                letters.Write(into, clock, c - up * 0.05f, right, up, 0.42f, amber, 0.5f, w * 0.27f);
-                letters.Write(into, shot, c - up * 0.95f, right, up, 0.5f, new Vector4(1, 0.2f, 0.12f, 1), 0.5f, w * 0.25f);
+                letters.Write(into, home.shortName, c + right * (-w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
+                letters.Write(into, away.shortName, c + right * (w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
+                letters.Write(into, homeScore.ToString(), c + right * (-w * 0.31f) - up * 0.95f * k, right, up, 1.0f * k, white, 0.5f, w * 0.31f);
+                letters.Write(into, awayScore.ToString(), c + right * (w * 0.31f) - up * 0.95f * k, right, up, 1.0f * k, white, 0.5f, w * 0.31f);
+                letters.Write(into, period, c + up * 0.75f * k, right, up, 0.3f * k, dim, 0.5f, w * 0.25f);
+                letters.Write(into, clock, c - up * 0.05f * k, right, up, 0.42f * k, amber, 0.5f, w * 0.27f);
+                letters.Write(into, shot, c - up * 0.95f * k, right, up, 0.5f * k, new Vector4(1, 0.2f, 0.12f, 1), 0.5f, w * 0.25f);
             }
             // Shot clocks over the backboards.
             for (int s = -1; s <= 1; s += 2)
