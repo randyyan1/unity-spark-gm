@@ -329,7 +329,7 @@
     return `
       ${card('Your picks', `
         ${note(open ? 'Choose a pick to see what every club would give you for it. Picks can also go into any deal on the trade desk.' : 'The trade deadline has passed. You can trade picks again in the offseason.')}
-        ${mine.length ? `<div class="pick-shelf">${mine.map(p => `<div class="pick-mine">${pickCard(state, p, `Value ${Math.round(GM.sim.pickValue(state, p))}`)}${GM.ui.button('See offers', `GM.actions.openPickOffers('${p.id}')`, 'primary', !open)}</div>`).join('')}</div>` : empty('You have traded every pick away.')}
+        ${mine.length ? `<div class="pick-shelf">${mine.map(p => `<div class="pick-mine">${pickCard(state, p, `Value ${Math.round(GM.sim.pickValue(state, p))}`)}${GM.ui.button('See offers', `GM.actions.openPickOffers('${p.id}')`, 'plain', !open)}</div>`).join('')}</div>` : empty('You have traded every pick away.')}
         ${lost.length ? note(`Traded away: ${lost.map(p => `${GM.sim.pickLabel(state, p)} to ${short(p.owner)}`).join('; ')}.`) : ''}
       `)}
       ${card('Ask the price', `
