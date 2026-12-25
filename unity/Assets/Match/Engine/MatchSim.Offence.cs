@@ -22,7 +22,7 @@ namespace Bm.Match
         // Shot appetite by offence: rim, mid, three.
         static readonly Dictionary<string, float[]> setTaste = new Dictionary<string, float[]>
         {
-            ["5-Out Pace"] = new[] { 0f, -0.06f, 0.06f }, ["Motion 2K"] = new[] { 0.02f, 0f, 0f },
+            ["5-Out Pace"] = new[] { 0f, -0.05f, 0.035f }, ["Motion 2K"] = new[] { 0.02f, 0f, 0f },
             ["Horns Flare"] = new[] { 0f, 0.01f, 0.03f }, ["Triangle Split"] = new[] { 0f, 0.07f, -0.04f },
             ["Pick & Roll Spread"] = new[] { 0.03f, -0.03f, 0.02f }
         };

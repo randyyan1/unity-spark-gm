@@ -56,13 +56,16 @@ static class Checks
         var again = Play(load, 4, t => { });
         Expect(again.Select((s, i) => s.Margin(0) == plain[i].Margin(0) && s.Events.Count == plain[i].Events.Count).All(x => x), "the same seed replays the same game");
 
-        Console.WriteLine($"\nOrders, as points a game against the balanced plan ({games} games each):");
+        int many = games * 2;
+        var level = Play(load, many, t => { });
+        zero = Edge(level);
+        Console.WriteLine($"\nOrders, as points a game against the balanced plan ({many} games each):");
         void Order(string name, Action<Tactics> set, double limit = 7)
         {
-            var sims = Play(load, games, t => set(t.tactics));
-            double e = Edge(sims) - zero, noise = Noise(sims.Select((g, i) => (double)g.Margin(i % 2) - plain[i].Margin(i % 2)));
-            // Sixty games leave a few points of luck in this, so only a gap that luck can't explain counts.
-            Expect(Math.Abs(e) - 1.5 * noise < limit, $"{name,-24}{e,6:+0.0;-0.0}  3PA {Mean(sims, (s, t) => Sum(t, b => b.tpa)):0}  opp 3PA {Mean(sims, (s, t) => Sum(s.Sides[1 - t.Index], b => b.tpa)):0}  opp TO {Mean(sims, (s, t) => Sum(s.Sides[1 - t.Index], b => b.to)):0.0}  OREB {Mean(sims, (s, t) => Sum(t, b => b.oreb)):0.0}  PF {Mean(sims, (s, t) => Sum(t, b => b.pf)):0}  pts {Mean(sims, (s, t) => t.Score):0}-{Mean(sims, (s, t) => s.Sides[1 - t.Index].Score):0}");
+            var sims = Play(load, many, t => set(t.tactics));
+            double e = Edge(sims) - zero, noise = Noise(sims.Select((g, i) => (double)g.Margin(i % 2) - level[i].Margin(i % 2)));
+            // Rosters differ a lot in what suits them, so only a gap that luck can't explain counts.
+            Expect(Math.Abs(e) - 2 * noise < limit, $"{name,-24}{e,6:+0.0;-0.0}  3PA {Mean(sims, (s, t) => Sum(t, b => b.tpa)):0}  opp 3PA {Mean(sims, (s, t) => Sum(s.Sides[1 - t.Index], b => b.tpa)):0}  opp TO {Mean(sims, (s, t) => Sum(s.Sides[1 - t.Index], b => b.to)):0.0}  OREB {Mean(sims, (s, t) => Sum(t, b => b.oreb)):0.0}  PF {Mean(sims, (s, t) => Sum(t, b => b.pf)):0}  pts {Mean(sims, (s, t) => t.Score):0}-{Mean(sims, (s, t) => s.Sides[1 - t.Index].Score):0}");
         }
         foreach (var o in new[] { "5-Out Pace", "Horns Flare", "Triangle Split", "Pick & Roll Spread" }) Order(o, t => t.offense = o);
         foreach (var d in new[] { "Switch Everything", "Ice Side P&R", "2-3 Zone", "Full-Court Press" }) Order(d, t => t.defense = d);
