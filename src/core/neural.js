@@ -268,9 +268,9 @@
   function scoutJudgment(player, scout) {
     try {
       const fw = runNet({ channel: 'scout', ovr: player.overall, age: player.age, knowledge: player.scoutKnowledge });
-      const lean = fw.gmGated[3] > 0 ? 'upside lean' : 'role lean';
+      const lean = fw.gmGated[3] > 0 ? 'an upside pick' : 'a role player';
       const conf = Math.round(55 + (fw.probs[3] || 0.2) * 40);
-      return `${scout.name} reads ${player.name} as a ${lean} (${conf}% confidence).`;
+      return `${scout.name} reads ${player.name} as ${lean} (${conf}% confidence).`;
     } catch (err) {
       return `${scout.name} filed a standard look on ${player.name}.`;
     }
