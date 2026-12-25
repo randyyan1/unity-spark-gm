@@ -10,6 +10,7 @@
 
     const state = getState();
     const tab = state.ui.compTab || 'nba';
+    const extra = { data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history };
     const standings = [...state.teams].sort(
       (a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst))
     );
@@ -18,13 +19,10 @@
       <div class="space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-xl font-lexend font-bold text-white">Competitions & FIBA</h2>
-          <div class="flex gap-2">
-            <button onclick="GM.actions.setCompTab('nba')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${tab === 'nba' ? 'bg-emerald-500 text-slate-950' : 'bg-obs-panel border border-obs-border text-slate-300'}">NBA Standings</button>
-            <button onclick="GM.actions.setCompTab('international')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${tab === 'international' ? 'bg-emerald-500 text-slate-950' : 'bg-obs-panel border border-obs-border text-slate-300'}">FIBA & U19</button>
-          </div>
+          ${GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History']])}
         </div>
 
-        ${tab === 'nba' ? `
+        ${extra[tab] ? extra[tab](state) : tab === 'nba' ? `
           <div class="rounded-2xl bg-obs-panel border border-obs-border overflow-hidden">
             <table class="w-full text-left text-xs">
               <thead class="bg-obs-card text-slate-400">

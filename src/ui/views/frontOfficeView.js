@@ -9,7 +9,7 @@
     const theirRoster = getTeamPlayers(partner.id, 'NBA');
     return `
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="font-lexend font-bold text-sm text-white">Trade Desk</h3>
+        <h3 class="font-lexend font-bold text-sm text-white">Trade Desk <span class="font-normal text-xs text-slate-400">${GM.tabs.tradeWindowNote(state)}</span></h3>
         <select onchange="GM.actions.setTradePartner(this.value)" class="px-3 py-2 rounded-xl bg-obs-panel border border-obs-border text-xs text-white">
           ${state.teams.filter(t => t.id !== ut.id).map(t => `<option value="${t.id}" ${t.id === partner.id ? 'selected' : ''}>Trade with ${t.name}</option>`).join('')}
         </select>
@@ -45,7 +45,7 @@
       ${v.problems.length ? '' : `<p class="text-xs text-slate-400">${partner.name} are ${partner.windowState.toLowerCase()} and judge players by talent, age, contract and need.</p>`}
       <div class="flex flex-wrap justify-end gap-2">
         ${v.ok || v.problems.length ? '' : button('What would it take?', 'GM.actions.askWhatItTakes()')}
-        ${button('Propose trade', 'GM.actions.executeTrade()', 'primary', v.problems.length > 0)}
+        ${button('Propose & Execute Trade', 'GM.actions.executeTrade()', 'primary', v.problems.length > 0)}
       </div>
     `, tag(v.interest, tone));
   }
@@ -118,14 +118,10 @@
     return `
       <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-lexend font-bold text-white">Trades, Finances & Contracts</h2>
-          <div class="flex gap-2">
-            ${[['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts']].map(([k, lbl]) => `
-              <button onclick="GM.actions.setFoTab('${k}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${tab === k ? 'bg-emerald-500 text-slate-950' : 'bg-obs-panel border border-obs-border text-slate-300'}">${lbl}</button>
-            `).join('')}
-          </div>
+          <h2 class="text-xl font-lexend font-bold text-white">Front Office, Trades & Contracts</h2>
+          ${GM.ui.tabs('foTab', tab, [['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']])}
         </div>
-        ${tab === 'finance' ? financePane(ut) : tab === 'contracts' ? contractPane(state, ut) : tradePane(state, ut, partner)}
+        ${tab === 'pitch' ? GM.tabs.pitchPlayers(state) : tab === 'moves' ? GM.tabs.leagueMoves(state) : tab === 'finance' ? financePane(ut) : tab === 'contracts' ? contractPane(state, ut) : tradePane(state, ut, partner)}
       </div>
     `;
   }

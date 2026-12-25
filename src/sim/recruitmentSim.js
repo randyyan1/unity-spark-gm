@@ -172,7 +172,7 @@
     state.requirements.push({
       id: GM.core.nextId(),
       pos: req.pos,
-      roleOn: GM.data.ROLES_ON[req.roleOn] ? req.roleOn : '',
+      style: GM.data.ARCHETYPES[req.style] ? req.style : '',
       maxAge: Number(req.maxAge) || 40,
       minOvr: Number(req.minOvr) || 70,
       maxSalary: Number(req.maxSalary) || 60,
@@ -206,7 +206,7 @@
       });
       state.players.filter(p => !p.teamId && meetsRequirement(req, p)).forEach(p => options.push({ playerId: p.id, via: 'Free agent', p }));
       (state.worldProPlayers || []).filter(p => meetsRequirement(req, p) && (p.scoutKnowledge || 0) >= 70).forEach(p => options.push({ playerId: p.id, via: p.league, p }));
-      const score = p => p.overall + (req.roleOn ? GM.core.roleFit(p, req.roleOn, 'on') * 0.15 : 0) - (p.salary || 0) * 0.15;
+      const score = p => p.overall + (req.style && p.archetype === req.style ? 6 : 0) - (p.salary || 0) * 0.15;
       req.suggestions = options.sort((a, b) => score(b.p) - score(a.p)).slice(0, 5).map(({ playerId, via }) => ({ playerId, via }));
     });
   }
@@ -272,7 +272,8 @@
       && (!f.minOvr || (known(p) && p.overall >= Number(f.minOvr)))
       && (!f.maxAge || p.age <= Number(f.maxAge))
       && (!f.maxSalary || (p.salary || 0) <= Number(f.maxSalary))
-      && (!f.role || GM.core.roleFit(p, f.role, GM.data.ROLES_ON[f.role] ? 'on' : 'off') >= 60)
+      && (!f.style || p.archetype === f.style)
+      && (!f.skill || (known(p) && GM.core.attributesFor(p)[f.skill] >= 80))
       && (!f.status
         || (f.status === 'free' && !p.teamId && state.players.includes(p))
         || (f.status === 'listed' && (p.tradeListed || p.wantsOut))

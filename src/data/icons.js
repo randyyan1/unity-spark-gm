@@ -25,24 +25,19 @@
   };
 
   const NAV_ITEMS = [
-    { id: 'home', group: 'Portal', label: 'Home', icon: SVG_ICONS.home },
-    { id: 'inbox', group: 'Portal', label: 'Inbox', badge: 'inbox', icon: SVG_ICONS.inbox },
-    { id: 'calendar', group: 'Portal', label: 'Calendar', icon: SVG_ICONS.calendar },
-    { id: 'socials', group: 'Portal', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
-    { id: 'squad', group: 'Squad', label: 'Squad & G League', icon: SVG_ICONS.users },
-    { id: 'dynamics', group: 'Squad', label: 'Dynamics', badge: 'concerns', icon: SVG_ICONS.heart },
-    { id: 'tactics', group: 'Squad', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
-    { id: 'roles', group: 'Squad', label: 'Roles & Familiarity', icon: SVG_ICONS.target },
-    { id: 'training', group: 'Squad', label: 'Training & Medical', icon: SVG_ICONS.activity },
-    { id: 'datahub', group: 'Squad', label: 'Data Hub', icon: SVG_ICONS.chart },
-    { id: 'recruitment', group: 'Recruitment', label: 'Recruitment', icon: SVG_ICONS.search },
-    { id: 'scouting', group: 'Recruitment', label: 'Scouting', icon: SVG_ICONS.eye },
-    { id: 'frontoffice', group: 'Recruitment', label: 'Trades & Contracts', icon: SVG_ICONS.repeat },
-    { id: 'club', group: 'Club', label: 'Club & Board', icon: SVG_ICONS.building },
-    { id: 'staff', group: 'Club', label: 'Staff', icon: SVG_ICONS.briefcase },
-    { id: 'promises', group: 'Club', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
-    { id: 'competitions', group: 'Career', label: 'Competitions', icon: SVG_ICONS.trophy },
-    { id: 'career', group: 'Career', label: 'Career & Awards', icon: SVG_ICONS.user }
+    { id: 'home', label: 'Home', icon: SVG_ICONS.home },
+    { id: 'inbox', label: 'Inbox', badge: 'inbox', icon: SVG_ICONS.inbox },
+    { id: 'calendar', label: 'Calendar', icon: SVG_ICONS.calendar },
+    { id: 'socials', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
+    { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
+    { id: 'tactics', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
+    { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
+    { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
+    { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
+    { id: 'scouting', label: 'Scouting', icon: SVG_ICONS.search },
+    { id: 'staff', label: 'Staff & Chemistry', badge: 'concerns', icon: SVG_ICONS.briefcase },
+    { id: 'frontoffice', label: 'Front Office & Trades', icon: SVG_ICONS.repeat },
+    { id: 'club', label: 'Club & Career', icon: SVG_ICONS.building }
   ];
 
   GM.data.SVG_ICONS = SVG_ICONS;

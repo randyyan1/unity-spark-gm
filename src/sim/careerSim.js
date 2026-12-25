@@ -106,7 +106,7 @@
     giveAward(state, 'Most Valuable Player', mvp, line(mvp));
     const defender = top(pool, p => {
       const a = GM.core.attributesFor(p);
-      return a.perimD + a.interiorD + a.help + perGame(p).min * 0.25;
+      return a.perimD + a.interiorD + a.help + perGame(p).min;
     });
     giveAward(state, 'Defensive Player of the Year', defender);
     const sixth = top(pool.filter(p => perGame(p).min < 26), score);
@@ -285,7 +285,7 @@
     m.points -= 1;
     m.attrs[key] += 1;
     GM.core.saveState();
-    return { ok: true, message: `${GM.data.MANAGER_ATTRS[key].label} is now ${m.attrs[key]}.` };
+    return { ok: true, message: `${GM.data.MANAGER_ATTRS[key].label} is now ${GM.core.traitRating(m.attrs[key])}.` };
   }
 
   function startManagerCourse() {

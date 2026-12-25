@@ -10,28 +10,36 @@
     const ut = getUserTeam();
     const roster = getTeamPlayers(ut.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const starters = roster.slice(0, 5);
+    const tab = GM.core.getState().ui.tacTab || 'plan';
+    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics & Rotation'], ['opponent', 'Next Opponent']]);
+    if (tab === 'opponent') return GM.ui.page('Tactics & 2K', '', tabBar, GM.tabs.nextOpponent(GM.core.getState()));
     const plan = ut.tactics.matchPlan || GM.core.defaultMatchPlan();
     const rotation = (ut.tactics.rotation && ut.tactics.rotation.length)
       ? ut.tactics.rotation
       : roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
     const minuteTotal = rotation.reduce((sum, row) => sum + (Number(row.minutes) || 0), 0);
 
+    const known = side => Math.round(ut.tactics.familiarity[side][ut.tactics[side]]);
+    const knownBar = side => `<span class="block space-y-1 pt-1"><span class="text-slate-400">Squad knows it ${known(side)}%</span>${GM.ui.meter(known(side))}</span>`;
+
     return `
       <div class="space-y-5">
         <div class="p-5 rounded-2xl bg-obs-panel border border-obs-border space-y-4">
-          <h2 class="text-xl font-lexend font-bold text-white">Tactics, Rotation & Match Plan</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-xl font-lexend font-bold text-white">Tactics, Rotation & Match Plan</h2>${tabBar}</div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label class="space-y-1 text-xs">
               <span class="text-slate-400 font-semibold">Freelance / Offense</span>
               <select onchange="GM.actions.setTactic('offense', this.value)" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white">
                 ${OFFENSE_SETS.map(s => `<option value="${s}" ${ut.tactics.offense === s ? 'selected' : ''}>${s}</option>`).join('')}
               </select>
+              ${knownBar('offense')}
             </label>
             <label class="space-y-1 text-xs">
               <span class="text-slate-400 font-semibold">Defensive Shell</span>
               <select onchange="GM.actions.setTactic('defense', this.value)" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white">
                 ${DEF_SHELLS.map(s => `<option value="${s}" ${ut.tactics.defense === s ? 'selected' : ''}>${s}</option>`).join('')}
               </select>
+              ${knownBar('defense')}
             </label>
             <label class="space-y-1 text-xs">
               <span id="tactics-pace-label" class="text-slate-400 font-semibold">Tempo / Pace (${ut.tactics.pace})</span>

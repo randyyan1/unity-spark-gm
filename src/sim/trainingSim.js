@@ -136,7 +136,7 @@
       if (!p.teamId) return;
       const team = state.teams.find(t => t.id === p.teamId);
       const trainer = team?.staff?.trainer?.rating || 78;
-      const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + ((GM.core.attributesFor(p).stamina - 10) * 0.004);
+      const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
       const now = p.fitness == null ? 90 : p.fitness;
       p.fitness = clamp(now + (100 - now) * share, 40, 100);
       p.form = clamp((p.form || 74) + (74 - (p.form || 74)) * 0.08, 40, 99);

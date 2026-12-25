@@ -3,34 +3,39 @@
 
   GM.ui = GM.ui || {};
 
+  const tone = v => (v >= 90 ? 'text-violet-300' : v >= 80 ? 'text-emerald-300' : v >= 70 ? 'text-white' : v >= 60 ? 'text-amber-300' : 'text-rose-300');
+
+  /** Exact ratings for players you know. Others show a letter grade, like an early scouting read. */
   function attributeGrid(p, exact) {
-    const { ATTRIBUTES, BUCKET_LABELS } = GM.data;
+    const { ATTRIBUTES, ATTRIBUTE_GROUPS } = GM.data;
+    const { card, meter } = GM.ui;
     const attrs = GM.core.attributesFor(p);
-    const tone = v => (v >= 15 ? 'text-emerald-300' : v >= 11 ? 'text-white' : v >= 7 ? 'text-slate-300' : 'text-slate-500');
+    const groups = GM.core.groupRatings(p);
+    const show = v => `<span class="font-bold ${tone(v)}">${exact ? v : GM.core.letterGrade(v)}</span>`;
     return `
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        ${Object.entries(BUCKET_LABELS).map(([bucket, label]) => `
-          <div class="p-3 rounded-xl bg-obs-bg border border-obs-border text-xs space-y-1">
-            <div class="font-bold text-slate-300">${label}</div>
-            ${Object.entries(ATTRIBUTES).filter(([, d]) => d.bucket === bucket).map(([key, d]) => {
-              const v = attrs[key];
-              const shown = exact ? v : `${Math.max(1, v - 2)}-${Math.min(20, v + 2)}`;
-              return `<div class="flex justify-between"><span class="text-slate-400">${d.label}</span><span class="font-bold ${tone(v)}">${shown}</span></div>`;
-            }).join('')}
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${Object.entries(ATTRIBUTE_GROUPS).map(([group, label]) => card(label, `
+          <div class="space-y-1 text-xs">
+            ${Object.entries(ATTRIBUTES).filter(([, d]) => d.group === group).map(([key, d]) => `<div class="flex justify-between gap-2"><span class="text-slate-400">${d.label}</span>${show(attrs[key])}</div>`).join('')}
           </div>
-        `).join('')}
+          ${exact ? meter(groups[group]) : ''}
+        `, `<span class="text-sm">${show(groups[group])}</span>`)).join('')}
       </div>
     `;
   }
 
-  function roleList(p, phase) {
-    const roles = phase === 'off' ? GM.data.ROLES_OFF : GM.data.ROLES_ON;
-    return Object.entries(roles)
-      .map(([id, r]) => ({ label: r.label, fit: GM.core.roleFit(p, id, phase) }))
-      .sort((a, b) => b.fit - a.fit)
-      .slice(0, 3)
-      .map(r => `<div class="space-y-1"><div class="flex justify-between text-xs"><span class="text-slate-300">${r.label}</span><span class="font-bold text-white">${r.fit}</span></div>${GM.ui.meter(r.fit)}</div>`)
-      .join('');
+  function takeoverPanel(p) {
+    const { INTANGIBLES } = GM.data;
+    const { card, meter, tag } = GM.ui;
+    const t = GM.core.takeoverOf(p);
+    const x = GM.core.intangiblesFor(p);
+    return card(`Takeover: ${t.name}`, `
+      ${meter(t.heat, t.active ? 'bg-violet-400' : 'bg-amber-400')}
+      <p class="text-xs text-slate-400">${t.active ? `Plays ${t.boost} rating points better until the next loss.` : `Lights up after ${t.needed} wins in a row (${p.hotStreak || 0} so far) and adds ${t.boost} rating points.`}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        ${Object.entries(INTANGIBLES).map(([key, d]) => `<div><div class="flex justify-between"><span class="font-semibold text-white">${d.label}</span><span class="font-bold ${tone(x[key])}">${x[key]}</span></div><div class="text-slate-400">${d.note}</div></div>`).join('')}
+      </div>
+    `, t.active ? tag('Active', 'warn') : '');
   }
 
   function talkPanel(p) {
@@ -93,16 +98,13 @@
         ${[['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => `<div class="p-2.5 rounded-xl bg-obs-bg border border-obs-border space-y-1"><div class="flex justify-between"><span class="text-slate-400">${l}</span><span class="font-bold">${l === 'Training' ? (v / 10).toFixed(1) : Math.round(v)}</span></div>${GM.ui.meter(v)}</div>`).join('')}
       </div>` : ''}
       ${seen ? attributeGrid(p, exact) : '<div class="p-3 rounded-xl bg-obs-bg border border-obs-border text-xs text-slate-400">Not scouted yet. Assign a scout to learn about this player.</div>'}
-      ${seen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border space-y-2"><div class="text-xs font-bold text-slate-300">Best roles on offense</div>${roleList(p, 'on')}</div>
-        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border space-y-2"><div class="text-xs font-bold text-slate-300">Best roles on defense</div>${roleList(p, 'off')}</div>
-      </div>` : ''}
+      ${exact ? takeoverPanel(p) : ''}
       <div class="flex flex-wrap gap-2">
         ${(p.badges || []).map(b => tag(`${badgeName(b.id)}: ${BADGE_TIERS[b.tier] || 'Bronze'}`, 'warn')).join('')}
       </div>
       ${mine ? talkPanel(p) : ''}
       <div class="flex flex-wrap items-center gap-2">
-        ${mine ? `<span class="text-xs text-slate-400">Squad role</span>${select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`, 'aria-label="Squad role"')}` : ''}
+        ${mine ? `<span class="text-xs text-slate-400">Expected playing time</span>${select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`, 'aria-label="Expected playing time"')}` : ''}
         ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'New contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
         ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
         ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
@@ -115,7 +117,7 @@
   }
 
   function openCompareModal(ids) {
-    const { ATTRIBUTES } = GM.data;
+    const { ATTRIBUTES, INTANGIBLES } = GM.data;
     const players = ids.map(id => GM.core.findPlayerById(id)).filter(Boolean);
     if (players.length < 2) return;
     const state = GM.core.getState();
@@ -133,7 +135,8 @@
         ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year(s)`)],
         line('Overall', players.map(p => p.overall)),
         line('Potential', players.map(p => p.pa)),
-        ...Object.entries(ATTRIBUTES).map(([key, d]) => line(d.label, attrs.map(a => a[key])))
+        ...Object.entries(ATTRIBUTES).map(([key, d]) => line(d.label, attrs.map(a => a[key]))),
+        ...Object.entries(INTANGIBLES).map(([key, d]) => line(d.label, players.map(p => GM.core.intangiblesFor(p)[key])))
       ])}
     `);
   }

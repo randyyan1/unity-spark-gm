@@ -47,7 +47,7 @@ function checkState(GM, state) {
     inRange(p.trust, 1, 100, `${p.name} trust`);
     inRange(p.fitness, 40, 100, `${p.name} fitness`);
     inRange(p.overall, 50, 99, `${p.name} overall`);
-    Object.entries(GM.core.attributesFor(p)).forEach(([key, v]) => inRange(v, 1, 20, `${p.name} ${key}`));
+    Object.entries(GM.core.attributesFor(p)).forEach(([key, v]) => inRange(v, 25, 99, `${p.name} ${key}`));
     Object.entries(p.personality).forEach(([key, v]) => inRange(v, 1, 20, `${p.name} ${key}`));
   });
   state.teams.forEach(team => {
@@ -151,4 +151,26 @@ function testContracts() {
   assert(state.players.includes(overseas) && !state.worldProPlayers.includes(overseas), 'overseas signing did not join the roster');
 }
 
-[testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(run => test(run.name, run));
+function testRatings() {
+  const GM = loadGame({});
+  const { players } = GM.core.getState();
+  const mean = (pos, key) => GM.core.avg(players.filter(p => p.pos === pos).map(p => GM.core.attributesFor(p)[key]));
+  assert(mean('PG', 'handle') > mean('C', 'handle') + 15, 'guards should handle the ball better than centers');
+  assert(mean('C', 'block') > mean('PG', 'block') + 15, 'centers should block more shots than guards');
+  const p = players[0];
+  p.hotStreak = 0;
+  assert.strictEqual(GM.core.takeoverOf(p).active, false);
+  p.hotStreak = 3;
+  assert.strictEqual(GM.core.takeoverOf(p).active, true);
+}
+
+function testScouting() {
+  const GM = loadGame({});
+  const state = GM.core.getState();
+  assert(GM.sim.sendScoutTo(state.draftClass[0].id).ok);
+  assert(state.scouts.some(s => s.targetId === state.draftClass[0].id));
+  assert(GM.sim.runScoutTick().ok);
+  assert.strictEqual(GM.sim.runScoutTick().ok, false, 'extra scouting should be once a day');
+}
+
+[testRatings, testScouting, testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(run => test(run.name, run));
