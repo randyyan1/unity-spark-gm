@@ -59,8 +59,9 @@
   /** The intro, step by step. Each step has a kind and how long it stays up, in milliseconds. */
   function introSteps(m) {
     const [home, away] = m.sides;
-    const steps = [{ kind: 'welcome', ms: 4200 }, { kind: 'anthem', ms: 4600 }, { kind: 'visitors', ms: 4200 }, { kind: 'callout', ms: 2400 }];
-    starters(m, 0).forEach((p, i) => steps.push({ kind: 'starter', ms: 2600, index: i, player: p }));
+    // Long enough for the arena to play each part out: layup lines, the anthem down both lines, each starter's run.
+    const steps = [{ kind: 'welcome', ms: 8000 }, { kind: 'anthem', ms: 12000 }, { kind: 'visitors', ms: 4200 }, { kind: 'callout', ms: 3000 }];
+    starters(m, 0).forEach((p, i) => steps.push({ kind: 'starter', ms: 3600, index: i, player: p }));
     steps.push({ kind: 'tip', ms: 2600 });
     steps.home = home;
     steps.away = away;
@@ -76,8 +77,13 @@
   }
 
   /** A camera for each part of the intro, from the cameras the Unity match already has. */
+  // For builds without the pregame on the floor: the camera still changes with each part.
   const CAMERA_FOR = { welcome: 'broadcast', anthem: 'courtside', visitors: 'baseline', callout: 'courtside', starter: 'coach', tip: 'broadcast' };
 
+  /**
+   * Broadcast captions over the arena while it plays the pregame out: a lower third for each part, never a full
+   * screen, so the players and the camera carry it.
+   */
   function introHtml(m, steps, index, colors) {
     const step = steps[index];
     if (!step) return '';
@@ -88,59 +94,26 @@
     const record = t => { const x = GM.core.getTeam(t.id); return x ? `${x.w}-${x.l}` : ''; };
     let body = '';
     if (step.kind === 'welcome') {
-      body = `
-        <div class="sh-center">
-          <p class="sh-kicker">${esc(m.label || 'Tonight')}</p>
-          <h1 class="sh-title">Welcome to ${esc(city)}</h1>
-          <p class="sh-sub">${CROWD.toLocaleString('en-US')} strong and on their feet</p>
-          <div class="sh-vs"><span>${esc(away.name)}<small>${record(away)}</small></span><em>at</em><span>${esc(home.name)}<small>${record(home)}</small></span></div>
-        </div>`;
+      body = `<div class="sh-third"><p class="sh-kicker">${esc(m.label || 'Tonight')} · Warmups</p><h2>${esc(away.short)} ${record(away)} at ${esc(home.short)} ${record(home)}</h2><p>Welcome to ${esc(city)}, ${CROWD.toLocaleString('en-US')} strong.</p></div>`;
     } else if (step.kind === 'anthem') {
       const canada = CANADIAN.includes(home.id) || CANADIAN.includes(away.id);
       const singer = SINGERS[hash(home.id + away.id) % SINGERS.length];
-      body = `
-        <div class="sh-center">
-          <p class="sh-kicker">Ladies and gentlemen, please rise</p>
-          <h1 class="sh-title">${canada ? 'O Canada, then The Star-Spangled Banner' : 'The National Anthem'}</h1>
-          <p class="sh-sub">Performed by ${esc(singer)}. Both teams line the baseline, hands on hearts, while the lights go down.</p>
-        </div>`;
+      body = `<div class="sh-third"><p class="sh-kicker">Please rise</p><h2>${canada ? 'O Canada and The Star-Spangled Banner' : 'The National Anthem'}</h2><p>Performed by ${esc(singer)}</p></div>`;
     } else if (step.kind === 'visitors') {
-      body = `
-        <div class="sh-card sh-visitors">
-          <p class="sh-kicker">Starting for the visitors</p>
-          <h2>${esc(away.name)}</h2>
-          ${starters(m, 1).map(p => `<div class="sh-row"><b>${p.number}</b><span>${esc(p.name)}</span><em>${p.pos} · ${feet(real(p).heightCm || p.heightCm)}</em></div>`).join('')}
-        </div>`;
+      body = `<div class="sh-third wide"><p class="sh-kicker">Starting for the visitors · ${esc(away.name)}</p><div class="sh-five">${starters(m, 1).map(p => `<span><b>${p.number}</b>${esc(p.last || p.name)}<em>${p.pos}</em></span>`).join('')}</div></div>`;
     } else if (step.kind === 'callout') {
-      body = `
-        <div class="sh-center">
-          <p class="sh-kicker">The lights go out</p>
-          <h1 class="sh-title sh-shout">And now, your ${esc(home.name)}!</h1>
-        </div>`;
+      body = `<div class="sh-third"><p class="sh-kicker">Lights out</p><h2>And now, your ${esc(home.name)}!</h2></div>`;
     } else if (step.kind === 'starter') {
       const p = step.player;
       const r = real(p);
       const ritual = RITUALS[hash(String(p.id)) % RITUALS.length];
-      const from = r.college ? `from ${r.college}` : r.nationality && r.nationality !== 'USA' ? `from ${r.nationality}` : '';
-      body = `
-        <div class="sh-starter" style="--n:${step.index}">
-          <div class="sh-face">${face(p)}</div>
-          <div class="sh-intro">
-            <p class="sh-kicker">At ${p.pos === 'PG' || p.pos === 'SG' ? 'guard' : p.pos === 'C' ? 'center' : 'forward'}, ${feet(r.heightCm || p.heightCm)}${from ? `, ${esc(from)}` : ''}</p>
-            <h1 class="sh-name"><b>#${p.number}</b> ${esc(p.name)}</h1>
-            <p class="sh-ritual">${esc(ritual)}</p>
-          </div>
-        </div>`;
+      const role = p.pos === 'PG' || p.pos === 'SG' ? 'guard' : p.pos === 'C' ? 'center' : 'forward';
+      body = `<div class="sh-third starter"><span class="sh-chip">${face(p)}</span><div><p class="sh-kicker">At ${role}, ${feet(r.heightCm || p.heightCm)}</p><h2><b>#${p.number}</b> ${esc(p.name)}</h2><p class="sh-ritual">${esc(ritual)}</p></div></div>`;
     } else if (step.kind === 'tip') {
-      body = `
-        <div class="sh-center">
-          <p class="sh-kicker">Captains meet at center court</p>
-          <h1 class="sh-title">Let's play basketball</h1>
-        </div>`;
+      body = `<div class="sh-third"><p class="sh-kicker">Centre court</p><h2>Captains meet. Let's play.</h2></div>`;
     }
     return `
-      <div class="sh-intro-wrap sh-step-${step.kind}" style="--c1:${c1};--c2:${c2}">
-        <div class="sh-lights"></div>
+      <div class="sh-broadcast sh-step-${step.kind}" style="--c1:${c1};--c2:${c2}">
         ${body}
         <div class="sh-warm" aria-hidden="true">${warmFaces(m)}</div>
         <footer class="sh-foot"><span class="sh-steps">${steps.map((_, i) => `<i class="${i === index ? 'on' : i < index ? 'done' : ''}"></i>`).join('')}</span>

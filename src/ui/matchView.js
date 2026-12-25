@@ -562,9 +562,11 @@
     if (!step) return endIntro();
     if (s.unity && s.loaded >= 1) {
       s.unity.send('camera', GM.ui.matchShow.CAMERA_FOR[step.kind] || s.camera);
+      // The players and the camera play the part out on the floor (Show/Pregame.cs); it takes over from the camera above.
+      s.unity.send('pregame', step.kind, step.index == null ? '' : String(step.index));
       // The crowd's pregame moments (PR 18): standing for the anthem, booing the visitors, lights out for the starters.
-      // Builds without them ignore the command.
       s.unity.send('crowd', step.kind);
+      // Builds without either ignore the commands.
     }
     s.introTimer = setTimeout(() => { nextIntro(); refresh(); }, step.ms);
     refresh();
@@ -574,7 +576,10 @@
     clearTimeout(s.introTimer);
     if (s.overlay === 'intro') s.overlay = 'pre';
     s.intro = null;
-    if (s.unity && s.loaded >= 1) s.unity.send('camera', s.camera);
+    if (s.unity && s.loaded >= 1) {
+      s.unity.send('pregame', 'end');
+      s.unity.send('camera', s.camera);
+    }
     refresh();
   }
 

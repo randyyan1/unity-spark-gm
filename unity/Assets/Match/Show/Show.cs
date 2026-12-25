@@ -19,6 +19,7 @@ namespace Bm.Match
         public readonly Stage Stage;
         public readonly Sideline Sideline;
         public readonly Huddle Huddle;
+        public readonly Pregame Pregame;
         public readonly Officials Officials;
         public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
@@ -59,6 +60,7 @@ namespace Bm.Match
             Arena = new Arena(spec, letters);
             Sideline = new Sideline(Sim, library, body, ActorOf);
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
+            Pregame = new Pregame(Sim, Sideline.Coaches, ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
@@ -138,6 +140,14 @@ namespace Bm.Match
             Fade = Math.Max(0, Fade - real * 3.2f);
             float cheer = Over ? 0.6f : ClutchFrame ? 0.45f : 0.16f;
             Excitement += (cheer - Excitement) * (1 - MathF.Exp(-real * 0.35f));
+            if (Pregame.Active)
+            {
+                // The pregame has the floor and the camera until the coach's screen says it is over.
+                Pregame.Update(real, Actors, Eye);
+                foreach (var n in Nets) n.Step(real, Stage.Ball);
+                Hud(Now);
+                return;
+            }
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
@@ -329,13 +339,17 @@ namespace Bm.Match
             int me = Math.Max(0, Sim.UserSide);
             switch (name)
             {
-                case "start": Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
+                case "start": if (Pregame.Active) { Pregame.End(); Cut(); Sideline.Place(); } Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "viewing": KeyMoments = a == "key"; keyUntil = Play; break;
                 case "replays": Replays = a == "1"; if (!Replays) StopReplay(); break;
                 case "skipreplay": StopReplay(); break;
                 case "camera": Camera.View = a; Camera.Cut(); break;
+                case "pregame":
+                    if (a != "end") { Pregame.Go(a, b); Fade = Math.Max(Fade, 0.6f); }
+                    else if (Pregame.Active) { Pregame.End(); Cut(); Sideline.Place(); }
+                    break;
                 case "resume": Sim.AutoCoach = false; if (Huddle.Active) Huddle.End(); else if (AtBreak) AfterBreak(); Paused = false; Started = true; break;
                 case "resumenow": Huddle.Skip(); if (AtBreak) AfterBreak(); Paused = false; break;
                 case "timeout": r = Sim.CallTimeout(); if (r.ok) { Sideline.Signal(me, Gesture.Palms, Play, 1.5f); Post(true); } break;

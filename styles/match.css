@@ -337,3 +337,20 @@
 .sh-grip.r { right: -3.4%; }
 .sh-grip::after { content: ''; position: absolute; left: 20%; right: 20%; top: 18%; bottom: 18%; background: repeating-linear-gradient(180deg, transparent 0 22%, rgba(0, 0, 0, 0.14) 22% 25%); border-radius: inherit; }
 #match-view.fancam #mv-left, #match-view.fancam #mv-right, #match-view.fancam #mv-bottom, #match-view.fancam #mv-line, #match-view.fancam #mv-top { opacity: 0; transition: opacity 0.2s; }
+
+/* The pregame plays out in the arena; these are broadcast captions over it, low on the screen. */
+.sh-broadcast { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 62%, rgba(0, 0, 0, 0.45)); }
+.sh-broadcast .sh-foot { pointer-events: auto; }
+.sh-third { position: absolute; left: 40px; bottom: 88px; max-width: min(760px, 70vw); padding: 12px 20px 14px; border-radius: 10px; background: rgba(6, 8, 14, 0.82); border-left: 6px solid var(--c1); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); animation: sh-slide 0.45s cubic-bezier(.2, .9, .3, 1.1) both; }
+.sh-third h2 { margin: 2px 0 0; font: 800 clamp(24px, 3vw, 40px)/1 'Barlow Condensed', sans-serif; text-transform: uppercase; color: #fff; }
+.sh-third h2 b { color: color-mix(in oklab, var(--c2) 60%, var(--c1)); margin-right: 6px; }
+.sh-third p { margin: 6px 0 0; color: #d6deeb; font-size: 15px; }
+.sh-third .sh-kicker { margin: 0; font-size: 13px; }
+.sh-third.starter { display: flex; align-items: center; gap: 16px; }
+.sh-chip { position: relative; flex: 0 0 auto; width: 84px; height: 84px; border-radius: 50%; overflow: hidden; border: 3px solid var(--c2); background: var(--c1); }
+.sh-chip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sh-third .sh-ritual { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-size: 14px; }
+.sh-five { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+.sh-five span { display: grid; grid-template-columns: auto auto; column-gap: 6px; font: 700 18px 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.sh-five b { color: #9fb0ca; }
+.sh-five em { grid-column: 1 / -1; font: 500 11px 'Inter', sans-serif; color: #9fb0ca; font-style: normal; }
