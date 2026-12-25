@@ -7,6 +7,7 @@
   // so the game only ever holds one extra graphics context.
 
   let studio = null;
+  GM.figure.pixel = { value: 0.001 };
   // One material for every graphics program in use. While these exist, the next player's are ready at once.
   const kept = new Set();
 
@@ -18,7 +19,7 @@
     renderer.debug.checkShaderErrors = !!GM.figure.checkShaders; // asking holds up the page until the program is built
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = T.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.16;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
     const scene = new T.Scene();
@@ -39,7 +40,7 @@
     panel(10, 10, 0, -6, 0, 0.18, '#b98a58');
     const pmrem = new T.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(room, 0.03).texture;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = 0.42;
     pmrem.dispose();
 
     const lamp = (tint, power, x, y, z) => {
@@ -48,16 +49,16 @@
       scene.add(l, l.target);
       return l;
     };
-    const key = lamp('#fff6ea', 2.45, -1.5, 1.7, 2.6);
+    const key = lamp('#fff4e6', 2.5, -1.9, 2.1, 2.2);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.radius = 3.5;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.004;
+    key.shadow.bias = -0.0006;
+    key.shadow.normalBias = 0.016;
     const fill = lamp('#dce7ff', 0.5, 2.2, 0.5, 2);
     const rimA = lamp('#ffffff', 2.6, 2.4, 1.6, -2.2);
     const rimB = lamp('#ffffff', 1.5, -2.6, 1.2, -2);
-    const lamps = [[key, [-1.5, 1.7, 2.6]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
+    const lamps = [[key, [-1.9, 2.1, 2.2]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
     const about = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
     const card = about ? renderer.getContext().getParameter(about.UNMASKED_RENDERER_WEBGL) : '';
     // With no graphics card the processor does the drawing, about fifty times slower. Everyone then holds still in smaller pictures.
@@ -98,9 +99,10 @@
     // The canvas only ever grows, because resizing it for every picture is slow. The picture is its bottom left corner.
     if (canvas.width < width || canvas.height < height) renderer.setSize(Math.max(canvas.width, width), Math.max(canvas.height, height), false);
     renderer.setViewport(0, 0, width, height);
-    renderer.setScissor(0, 0, width, height);
+    renderer.setScissor(0, 0, width + 8, height + 8); // wipes a little past the picture, or the last one shows along the edges when this one is scaled
     renderer.setScissorTest(true);
     camera.aspect = width / height;
+    GM.figure.pixel.value = tall / height;
     camera.fov = 20;
     const away = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
     camera.near = Math.max(0.1, away - 1.5);
@@ -141,8 +143,9 @@
     const head = new T.Vector3().setFromMatrixPosition(figure.bones.Head.matrixWorld);
     if (kind === 'full') return { centre: [0, figure.look.heightCm / 200 - 0.01, 0], tall: figure.look.heightCm / 100 * 1.09 };
     // Wide enough for his shoulders, with room above for the tallest hair.
-    const tall = Math.max(0.54, 2 * (new T.Vector3().setFromMatrixPosition(figure.bones.ArmL.matrixWorld).x + 0.085));
-    return { centre: [head.x, head.y + 0.232 - tall / 2, head.z], tall };
+    const [left, right] = ['ArmL', 'ArmR'].map(n => new T.Vector3().setFromMatrixPosition(figure.bones[n].matrixWorld));
+    const tall = Math.max(0.54, left.x - right.x + 0.17);
+    return { centre: [(head.x + (left.x + right.x) / 2) / 2, head.y + 0.232 - tall / 2, head.z], tall };
   }
 
   Object.assign(GM.figure, { canDraw, ready, shoot, framing, rest, kept });

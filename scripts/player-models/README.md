@@ -5,20 +5,23 @@
 
 ## Rebuilding the files
 
-You only need this to change the body, the uniform or the skins. It takes about ten seconds.
+You only need this to change the body, the uniform or the skins. It takes about a minute and a half, most of it for the cloth.
 
     pip install numpy scipy pillow trimesh embreex
     python3 build_players.py <MakeHuman 1.2.0 data folder> ../../data/players
 
 Then raise `EDITION` in `src/figure/photos.js`, or the game keeps showing the pictures it already took.
 
+- `build_players.py`: puts it all together.
+- `drape.py`: hangs the jersey and the shorts on the body as real cloth, so they fold where cloth would.
+- `shoes.py`: draws the basketball shoes, laces and all.
 - `genes.json`: what each build, face gene, sign of age and mood is mixed from.
 - `players.bin`: `BMPLAY1`, the length of a JSON header, the header, then the numbers it points to.
 - `textures/`: skins stored as the difference from the man's own tone, so one set fits every tone.
 
 ## Source and licence
 
-Body, face shapes, skins, eyes, brows, lashes, hair cards and shoes come from the MakeHuman community release 1.2.0.
+Body, face shapes, skins, eyes, brows, lashes, hair cards and socks come from the MakeHuman community release 1.2.0.
 Every asset used here was released as CC0 in September 2020 (the notice is at the top of each `.mhclo` and `.mhmat` file).
-The jersey, shorts, short hair, beards, braids, locs and headband are made by this script and by `src/figure/`.
+The jersey, shorts, shoes, short hair, beards, braids, locs and headband are made by this script and by `src/figure/`.
 https://static.makehumancommunity.org/about/license.html
