@@ -638,7 +638,7 @@
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
-        <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide panels' : 'Show panels'}</button>
+        <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'} panels</button>
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
@@ -666,7 +666,12 @@
     };
     [0, 1].forEach(i => {
       set(`mv-score${i}`, live ? frame.score[i] : 0);
-      set(`mv-meta${i}`, `${snap[i].fouls >= 5 ? 'Bonus against' : `Fouls ${snap[i].fouls}`} · TO ${snap[i].timeouts}`);
+      set(`mv-meta${i}`, `Fouls ${snap[i].fouls} · TO ${snap[i].timeouts}`);
+      const meta = el(`mv-meta${i}`);
+      if (meta) {
+        meta.classList.toggle('bonus', snap[i].fouls >= 5);
+        meta.title = snap[i].fouls >= 5 ? 'In the penalty: every foul sends the other team to the line' : '';
+      }
     });
     set('mv-q', GM.match.periodName(live ? frame.q : 1));
     set('mv-time', clockText(live ? frame.clock : m.clock));
