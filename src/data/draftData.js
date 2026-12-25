@@ -4,33 +4,53 @@
   GM.data = GM.data || {};
 
   const DRAFT = {
-    ROUNDS: 3,
-    CLASS_SIZE: 40,
-    LOTTERY_ODDS: [40, 30, 20, 10],
-    LOTTERY_DRAWS: 2,
-    WORKOUTS: 6,
+    ROUNDS: 2,
+    CLASS_SIZE: 84,
+    WORKOUTS: 10,
     FUTURE_YEARS: 3,
     UNDRAFTED_SLOTS: 3,
     AI_UNDRAFTED_SLOTS: 2,
-    HISTORY_YEARS: 12
+    HISTORY_YEARS: 12,
+    // From this media rank down a prospect may agree to go undrafted.
+    LATE_RANK: 41
+  };
+
+  /**
+   * The NBA's lottery from the 2027 draft on. Every club that misses the first round is in it, and so are the two that lose the 7 against 8 games.
+   * Clubs that miss the play-in as well hold the most balls, except the three worst, who hold fewer but cannot fall far.
+   */
+  const LOTTERY = {
+    PLAYOFF_CLUBS: 14,
+    BALLS: { out: 3, worst: 2, playIn: 2, seventhGame: 1 },
+    WORST: 3,
+    // The worst clubs pick this many places before the end of the lottery at the latest.
+    FLOOR_FROM_END: 4,
+    TOP: 5,
+    // Balls and draws for a league without conferences.
+    SMALL: { balls: [4, 3, 2, 1], draws: 2 }
   };
 
   /**
    * How a prospect's career can top out, by where the media rank them before the draft.
-   * All-Star rates follow the real NBA pattern: about half of top-three picks, a fifth of picks four to ten,
-   * a tenth of the teens and a twentieth of the twenties. Undrafted players still make it now and then.
+   * A star is rated 89 or more, which about 25 players in a league of 30 clubs are. As in the NBA, a good third of the
+   * top three picks get there, far fewer after that, and undrafted players still make it now and then.
+   * These rates decide how strong the whole league is ten years on, so simulate a dozen seasons after changing them.
    */
   const DRAFT_OUTCOMES = [
-    { upTo: 3, star: 0.22, starter: 0.38, rotation: 0.24 },
-    { upTo: 8, star: 0.1, starter: 0.26, rotation: 0.33 },
-    { upTo: 16, star: 0.06, starter: 0.2, rotation: 0.34 },
-    { upTo: 24, star: 0.05, starter: 0.19, rotation: 0.3 },
-    { upTo: 99, star: 0.025, starter: 0.12, rotation: 0.24 }
+    { upTo: 3, star: 0.36, starter: 0.38, rotation: 0.18 },
+    { upTo: 10, star: 0.09, starter: 0.29, rotation: 0.36 },
+    { upTo: 20, star: 0.04, starter: 0.17, rotation: 0.4 },
+    { upTo: 30, star: 0.02, starter: 0.13, rotation: 0.4 },
+    { upTo: 45, star: 0.02, starter: 0.15, rotation: 0.35 },
+    { upTo: 60, star: 0.016, starter: 0.12, rotation: 0.3 },
+    { upTo: 99, star: 0.01, starter: 0.07, rotation: 0.22 }
   ];
 
-  // Highest rating each outcome can reach.
+  // Highest rating each outcome can reach. A star is either Franchise (90 or better) or Elite.
+  const FRANCHISE_SHARE = { top: 0.6, upTo: 3, rest: 0.45 };
   const DRAFT_CEILINGS = {
-    star: [89, 97],
+    franchise: [90, 97],
+    elite: [87, 89],
     starter: [82, 88],
     rotation: [75, 80],
     fringe: [66, 74]
@@ -54,5 +74,5 @@
     gone: 'Out of the league'
   };
 
-  Object.assign(GM.data, { DRAFT, DRAFT_OUTCOMES, DRAFT_CEILINGS, DRAFT_STAGES, OUTCOME_LABELS });
+  Object.assign(GM.data, { DRAFT, LOTTERY, DRAFT_OUTCOMES, FRANCHISE_SHARE, DRAFT_CEILINGS, DRAFT_STAGES, OUTCOME_LABELS });
 })(window.GM = window.GM || {});

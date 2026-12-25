@@ -5,11 +5,18 @@
   GM.tabs = GM.tabs || {};
 
   function profileTab(state) {
-    const { card, button, row, meter, statBand, field, input, select, empty, attr } = GM.ui;
+    const { card, button, row, meter, statBand, empty, attr } = GM.ui;
     const m = state.manager;
     const { MANAGER_ATTRS, MANAGER_BACKGROUNDS } = GM.data;
-    const started = m.record.seasons > 0 || state.gamesPlayed > 0;
+    const me = GM.core.coachPerson(state);
+    const name = m.name === 'You' ? 'Your coach' : GM.core.escapeHtml(m.name);
+    const club = me.teamId ? GM.core.getUserTeam().name : 'Between jobs';
     return `
+      <section class="me" style="${GM.ui.clubVars(me.teamId)}">
+        <span class="me-face">${GM.ui.portrait(me)}</span>
+        <div><h3>${name}</h3><p>${club}, age ${m.age}, ${MANAGER_BACKGROUNDS[m.background].label.toLowerCase()}</p></div>
+        ${button('Change your coach', 'GM.front.openCoach(true)', 'primary')}
+      </section>
       ${statBand([
         [m.reputation, 'Reputation'],
         [`${m.record.w}-${m.record.l}`, 'Record, completed seasons'],
@@ -17,20 +24,12 @@
         [m.points, 'Attribute points to spend']
       ])}
       <div class="split top">
-        ${card(GM.core.escapeHtml(m.name), Object.entries(MANAGER_ATTRS).map(([key, a]) => `
+        ${card('Attributes', Object.entries(MANAGER_ATTRS).map(([key, a]) => `
           <div class="gauge">
             <span><b>${a.label}</b><small class="under">${a.effect}</small></span><span class="person">${attr(GM.core.traitRating(m.attrs[key]))}${m.points ? button('Improve', `GM.actions.spendManagerPoint('${key}')`, 'primary') : ''}</span>
             ${meter(GM.core.traitRating(m.attrs[key]))}
-          </div>`).join(''), `<span>${MANAGER_BACKGROUNDS[m.background].label}</span>`)}
+          </div>`).join(''), `<span>${m.points} point${m.points === 1 ? '' : 's'} to spend</span>`)}
         <div class="stack">
-          ${started ? '' : card('Set up your GM', `
-            <div class="fields">
-              ${field('Name', input('manager-name', m.name, 'type="text" maxlength="40"'))}
-              ${field('Background', select(Object.entries(MANAGER_BACKGROUNDS).map(([id, b]) => [id, b.label]), m.background, '', 'id="manager-bg"'))}
-            </div>
-            ${button('Save profile', 'GM.actions.saveManager()', 'primary')}
-            <p class="note">You can change this until the first game.</p>
-          `)}
           ${card('Development', m.courseDays ? row('Executive course in progress', `${m.courseDays} day${m.courseDays === 1 ? '' : 's'} left`) : `<p class="note">A 40-day course earns 2 attribute points. The club pays $1M.</p>${button('Ask for a course', 'GM.actions.startManagerCourse()', 'primary')}`)}
           ${card('Honours', m.honours.map(h => row(h)).join('') || empty('None yet.'))}
         </div>

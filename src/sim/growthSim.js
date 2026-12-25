@@ -69,6 +69,26 @@
     return cut;
   }
 
+  /** Working with a player every day shows the staff what the player can become. A full season covers about half of it. */
+  function studyOwnPlayers(state) {
+    const coach = teamOf(state, state.userTeamId)?.staff?.headCoach?.rating || 78;
+    const gain = 0.35 + (coach - 60) * 0.01;
+    state.players.forEach(p => {
+      if (p.teamId !== state.userTeamId || p.age >= 30) return;
+      const before = GM.potential.knowledge(state, p);
+      if (before >= 100 || GM.potential.learn(state, p, gain) < 100 || p.age > 25) return;
+      const r = GM.potential.read(state, p);
+      if (Math.abs(r.gap) < 4) return;
+      GM.core.pushInbox({
+        category: 'draft',
+        title: r.gap > 0 ? `${p.name} can be better than anyone thought` : `Your coaches have a clear view of ${p.name}`,
+        body: `After months of working together the staff are certain: ${GM.potential.say(state, p)}. Everyone else expects ${r.media.label}.`,
+        entityType: 'player',
+        entityId: p.id
+      });
+    });
+  }
+
   function originOf(p) {
     const d = p.draft;
     if (!d) return '';
@@ -88,7 +108,7 @@
       GM.core.pushInbox({
         category: 'draft',
         title: arrived && isLongShot(p) ? `${p.name}, ${originOf(p)}, now looks like a starter` : `${p.name} has taken a leap`,
-        body: `Up ${gain} to ${p.overall}. Staff now project ${p.pa}.${p.league === 'GLEAGUE' && p.overall >= 74 ? ' The G League has little left to teach this player.' : ''}`,
+        body: `Up ${gain} to ${p.overall}. Staff now see ${GM.potential.say(state, p)}.${p.league === 'GLEAGUE' && p.overall >= 74 ? ' The G League has little left to teach this player.' : ''}`,
         entityType: 'player',
         entityId: p.id
       });
@@ -109,7 +129,7 @@
       const cut = cool(p);
       if (cut && p.teamId === state.userTeamId && !p.arc.cooled) {
         p.arc.cooled = true;
-        GM.core.pushInbox({ category: 'draft', title: `Staff lower their hopes for ${p.name}`, body: `The progress has not come. They now project ${p.pa}.`, entityType: 'player', entityId: p.id });
+        GM.core.pushInbox({ category: 'draft', title: `Staff lower their hopes for ${p.name}`, body: `The progress has not come. They now see ${GM.potential.say(state, p)}.`, entityType: 'player', entityId: p.id });
       }
     });
   }
@@ -179,11 +199,12 @@
     const notices = coachNotices(state, p);
     let status = 'Developing';
     let tone = 'slate';
-    if (!arc || arc.ceiling - p.overall < 2) [status, tone] = p.overall >= p.pa ? ['Near full potential', 'slate'] : ['Steady', 'slate'];
-    else if (arc.log.some(l => l.season >= state.season - 1)) [status, tone] = ['Breaking out', 'good'];
+    const sure = GM.potential.read(state, p).level >= 3;
+    if (sure && (!arc || arc.ceiling - p.overall < 2)) [status, tone] = p.overall >= p.pa ? ['Near full potential', 'slate'] : ['Steady', 'slate'];
+    else if (arc?.log.some(l => l.season >= state.season - 1)) [status, tone] = ['Breaking out', 'good'];
     else if (notices && hidden >= 4) [status, tone] = ['More to come', 'good'];
-    else if (notices && hidden <= -4 && p.age >= arc.ready) [status, tone] = ['Stalling', 'warn'];
-    else if (p.age < arc.ready) [status, tone] = ['Still raw', 'info'];
+    else if (arc && notices && hidden <= -4 && p.age >= arc.ready) [status, tone] = ['Stalling', 'warn'];
+    else if (arc ? p.age < arc.ready : p.age <= 21) [status, tone] = ['Still raw', 'info'];
     let advice = 'On track. Keep it up.';
     if (p.league === 'GLEAGUE' && p.overall >= 76) advice = 'Too good for the G League. Call this player up and give out real minutes.';
     else if (p.league === 'NBA' && !p.gp) advice = p.overall >= 74 ? 'Good enough for real minutes this season.' : 'Would learn more in the G League than on the bench.';
@@ -196,7 +217,8 @@
 
   /** Players who were already in the league get a draft past, and a few G League players hide more than anyone expects. */
   function ensureOrigins(state) {
-    const PICKS = 24;
+    const ROUND = state.teams.length;
+    const PICKS = ROUND * GM.data.DRAFT.ROUNDS;
     const taken = new Set(state.players.filter(p => p.draft && p.draft.no).map(p => `${p.draft.year}:${p.draft.no}`));
     // The nearest pick to `no` that nobody else holds from that year.
     const freePick = (year, no) => {
@@ -213,11 +235,11 @@
       const years = Math.max(1, Math.floor(p.age) - 18 - Math.floor(roll('entry') * 4));
       const year = state.year - years;
       const likely = clamp((88 - (p.pa || p.overall)) / 14, 0, 1);
-      const slot = Math.max(1, Math.round(1 + likely * 22 + (roll('slot') - 0.5) * 14));
+      const slot = Math.max(1, Math.round(1 + likely * PICKS * 0.92 + (roll('slot') - 0.5) * PICKS * 0.58));
       // Picks from drafts held in this career belong to the players who were picked there.
       const no = slot > PICKS || years < state.season ? null : freePick(year, slot);
       if (no) taken.add(`${year}:${no}`);
-      p.draft = { year, no, round: no && Math.ceil(no / 8), undrafted: !no, teamId: null };
+      p.draft = { year, no, round: no && Math.ceil(no / ROUND), undrafted: !no, teamId: null };
       // Nobody was at a club before the draft that brought him in.
       if (p.joinedSeason != null) p.joinedSeason = Math.max(p.joinedSeason, state.season - years + 1);
       if (p.league === 'GLEAGUE' && p.age <= 23 && roll('gem') < HIDDEN_GEM_SHARE) {
@@ -254,6 +276,7 @@
     leapChance,
     reviewGrowth,
     runGrowthDay,
+    studyOwnPlayers,
     trimAiRosters,
     releaseYoungster,
     outlook,

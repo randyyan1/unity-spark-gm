@@ -76,6 +76,7 @@
       pos: value('search-pos'),
       style: value('search-style'),
       skill: value('search-skill'),
+      potential: value('search-potential'),
       status: value('search-status'),
       minOvr: value('search-ovr'),
       maxAge: value('search-age'),
@@ -181,11 +182,6 @@
   };
 
   // Career
-  function saveManager() {
-    GM.sim.setupManager(value('manager-name'), value('manager-bg'));
-    report({ message: 'Profile saved.' });
-  }
-
   const spendManagerPoint = key => report(GM.sim.spendPoint(key));
   const startManagerCourse = () => report(GM.sim.startManagerCourse());
 
@@ -249,7 +245,6 @@
     setTicketPrice,
     applyOpponentPlan,
     makeTeamPromise,
-    saveManager,
     spendManagerPoint,
     startManagerCourse,
     openJobInterview,

@@ -66,6 +66,7 @@
     FIRST_YEAR,
     CBA,
     PHASES,
+    VERSION: '0.1.0',
     OWNER_ARCHETYPES,
     ARCHETYPES,
     OFFENSE_SETS,
