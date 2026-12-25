@@ -92,16 +92,19 @@
     }
   }
 
-  /** Points, rebounds and assists since the last snapshot, for monthly awards. */
+  /** Points, rebounds and assists since the last snapshot decide the monthly award, one for each conference. */
   function monthlyAward(state) {
-    const best = eligible(state, 5).map(p => {
+    const ranked = eligible(state, 5).map(p => {
       const from = p.monthMark || { pts: 0, reb: 0, ast: 0, gp: 0 };
       const gp = Math.max(1, p.gp - from.gp);
       const line = { pts: (p.pts - from.pts) / gp, reb: (p.reb - from.reb) / gp, ast: (p.ast - from.ast) / gp };
       return { p, line, score: line.pts + line.reb * 0.8 + line.ast * 1.1 + (p.form || 74) * 0.05 };
-    }).sort((a, b) => b.score - a.score)[0];
+    }).sort((a, b) => b.score - a.score);
     state.players.forEach(p => { p.monthMark = { pts: p.pts || 0, reb: p.reb || 0, ast: p.ast || 0, gp: p.gp || 0 }; });
-    if (best) giveAward(state, 'Player of the Month', best.p, `${best.line.pts.toFixed(1)} points, ${best.line.reb.toFixed(1)} rebounds and ${best.line.ast.toFixed(1)} assists a game.`);
+    (GM.core.hasConferences(state) ? GM.core.CONFERENCES : ['']).forEach(conf => {
+      const best = ranked.find(x => !conf || state.teams.find(t => t.id === x.p.teamId).conf === conf);
+      if (best) giveAward(state, `Player of the Month${conf ? ` (${conf})` : ''}`, best.p, `${best.line.pts.toFixed(1)} points, ${best.line.reb.toFixed(1)} rebounds and ${best.line.ast.toFixed(1)} assists a game.`);
+    });
   }
 
   function seasonAwards(state) {

@@ -143,6 +143,8 @@
     const tips = [];
     const add = (from, text, label, call) => tips.push({ from, text, label, call });
 
+    const gap = GM.sim.squadGap(GM.core.getState());
+    if (gap) add(s.scoutLead.name, `We only have ${roster.length} players. If you don't sign ${gap} more, we play the next game with fill-ins.`, 'Sign free agents', "GM.actions.setTab('foTab', 'contracts', 'frontoffice')");
     const tired = roster.filter(p => !p.injury && p.fitness < 66);
     if (tired.length >= 2) add(s.trainer.name, `${tired.slice(0, 3).map(p => p.name).join(', ')} are running low. A lighter week would cut injury risk.`, 'Switch to a lighter week', "GM.actions.applyTrainingTemplate('recovery')");
     const known = GM.sim.familiarityOf(team);
@@ -152,7 +154,7 @@
     const bench = roster.slice(5).find(p => (p.form || 74) >= 82 && (p.avgMin || 0) < 20);
     if (bench) add(s.headCoach.name, `${bench.name} is in great form and only playing ${Math.round(bench.avgMin || 0)} minutes.`, 'Review minutes', "GM.actions.setNav('tactics')");
     const thin = ['PG', 'SG', 'SF', 'PF', 'C'].find(pos => roster.filter(p => p.pos === pos).length < 2);
-    if (thin) add(s.scoutLead.name, `We are thin at ${thin}. I can ask other clubs who might fit.`, 'Advertise the need', "GM.actions.setTab('scoutTab', 'requirements', 'scouting')");
+    if (thin && !gap) add(s.scoutLead.name, `We are thin at ${thin}. I can ask other clubs who might fit.`, 'Advertise the need', "GM.actions.setTab('scoutTab', 'requirements', 'scouting')");
     const unhappy = roster.filter(p => p.morale < 58)[0];
     if (unhappy) add(s.assistant.name, `${unhappy.name} is ${GM.sim.happinessLabel(unhappy).toLowerCase()} and it could spread.`, 'Open the dressing room', "GM.actions.setTab('staffTab', 'room', 'staff')");
     const youngsters = roster.filter(p => p.age <= 22 && (p.avgMin || 0) < 8);

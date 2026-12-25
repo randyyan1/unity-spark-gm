@@ -39,7 +39,8 @@
     age = 24,
     baseOvr = 78,
     nationality = 'USA',
-    isProspect = false
+    isProspect = false,
+    teammates = []
   }) {
     const { nextId, clamp, randName, sampleHeightCm } = GM.core;
 
@@ -55,7 +56,7 @@
 
     const player = {
       id: nextId(),
-      name: randName(nationality),
+      name: randName(nationality, teammates),
       pos,
       archetype,
       age,
