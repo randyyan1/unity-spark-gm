@@ -18,12 +18,12 @@
   const BONUS = 5;
 
   const PLAYS = {
-    auto: { label: 'Auto', hint: 'Run the called offence' },
+    auto: { label: 'Auto', hint: 'Run the called offense' },
     pnr: { label: 'Pick & Roll', hint: 'Your ball handler off a big screen' },
     iso: { label: 'Isolation', hint: 'Clear out for one player' },
     post: { label: 'Post Up', hint: 'Feed a big on the block' },
     three: { label: 'Spot-Up 3', hint: 'Screen a shooter open' },
-    cut: { label: 'Backdoor Cut', hint: 'Punish tight or pressing defences' }
+    cut: { label: 'Backdoor Cut', hint: 'Punish tight or pressing defenses' }
   };
 
   const SHOUTS = {
@@ -34,10 +34,10 @@
   };
 
   const TALKS = {
-    calm: { label: 'Trust the plan', text: 'Stay with what we worked on. The shots will come.' },
-    fire: { label: 'Light a fire', text: 'That is not good enough. I want to see some fight.' },
-    praise: { label: 'Praise them', text: 'Great work. Keep doing exactly that.' },
-    focus: { label: 'Lock in on defence', text: 'Get stops. Everything starts at that end.' }
+    calm: { label: 'Trust the plan', pre: 'You know the plan and you have put in the work. Go and play.', text: 'Stay with what we worked on. The shots will come.' },
+    fire: { label: 'Light a fire', pre: 'They think they can push you around. Hit them first.', text: 'That is not good enough. I want to see some fight.' },
+    praise: { label: 'Praise them', pre: 'I would not swap this group for anyone. Enjoy it out there.', text: 'Great work. Keep doing exactly that.' },
+    focus: { label: 'Lock in on defense', pre: 'First five possessions, five stops. Set the tone.', text: 'Get stops. Everything starts at that end.' }
   };
 
   // Shot mix by zone: rim, mid, three.
@@ -102,20 +102,13 @@
       const available = getTeamPlayers(teamId, 'NBA').filter(p => !p.injury);
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
-      const numbers = new Set();
-      // Shirt numbers are kept on the player and are already unique at a club; a borrowed player may still clash.
-      const jersey = p => {
-        let n = p.number || 0;
-        while (numbers.has(n)) n = (n + 1) % 56;
-        numbers.add(n);
-        return n;
-      };
+      const numbers = jerseys(available);
       available.forEach(p => {
         players[p.id] = {
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: jersey(p),
+          number: numbers[p.id],
           pos: p.pos,
           heightCm: p.heightCm || 200,
           overall: p.overall,
@@ -1099,5 +1092,20 @@
     return q <= 4 ? `Q${q}` : q === 5 ? 'OT' : `OT${q - 4}`;
   }
 
-  Object.assign(GM.match, { createMatch, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
+  /** The shirt number of everyone in a squad. Their own if it is free (a borrowed player may clash), otherwise the next one. */
+  function jerseys(players) {
+    const numbers = {};
+    const taken = new Set();
+    const give = (p, n) => {
+      while (taken.has(n)) n = (n + 1) % 56;
+      taken.add(n);
+      numbers[p.id] = n;
+    };
+    const own = p => p.number != null;
+    players.filter(own).forEach(p => give(p, p.number));
+    players.filter(p => !own(p)).forEach(p => give(p, [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56));
+    return numbers;
+  }
+
+  Object.assign(GM.match, { createMatch, jerseys, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
 })(window.GM = window.GM || {});

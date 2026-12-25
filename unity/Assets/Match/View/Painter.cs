@@ -1,0 +1,386 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using N = System.Numerics;
+
+namespace Bm.Match.View
+{
+    /// <summary>
+    /// Draws a Show. Skinning, shadows, floor reflections and tone mapping all happen in the match's own shaders,
+    /// so a frame is about sixty draws and no full-screen passes, which is what a laptop's built-in graphics can hold.
+    /// </summary>
+    public sealed class Painter
+    {
+        const int ShadowSize = 1536;
+        static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
+            trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
+            kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
+            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
+
+        sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
+        bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
+
+        readonly Show show;
+        readonly BodyData data;
+        readonly Letters letters;
+        readonly Camera camera;
+        readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
+        readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
+        readonly Dictionary<Actor, Dressed> wardrobe = new Dictionary<Actor, Dressed>();
+        readonly List<Object> made = new List<Object>();
+        readonly N.Vector4[] rows = new N.Vector4[69];
+        readonly Vector4[] matrix = new Vector4[69];
+
+        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, paint, sign, label;
+        readonly Mesh setMesh, glassMesh, courtMesh, paintMesh, crowdMesh, ballMesh, boardMesh;
+        Mesh netMesh, scoreMesh, stoolMesh, labelMesh;
+        readonly Shape scratch = new Shape();
+        readonly RenderTexture shadowMap;
+        readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
+        string scored = "";
+        int stools = -1;
+        bool netDrawn;
+        /// <summary>2 is everything, 1 drops half the crowd, 0 also drops reflections.</summary>
+        public int Quality = 2;
+
+        public Painter(Show show, BodyData data, Letters letters, Camera camera)
+        {
+            this.show = show;
+            this.data = data;
+            this.letters = letters;
+            this.camera = camera;
+            Material Make(string shader, int queue) { var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = queue }; made.Add(m); return m; }
+            mirror = Make("Person", 1900);
+            hairMirror = Make("Hair", 1901);
+            person = Make("Person", 2000);
+            hair = Make("Hair", 2010);
+            set = Make("Set", 2020);
+            crowd = Make("Crowd", 2030);
+            floor = Make("Floor", 2900);
+            paint = Make("Sign", 2950);
+            sign = Make("Sign", 2960);
+            glass = Make("Glass", 2980);
+            label = Make("Sign", 3000);
+            shadow = Make("PersonShadow", 2000);
+
+            var atlas = new Texture2D(letters.Width, letters.Height, TextureFormat.R8, true, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            atlas.SetPixelData(letters.Pixels, 0);
+            atlas.Apply(true, true);
+            made.Add(atlas);
+            foreach (var m in new[] { paint, sign, label }) m.SetTexture("_Letters", atlas);
+            paint.SetVector(signMode, new Vector4(1, 1, 1, 0));
+            sign.SetVector(signMode, new Vector4(1.1f, 0, 1, 0));
+            label.SetVector(signMode, new Vector4(1, 0, 1, 0));
+            crowd.SetTexture("_CrowdTex", Picture("crowd"));
+            floor.SetTexture("_WoodTex", Picture("wood"));
+            floor.SetTexture("_CourtTex", PaintCourt());
+            foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
+            var a = show.Arena;
+            var spec = show.Sim.Sides[0].Spec;
+            Shader.SetGlobalVector("_TeamA", Convert.V4(Shape.Rgb(spec.primary)));
+            Shader.SetGlobalVector("_TeamB", Convert.V4(Shape.Rgb(spec.secondary)));
+
+            setMesh = Keep(Convert.Fill(null, a.Set));
+            glassMesh = Keep(Convert.Fill(null, a.Glass));
+            courtMesh = Keep(Convert.Fill(null, a.Court));
+            paintMesh = Keep(Convert.Fill(null, a.Paint));
+            crowdMesh = Keep(Convert.Crowd(a.Fans));
+            ballMesh = Keep(Ball());
+            scratch.Clear();
+            scratch.Box(N.Vector3.Zero, new N.Vector3(0.24f, 0.012f, 0.34f), new N.Vector3(0.75f, 0.52f, 0.3f), 0.35f);
+            scratch.Box(new N.Vector3(0, 0.008f, 0), new N.Vector3(0.2f, 0.004f, 0.005f), new N.Vector3(0.9f), 0.35f);
+            scratch.Box(new N.Vector3(0, 0.008f, 0.13f), new N.Vector3(0.08f, 0.004f, 0.06f), new N.Vector3(0.1f, 0.25f, 0.6f), 0.35f);
+            scratch.Box(new N.Vector3(0, 0.008f, -0.13f), new N.Vector3(0.08f, 0.004f, 0.06f), new N.Vector3(0.1f, 0.25f, 0.6f), 0.35f);
+            boardMesh = Keep(Convert.Fill(null, scratch));
+
+            var format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat) ? RenderTextureFormat.RFloat : RenderTextureFormat.RHalf;
+            shadowMap = new RenderTexture(ShadowSize, ShadowSize, 24, format, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Bm shadows" };
+            shadowMap.Create();
+            Shader.SetGlobalTexture("_BmShadowTex", shadowMap);
+        }
+
+        T Keep<T>(T thing) where T : Object { made.Add(thing); return thing; }
+
+        Texture2D Picture(string name)
+        {
+            if (!pictures.TryGetValue(name, out var t)) pictures[name] = t = Resources.Load<Texture2D>("Textures/" + name);
+            return t;
+        }
+
+        RenderTexture PaintCourt()
+        {
+            var rt = Keep(new RenderTexture(2048, 1084, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { useMipMap = true, autoGenerateMips = false, anisoLevel = 8, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear });
+            var m = Keep(new Material(Resources.Load<Shader>("Shaders/Court")));
+            m.SetVector("_CourtSize", new Vector4(Arena.Painted.X, Arena.Painted.Y, 0, 0));
+            m.SetVector("_PaintKey", Convert.V4(show.Arena.KeyPaint));
+            m.SetVector("_PaintLine", new Vector4(0.85f, 0.85f, 0.85f, 1));
+            m.SetVector("_PaintApron", Convert.V4(show.Arena.ApronPaint));
+            m.SetVector("_PaintLogo", Convert.V4(show.Arena.LogoPaint));
+            Graphics.Blit(null, rt, m);
+            rt.GenerateMips();
+            return rt;
+        }
+
+        static Mesh Ball()
+        {
+            var s = new Shape();
+            const int n = 20;
+            for (int i = 0; i <= n; i++)
+                for (int j = 0; j <= n; j++)
+                {
+                    float a = i * Mathf.PI / n, b = j * 2 * Mathf.PI / n;
+                    var d = new N.Vector3(Mathf.Sin(a) * Mathf.Cos(b), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(b));
+                    // Seams: two rings and the curved pair.
+                    float seam = Mathf.Min(Mathf.Min(Mathf.Abs(d.Y), Mathf.Abs(d.X)), Mathf.Abs(Mathf.Abs(d.Z) - 0.62f - 0.25f * d.Y * d.Y));
+                    s.P.Add(d * 0.121f);
+                    s.N.Add(d);
+                    s.Uv.Add(new N.Vector2(0.72f, 0));
+                    var c = seam < 0.03f ? new N.Vector3(0.03f, 0.015f, 0.01f) : new N.Vector3(0.62f, 0.17f, 0.035f);
+                    s.Col.Add(new N.Vector4(c, 1));
+                    if (i == n || j == n) continue;
+                    int k = i * (n + 1) + j;
+                    s.T.AddRange(new[] { k, k + 1, k + n + 2, k, k + n + 2, k + n + 1 });
+                }
+            return Convert.Fill(null, s);
+        }
+
+        // ---- people ---------------------------------------------------------------
+
+        Dressed Dress(Actor a)
+        {
+            if (wardrobe.TryGetValue(a, out var d)) return d;
+            var o = a.Outfit;
+            Mesh Get(string key, System.Func<PersonMesh> build) { if (!meshes.TryGetValue(key, out var m)) meshes[key] = m = Keep(Convert.Person(build())); return m; }
+            d = new Dressed
+            {
+                Body = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, Match.Detail.Light))) : Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
+                Hair = o.Who != null ? Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, o.Who, data.Skeleton, Match.Detail.Light))) : o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
+                Faint = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, Match.Detail.Faint))) : null,
+                Block = new MaterialPropertyBlock(),
+                Mirror = new MaterialPropertyBlock(),
+                Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
+            };
+            Texture print = Picture("suit");
+            if (o.Print != null)
+            {
+                var t = Keep(new Texture2D(Outfit.PrintSize, Outfit.PrintSize, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 });
+                t.SetPixelData(o.Print, 0);
+                t.Apply(true, true);
+                print = t;
+                o.Print = null;
+            }
+            foreach (var b in new[] { d.Block, d.Mirror })
+            {
+                b.SetVector(skinTint, Convert.V4(o.Skin));
+                b.SetVector(hairTint, Convert.V4(o.Hair));
+                b.SetVector(kit, Convert.V4(o.Kit));
+                b.SetVector(trim, Convert.V4(o.Trim));
+                b.SetVector(shoe, Convert.V4(o.Shoe));
+                b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
+                b.SetTexture(skinTex, Picture(o.SkinTex));
+                b.SetTexture(kitTex, print);
+                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : "shoes"));
+                if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
+                if (o.Who == null) continue;
+                b.SetTexture(oldTex, Picture(o.OldTex));
+                b.SetTexture(eyeTex, Picture(o.EyeTex));
+                b.SetVector(age, new Vector4(o.Age.X, o.Age.Y, o.Age.Z, o.Age.W));
+                b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
+            }
+            wardrobe[a] = d;
+            return d;
+        }
+
+        /// <summary>The detailed body and hair, once this person is big enough in the picture to need them.</summary>
+        void Detail(Actor a, Dressed d, out Mesh body, out Mesh head)
+        {
+            body = d.Body;
+            head = d.Hair;
+            var who = a.Outfit.Who;
+            if (who == null) return;
+            float seen = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 2;
+            if (seen > (Quality == 0 ? 3.5f : 5.5f)) return;     // metres from the bottom of the picture to the top, where they stand
+            if (d.NearBody == null)
+            {
+                if (tailored) return;
+                tailored = true;
+                d.NearBody = Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, Match.Detail.Full)));
+                d.NearHair = Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
+            }
+            body = d.NearBody;
+            head = d.NearHair;
+        }
+
+        readonly Plane[] sight = new Plane[6];
+        /// <summary>Whether any of this person, or their reflection in the floor, can be in the picture.</summary>
+        bool Seen(Actor a)
+        {
+            Vector3 chest = Convert.V(a.Body.Chest);
+            return GeometryUtility.TestPlanesAABB(sight, new Bounds(new Vector3(chest.x, 0, chest.z), new Vector3(3, 2 * chest.y + 3, 3)));
+        }
+
+        static readonly Bounds everywhere = new Bounds(Vector3.zero, Vector3.one * 400);
+        void Draw(Mesh mesh, Material material, MaterialPropertyBlock block = null, int part = 0) => Draw(mesh, material, Matrix4x4.identity, block, part);
+        void Draw(Mesh mesh, Material material, Matrix4x4 at, MaterialPropertyBlock block = null, int part = 0)
+        {
+            var p = new RenderParams(material) { camera = camera, matProps = block, worldBounds = everywhere, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            Graphics.RenderMesh(p, mesh, part, at);
+        }
+
+        // ---- the frame ------------------------------------------------------------
+
+        public void Frame()
+        {
+            var eye = show.Eye;
+            camera.transform.position = Convert.V(eye.At);
+            camera.transform.rotation = Quaternion.LookRotation(Convert.V(eye.Look - eye.At), Vector3.up);
+            camera.fieldOfView = eye.Fov;
+            Vector3 ball = Convert.V(show.Stage.Ball);
+            bool close = show.Huddle.Active || show.InReplay;
+            Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
+            Shadows(centre, close ? 5.5f : 10.5f);
+            Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
+
+            tailored = false;
+            GeometryUtility.CalculateFrustumPlanes(camera, sight);
+            foreach (var a in show.Actors)
+            {
+                if (!Seen(a)) continue;
+                var d = Dress(a);
+                Detail(a, d, out var body, out var head);
+                Draw(body, person, d.Block);
+                if (head != null) Draw(head, hair, d.Block);
+                if (Quality < 1 || !a.Near) continue;
+                Draw(d.Faint ?? d.Body, mirror, d.Mirror);
+                if (Quality == 2 && d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
+            }
+            Draw(setMesh, set);
+            Draw(crowdMesh, crowd, null, 0);
+            if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
+            Draw(courtMesh, floor);
+            Draw(paintMesh, paint);
+            Draw(glassMesh, glass);
+            Solid();
+            Signs();
+        }
+
+        void Shadows(Vector3 centre, float reach)
+        {
+            Vector3 key = new Vector3(-0.35f, 1, -0.42f).normalized;
+            Matrix4x4 view = Matrix4x4.TRS(centre + key * 30, Quaternion.LookRotation(-key, Vector3.forward), new Vector3(1, 1, -1)).inverse;
+            Matrix4x4 project = Matrix4x4.Ortho(-reach, reach, -reach, reach, 0, 60);
+            Matrix4x4 half = Matrix4x4.TRS(Vector3.one * 0.5f, Quaternion.identity, Vector3.one * 0.5f);
+            Shader.SetGlobalMatrix("_BmShadowMatrix", half * project * view);
+            Shader.SetGlobalVector("_BmShadowSize", new Vector4(ShadowSize, 1f / ShadowSize, 1, 0.0006f));
+            Shader.SetGlobalVector("_BmKeyDir", new Vector4(key.x, key.y, key.z, 0));
+            shadowDraws.Clear();
+            shadowDraws.SetRenderTarget(shadowMap);
+            shadowDraws.ClearRenderTarget(true, true, Color.white);
+            shadowDraws.SetViewProjectionMatrices(view, project);
+            foreach (var a in show.Actors)
+            {
+                var d = Dress(a);
+                a.Body.Rows(rows);
+                for (int i = 0; i < 69; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+                d.Look.w = a.Player == null ? 0 : 1 - a.Player.Energy / 100;
+                d.Block.SetVectorArray(bones, matrix);
+                d.Mirror.SetVectorArray(bones, matrix);
+                Vector4 cloth = Convert.V4(a.Body.Sway);
+                d.Block.SetVector(look, d.Look);
+                d.Mirror.SetVector(look, d.Look);
+                d.Block.SetVector(sway, cloth);
+                d.Mirror.SetVector(sway, cloth);
+                if (a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 3) shadowDraws.DrawMesh(d.Faint ?? d.Body, Matrix4x4.identity, shadow, 0, 0, d.Block);
+            }
+            Graphics.ExecuteCommandBuffer(shadowDraws);
+        }
+
+        /// <summary>Things that move but are not people. The set's shader works in world space, so they are placed here.</summary>
+        void Solid()
+        {
+            var turn = show.Stage.BallTurn;
+            if (!show.Huddle.Active) Draw(ballMesh, set, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one));
+            else
+            {
+                if (stools != show.Huddle.Stools.P.Count || stoolMesh == null) { stoolMesh = Convert.Fill(stoolMesh, show.Huddle.Stools); stools = show.Huddle.Stools.P.Count; }
+                Draw(stoolMesh, set);
+                var h = show.Huddle;
+                Draw(boardMesh, set, Matrix4x4.TRS(Convert.V(h.BoardAt), Quaternion.LookRotation(Convert.V(h.BoardUp), Convert.V(h.BoardFace)), Vector3.one));
+            }
+            if (!netDrawn || show.Nets[0].Moving || show.Nets[1].Moving)
+            {
+                scratch.Clear();
+                foreach (var n in show.Nets) n.Draw(scratch);
+                netMesh = Convert.Fill(netMesh, scratch);
+                netDrawn = true;
+            }
+            Draw(netMesh, glass);
+        }
+
+        void Signs()
+        {
+            var f = show.Now;
+            string shot = f.Phase == Phase.Live ? ((int)Mathf.Ceil(f.ShotClock)).ToString() : "", clock = MatchSim.ClockText(f.Clock), period = f.Q <= 4 ? "Q" + f.Q : f.Q == 5 ? "OT" : "OT" + (f.Q - 4);
+            string now = f.HomeScore + "|" + f.AwayScore + "|" + period + clock + shot;
+            if (now != scored)
+            {
+                scored = now;
+                show.Arena.Score(scratch, f.HomeScore, f.AwayScore, period, clock, shot);
+                scoreMesh = Convert.Fill(scoreMesh, scratch);
+            }
+            Draw(scoreMesh, sign);
+
+            scratch.Clear();
+            N.Vector3 right = To(camera.transform.right), up = To(camera.transform.up);
+            float away(N.Vector3 p) => Mathf.Clamp(N.Vector3.Distance(p, show.Eye.At) * Mathf.Tan(show.Eye.Fov * Mathf.Deg2Rad / 2), 1.2f, 12);
+            if (!show.Huddle.Active)
+            {
+                var holder = show.Holder;
+                if (holder != null && !show.InReplay)
+                {
+                    var p = show.ActorOf(holder).Body;
+                    var at = p.World + new N.Vector3(0, 2.32f * p.Scale + 0.16f, 0);
+                    letters.Write(scratch, holder.Last, at, right, up, 0.030f * away(at), new N.Vector4(1, 1, 1, 0.92f));
+                }
+                foreach (var pop in show.Pops)
+                {
+                    var p = show.ActorOf(pop.Who).Body;
+                    float t = show.Clock - pop.Start, a = Mathf.Clamp01(t * 5) * Mathf.Clamp01((2.6f - t) * 2.5f);
+                    var at = p.World + new N.Vector3(0, 2.32f * p.Scale + 0.16f, 0);
+                    float size = away(at);
+                    at += up * (size * (0.055f + 0.02f * Mathf.Clamp01(t * 3)));
+                    letters.Write(scratch, pop.Text, at, right, up, 0.036f * size, pop.Bad ? new N.Vector4(1, 0.16f, 0.08f, a) : new N.Vector4(1, 0.62f, 0.08f, a));
+                }
+            }
+            if (scratch.P.Count == 0) return;
+            labelMesh = Convert.Fill(labelMesh, scratch);
+            Draw(labelMesh, label);
+        }
+        static N.Vector3 To(Vector3 v) => new N.Vector3(v.x, v.y, v.z);
+
+        /// <summary>The player nearest a click, in viewport coordinates, or null.</summary>
+        public string Pick(Vector2 at)
+        {
+            string best = null;
+            float near = 0.05f;
+            foreach (var a in show.Actors)
+            {
+                if (a.Player == null) continue;
+                Vector3 p = camera.WorldToViewportPoint(Convert.V(a.Body.Chest));
+                if (p.z < 0) continue;
+                float d = Vector2.Distance(new Vector2((p.x - at.x) * camera.aspect, (p.y - at.y) * 0.6f), Vector2.zero);
+                if (d < near) { near = d; best = a.Player.Spec.id; }
+            }
+            return best;
+        }
+
+        public void Dispose()
+        {
+            foreach (var o in made) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { netMesh, scoreMesh, stoolMesh, labelMesh }) if (o != null) Object.Destroy(o);
+            shadowMap.Release();
+            Object.Destroy(shadowMap);
+            shadowDraws.Release();
+        }
+    }
+}

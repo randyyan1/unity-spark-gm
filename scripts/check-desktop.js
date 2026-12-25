@@ -66,15 +66,25 @@ async function main() {
   const before = await progress(page);
   await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(); });
   await page.waitForSelector('#match-view:not(.hidden)');
-  facts.court = await page.evaluate(() => {
-    const frame = document.querySelector('#match-view iframe');
-    return frame ? frame.src : GM.ui.matchView.session.court.kind;
-  });
-  await pause(1500);
+  const opened = Date.now();
+  // Without the Unity build, or when Unity fails, the game quietly plays on the simpler court.
+  const onUnity = () => page.evaluate(() => !!GM.ui.matchView.session.unity);
+  assert(/^bm-match:/.test(await page.evaluate(() => desktopAPI.unityMatchUrl)), 'this copy has no Unity match in it');
+  await page.waitForFunction(() => !GM.ui.matchView.session.unity || GM.ui.matchView.session.loaded === 1, null, { timeout: 240000 });
+  assert(await onUnity(), 'the Unity match did not start');
+  facts.secondsToMatch = (Date.now() - opened) / 1000;
+  await shot('3-match-ready');
   await page.evaluate(() => GM.ui.matchView.run('tip'));
-  await pause(12000);
+  await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 690 || !GM.ui.matchView.session.unity, null, { timeout: 180000 });
+  assert(await onUnity(), 'the Unity match stopped during play');
   await shot('3-match');
+  await page.evaluate(() => GM.ui.matchView.run('camera:coach'));
+  await pause(4000);
+  await shot('3-match-coach-camera');
   await page.evaluate(() => GM.ui.matchView.run('skip:end'));
+  await page.waitForFunction(() => GM.ui.matchView.session.stage === 'final', null, { timeout: 180000 });
+  assert(await onUnity(), 'the Unity match stopped before the end');
+  facts.score = await page.evaluate(() => GM.ui.matchView.session.match.sides.map(side => side.score));
   await pause(1000);
   await shot('4-final-score');
   await page.evaluate(() => GM.ui.matchView.run('finish'));

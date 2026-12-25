@@ -6,6 +6,7 @@
   const SPEEDS = [1, 2, 4, 8];
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
+  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
   const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
@@ -52,8 +53,18 @@
       html: {},
       last: 0,
       raf: 0,
-      hudAt: 0
+      hudAt: 0,
+      unity: null,
+      link: null,
+      loaded: 0,
+      scene: null,
+      replay: null,
+      badgeCount: {},
+      sound: true,
+      quality: 'auto',
+      drawTimer: 0
     };
+    Object.assign(s, readPrefs());
     takeSnapshot();
     const host = root();
     host.classList.remove('hidden');
@@ -63,18 +74,21 @@
     host.addEventListener('input', onInput);
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
-    startCourt();
+    const url = GM.match.unityUrl();
+    if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
+    else startLocal();
     refresh();
-    s.last = performance.now();
-    s.raf = requestAnimationFrame(loop);
     return true;
   }
 
   function close() {
     if (!s) return;
     cancelAnimationFrame(s.raf);
+    clearTimeout(s.drawTimer);
     if (s.court) s.court.dispose();
+    if (s.unity) s.unity.dispose();
     const host = root();
+    host.classList.remove('unity', 'huddle', 'over');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     host.removeEventListener('input', onInput);
@@ -83,6 +97,14 @@
     host.innerHTML = '';
     host.classList.add('hidden');
     s = null;
+  }
+
+  /** Runs the match on the built-in engine and court. */
+  function startLocal() {
+    if (!GM.match.CAMERAS.includes(s.camera)) s.camera = 'broadcast';
+    startCourt();
+    s.last = performance.now();
+    s.raf = requestAnimationFrame(loop);
   }
 
   function startCourt() {
@@ -100,6 +122,125 @@
     if (!s.court) s.court = GM.match.createCourt2D(options);
     s.court.setCamera(s.camera);
     onResize();
+  }
+
+  // ---- the Unity match -------------------------------------------------------
+
+  const PREFS = 'bm-match-view';
+
+  function readPrefs() {
+    try {
+      const { camera = 'broadcast', sound = true, quality = 'auto' } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, quality };
+    } catch {
+      return {};
+    }
+  }
+
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality }));
+
+  function startUnity(url, fixture) {
+    root().classList.add('unity');
+    if (!GM.match.UNITY_CAMERAS.some(([id]) => id === s.camera)) s.camera = 'broadcast';
+    // Panels read the last frame Unity reported, in the shape the built-in playback uses.
+    let hud = { q: 1, clock: s.match.clock, shotClock: 24, score: [0, 0], mode: 'idle', cues: [] };
+    s.playback = { frame: () => hud, done: false, record: null };
+    s.unity = GM.match.createUnityStage({
+      host: el('mv-stage'),
+      url,
+      spec: GM.match.createSpec(fixture),
+      handlers: {
+        loading: news => { s.loaded = Math.min(0.99, news.progress); refreshSoon(); },
+        failed: news => { console.warn('Unity match:', news.message); leaveUnity(); },
+        state(news) {
+          s.link.state(news);
+          takeSnapshot();
+          refreshSoon();
+        },
+        orders(news) {
+          s.link.orders(news);
+          s.snap.advice = s.match.advice();
+          refresh();
+        },
+        hud(news) {
+          hud = { ...news, mode: news.phase === 'Live' ? 'live' : 'idle', cues: [] };
+          // The first of these means the arena is up and waiting for the tip.
+          if (s.loaded < 1) {
+            s.loaded = 1;
+            s.unity.send('camera', s.camera);
+            s.unity.send('speed', s.speed);
+            s.unity.send('volume', s.sound ? 0.7 : 0);
+            s.unity.send('quality', s.quality);
+            refresh();
+          }
+          drawScore(hud);
+        },
+        break(news) {
+          // A skipped stretch has no picture, so the scoreboard catches up here.
+          hud = { ...hud, q: s.match.q, clock: s.match.clock, score: s.match.sides.map(side => side.score), mode: 'idle' };
+          onUnityBreak(news);
+        },
+        replay(news) { s.replay = news.on ? news.text || 'Replay' : null; refresh(); },
+        badge(news) {
+          const seen = s.badgeCount[news.playerId] = s.badgeCount[news.playerId] || {};
+          seen[news.id] = (seen[news.id] || 0) + 1;
+        },
+        pick: news => pick(news.playerId),
+        key: k => onKey({ ...k, target: document.body, preventDefault() {} })
+      }
+    });
+    s.link = GM.match.followUnity(s.match, s.unity);
+  }
+
+  function onUnityBreak({ kind, side }) {
+    const m = s.match;
+    s.talk = null;
+    s.paused = false;
+    s.replay = null;
+    s.started = true;
+    s.breakSide = side;
+    m.breakPending = kind === 'quarter' || kind === 'half' ? { q: m.q, half: kind === 'half' } : null;
+    s.stage = kind === 'final' ? 'final' : 'break';
+    s.scene = s.overlay = kind === 'final' ? 'final' : kind === 'timeout' ? 'timeout' : 'break';
+    takeSnapshot();
+    refresh();
+  }
+
+  /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
+  function leaveUnity() {
+    s.unity.dispose();
+    s.link.release();
+    s.unity = s.link = s.replay = null;
+    s.speed = SPEEDS.includes(s.speed) ? s.speed : 2;
+    root().classList.remove('unity', 'huddle');
+    GM.ui.showToast('The Unity match could not run, so the simpler court has taken over.');
+    s.playback = GM.match.createPlayback(s.match);
+    if (s.stage === 'break') s.stage = 'live';
+    if (s.overlay === 'timeout' || s.overlay === 'break') s.overlay = null;
+    s.started = false;
+    takeSnapshot();
+    startLocal();
+    refresh();
+  }
+
+  /** Unity sends news many times a second at high speed. The panels need a few redraws a second. */
+  function refreshSoon() {
+    if (s.drawTimer) return;
+    s.drawTimer = setTimeout(() => {
+      if (!s) return;
+      s.drawTimer = 0;
+      refresh();
+    }, 200);
+  }
+
+  /** The built-in engine answers a command at once; Unity answers a moment later. */
+  function after(result, then) {
+    if (!result || !result.then) return then(result);
+    result.then(r => {
+      if (!s) return;
+      then(r);
+      refresh();
+    });
   }
 
   function onResize() {
@@ -203,15 +344,31 @@
   const clockText = sec => (sec < 60 && s.started && sec > 0 ? sec.toFixed(1) : s.match.clockText(sec));
 
   function resume() {
-    s.overlay = null;
+    if (s.unity && s.loaded < 1) return;
+    const first = s.stage === 'pre';
+    s.overlay = s.scene = null;
     s.paused = false;
     s.stage = 'live';
+    if (s.unity) {
+      s.started = true;
+      s.unity.send(first ? 'start' : 'resume');
+      refresh();
+      return;
+    }
     if (s.playback.done) nextTrip();
     refresh();
   }
 
   /** Runs the clock without showing it. The assistant handles subs and adjustments if asked to. */
   function skipTo(target) {
+    if (s.unity) {
+      s.paused = false;
+      s.overlay = s.scene = null;
+      s.stage = 'live';
+      s.unity.send('pause', 0);
+      s.unity.send('skip', target);
+      return;
+    }
     const m = s.match;
     const q = m.q;
     const auto = m.autoCoach;
@@ -246,13 +403,33 @@
     pause() {
       if (s.overlay || s.stage !== 'live') return;
       s.paused = !s.paused;
+      if (s.unity) s.unity.send('pause', s.paused ? 1 : 0);
     },
-    speed(v) { s.speed = Number(v); },
-    viewing(v) { s.viewing = v; },
+    speed(v) {
+      s.speed = Number(v);
+      if (s.unity) s.unity.send('speed', s.speed);
+    },
+    viewing(v) {
+      s.viewing = v;
+      if (s.unity) s.unity.send('viewing', v);
+    },
     camera(v) {
       s.camera = v;
-      s.court.setCamera(v);
+      savePrefs();
+      if (s.unity) s.unity.send('camera', v);
+      else s.court.setCamera(v);
     },
+    sound() {
+      s.sound = !s.sound;
+      savePrefs();
+      s.unity.send('volume', s.sound ? 0.7 : 0);
+    },
+    quality(v) {
+      s.quality = v;
+      savePrefs();
+      s.unity.send('quality', v);
+    },
+    skipreplay() { s.unity.send('skipreplay'); },
     render(v) {
       s.want3d = v === '3d';
       startCourt();
@@ -262,6 +439,7 @@
     timeout() {
       const record = s.playback.record;
       if (s.stage !== 'live' || s.overlay) return;
+      if (s.unity) return after(s.match.callTimeout(), r => GM.ui.showToast(r.message));
       if (s.snap.sides[s.match.userSide].timeouts <= 0) return GM.ui.showToast('No timeouts left.');
       if (record && record.periodEnd) return GM.ui.showToast('The period is about to end. Talk to them at the break.');
       s.timeoutAsked = !s.timeoutAsked;
@@ -269,7 +447,7 @@
     play(type) {
       const target = onUserFloor(s.selected) ? s.selected : null;
       s.match.callPlay(type, type === 'auto' ? null : target, s.keepPlay && type !== 'auto');
-      if (type !== 'auto' && s.court.signal) s.court.signal();
+      if (type !== 'auto') signal();
     },
     keep() {
       s.keepPlay = !s.keepPlay;
@@ -277,30 +455,38 @@
       if (play.type !== 'auto') s.match.callPlay(play.type, play.playerId, s.keepPlay);
     },
     shout(type) {
-      const result = s.match.shout(type);
-      GM.ui.showToast(result.message);
-      if (result.ok && s.court.signal) s.court.signal();
+      after(s.match.shout(type), result => {
+        GM.ui.showToast(result.message);
+        if (result.ok) signal();
+      });
     },
     talk(type) {
       if (s.talk) return;
-      s.talk = { type, ...s.match.teamTalk(type) };
-      takeSnapshot();
+      s.talk = { type, reactions: [] };
+      after(s.match.teamTalk(type), result => {
+        s.talk = { type, reactions: result.reactions || [] };
+        takeSnapshot();
+      });
     },
     subin(id) {
       if (!onUserFloor(s.selected)) return GM.ui.showToast('Pick who comes off first, from the five on the left.');
-      const result = s.match.queueSub(s.selected, id);
-      GM.ui.showToast(result.message);
-      if (result.ok) s.selected = null;
+      after(s.match.queueSub(s.selected, id), result => {
+        GM.ui.showToast(result.message);
+        if (result.ok) s.selected = null;
+      });
     },
     unsub(id) { s.match.cancelSub(id); },
-    autosubs() { s.match.autoSubs = !s.match.autoSubs; },
+    autosubs() {
+      s.match.autoSubs = !s.match.autoSubs;
+      if (s.unity) s.unity.send('autosubs', s.match.autoSubs ? 1 : 0);
+    },
     focus(id) { s.match.setFocus(user().focusTarget === id ? null : id); },
     double(id) { s.match.setDouble(user().doubleId === id ? null : id); },
     advice(i) {
       const note = s.snap.advice[Number(i)];
       if (!note) return;
       const a = note.action;
-      if (a.type === 'sub') GM.ui.showToast(s.match.queueSub(a.outId, a.inId).message);
+      if (a.type === 'sub') after(s.match.queueSub(a.outId, a.inId), result => GM.ui.showToast(result.message));
       if (a.type === 'timeout') commands.timeout();
       if (a.type === 'tactic') s.match.setTactic(a.field, a.value);
       if (a.type === 'double') s.match.setDouble(a.playerId);
@@ -311,7 +497,8 @@
     leave() {
       if (s.stage === 'pre') return close();
       if (s.stage === 'final') return finish();
-      s.overlay = s.overlay === 'leave' ? (s.stage === 'break' ? 'break' : null) : 'leave';
+      s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' ? 'break' : null)) : 'leave';
+      if (s.unity && s.stage === 'live') s.unity.send('pause', s.overlay || s.paused ? 1 : 0);
     },
     finish() { finish(); }
   };
@@ -319,11 +506,12 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name]) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
 
+  const signal = () => { if (s.court && s.court.signal) s.court.signal(); };
   const user = () => s.match.sides[s.match.userSide];
   const onUserFloor = id => !!id && s.snap.sides[s.match.userSide].lineup.includes(id);
 
@@ -343,7 +531,9 @@
   }
 
   function onChange(e) {
-    const { set, matchup } = e.target.dataset;
+    const { set, matchup, camera, quality } = e.target.dataset;
+    if (camera) commands.camera(e.target.value);
+    if (quality) commands.quality(e.target.value);
     if (set) s.match.setTactic(set, e.target.value);
     if (matchup) s.match.setMatchup(matchup, e.target.value || null);
     e.target.blur();
@@ -362,7 +552,10 @@
       if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
-    else if (k === 'c') run(`camera:${GM.match.CAMERAS[(GM.match.CAMERAS.indexOf(s.camera) + 1) % GM.match.CAMERAS.length]}`);
+    else if (k === 'c') {
+      const views = s.unity ? GM.match.UNITY_CAMERAS.map(([id]) => id) : GM.match.CAMERAS;
+      run(`camera:${views[(views.indexOf(s.camera) + 1) % views.length]}`);
+    }
     else if (k >= '1' && k <= '6') run(`play:${PLAY_KEYS[Number(k) - 1]}`);
     else if (k === '+' || k === '=') run(`speed:${SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(s.speed) + 1)]}`);
     else if (k === '-') run(`speed:${SPEEDS[Math.max(0, SPEEDS.indexOf(s.speed) - 1)]}`);
@@ -378,6 +571,7 @@
       <section id="mv-left" class="mv-panel" aria-label="On the floor"></section>
       <section id="mv-right" class="mv-panel" aria-label="Coaching"></section>
       <div id="mv-banner" aria-live="polite"></div>
+      <div id="mv-replay" aria-live="polite"></div>
       <div id="mv-line" aria-live="polite"></div>
       <div id="mv-bottom"></div>
       <div id="mv-overlay"></div>`;
@@ -403,7 +597,10 @@
     put('mv-right', rightHtml());
     put('mv-bottom', bottomHtml());
     put('mv-overlay', overlayHtml());
+    put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
     el('mv-overlay').classList.toggle('open', !!s.overlay);
+    root().classList.toggle('huddle', inHuddle());
+    root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
@@ -430,7 +627,9 @@
     return `
       <div class="mv-tools">
         <button class="mv-btn" data-do="leave">${s.stage === 'pre' ? 'Back' : 'Leave'}</button>
-        ${s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
+        ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
@@ -439,9 +638,10 @@
         <div class="mv-mom" title="Momentum"><i id="mv-mom"></i></div>
       </div>
       <div class="mv-tools end">
-        ${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}
+        ${s.unity ? '' : seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}
         ${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
         ${seg(SPEEDS.map(v => [v, `${v}x`]), s.speed, 'speed')}
+        ${s.stage === 'live' ? '<button class="mv-btn" data-do="skip:quarter" title="The assistant sees out the quarter">Skip quarter</button>' : ''}
         <button class="mv-btn ${s.paused ? 'warn' : ''}" data-do="pause" title="Space">${s.paused ? 'Resume' : 'Pause'}</button>
       </div>`;
   }
@@ -514,18 +714,30 @@
     const pickOne = (label, field, options) => `<label>${label}<select data-set="${field}">${options.map(o => `<option ${t[field] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
     const choose = (label, field, options) => `<div class="mv-field"><span>${label}</span><div class="mv-seg wide">${options.map(o => `<button data-do="tactic:${field}:${o}" class="${t[field] === o ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
     return `
-      ${pickOne('Offence', 'offense', OFFENSE_SETS)}
-      ${pickOne('Defence', 'defense', DEF_SHELLS)}
+      ${pickOne('Offense', 'offense', OFFENSE_SETS)}
+      ${pickOne('Defense', 'defense', DEF_SHELLS)}
       <label>Tempo <b id="mv-pace">${t.pace}</b><input type="range" min="90" max="112" value="${t.pace}" data-set="pace"></label>
       ${choose('Three-point volume', 'threeVolume', THREE_VOLUME)}
       ${choose('Defensive intensity', 'defIntensity', DEF_INTENSITY)}
       ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}
-      <p class="mv-hint">Changes start on the next possession and last for this game only. Pressing and aggressive defence force turnovers but tire players and draw fouls.</p>`;
+      <p class="mv-hint">Changes start on the next possession and last for this game only. Pressing and aggressive defense force turnovers but tire players and draw fouls.</p>`;
   }
   commands.tactic = arg => {
     const i = arg.indexOf(':');
     s.match.setTactic(arg.slice(0, i), arg.slice(i + 1));
   };
+
+  /** What a player's badges look like on the floor, and how often each has decided a play tonight. */
+  function badgesHtml(p) {
+    const seen = s.badgeCount[p.id] || {};
+    const list = Object.entries(p.badges)
+      .map(([id, tier]) => ({ id, tier, ...GM.data.BADGE_CATALOG.find(b => b.id === id) }))
+      .filter(b => b.label)
+      .sort((a, b) => (seen[b.id] || 0) - (seen[a.id] || 0) || b.tier - a.tier);
+    if (!list.length) return '';
+    return `<div class="mv-badges">${list.map(b => `
+      <div class="${b.flaw ? 'flaw' : ''}"><b>${esc(b.label)}</b><em>${b.flaw ? 'Flaw' : GM.data.BADGE_TIERS[b.tier]}${seen[b.id] ? `, ${seen[b.id]}x tonight` : ''}</em>${b.watch ? `<small>${esc(b.watch)}</small>` : ''}</div>`).join('')}</div>`;
+  }
 
   function benchHtml() {
     const mine = s.snap.sides[s.match.userSide];
@@ -535,7 +747,7 @@
       .sort((a, b) => (out ? (b.pos === out.pos) - (a.pos === out.pos) : 0) || b.overall - a.overall);
     return `
       <button class="mv-toggle ${s.match.autoSubs ? 'on' : ''}" data-do="autosubs"><i></i><span>Assistant handles the rotation<small>Your own subs are left alone for five minutes</small></span></button>
-      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offence' : 'Make first option'}</button></div>` : ''}
+      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offense' : 'Make first option'}</button></div>${badgesHtml(out)}` : ''}
       <h4>${out ? `Replace ${esc(out.last)} with` : 'Bench'}</h4>
       ${out ? '' : '<p class="mv-hint">Pick a player on the left, then choose who replaces them.</p>'}
       ${bench.map(p => {
@@ -568,6 +780,7 @@
             <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.heightCm)} cm · ${b.pts} pts · ${b.fgm}/${b.fga} FG</small></span>
             <button data-do="double:${id}" class="${doubled ? 'on' : ''}">${doubled ? 'Doubling' : 'Double'}</button>
             <label>Guarded by<select data-matchup="${id}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)} (${user().players[d].pos})</option>`).join('')}</select></label>
+            ${s.selected === id ? badgesHtml(p) : ''}
           </div>`;
       }).join('')}`;
   }
@@ -594,7 +807,7 @@
   }
 
   function statsHtml() {
-    return `${teamTable()}<h4>${esc(user().name)}</h4>${boxHtml(s.match.userSide, true)}`;
+    return `${s.started ? quarterTable() : ''}${teamTable()}<h4>${esc(user().name)}</h4>${boxHtml(s.match.userSide, true)}`;
   }
 
   function boxHtml(i, compact) {
@@ -613,6 +826,7 @@
   }
 
   function bottomHtml() {
+    const asked = s.unity ? s.match.timeoutAsked : s.timeoutAsked;
     const { PLAYS, SHOUTS } = GM.match;
     const call = user().play;
     const target = onUserFloor(s.selected) ? user().players[s.selected] : null;
@@ -627,7 +841,27 @@
         <h4>From the sideline</h4>
         <div class="mv-plays">${SHOUT_KEYS.map(k => `<button data-do="shout:${k}" title="${SHOUTS[k].hint}">${SHOUTS[k].label}</button>`).join('')}</div>
       </div>
-      <button class="mv-timeout ${s.timeoutAsked ? 'on' : ''}" data-do="timeout" title="T">${s.timeoutAsked ? 'Timeout coming' : 'Timeout'}<small>${s.snap.sides[s.match.userSide].timeouts} left</small></button>`;
+      <button class="mv-timeout ${asked ? 'on' : ''}" data-do="timeout" title="T">${asked ? 'Timeout coming' : 'Timeout'}<small>${s.snap.sides[s.match.userSide].timeouts} left</small></button>`;
+  }
+
+  const inHuddle = () => !!s.unity && s.stage === 'break' && s.overlay === s.scene;
+
+  /** Timeouts and breaks in Unity happen inside the huddle, so the controls sit under it and leave the players in view. */
+  function huddleHtml() {
+    const m = s.match;
+    const [h, a] = m.sides;
+    const done = m.breakPending;
+    const title = done ? (done.half ? 'Halftime' : `End of ${GM.match.periodName(done.q)}`) : `${esc(m.sides[s.breakSide].name)} timeout, ${GM.match.periodName(m.q)} ${m.clockText()}`;
+    return `
+      <div class="mv-huddle">
+        <header><p class="mv-kicker">${title}</p><h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2></header>
+        ${talkHtml('Talk to them')}
+        <footer>
+          <p class="mv-hint">Subs, tactics and matchups in the side panels start as soon as they go back out.</p>
+          ${done ? '<button class="mv-btn" data-do="skip:quarter">Skip next quarter</button>' : ''}
+          <button class="mv-btn go" data-do="resume">${done ? `Start ${GM.match.periodName(done.q + 1)}` : 'Back to the game'}</button>
+        </footer>
+      </div>`;
   }
 
   function talkHtml(title) {
@@ -636,7 +870,7 @@
       s.talk.reactions.forEach(r => { (by[r.mood] = by[r.mood] || []).push(r.name.split(' ').slice(1).join(' ')); });
       return `<h4>${GM.match.TALKS[s.talk.type].label}</h4><div class="mv-moods">${Object.entries(by).map(([k, names]) => `<div class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b><span>${names.map(esc).join(', ')}</span></div>`).join('')}</div>`;
     }
-    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${t.text}</span></button>`).join('')}</div>`;
+    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
   }
 
   function quarterTable() {
@@ -647,6 +881,7 @@
 
   function overlayHtml() {
     if (!s.overlay) return '';
+    if (inHuddle()) return huddleHtml();
     const m = s.match;
     const [h, a] = m.sides;
     if (s.overlay === 'pre') {
@@ -667,7 +902,7 @@
             </div>
             <div>${talkHtml('Pre-game talk')}</div>
           </div>
-          <footer><button class="mv-btn" data-do="leave">Not now</button><button class="mv-btn go" data-do="tip">Tip off</button></footer>
+          <footer><button class="mv-btn" data-do="leave">Not now</button><button class="mv-btn go" data-do="tip" ${s.unity && s.loaded < 1 ? 'disabled' : ''}>${s.unity && s.loaded < 1 ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Tip off'}</button></footer>
         </div>`;
     }
     if (s.overlay === 'break') {
@@ -698,14 +933,11 @@
         </div>`;
     }
     const won = m.margin(m.userSide) > 0;
-    const best = Object.keys(s.snap.ratings).filter(id => s.snap.ratings[id] != null).sort((x, y) => s.snap.ratings[y] - s.snap.ratings[x])[0];
-    const star = m.sideOf(best).players[best];
-    const b = s.snap.box[best];
     return `
       <div class="mv-sheet wide">
         <p class="mv-kicker ${won ? 'good' : 'bad'}">${won ? 'Win' : 'Loss'}</p>
         <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
-        <p>Player of the game: <b>${esc(star.name)}</b>, ${b.pts} pts, ${b.oreb + b.dreb} reb, ${b.ast} ast, rated ${s.snap.ratings[best].toFixed(1)}.</p>
+        <p>${esc(m.toResult().summary)}</p>
         <div class="mv-scroll">
           <div class="mv-cols"><div>${quarterTable()}</div><div>${teamTable()}</div></div>
           <h4>${esc(h.name)}</h4>${boxHtml(0)}

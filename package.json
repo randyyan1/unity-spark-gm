@@ -40,6 +40,7 @@
       "src/**/*",
       "data/**/*",
       "vendor/**/*",
+      "match-web/**/*",
       "styles/app.css",
       "styles/figure.css",
       "styles/match.css",

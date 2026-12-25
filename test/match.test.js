@@ -136,3 +136,74 @@ test('every club still has a playable roster after several seasons', () => {
     assert.equal(state.draftClass.length, GM.data.DRAFT.CLASS_SIZE);
   }
 });
+
+test('a match played in Unity fills the same match object and result', async () => {
+  const GM = loadGame();
+  const fixture = GM.sim.nextUserMatch(GM.core.getState());
+  const m = GM.match.createMatch({ ...fixture, userTeamId: GM.core.getUserTeam().id });
+  const sent = [];
+  const stage = {
+    send: (...order) => sent.push(order),
+    ask: async (...order) => { sent.push(order); return { ok: true, message: 'Done.', reactions: [] }; }
+  };
+  const link = GM.match.followUnity(m, stage);
+  const mine = m.sides[m.userSide];
+  const star = mine.lineup[0];
+  const state = extra => ({
+    q: 4, clock: 0, offense: 0, phase: 'Over', timeoutAsked: false, autoSubs: true,
+    sides: m.sides.map((side, i) => ({
+      score: 100 + i, fouls: 2, timeouts: 3, run: 0, momentum: 0, byQuarter: [25, 25, 25, 25 + i], lineup: side.lineup.slice(),
+      queue: [], tactics: { defense: '2-3 Zone' }, play: { type: 'auto', playerId: null, keep: false }, focus: '', double: '', matchups: {}, shoutReadyAt: 0
+    })),
+    players: Object.fromEntries(Object.keys(m.box).map(id => [id, { energy: 60, confidence: 55, out: false, box: id === star ? [36, 40, 15, 20, 5, 8, 5, 5, 2, 6, 7, 1, 1, 2, 3, 9] : [10, 4, 2, 5, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, -1] }])),
+    events: [{ q: 4, clock: '00:00', type: 'final', text: 'Final', hScore: 100, aScore: 101 }],
+    shots: [{ side: 0, q: 1, playerId: star, zone: 'rim', made: true, x: 40, z: 0 }],
+    decisions: [{ q: 1, clock: '08:00', margin: 0, type: 'timeout', detail: { left: 6 }, auto: false }],
+    morale: { [star]: 2 },
+    ...extra
+  });
+
+  assert.equal((await m.queueSub(star, 'someone')).ok, true);
+  m.setTactic('defense', 'Drop Coverage');
+  assert.deepEqual(sent.map(o => o[0]), ['sub', 'tactic']);
+
+  // An order the coach just gave is not undone by older news from the picture.
+  link.orders({ state: { ...state().sides[m.userSide], tactics: { defense: 'Drop Coverage' }, timeoutAsked: false, autoSubs: true } });
+  link.state(state());
+  assert.equal(mine.tactics.defense, 'Drop Coverage');
+  assert.equal(m.over, true);
+  assert.equal(m.box[star].pts, 40);
+  assert.equal(m.box[star].pm, 9);
+
+  const result = m.toResult();
+  assert.deepEqual([result.hScore, result.aScore], [100, 101]);
+  assert.match(result.summary, /40 PTS, 8 REB, 7 AST/);
+  assert.equal(result.coach.manual, 1);
+  assert.equal(result.moraleDelta[star], 2);
+});
+
+test('a match can carry on without Unity from where it stopped', () => {
+  const GM = loadGame();
+  const fixture = GM.sim.nextUserMatch(GM.core.getState());
+  const m = GM.match.createMatch({ ...fixture, userTeamId: GM.core.getUserTeam().id });
+  const link = GM.match.followUnity(m, { send() {}, ask: async () => ({}) });
+  m.q = 3;
+  m.clock = 200;
+  m.sides[0].score = 70;
+  link.release();
+  assert.equal(m.queueSub(m.sides[m.userSide].lineup[0], 'nobody').ok, false);
+  m.simToEnd();
+  assert.equal(m.over, true);
+  assert.ok(m.sides[0].score > 70);
+});
+
+test('the coach panel and the shirts on court show the same numbers', () => {
+  const GM = loadGame();
+  const available = GM.core.getTeamPlayers('BOS', 'NBA').filter(p => !p.injury);
+  available[1].number = available[0].number = 77;
+  const spec = GM.match.createSpec({ homeId: 'BOS', awayId: 'LAL', userTeamId: 'BOS', seed: 3 });
+  const m = GM.match.createMatch({ homeId: 'BOS', awayId: 'LAL', userTeamId: 'BOS', seed: 3 });
+  const shirts = spec.teams[0].players;
+  shirts.forEach(p => assert.equal(m.sides[0].players[p.id].number, p.number));
+  assert.equal(new Set(shirts.map(p => p.number)).size, shirts.length);
+});

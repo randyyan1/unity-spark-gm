@@ -5,3 +5,14 @@ styles/fonts.css
 styles/fonts/
 styles/windows-flags.css
 vendor/
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/obj/
+unity/Build/
+unity/UserSettings/
+unity/*.csproj
+unity/*.sln*
+unity/EngineTests/bin/
+unity/EngineTests/obj/
+__pycache__/
