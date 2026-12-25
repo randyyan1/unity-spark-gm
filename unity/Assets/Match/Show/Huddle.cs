@@ -28,7 +28,7 @@ namespace Bm.Match
         public Vector2 Centre;
         public bool Active => beat != Beat.Done;
         public bool Talking => beat == Beat.Talk;
-        public Vector3 BoardAt, BoardUp, BoardFace;
+        public Vector3 BoardAt, BoardUp = Vector3.UnitZ, BoardFace = Vector3.UnitY;
         public readonly Shape Stools = new Shape();
 
         public Huddle(MatchSim sim, Actor coach, Func<Agent, Actor> actorOf) { this.sim = sim; this.coach = coach; this.actorOf = actorOf; }
