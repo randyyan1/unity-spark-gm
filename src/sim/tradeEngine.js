@@ -26,6 +26,14 @@
     return [players ? `${players} player(s)` : '', picks ? `${picks} draft pick(s)` : ''].filter(Boolean).join(' and ');
   }
 
+  /** Names of players and picks in a deal, such as "No. 6 (2026)". */
+  function assetNames(state, ids) {
+    return ids.map(id => {
+      const pick = GM.sim.findPick(state, id);
+      return pick ? GM.sim.pickLabel(state, pick) : state.players.find(p => p.id === id)?.name;
+    }).filter(Boolean);
+  }
+
   function executeTrade({ agreed = false } = {}) {
     const { getState, getUserTeam, getTeam, getTeamPayroll, saveState, pushInbox } = GM.core;
     const state = getState();
@@ -56,6 +64,9 @@
     GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
     ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
 
+    if ([...state.trade.outIds, ...state.trade.inIds].some(id => GM.sim.findPick(state, id))) {
+      GM.sim.reportPickTrade(state, partner, assetNames(state, state.trade.outIds), assetNames(state, state.trade.inIds));
+    }
     state.trade.outIds.forEach(id => GM.sim.movePick(state, id, partner.id));
     state.trade.inIds.forEach(id => GM.sim.movePick(state, id, ut.id));
     state.trade.outIds.forEach(id => {
@@ -92,6 +103,7 @@
 
   Object.assign(GM.sim, {
     toggleTradePick,
+    assetNames,
     executeTrade
   });
 })(window.GM = window.GM || {});
