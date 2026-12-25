@@ -72,6 +72,7 @@ namespace Bm.Match.View
             sign.SetVector(signMode, new Vector4(1.1f, 0, 1, 0));
             label.SetVector(signMode, new Vector4(1, 0, 1, 0));
             crowd.SetTexture("_CrowdTex", Picture("crowd"));
+            crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));

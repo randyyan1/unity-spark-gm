@@ -60,6 +60,7 @@ namespace Bm.Match
                 w.Speed = Vector2.Zero;
                 w.Yaw = MathF.Atan2(at.X - from.X, at.Y - from.Y);
                 w.Goal = at;
+                Route(w, from, at, angle, seated);
                 w.Face = p.Yaw;
                 w.Top = 2.6f + 0.8f * (float)rng.NextDouble();
                 actor.Body.Restart();
@@ -70,10 +71,40 @@ namespace Bm.Match
             var rest = side.Roster.Where(a => !a.OnFloor).Take(9).ToList();
             for (int i = 0; i < rest.Count; i++) Add(rest[i], (i - (rest.Count - 1) / 2f) * 0.43f, 2.55f + 0.16f * (i % 2), false);
             var c = coach.Walk;
+            c.Via.Clear();
             c.Goal = Centre - new Vector2(0, 0.55f);
             c.At = c.Goal - new Vector2(0.6f, 2.4f);
             c.Yaw = c.Face = 0;
             c.Top = 1.8f;
+        }
+
+        /// <summary>Round the chairs, never through them. A player with a chair comes in by the gap beside it and sits down from the front.</summary>
+        void Route(Walker w, Vector2 from, Vector2 at, float angle, bool seated)
+        {
+            const float Clear = 2.15f;
+            w.Via.Clear();
+            Vector2 Ring(float a, float radius) => Centre + new Vector2(MathF.Sin(a), MathF.Cos(a)) * radius;
+            Vector2 off = from - Centre;
+            float was = MathF.Atan2(off.X, off.Y);
+            if (seated && Math.Abs(was) > 1.6f)
+            {
+                // From the open side, past the coach.
+                w.Via.Add(Ring(MathF.Sign(was) * 1.9f, 1.25f));
+                w.Via.Add(Ring(angle, 0.95f));
+                return;
+            }
+            float gap = angle + (was < angle ? -0.3f : 0.3f);
+            Vector2 door = seated ? Ring(gap, Clear) : at, line = door - from;
+            float near = Math.Max(0, Math.Min(1, Vector2.Dot(Centre - from, line) / Math.Max(0.01f, line.LengthSquared())));
+            if (Vector2.Distance(from + line * near, Centre) < Clear - 0.15f)
+            {
+                float turn = Walker.Turn(was, seated ? gap : angle);
+                int steps = (int)(Math.Abs(turn) / 0.5f);
+                for (int i = 1; i <= steps; i++) w.Via.Add(Ring(was + turn * i / (steps + 1), Clear + 0.1f));
+            }
+            if (!seated) return;
+            w.Via.Add(door);
+            w.Via.Add(Ring(gap, 1.1f));
         }
 
         /// <summary>The team talk lands: everyone shows how they took it.</summary>
@@ -125,7 +156,7 @@ namespace Bm.Match
                     // Hands in, count of three, out.
                     float t = clock;
                     Vector2 dir = Vector2.Normalize(p.At - Centre);
-                    w.Goal = Centre + dir * (p.Seated ? 0.85f : 1.35f);
+                    w.Goal = Centre + dir * (p.Seated ? 0.85f : 2.1f);
                     w.Top = 1.9f;
                     w.Face = MathF.Atan2(-dir.X, -dir.Y);
                     float up = t > 1.5f ? 0.55f * Math.Min(1, (t - 1.5f) / 0.25f) : 0.05f * MathF.Sin(t * 9);
