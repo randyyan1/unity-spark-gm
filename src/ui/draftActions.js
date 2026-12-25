@@ -31,10 +31,33 @@
   }
 
   function stepDraft() {
-    GM.sim.advanceDraft();
+    const state = GM.core.getState();
+    const slot = state.draft.stage === 'live' && GM.sim.onClock(state);
+    const waiting = slot && slot.owner === state.userTeamId;
+    if (!slot) GM.sim.advanceDraft();
+    else if (!waiting) GM.sim.runDraft(state, 'mine');
     showRoom();
     GM.core.saveState();
     GM.ui.renderAll();
+    if (waiting) askToPick(state, slot);
+  }
+
+  /** The main button cannot skip a pick, so on the clock it offers the staff's choice instead. */
+  function askToPick(state, slot) {
+    const p = GM.sim.staffChoice(state);
+    GM.ui.showModal(`
+      ${GM.ui.modalHead(`You are on the clock at No. ${slot.no}`, `Your staff would take ${p.name} (${p.pos}), ranked No. ${p.draft.rank} by the media.`)}
+      <div class="modal-foot confirm">
+        ${GM.ui.button('I will choose', 'GM.actions.closeModal()')}
+        ${GM.ui.button('Trade this pick', `GM.actions.openPickOffers('${slot.pickId}')`)}
+        ${GM.ui.button(`Take ${p.name}`, 'GM.actions.takeStaffPick()', 'primary')}
+      </div>
+    `);
+  }
+
+  function takeStaffPick() {
+    GM.ui.closeModal();
+    runDraft('staff');
   }
 
   function runDraft(mode) {
@@ -159,6 +182,7 @@
 
   Object.assign(GM.actions, {
     stepDraft,
+    takeStaffPick,
     runDraft,
     scoutProspect,
     workOut,

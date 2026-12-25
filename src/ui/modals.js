@@ -7,8 +7,12 @@
     const modal = document.getElementById('generic-modal');
     const backdrop = document.getElementById('generic-modal-backdrop');
     if (!modal || !backdrop) return;
+    // The same pop-up drawn again keeps its place; a different one starts at the top.
+    const title = () => modal.querySelector('.modal-head h3')?.textContent;
+    const before = backdrop.classList.contains('hidden') ? null : title();
     modal.innerHTML = html;
     backdrop.classList.remove('hidden');
+    if (title() !== before) modal.scrollTop = 0;
   }
 
   /** Title strip every pop-up opens with. */

@@ -112,7 +112,7 @@
 
   function seasonRoom(state) {
     const { card, table, tag, button, crest } = GM.ui;
-    const order = [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst));
+    const order = GM.sim.draftTable(state);
     const odds = GM.data.DRAFT.LOTTERY_ODDS;
     const offseason = state.phaseIndex === 6;
     const ownerOf = t => GM.sim.findPick(state, `pick-${state.draft.year}-1-${t.id}`)?.owner;
@@ -125,7 +125,7 @@
             <b>${odds[i]}%</b><span>${t.name}</span><small>${t.w}-${t.l}${ownerOf(t) !== t.id ? `, pick owned by ${short(ownerOf(t))}` : ''}</small>
           </button>`).join('')}</div>
       `)}
-      ${card('If the season ended today', table(['Place', 'Club', 'Record', 'Chance of the first pick', 'Pick belongs to'], order.map((t, i) => [
+      ${card(state.gamesPlayed ? 'If the season ended today' : 'Before the first game, weakest squad first', table(['Place', 'Club', 'Record', 'Chance of the first pick', 'Pick belongs to'], order.map((t, i) => [
         place(i + 1), club(t.id), `${t.w}-${t.l}`, odds[i] ? `${odds[i]}%` : 'None', ownerOf(t) === state.userTeamId ? tag('You', 'good') : crest(ownerOf(t))
       ]), undefined, order.map(t => mineRow(state, t.id))))}
     `;
@@ -216,7 +216,7 @@
           ${mine ? '' : button('Next pick', "GM.actions.runDraft('one')", 'primary btn-big')}
           ${mine || !next ? '' : button('Skip to my pick', "GM.actions.runDraft('mine')", 'plain btn-big')}
           ${next ? button(mine ? 'Trade this pick' : `Trade No. ${next.no}`, `GM.actions.openPickOffers('${next.pickId}')`, 'plain btn-big') : ''}
-          ${button(mine ? 'Let staff finish the draft' : 'Finish the draft', "GM.actions.runDraft('all')", 'plain btn-big')}
+          ${button(next ? 'Let staff finish the draft' : 'Finish the draft', "GM.actions.runDraft('all')", 'plain btn-big')}
         </div>`)}
       ${offers ? `<div class="offers-live">${offers}</div>` : ''}
       ${card('Best available on your board', `

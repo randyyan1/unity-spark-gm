@@ -134,10 +134,11 @@
   /**
    * AI clubs with a full bench still sign a free agent who is clearly better than what they have.
    * The user gets a first look at anyone who just left the user's club.
+   * An injury puts clubs off during the season, but not in the summer, when there is time to heal.
    */
-  function signFreeAgents(state, perClub, includeUserLost) {
+  function signFreeAgents(state, perClub, inSeason) {
     const taken = {};
-    const market = state.players.filter(p => !p.teamId && !p.injury && (includeUserLost || p.leftTeamId !== state.userTeamId)).sort((a, b) => b.overall - a.overall);
+    const market = state.players.filter(p => !p.teamId && (inSeason ? !p.injury : p.leftTeamId !== state.userTeamId)).sort((a, b) => b.overall - a.overall);
     market.forEach(p => {
       const suitors = state.teams.filter(t => t.id !== state.userTeamId && (taken[t.id] || 0) < perClub).map(t => {
         const squad = nbaRoster(state, t.id).sort((a, b) => b.overall - a.overall);

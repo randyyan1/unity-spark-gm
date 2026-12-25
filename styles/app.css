@@ -27,10 +27,12 @@
 * { box-sizing: border-box; }
 
 html, body { height: 100%; }
+html { overflow: hidden; }
 
 body {
   margin: 0;
-  overflow: hidden;
+  /* The leaning main button passes the window edge. Clipping it here keeps the page from sliding sideways. */
+  overflow: clip;
   background: var(--bg);
   color: var(--text);
   font: 400 14.5px/1.4 'Barlow', system-ui, sans-serif;

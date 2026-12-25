@@ -40,7 +40,10 @@
 
   /** Reverse order of the table so far. Used for the real order and to guess where a pick will land. */
   function standings(state) {
-    return [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst) || a.prestige - b.prestige);
+    const best = {};
+    // Before the season starts every record is level, so the weakest squad goes first.
+    const topEight = t => (best[t.id] ??= GM.core.avg(GM.core.getTeamPlayers(t.id, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8)));
+    return [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst) || topEight(a) - topEight(b));
   }
 
   /** Same points scale as tradeValue(), so picks and players can sit in one deal. */
@@ -269,27 +272,28 @@
     return take(state, aiChoice(state, teamOf(state, onClock(state).owner)));
   }
 
-  function staffPick(state) {
+  /** Who the staff would take for you: your board first, then the best three by what the squad needs. */
+  function staffChoice(state) {
     const avoid = state.draft.avoid;
     // No need to spend a pick on someone who has already agreed to sign.
     const list = GM.draftClass.boardOrder(state, available(state)).filter(p => p.id !== state.draft.pactId);
     const need = p => positionNeed(state, state.userTeamId, p.pos);
     const ranked = state.draft.board.find(id => list.some(p => p.id === id));
     const best = ranked ? list[0] : list.slice(0, 3).filter(p => !avoid.includes(p.id)).sort((a, b) => need(b) - need(a))[0] || list[0];
-    return take(state, best);
+    return best;
   }
 
-  /** Plays rival picks one at a time, or all of them until the user is on the clock. */
+  /** Plays rival picks one at a time, or all of them until the user is on the clock. 'staff' also makes the user's current pick. */
   function runDraft(state, mode = 'mine') {
     let steps = 0;
     while (state.draft.stage === 'live') {
       const mine = onClock(state).owner === state.userTeamId;
-      if (mine && mode !== 'all') {
+      if (mine && mode !== 'all' && !(mode === 'staff' && !steps)) {
         if (!state.draft.offers.length && !state.draft.asked) makeOffers(state);
         return;
       }
-      if (mode === 'start' || (mode === 'one' && steps >= 1)) return;
-      if (mine) staffPick(state);
+      if (mode === 'start' || ((mode === 'one' || mode === 'staff') && steps >= 1)) return;
+      if (mine) take(state, staffChoice(state));
       else aiPick(state);
       state.draft.asked = false;
       steps += 1;
@@ -590,6 +594,14 @@
   // Moving through the calendar
 
   /** One step on. Whatever the user left open is settled by staff. */
+  /** What the main button does next. On draft night it never goes past one of the user's picks. */
+  function nextDraftStep(state) {
+    const slot = state.draft.stage === 'live' && onClock(state);
+    if (!slot) return GM.data.DRAFT_STAGES[state.draft.stage].next;
+    if (slot.owner === state.userTeamId) return 'Make Your Pick';
+    return state.draft.order.some(o => !o.playerId && o.owner === state.userTeamId) ? 'Go to My Pick' : 'Finish Draft';
+  }
+
   function advanceDraft(state = GM.core.getState()) {
     const { stage } = state.draft;
     if (stage === 'season') openCombine(state);
@@ -632,6 +644,9 @@
     finishDraft,
     runDraft,
     onClock,
+    draftTable: standings,
+    nextDraftStep,
+    staffChoice,
     availableProspects: available,
     makeUserPick,
     workOut,
