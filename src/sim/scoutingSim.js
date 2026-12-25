@@ -73,7 +73,8 @@
         sc.targetId = null;
         return;
       }
-      const gain = 10 + Math.round(((sc.accuracy || 80) - 75) / 4);
+      const lead = (GM.core.getUserTeam().staff?.scoutLead?.rating || 76) - 76;
+      const gain = Math.max(4, Math.round(10 + ((sc.accuracy || 80) - 75) / 4 + lead * 0.15 + ((GM.core.getUserTeam().facilities?.analytics || 5) - 5) * 0.8 + ((state.manager?.attrs?.judgement || 10) - 10) * 0.3));
       player.scoutKnowledge = Math.min(100, (player.scoutKnowledge || 0) + gain);
       sc.assignmentProgress = player.scoutKnowledge;
       if (player.scoutKnowledge >= 70 && !player.scouted) {

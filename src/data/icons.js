@@ -4,6 +4,12 @@
   GM.data = GM.data || {};
 
   const SVG_ICONS = {
+    heart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>',
+    target: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+    chart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
+    eye: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    building: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="16" height="18" x="4" y="3" rx="1"/><path d="M9 8h1M14 8h1M9 12h1M14 12h1M10 21v-4h4v4"/></svg>',
+    user: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     home: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-10.5Z"/></svg>',
     mail: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
     users: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -19,18 +25,24 @@
   };
 
   const NAV_ITEMS = [
-    { id: 'home', label: 'Home', icon: SVG_ICONS.home },
-    { id: 'inbox', label: 'Inbox', badge: 'inbox', icon: SVG_ICONS.inbox },
-    { id: 'calendar', label: 'Calendar', icon: SVG_ICONS.calendar },
-    { id: 'socials', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
-    { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
-    { id: 'tactics', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
-    { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
-    { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
-    { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
-    { id: 'scouting', label: 'Scouting', icon: SVG_ICONS.search },
-    { id: 'staff', label: 'Staff & Chemistry', icon: SVG_ICONS.briefcase },
-    { id: 'frontoffice', label: 'Front Office & Trades', icon: SVG_ICONS.repeat }
+    { id: 'home', group: 'Portal', label: 'Home', icon: SVG_ICONS.home },
+    { id: 'inbox', group: 'Portal', label: 'Inbox', badge: 'inbox', icon: SVG_ICONS.inbox },
+    { id: 'calendar', group: 'Portal', label: 'Calendar', icon: SVG_ICONS.calendar },
+    { id: 'socials', group: 'Portal', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
+    { id: 'squad', group: 'Squad', label: 'Squad & G League', icon: SVG_ICONS.users },
+    { id: 'dynamics', group: 'Squad', label: 'Dynamics', badge: 'concerns', icon: SVG_ICONS.heart },
+    { id: 'tactics', group: 'Squad', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
+    { id: 'roles', group: 'Squad', label: 'Roles & Familiarity', icon: SVG_ICONS.target },
+    { id: 'training', group: 'Squad', label: 'Training & Medical', icon: SVG_ICONS.activity },
+    { id: 'datahub', group: 'Squad', label: 'Data Hub', icon: SVG_ICONS.chart },
+    { id: 'recruitment', group: 'Recruitment', label: 'Recruitment', icon: SVG_ICONS.search },
+    { id: 'scouting', group: 'Recruitment', label: 'Scouting', icon: SVG_ICONS.eye },
+    { id: 'frontoffice', group: 'Recruitment', label: 'Trades & Contracts', icon: SVG_ICONS.repeat },
+    { id: 'club', group: 'Club', label: 'Club & Board', icon: SVG_ICONS.building },
+    { id: 'staff', group: 'Club', label: 'Staff', icon: SVG_ICONS.briefcase },
+    { id: 'promises', group: 'Club', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
+    { id: 'competitions', group: 'Career', label: 'Competitions', icon: SVG_ICONS.trophy },
+    { id: 'career', group: 'Career', label: 'Career & Awards', icon: SVG_ICONS.user }
   ];
 
   GM.data.SVG_ICONS = SVG_ICONS;

@@ -3,22 +3,53 @@
 
   GM.views = GM.views || {};
 
-  function viewStaff() {
-    const { getUserTeam, computeTeamChemistry } = GM.core;
-    const ut = getUserTeam();
-    const chem = computeTeamChemistry(ut);
-
-    return `
-      <div class="space-y-4">
-        <h2 class="text-xl font-lexend font-bold text-white">Staff & Chemistry (${chem.chemistry}%)</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-xs text-slate-400">Head Coach</div><div class="font-bold text-white mt-1">${ut.staff.headCoach.name}</div><div class="text-xs text-emerald-300">Rating ${ut.staff.headCoach.rating}</div></div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-xs text-slate-400">Head Trainer</div><div class="font-bold text-white mt-1">${ut.staff.trainer.name}</div><div class="text-xs text-sky-300">Rating ${ut.staff.trainer.rating}</div></div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-xs text-slate-400">Lead Scout</div><div class="font-bold text-white mt-1">${ut.staff.scoutLead.name}</div><div class="text-xs text-amber-300">Rating ${ut.staff.scoutLead.rating}</div></div>
-        </div>
-      </div>
-    `;
+  function teamTab(team) {
+    const { STAFF_ROLES } = GM.data;
+    const { card, table, button, tag } = GM.ui;
+    return card('Backroom staff', table(['Job', 'Name', 'Rating', 'Specialty', 'Helps with', 'Contract', ''], Object.entries(STAFF_ROLES).map(([role, def]) => {
+      const p = team.staff[role];
+      return [
+        `<span class="font-semibold text-white">${def.label}</span>`,
+        p.name,
+        `<span class="font-bold text-emerald-300">${p.rating}</span>`,
+        p.specialty,
+        `<span class="text-slate-400">${def.effect}</span>`,
+        `$${p.wage}M, ${p.years}y`,
+        p.courseDays ? tag(`Course, ${p.courseDays} days`, 'info') : button('Course ($1M)', `GM.actions.sendStaffOnCourse('${role}')`)
+      ];
+    })), `<span class="text-xs text-slate-400">Staff wages: $${GM.sim.staffBill(team)}M a year</span>`);
   }
 
-  GM.views.staff = viewStaff;
+  function marketTab(state, team) {
+    const { STAFF_ROLES } = GM.data;
+    const { card, table, button } = GM.ui;
+    const list = [...state.staffMarket].sort((a, b) => a.role.localeCompare(b.role) || b.rating - a.rating);
+    return card('Available staff', table(['Name', 'Job', 'Rating', 'Compared with yours', 'Specialty', 'Wage', ''], list.map(c => {
+      const diff = c.rating - (team.staff[c.role]?.rating || 0);
+      return [c.name, STAFF_ROLES[c.role].label, `<span class="font-bold text-white">${c.rating}</span>`, `<span class="${diff > 0 ? 'text-emerald-300' : 'text-rose-300'} font-bold">${diff > 0 ? '+' : ''}${diff}</span>`, c.specialty, `$${c.wage}M`, button('Hire', `GM.actions.hireStaff('${c.id}')`, 'primary')];
+    }), 'The market refreshes every four weeks.') + '<p class="text-xs text-slate-400">Hiring replaces the person in that job, and you pay half of what is left on their contract.</p>');
+  }
+
+  function dutiesTab(state, team) {
+    const { DUTIES } = GM.data;
+    const { card, row, button } = GM.ui;
+    return card('Who does what', Object.entries(DUTIES).map(([key, d]) => {
+      const on = state.duties[key];
+      return row(`<span class="font-semibold text-white">${d.label}</span> <span class="text-slate-400">${d.note}</span>`, `<span class="text-slate-300">${on ? team.staff[d.by].name : 'You'}</span>${button(on ? 'Take over' : 'Delegate', `GM.actions.toggleDuty('${key}')`, on ? 'plain' : 'primary')}`);
+    }).join('') + '<p class="text-xs text-slate-400">Staff take over every duty while you are on holiday.</p>');
+  }
+
+  function adviceTab() {
+    const { card, row, button, empty } = GM.ui;
+    return card('Staff meeting', GM.sim.backroomAdvice().map(t => row(`<span class="font-bold text-white">${t.from}</span><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call, 'primary'))).join('') || empty('Nobody has anything to raise today.'));
+  }
+
+  GM.views.staff = function viewStaff() {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    const chem = GM.core.computeTeamChemistry(team);
+    const tab = state.ui.staffTab || 'advice';
+    const body = tab === 'team' ? teamTab(team) : tab === 'market' ? marketTab(state, team) : tab === 'duties' ? dutiesTab(state, team) : adviceTab();
+    return GM.ui.page('Staff', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['advice', 'Staff Meeting'], ['team', 'Backroom Team'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), body);
+  };
 })(window.GM = window.GM || {});

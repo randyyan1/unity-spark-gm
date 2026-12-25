@@ -71,41 +71,6 @@
     `);
   }
 
-  function openPlayerModal(playerId) {
-    const { BADGE_TIERS } = GM.data;
-    const { findPlayerById, getTeam, formatHeight } = GM.core;
-    const p = findPlayerById(playerId);
-    if (!p) return;
-    const team = p.teamId ? getTeam(p.teamId) : null;
-
-    showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs text-emerald-400 font-semibold">${p.pos} • ${formatHeight(p.heightCm)} • Age ${Math.floor(p.age)} • ${p.archetype} • ${p.league}</div>
-          <h3 class="text-2xl font-lexend font-bold text-white">${p.name}</h3>
-        </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-emerald-400">${GM.sim.scoutingViewLabel && p.teamId !== GM.core.getState().userTeamId ? GM.sim.scoutingViewLabel(p).split(' / ')[0].replace('OVR ', '') : Math.round(p.overall)}</div><div class="text-xs text-slate-400">Overall</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-sky-300">${p.teamId === GM.core.getState().userTeamId || p.scouted ? p.pa : '??'}</div><div class="text-xs text-slate-400">Potential</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-amber-300">$${p.salary}M</div><div class="text-xs text-slate-400">Salary • ${p.contractYears || 0}y</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-sm font-bold text-white mt-1">${team ? team.name : 'Free / Global'}</div><div class="text-xs text-slate-400">Affiliation</div></div>
-      </div>
-      <div class="grid grid-cols-3 gap-2 text-xs">
-        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Morale ${Math.round(p.morale || 75)}</div>
-        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Form ${Math.round(p.form || 74)}</div>
-        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Fitness ${Math.round(p.fitness || 90)}</div>
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-        ${Object.entries(p.buckets).map(([k, v]) => `<div class="p-3 rounded-xl bg-obs-bg border border-obs-border flex justify-between"><span class="capitalize text-slate-400">${k}</span><span class="font-bold text-white">${v}</span></div>`).join('')}
-      </div>
-      <div class="flex flex-wrap gap-2">
-        ${(p.badges || []).map(b => `<span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">${b.id.replace('_', ' ')} • ${BADGE_TIERS[b.tier] || 'Bronze'}</span>`).join('')}
-      </div>
-    `);
-  }
-
   function buildConferenceMatrix() {
     const { getState, getUserTeam, getTeamPlayers, computeTeamChemistry } = GM.core;
     const state = getState();
@@ -176,10 +141,18 @@
         </div>
         <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
       </div>
-      <p class="text-sm text-slate-300">Every button press advances exactly 1 day. Rivals simulate in the background alongside injury healing and scouting.</p>
+      <p class="text-sm text-slate-300">Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.</p>
       <div class="flex flex-wrap gap-3">
         <button onclick="GM.actions.closeModal(); GM.actions.openLiveMatchModal();" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">Play Live 2D Match</button>
-        <button onclick="GM.actions.closeModal(); GM.actions.advanceDay();" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Advance 1 Day (Rivals Sim Insidiously)</button>
+        <button onclick="GM.actions.closeModal(); GM.actions.advanceDay();" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Advance 1 Day</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        ${[[false, 'Continue until'], [true, 'Go on holiday until']].map(([holiday, title]) => `
+          <div class="p-3 rounded-xl bg-obs-card border border-obs-border space-y-2">
+            <div class="text-xs font-bold text-white">${title}</div>
+            <div class="flex flex-wrap gap-2">${Object.entries(GM.sim.STOPS).map(([id, stop]) => GM.ui.button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>
+          </div>
+        `).join('')}
       </div>
     `);
   }
@@ -224,23 +197,29 @@
   function openContractTalks(playerId) {
     const p = GM.core.findPlayerById(playerId);
     if (!p) return;
-    const market = GM.sim.marketSalary ? GM.sim.marketSalary(p) : p.salary;
+    const { SQUAD_ROLES } = GM.data;
+    const { field, input, select, button } = GM.ui;
+    const ask = GM.sim.contractDemand(p);
+    const extras = [ask.playerOption ? 'would like a player option' : '', ask.noTrade ? 'wants a no-trade clause' : ''].filter(Boolean).join(' and ');
     showModal(`
       <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
         <div>
           <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Contract Talks</div>
           <h3 class="text-xl font-lexend font-bold text-white">${p.name}</h3>
+          <div class="text-xs text-slate-400">${GM.core.personalityLabel(p)} • ${p.talkRounds == null ? 3 : p.talkRounds} round(s) of talks left • Wage room $${GM.sim.getWageRoom(GM.core.getState().userTeamId)}M</div>
         </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
+        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300" aria-label="Close">✕</button>
       </div>
-      <p class="text-xs text-slate-400">Market estimate $${market}M. Offer must fit the wage budget. Morale ${Math.round(p.morale || 75)} affects the reply.</p>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="text-xs space-y-1"><span class="text-slate-400">Years</span><input id="contract-years" type="number" min="1" max="4" value="2" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white" /></label>
-        <label class="text-xs space-y-1"><span class="text-slate-400">Wage ($M)</span><input id="contract-salary" type="number" min="1" step="0.1" value="${market}" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white" /></label>
+      <p class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs text-slate-200">The agent asks for about <span class="font-bold text-white">$${ask.salary}M over ${ask.years} year(s)</span> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}. Market value is about $${GM.sim.marketSalary(p)}M.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
+        ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
+        ${field('Signing bonus ($M)', input('contract-bonus', 0, 'type="number" min="0" step="0.5"'))}
+        ${field('Squad role', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), ask.squadRole, '', 'id="contract-role"'))}
+        ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], 'none', '', 'id="contract-option"'))}
+        ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], 'no', '', 'id="contract-ntc"'))}
       </div>
-      <div class="flex justify-end">
-        <button onclick="GM.actions.submitContractOffer('${p.id}')" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">Submit Offer</button>
-      </div>
+      <div class="flex justify-end">${button('Submit offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary')}</div>
     `);
   }
 
@@ -286,7 +265,6 @@
     closeModal,
     handleModalBackdropClick,
     openTeamPage,
-    openPlayerModal,
     openPressConference,
     openQuickSimModal,
     openFibaResultsModal,

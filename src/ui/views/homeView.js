@@ -101,6 +101,8 @@
           </div>
         </div>
 
+        ${GM.ui.card('Staff Advice', GM.sim.backroomAdvice().slice(0, 3).map(t => GM.ui.row(`<span class="font-bold text-white">${t.from}</span><div class="text-slate-300">${t.text}</div>`, GM.ui.button(t.label, t.call, 'primary'))).join('') || GM.ui.empty('Your staff have nothing to raise today.'))}
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-3">
             <div class="flex items-center justify-between">

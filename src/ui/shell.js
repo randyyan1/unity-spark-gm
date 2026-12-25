@@ -33,7 +33,8 @@
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
 
-    navEl.innerHTML = NAV_ITEMS.map(item => {
+    const openConcerns = (state.concerns || []).filter(c => c.status === 'open').length;
+    navEl.innerHTML = NAV_ITEMS.map((item, i) => {
       const active = state.ui.view === item.id;
       let badgeHtml = '';
       if (item.badge === 'unread' && unreadCount > 0) {
@@ -45,8 +46,14 @@
       if (item.badge === 'promises' && activePromises > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">${activePromises}</span>`;
       }
+      if (item.badge === 'concerns' && openConcerns > 0) {
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-rose-400 text-slate-950 text-[10px] font-extrabold">${openConcerns}</span>`;
+      }
+      const heading = i === 0 || NAV_ITEMS[i - 1].group !== item.group
+        ? `<div class="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider font-bold text-slate-500">${item.group}</div>`
+        : '';
       return `
-        <button onclick="GM.actions.setNav('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:bg-obs-card border border-transparent'}">
+        ${heading}<button onclick="GM.actions.setNav('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:bg-obs-card border border-transparent'}">
           <span class="flex items-center gap-2.5">${item.icon}<span>${item.label}</span></span>
           ${badgeHtml}
         </button>
@@ -72,6 +79,7 @@
       </div>
       <div class="flex items-center gap-2">
         <button onclick="GM.actions.openLiveMatchModal()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300">Live 2D</button>
+        <button onclick="GM.actions.openQuickSimModal()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-slate-200">Continue to...</button>
         <button onclick="GM.actions.advanceDay()" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
           ${state.phaseIndex === 6 ? 'Next Season →' : 'Next Day →'}
         </button>

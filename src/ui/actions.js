@@ -32,6 +32,7 @@
     const state = GM.core.getState();
     state.userTeamId = teamId;
     state.ui.selectedTeamId = teamId;
+    GM.sim.adoptClub(state, GM.core.getTeam(teamId));
     if (state.trade.partnerId === teamId) {
       const nextPartner = state.teams.find(t => t.id !== teamId);
       state.trade.partnerId = nextPartner ? nextPartner.id : teamId;
@@ -136,6 +137,10 @@
 
   function addPromise() {
     const state = GM.core.getState();
+    if (state.promises.some(pr => pr.title === 'Win 50 Games' && pr.status === 'Active')) {
+      GM.ui.showToast('You already promised the board 50 wins.');
+      return;
+    }
     state.promises.push({
       id: GM.core.nextId(),
       title: 'Win 50 Games',
@@ -274,6 +279,7 @@
     if (row) row.minutes = Math.max(0, Math.min(42, Number(minutes) || 0));
     else ut.tactics.rotation.push({ playerId, minutes: Math.max(0, Math.min(42, Number(minutes) || 0)) });
     const p = roster.find(x => x.id === playerId);
+    GM.actions.takeOverDuty('rotation');
     if (p) p.targetMpg = Math.max(0, Math.min(42, Number(minutes) || 0));
     GM.core.saveState();
     GM.ui.renderAll();
@@ -294,15 +300,6 @@
 
   function openContractTalks(playerId) {
     GM.ui.openContractTalks(playerId);
-  }
-
-  function submitContractOffer(playerId) {
-    const years = document.getElementById('contract-years')?.value;
-    const salary = document.getElementById('contract-salary')?.value;
-    const result = GM.sim.offerContract(playerId, years, salary);
-    GM.ui.closeModal();
-    GM.ui.renderAll();
-    GM.ui.showToast(result.message);
   }
 
   function takeNewJob(teamId) {
@@ -345,12 +342,12 @@
     assignScout,
     setFoTab,
     openContractTalks,
-    submitContractOffer,
     takeNewJob,
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,
     openPlayerModal: GM.ui.openPlayerModal,
+    openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,
     openQuickSimModal: GM.ui.openQuickSimModal,
     openLiveMatchModal: GM.ui.openLiveMatchModal

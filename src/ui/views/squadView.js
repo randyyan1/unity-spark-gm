@@ -29,7 +29,8 @@
             <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex items-center justify-between gap-3">
               <div class="space-y-1">
                 <div class="flex items-center gap-2">${chipPlayer(p)} <span class="text-xs text-slate-400">${formatHeight(p.heightCm)}</span></div>
-                <div class="text-[11px] text-slate-400">Age ${Math.floor(p.age)} • ${p.archetype} • $${p.salary}M • ${p.contractYears || 0}y • Stats: ${p.pts}p/${p.reb}r/${p.ast}a</div>
+                <div class="text-[11px] text-slate-400">Age ${Math.floor(p.age)} • ${p.archetype} • $${p.salary}M • ${p.contractYears || 0}y • ${GM.sim.perGame(p).pts.toFixed(1)} pts, ${GM.sim.perGame(p).reb.toFixed(1)} reb, ${GM.sim.perGame(p).ast.toFixed(1)} ast</div>
+                <div class="flex flex-wrap gap-1.5">${p.squadRole ? GM.ui.tag(GM.data.SQUAD_ROLES[p.squadRole].label) : ''}${GM.ui.moodTag(p)}${p.tradeListed ? GM.ui.tag('Trade block', 'warn') : ''}</div>
                 <div class="text-[11px] text-slate-400">Morale ${Math.round(p.morale || 75)} • Form ${Math.round(p.form || 74)} • Fitness ${Math.round(p.fitness || 90)}</div>
                 ${p.injury ? `<div class="text-[11px] text-rose-400 font-semibold">Injured: ${p.injury.name} (${p.injury.daysLeft}d)</div>` : ''}
               </div>

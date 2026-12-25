@@ -19,7 +19,7 @@
     }, 0);
   }
 
-  function executeTrade() {
+  function executeTrade({ agreed = false } = {}) {
     const { getState, getUserTeam, getTeam, getTeamPayroll, saveState, pushInbox } = GM.core;
     const state = getState();
     const ut = getUserTeam();
@@ -40,17 +40,26 @@
       return { ok: false, message: `Trade would put payroll at $${nextPayroll.toFixed(1)}M, over the $${budget}M wage budget.` };
     }
 
+    const verdict = GM.sim.evaluateTrade(partner.id, state.trade.outIds, state.trade.inIds);
+    if (verdict.problems.length) return { ok: false, message: verdict.problems[0] };
+    if (!agreed && !verdict.ok) {
+      GM.core.logDecision('trade', 'rejected', { interest: verdict.interest });
+      return { ok: false, message: `${partner.short} turned it down: ${verdict.interest.toLowerCase()}.` };
+    }
+    GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
+    ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
+
     state.trade.outIds.forEach(id => {
       const p = state.players.find(x => x.id === id);
       if (p) {
-        p.teamId = partner.id;
+        GM.sim.movePlayer(p, partner.id);
         p.morale = Math.max(50, (p.morale || 75) - 4);
       }
     });
     state.trade.inIds.forEach(id => {
       const p = state.players.find(x => x.id === id);
       if (p) {
-        p.teamId = ut.id;
+        GM.sim.movePlayer(p, ut.id);
         p.scouted = true;
         p.scoutKnowledge = 100;
         p.morale = Math.min(99, (p.morale || 75) + 2);

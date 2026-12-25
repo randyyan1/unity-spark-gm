@@ -7,6 +7,7 @@
     const { getState, getUserTeam, computeOverall, clamp, saveState, defaultBoard, pushInbox } = GM.core;
     const state = getState();
 
+    GM.sim.runSeasonEnd(state);
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
 
     state.season += 1;
@@ -80,6 +81,7 @@
       });
     }
 
+    GM.sim.runSeasonStart(state);
     saveState();
     return { type: 'new_season', message: `Season ${state.season} (${state.year}) initialized!` };
   }
@@ -163,7 +165,7 @@
           p.fitness = clamp((p.fitness || 70) + 8, 40, 100);
         }
       } else {
-        const fitnessRisk = (p.fitness || 90) < 68 ? 1.7 : 1;
+        const fitnessRisk = GM.sim.injuryRisk(p).value;
         const intensity = 1;
         if (Math.random() < 0.0022 * fitnessRisk * intensity) {
           const inj = INJURY_TYPES[Math.floor(Math.random() * INJURY_TYPES.length)];
@@ -263,6 +265,7 @@
       GM.sim.advanceScouting();
     }
 
+    GM.sim.runDailySystems(state);
     saveState();
     return {
       type: 'day',

@@ -109,6 +109,7 @@
     if (GM.bridge && typeof GM.bridge.applySignalsToNet === 'function') {
       GM.bridge.applySignalsToNet(state);
     }
+    if (GM.sim && typeof GM.sim.ensureSystems === 'function') GM.sim.ensureSystems(state);
     return state;
   }
 
