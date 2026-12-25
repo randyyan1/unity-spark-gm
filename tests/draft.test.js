@@ -52,7 +52,8 @@ test('scouting finds hidden gems the media missed', () => {
   for (let i = 0; i < 40; i++) {
     state.year += 1; // each year has its own class strength
     state.draftClass = GM.draftClass.buildClass(state);
-    state.draftClass.filter(p => p.draft.rank > 30).forEach(p => {
+    // Below this a gem is more often a useful bench player than a starter.
+    state.draftClass.filter(p => p.draft.rank > 14 && p.draft.rank <= 56).forEach(p => {
       p.scoutKnowledge = 100;
       if (GM.draftClass.read(state, p).verdict !== 'gem') return;
       gems += 1;
