@@ -41,6 +41,7 @@
       "data/**/*",
       "vendor/**/*",
       "styles/app.css",
+      "styles/figure.css",
       "styles/match.css",
       "styles/match-theme.css",
       "styles/tailwind.css",

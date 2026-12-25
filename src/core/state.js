@@ -197,6 +197,7 @@
   function saveState() {
     try {
       if (currentState) {
+        GM.core.ensureNumbers(currentState);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState));
         if (GM.bridge && typeof GM.bridge.scheduleExport === 'function') {
           GM.bridge.scheduleExport();
