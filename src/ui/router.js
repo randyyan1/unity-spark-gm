@@ -5,12 +5,12 @@
 
   function renderAll() {
     const state = GM.core.getState();
-    if (!state.ui.look) {
-      // Careers saved before the redesign all carry the old default font.
-      state.ui.look = 1;
-      state.ui.font = 'barlow';
+    if (state.ui.look !== 2) {
+      // Saves from before this look carry an older default font. Move them once and keep any later choice.
+      if (!state.ui.look || state.ui.font === 'barlow') state.ui.font = 'lexend';
+      state.ui.look = 2;
     }
-    ['inter', 'lexend'].forEach(f => document.body.classList.toggle(`font-${f}`, state.ui.font === f));
+    ['inter', 'barlow'].forEach(f => document.body.classList.toggle(`font-${f}`, state.ui.font === f));
 
     GM.ui.renderSidebar();
     GM.ui.renderTopHeader();

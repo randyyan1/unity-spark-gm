@@ -116,7 +116,7 @@
       ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Assign a scout to learn about this player.'))}
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
-        ${card('Badges', `<div class="badges">${(p.badges || []).map(GM.ui.badge).join('') || empty('No badges yet.')}</div>`, mine && p.badgeTokens ? `${p.badgeTokens} token(s) to spend in Training` : '')}
+        ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${p.badgeTokens} token(s) to spend in Training` : '')}
       </div>
       ${prospect ? '' : GM.ui.draftFile(p)}
       ${mine ? talkPanel(p) : ''}

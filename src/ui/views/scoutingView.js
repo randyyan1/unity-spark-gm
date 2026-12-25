@@ -92,7 +92,7 @@
     };
     const tab = bodies[state.ui.scoutTab] ? state.ui.scoutTab : 'assignments';
     const ran = GM.sim.scoutTickUsed(state);
-    return page('Scouting Assignments & Reports', '', button(ran ? 'Scout tick used today' : 'Run Scout Tick', 'GM.actions.runScoutTick()', 'primary', ran) +
+    return page('Scouting Assignments & Reports', '', button(ran ? 'Scouts sent out today' : 'Send Scouts Out Again', 'GM.actions.runScoutTick()', 'primary', ran) +
       tabs('scoutTab', tab, [['assignments', 'Assignments & Reports'], ['prospects', 'Draft Prospects'], ['world', 'Global Pros'], ['search', 'Player Search'], ['shortlist', 'Shortlist'], ['requirements', 'Requirements']]), bodies[tab]());
   }
 

@@ -31,7 +31,7 @@
     { id: 'calendar', label: 'Calendar', icon: SVG_ICONS.calendar },
     { id: 'socials', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
     { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
-    { id: 'tactics', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
+    { id: 'tactics', label: 'Tactics', icon: SVG_ICONS.clipboard },
     { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
     { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
     { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
@@ -42,6 +42,15 @@
     { id: 'club', label: 'Club & Career', icon: SVG_ICONS.building }
   ];
 
-  GM.data.SVG_ICONS = SVG_ICONS;
-  GM.data.NAV_ITEMS = NAV_ITEMS;
+  // The side menu. Every screen above belongs to exactly one group, and the page title switches between them.
+  const NAV_GROUPS = [
+    { id: 'home', label: 'Home', note: 'Inbox, socials', icon: SVG_ICONS.home, screens: ['home', 'inbox', 'socials'] },
+    { id: 'squad', label: 'Squad', note: 'Training, staff', icon: SVG_ICONS.users, screens: ['squad', 'training', 'staff'] },
+    { id: 'tactics', label: 'Tactics', note: 'Rotation, match plan', icon: SVG_ICONS.clipboard, screens: ['tactics'] },
+    { id: 'season', label: 'Season', note: 'Calendar, competitions', icon: SVG_ICONS.trophy, screens: ['calendar', 'competitions'] },
+    { id: 'recruitment', label: 'Recruitment', note: 'Scouting, draft, trades', icon: SVG_ICONS.search, screens: ['scouting', 'draft', 'frontoffice'] },
+    { id: 'club', label: 'Club', note: 'Career, promises', icon: SVG_ICONS.building, screens: ['club', 'promises'] }
+  ];
+
+  Object.assign(GM.data, { SVG_ICONS, NAV_ITEMS, NAV_GROUPS });
 })(window.GM = window.GM || {});
