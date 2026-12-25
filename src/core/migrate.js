@@ -62,7 +62,7 @@
   }
 
   function defaultBoard(state, team) {
-    const winsTarget = team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41;
+    const winsTarget = GM.sim.winsTarget(state, team);
     return {
       warningSent: false,
       objectives: [
@@ -76,6 +76,8 @@
 
   function migrateState(state) {
     if (!state) return state;
+    GM.core.ensureDivisions(state);
+    GM.core.completeLeagueOnLoad(state);
     const players = state.players || [];
     const extras = [...(state.worldProPlayers || []), ...(state.draftClass || [])];
 

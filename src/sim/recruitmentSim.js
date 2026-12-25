@@ -122,7 +122,9 @@
     const left = DEADLINE_GAME - state.gamesPlayed;
     const tries = left <= 0 ? 4 : left <= 5 ? 1 : 0;
     const chance = tries ? 0.5 : 0.07;
-    for (let i = 0; i < Math.max(1, tries); i++) {
+    // About forty trades a season across thirty clubs.
+    const calls = Math.round(Math.max(1, tries) * (state.teams.length / 8));
+    for (let i = 0; i < calls; i++) {
       if (Math.random() > chance) continue;
       const pool = state.teams.filter(t => t.id !== state.userTeamId).sort(() => Math.random() - 0.5);
       const swap = pool.length >= 2 && findSwap(state, pool[0], pool[1]);
@@ -275,6 +277,8 @@
     const text = (f.text || '').trim().toLowerCase();
     // Players you haven't scouted can't be filtered by a rating you don't know.
     const known = p => p.teamId === state.userTeamId || state.fogMode === false || (p.scoutKnowledge || 0) >= 70;
+    const reads = new Map();
+    const potential = p => reads.get(p) || reads.set(p, GM.potential.read(state, p)).get(p);
     const rows = pool.filter(p => (
       (!text || p.name.toLowerCase().includes(text))
       && (!f.pos || p.pos === f.pos)
@@ -282,6 +286,7 @@
       && (!f.maxAge || p.age <= Number(f.maxAge))
       && (!f.maxSalary || (p.salary || 0) <= Number(f.maxSalary))
       && (!f.style || p.archetype === f.style)
+      && (!f.potential || (potential(p).level && GM.potential.classIndex(potential(p).mid) <= Number(f.potential)))
       && (!f.skill || (known(p) && GM.core.attributesFor(p)[f.skill] >= 80))
       && (!f.status
         || (f.status === 'free' && !p.teamId && state.players.includes(p))
@@ -292,6 +297,7 @@
     ));
     const sorters = {
       overall: (a, b) => (known(b) ? b.overall : 0) - (known(a) ? a.overall : 0),
+      potential: (a, b) => potential(b).mid - potential(a).mid,
       age: (a, b) => a.age - b.age,
       salary: (a, b) => (a.salary || 0) - (b.salary || 0),
       points: (a, b) => (b.pts || 0) / Math.max(1, b.gp || 1) - (a.pts || 0) / Math.max(1, a.gp || 1)
@@ -417,6 +423,7 @@
     p.talkRounds = null;
     p.tradeListed = false;
     if (!own) {
+      GM.potential.keepScouting(p);
       movePlayer(p, ut.id);
       p.noTrade = offer.noTrade;
       p.squadRole = offer.squadRole;

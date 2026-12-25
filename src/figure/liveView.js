@@ -8,6 +8,7 @@
 
   const YOUNGEST = 18;
   const OLDEST = 40;
+  const SHARP = 1.35;
   const live = new Set();
 
   /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
@@ -35,13 +36,13 @@
   }
 
   class Live {
-    constructor(box, p, model) {
-      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.6 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
+    constructor(box, p, model, view = 'bust') {
+      Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
       this.tools = box.closest('.hero')?.querySelector('.figure-tools');
       this.listen();
-      this.zoom = 0;
+      this.zoom = view === 'full' ? 1 : 0;
       this.last = 0;
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
@@ -50,7 +51,8 @@
     async dress() {
       this.dressing = true;
       const old = this.figure;
-      const look = GM.core.lookOf(this.p, this.age);
+      const look = GM.core.appearanceOf(this.p, this.age);
+      if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
       const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
       await GM.figure.ready(figure);
       this.dressing = false;
@@ -60,7 +62,24 @@
       this.far = GM.figure.framing(this.figure, 'full');
       if (old) old.dispose();
       this.dirty = true;
+      if (this.changed) this.show(this.changed);
       return undefined;
+    }
+
+    /** Someone else, or the same man after a change. While one is being dressed, only the newest change waits. */
+    show(p) {
+      this.changed = this.dressing ? p : null;
+      if (this.dressing) return;
+      this.p = p;
+      this.age = Math.floor(p.age);
+      this.dress();
+    }
+
+    /** Walks up to his face, or back to see all of him. */
+    look(view) {
+      this.view = view;
+      if (this.still) this.zoom = view === 'full' ? 1 : 0;
+      this.dirty = true;
     }
 
     listen() {
@@ -87,13 +106,11 @@
       });
       if (!this.tools) return;
       this.tools.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-        this.view = b.dataset.view;
+        this.look(b.dataset.view);
         this.tools.querySelectorAll('[data-view]').forEach(o => {
           o.classList.toggle('on', o === b);
           o.setAttribute('aria-pressed', o === b);
         });
-        if (this.still) this.zoom = this.view === 'full' ? 1 : 0;
-        this.dirty = true;
       }));
       this.tools.querySelector('input').addEventListener('input', e => {
         this.next = Number(e.target.value);
@@ -132,7 +149,7 @@
 
     /** Whether a pop-up or the match is in front of him. */
     covered() {
-      if (this.box.closest('#generic-modal')) return false;
+      if (this.box.closest('#generic-modal, #front')) return false;
       return ['generic-modal-backdrop', 'match-view'].some(id => {
         const cover = document.getElementById(id);
         return cover && !cover.classList.contains('hidden');
@@ -142,10 +159,13 @@
     draw(seconds) {
       const { canvas, near, far, zoom } = this;
       const mix = (a, b) => a + (b - a) * zoom;
-      const px = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)) * this.detail;
-      const [w, h] = [Math.round(canvas.clientWidth * px), Math.round(canvas.clientHeight * px)];
-      if (!w || !h) return;
-      if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const [wide, high] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
+      if (!wide || !high) return;
+      if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+      // Drawn larger than it is shown, for clean edges on hair and piping.
+      const px = Math.max(1.5, ratio * SHARP) * this.detail / ratio;
+      const [w, h] = [Math.round(wide * px), Math.round(high * px)];
       GM.figure.stand(this.figure, this.still ? null : seconds);
       // The bust is framed by width, so the shoulders fit; the full body by height.
       const tall = near.tall * Math.max(1, h / w);
@@ -156,8 +176,9 @@
         turn: this.turn
       });
       if (shot.lost) return;
-      this.pen.clearRect(0, 0, w, h);
-      this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, w, h);
+      this.pen.clearRect(0, 0, wide, high);
+      this.pen.imageSmoothingQuality = 'high';
+      this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
       this.box.classList.add('ready');
     }
 
@@ -173,7 +194,7 @@
     stop() {
       cancelAnimationFrame(this.frame);
       this.gone = true;
-      this.figure.dispose();
+      if (this.figure) this.figure.dispose();
       live.delete(this);
     }
   }
@@ -189,6 +210,15 @@
     live.add(new Live(box, p, model));
   }
 
+  /** The coach in the menus. `box` holds a canvas. Resolves to the model, or null on a computer without 3D. */
+  async function stand(box, p, view) {
+    const model = await GM.figure.load();
+    if (!model || !box.isConnected || !(await GM.figure.openWardrobe(model))) return null;
+    const man = new Live(box, p, model, view);
+    live.add(man);
+    return man;
+  }
+
   /** Brings every stage that appears on the page to life. */
   function watchStages() {
     const look = node => {
@@ -199,5 +229,5 @@
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, live });
+  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, live });
 })(window.GM = window.GM || {});
