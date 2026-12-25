@@ -15,8 +15,8 @@
     return GM.data.EXPANSION_CITIES.filter(c => !state.teams.some(t => t.id === c.id));
   }
 
-  /** True before the first game of a season, when new clubs can still get a full schedule. */
-  const beforeOpeningNight = state => state.phaseIndex === 0 && !state.gamesPlayed;
+  /** True before the first game of a season, when new clubs can still get a full schedule. Clubs that just lost a player get a season's rest. */
+  const canJoinNow = state => state.phaseIndex === 0 && !state.gamesPlayed && state.expansionLog?.[0]?.season !== state.season;
 
   /** Whether the league can grow now. A league without two full conferences has to reach 30 clubs first. */
   function expansionStatus(state) {
@@ -39,7 +39,7 @@
       return city && { ...city, nickname: nickname || city.nickname };
     });
     if (clubs.length !== GM.data.EXPANSION.CLUBS_AT_ONCE || clubs.includes(undefined) || clubs[0].id === clubs[1].id) return { ok: false, message: 'Choose two different cities.' };
-    state.expansion = { clubs, season: beforeOpeningNight(state) ? state.season : state.season + 1, protect: null };
+    state.expansion = { clubs, season: canJoinNow(state) ? state.season : state.season + 1, protect: null };
     const names = GM.core.listOf(clubs.map(clubName));
     GM.sim.leagueNews(state, `The league will add the ${names}.`);
     GM.core.pushSocial({ type: 'mail', author: 'Commissioner Office', tag: 'EXPANSION', title: `Two new clubs: ${names}`, body: 'An expansion draft will fill their squads. Every club can protect eight players and loses one at most.' });
@@ -170,7 +170,7 @@
   /** Two clubs join: they pick their squads, take their place in the table and get their own draft picks. */
   function joinLeague(state) {
     const { clubs: seeds } = state.expansion;
-    const season = beforeOpeningNight(state) ? state.season : state.season + 1;
+    const season = canJoinNow(state) ? state.season : state.season + 1;
     const others = [...state.teams];
     const { squads, log } = draftSquads(state, seeds, others);
     const clubs = seeds.map((seed, i) => {
@@ -213,7 +213,7 @@
   function holdExpansionDraft() {
     const state = GM.core.getState();
     if (!state.expansion) return { ok: false, message: 'There is no expansion draft to hold.' };
-    if (!beforeOpeningNight(state)) return { ok: false, message: 'The season is under way. The expansion draft is held before the next one.' };
+    if (!canJoinNow(state)) return { ok: false, message: 'The expansion draft is held in the summer, before the next season.' };
     const clubs = joinLeague(state);
     state.schedule = GM.sim.generateSchedule(state.teams);
     GM.core.saveState();
@@ -245,6 +245,6 @@
     holdExpansionDraft,
     expandLeague,
     runExpansionSummer,
-    beforeOpeningNight
+    canJoinNow
   });
 })(window.GM = window.GM || {});

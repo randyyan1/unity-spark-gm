@@ -97,7 +97,7 @@
     const champion = po?.champion ? GM.core.getTeam(po.champion) : null;
     const column = (name, i) => {
       const list = played(name);
-      return `<section><h4>${name}</h4><div>${list ? list.map(s => seriesCard(state, s, seedOf)).join('') : Array.from({ length: size / 2 ** i }, () => waiting).join('')}</div></section>`;
+      return `<section><h4>${name.replace('Conference ', '<span class="wide-only">Conference </span>')}</h4><div>${list ? list.map(s => seriesCard(state, s, seedOf)).join('') : Array.from({ length: size / 2 ** i }, () => waiting).join('')}</div></section>`;
     };
     return `
       ${split && playIn?.length ? playInCard(state, playIn, placeOf, !!po) : ''}
@@ -105,7 +105,7 @@
       <div class="bracket ${split ? 'full' : ''}">
         ${split ? `<div class="sides" aria-hidden="true"><span>East</span><span>West</span></div>` : ''}
         ${names.map(column).join('')}
-        <section><h4>Champion</h4><div>${champion ? `<button class="champion" style="${GM.ui.clubVars(champion.id)}" onclick="GM.actions.openTeamPage('${champion.id}')">${GM.ui.trophy()}<b>${champion.name}</b></button>` : `<div class="champion wait">${GM.ui.trophy()}</div>`}</div></section>
+        <section><h4>Champion</h4><div>${champion ? `<button class="champion" style="${GM.ui.clubVars(champion.id)}" onclick="GM.actions.openTeamPage('${champion.id}')">${GM.ui.trophy()}<b><span class="wide-only">${champion.name.replace(GM.core.nickname(champion), '').trim()} </span>${GM.core.nickname(champion)}</b></button>` : `<div class="champion wait">${GM.ui.trophy()}</div>`}</div></section>
       </div>${!first && po ? '<p class="note">The play-in decides who fills the last places of the first round.</p>' : ''}`, 'Best of seven. The better seed hosts games 1, 2, 5 and 7.')}`;
   }
 

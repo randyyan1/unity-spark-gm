@@ -26,7 +26,7 @@
     if (!status.ok) return card('Add new clubs', empty(status.message));
     const cities = GM.sim.expansionCities(state);
     const chosen = GM.ui.chosenCities(state);
-    const when = GM.sim.beforeOpeningNight(state) ? 'You can hold the expansion draft right away, before the first game.' : 'They would join before next season.';
+    const when = GM.sim.canJoinNow(state) ? 'You can hold the expansion draft right away, before the first game.' : 'They would join before next season.';
     return card(`The league has ${state.teams.length} clubs`, `
       <p class="note">You never have to add any. If you want a bigger league, choose two cities. They fill their squads in an expansion draft, where every club protects ${PROTECTED} players and loses one at most. ${when} The league can grow to ${MOST_CLUBS} clubs.</p>
       <div class="clubs">${cities.map(c => cityTile(c, chosen.indexOf(c.id))).join('')}</div>
@@ -37,7 +37,7 @@
   function planned(state) {
     const { card, button, table, ovr, playerCell, tag } = GM.ui;
     const { clubs } = state.expansion;
-    const now = GM.sim.beforeOpeningNight(state);
+    const now = GM.sim.canJoinNow(state);
     const safe = GM.sim.protectedIds(state);
     const most = GM.data.EXPANSION.PROTECTED;
     const squad = GM.sim.exposedTo(state, GM.core.getUserTeam()).sort((a, b) => b.overall - a.overall);

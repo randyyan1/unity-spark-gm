@@ -673,7 +673,7 @@ button.person small { font-weight: 400; }
 /* Playoff bracket: one column per round, each series centred on the two it came from. */
 .bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.8fr); gap: 0 22px; overflow-x: auto; }
 .bracket.full { position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.8fr); padding-left: 34px; }
-.bracket.full section { min-width: 112px; }
+.bracket.full section { min-width: 100px; }
 .bracket.full section > div { gap: 10px; }
 .bracket.full .series button { padding-block: 6px; }
 .bracket.full .series.wait { padding-block: 20px; }
@@ -681,7 +681,8 @@ button.person small { font-weight: 400; }
 .bracket .sides { position: absolute; inset: 31px auto 0 0; display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
 .bracket .sides span { display: grid; place-items: center; width: 24px; border-radius: 8px; background: var(--raised); color: var(--soft); font-size: 13.5px; font-weight: 600; writing-mode: vertical-rl; transform: rotate(180deg); }
 .bracket section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-width: 168px; }
-.bracket h4 { font-weight: 600; color: var(--soft); }
+.bracket h4 { overflow: hidden; font-weight: 600; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
+.bracket h4::first-letter { text-transform: uppercase; }
 .bracket section > div { display: flex; flex-direction: column; justify-content: space-around; gap: 14px; }
 .series { display: grid; gap: 1px; overflow: hidden; border-radius: var(--r-md); background: var(--line); }
 .series button { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px 13px; background: var(--solid); color: #fff; text-align: left; font-weight: 500; }
@@ -703,12 +704,15 @@ button.person small { font-weight: 400; }
   .bracket { gap: 0 12px; }
   .wide-only { display: none; }
   .bracket section { min-width: 132px; }
+  .champion { padding-inline: 4px; }
+  .champion b { font-size: 15px; }
   .series button { grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; padding-inline: 10px; }
   .series button > span:not(.crest) { display: none; }
 }
 
 .play-in { display: grid; grid-template-columns: 44px repeat(3, minmax(0, 1fr)); align-items: center; gap: 12px; }
 .play-in h4 { margin-top: 24px; font-weight: 600; color: var(--soft); }
+.play-in .series.wait { padding-block: 35px; }
 .play-in small { display: block; margin-bottom: 6px; font-size: 13px; color: var(--dim); }
 
 /* Season review, in the champions' colours. */
@@ -826,7 +830,7 @@ button.person small { font-weight: 400; }
 .versus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 30px; padding: 18px 22px; background: linear-gradient(105deg, color-mix(in oklab, var(--hue-a), var(--club) 60%) 0, var(--club) 45%, var(--club-deep) 45.2% 60%, var(--panel) 60.2%); border-radius: 22px; }
 .versus h3 { font: italic 800 46px/0.95 var(--display); color: #fff; }
 .versus p { margin-top: 6px; color: #fff; }
-.versus-cards { display: grid; grid-template-columns: repeat(3, 142px); gap: 12px; }
+.versus-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 142px)); gap: 12px; }
 .leader { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 18px; }
 .leader > div b { display: block; font: italic 800 62px/0.9 var(--display); }
 .leader > div span { color: var(--dim); }
