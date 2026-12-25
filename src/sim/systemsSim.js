@@ -12,6 +12,8 @@
     GM.sim.ensureSquadFields(state);
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
+    GM.sim.ensureDraft(state);
+    [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;
   }
@@ -19,10 +21,14 @@
   function runDailySystems(state) {
     ensureSystems(state);
     GM.sim.runDynamicsDay(state);
+    GM.sim.runBadgeDay(state);
     GM.sim.runStaffDay(state);
     GM.sim.runClubDay(state);
     GM.sim.runCareerDay(state);
     GM.sim.runAiTrades(state);
+    GM.sim.runMarketDay(state);
+    GM.sim.runGrowthDay(state);
+    GM.sim.runDraftDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
   }
 
@@ -30,14 +36,10 @@
   function runSeasonEnd(state) {
     ensureSystems(state);
     GM.sim.closeClubYear(state);
+    GM.sim.closeDraftYear(state);
     GM.sim.closeCareerYear(state);
     GM.sim.settleOptions(state);
-    state.promises.filter(pr => !pr.playerId && pr.status === 'Active').forEach(pr => {
-      const team = GM.core.getUserTeam();
-      if (pr.title.startsWith('Win ')) pr.current = team.w;
-      pr.status = pr.current >= pr.target ? 'Fulfilled' : 'Broken';
-      team.ownerPatience = GM.core.clamp(team.ownerPatience + (pr.status === 'Fulfilled' ? 3 : -4), 2, 99);
-    });
+    GM.sim.closeTeamPromises(state);
   }
 
   function runSeasonStart(state) {
@@ -49,6 +51,7 @@
     // AI clubs reset the pecking order each summer. The user's promises to players carry over.
     state.players.filter(p => p.teamId !== state.userTeamId).forEach(p => { p.squadRole = null; });
     ensureSystems(state);
+    GM.sim.giveSeasonTokens(state);
     GM.sim.rollStaffContracts(state);
     GM.sim.openClubYear(state);
     GM.sim.openCareerYear(state);
@@ -94,7 +97,7 @@
       GM.core.saveState();
     }
     if (!days) return { message: 'Already there.' };
-    return { message: `${days} day(s) played. ${reason || `Reached: ${stop.label.toLowerCase()}.`}` };
+    return { message: `${GM.core.plural(days, 'day')} played. ${reason || `Reached: ${stop.label.toLowerCase()}.`}` };
   }
 
   Object.assign(GM.sim, { ensureSystems, runDailySystems, runSeasonEnd, runSeasonStart, STOPS, advanceUntil });

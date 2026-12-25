@@ -3,6 +3,9 @@
 
   GM.sim = GM.sim || {};
 
+  const AVERAGE_SCORE = 112;
+  const POINTS_PER_RATING = 0.55;
+
   function defaultMinutes(roster) {
     const sorted = [...roster].sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall);
     const mins = {};
@@ -59,7 +62,7 @@
     const streak = takeover.active ? takeover.boost : (p.coldStreak || 0) >= 3 ? -1.1 : 0;
     const weight = Math.max(8, minutes || p.targetMpg || 18);
     return {
-      rating: ((p.overall || 70) + formAdj + moraleAdj + streak) * (0.8 + 0.2 * fit),
+      rating: ((p.overall || 70) + formAdj + moraleAdj + streak + GM.core.badgeImpact(p)) * (0.8 + 0.2 * fit),
       weight
     };
   }
@@ -85,13 +88,18 @@
     return avgRating + chem.courtOvrBonus + planBonus;
   }
 
-  function applyBoxScore(players, minutesById, score) {
+  /** Playoff numbers are kept apart, so they never change a player's season averages. */
+  function applyBoxScore(players, lines, isPlayoff) {
     players.forEach(p => {
-      const mins = minutesById[p.id] || 12;
-      const share = Math.max(0.03, mins / 240);
-      p.pts += Math.max(1, Math.round(score * share * (0.75 + Math.random() * 0.5)));
-      p.reb += Math.round((p.buckets.physical / 22) * (mins / 28));
-      p.ast += Math.round((p.buckets.technical / 28) * (mins / 30));
+      const line = lines[p.id];
+      if (!line) return;
+      if (isPlayoff) {
+        p.post = p.post || { gp: 0, min: 0, pts: 0, reb: 0, ast: 0 };
+        p.post.gp += 1;
+        p.post.min += line.min;
+      }
+      const totals = isPlayoff ? p.post : p;
+      ['pts', 'reb', 'ast'].forEach(key => { totals[key] += line[key]; });
     });
   }
 
@@ -181,14 +189,16 @@
     const aStrength = teamStrength(at, aRot);
 
     const paceFactor = ((ht.tactics?.pace || 100) + (at.tactics?.pace || 100)) / 200;
-    const threeSwing = ((ht.tactics?.matchPlan?.threeVolume === 'High' ? 4 : 0) + (at.tactics?.matchPlan?.threeVolume === 'High' ? 4 : 0));
-    let hScore = Math.round(98 * paceFactor + (hStrength - aStrength) * 0.65 + (Math.random() - 0.5) * (18 + threeSwing));
-    let aScore = Math.round(98 * paceFactor + (aStrength - hStrength) * 0.65 + (Math.random() - 0.5) * (18 + threeSwing));
+    // A night's shooting moves a score by about nine points either way, more when teams live on threes.
+    const threes = [ht, at].filter(t => t.tactics?.matchPlan?.threeVolume === 'High').length;
+    const edge = (hStrength - aStrength) * POINTS_PER_RATING;
+    let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + GM.sim.gauss() * (9 + threes));
+    let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + GM.sim.gauss() * (9 + threes));
     if (ht.tactics?.matchPlan?.defIntensity === 'Aggressive') aScore -= 2;
     if (at.tactics?.matchPlan?.defIntensity === 'Aggressive') hScore -= 2;
     if (hScore === aScore) hScore += Math.random() > 0.5 ? 2 : -2;
-    hScore = Math.max(78, hScore);
-    aScore = Math.max(78, aScore);
+    hScore = Math.max(80, hScore);
+    aScore = Math.max(80, aScore);
 
     return commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff, logPlay });
   }
@@ -208,32 +218,20 @@
       if (hScore > aScore) {
         ht.w += 1;
         at.l += 1;
-        ht.gw += 1;
-        at.gl += 1;
       } else {
         at.w += 1;
         ht.l += 1;
-        at.gw += 1;
-        ht.gl += 1;
       }
     }
 
-    if (live) {
-      [...hRot.players, ...aRot.players].forEach(p => {
-        const line = live.box[p.id];
-        if (!line) return;
-        p.pts += line.pts;
-        p.reb += line.oreb + line.dreb;
-        p.ast += line.ast;
-      });
-    } else {
-      applyBoxScore(hRot.players, hRot.minutesById, hScore);
-      applyBoxScore(aRot.players, aRot.minutesById, aScore);
-    }
+    const hLines = live ? GM.sim.liveBoxScore(hRot, hScore, live.box) : GM.sim.simBoxScore(hRot, hScore);
+    const aLines = live ? GM.sim.liveBoxScore(aRot, aScore, live.box) : GM.sim.simBoxScore(aRot, aScore);
+    applyBoxScore(hRot.players, hLines, isPlayoff);
+    applyBoxScore(aRot.players, aLines, isPlayoff);
 
     if (GM.sim.applyPostGameCondition) {
-      GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hScore);
-      GM.sim.applyPostGameCondition(at, aRot.players, aRot.minutesById, aScore > hScore, aScore);
+      GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hLines);
+      GM.sim.applyPostGameCondition(at, aRot.players, aRot.minutesById, aScore > hScore, aLines);
     }
     if (GM.sim.applyGameFinance) {
       GM.sim.applyGameFinance(ht, { home: true, won: hScore > aScore });
@@ -241,6 +239,8 @@
     }
 
     const result = {
+      season: getState().season,
+      day: getState().dayOfYear,
       homeId,
       awayId,
       hScore,
@@ -258,10 +258,18 @@
       if (GM.core.pushInbox) {
         const userHome = homeId === state.userTeamId;
         const won = userHome ? hScore > aScore : aScore > hScore;
+        const [bestId, best] = GM.sim.topLine(userHome ? hLines : aLines) || [];
+        const [rivalId, rival] = GM.sim.topLine(userHome ? aLines : hLines) || [];
+        const margin = Math.abs(hScore - aScore);
+        const feel = margin <= 4 ? 'It went down to the last shots.' : margin >= 20 ? (won ? 'It was never close.' : 'It got away early.') : '';
         GM.core.pushInbox({
           category: 'result',
           title: `${won ? 'Win' : 'Loss'}: ${ht.short} ${hScore} – ${aScore} ${at.short}`,
-          body: live ? live.summary : `${ht.name} ${hScore}, ${at.name} ${aScore}. Rotation and match plan were applied.`,
+          body: live ? live.summary : [
+            best && `${GM.core.findPlayerById(bestId).name} ${won ? 'led the way with' : 'had'} ${GM.sim.lineText(best)}${won ? '' : ', and it was not enough'}.`,
+            rival && `${GM.core.findPlayerById(rivalId).name} had ${rival.pts} for the ${userHome ? at.name : ht.name}.`,
+            feel
+          ].filter(Boolean).join(' '),
           entityType: 'team',
           entityId: state.userTeamId
         });

@@ -5,26 +5,28 @@
 
   function chipPlayer(p) {
     if (!p) return '';
-    return `<button onclick="GM.actions.openPlayerModal('${p.id}')" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300 transition">${p.name} <span class="text-slate-400 font-normal">${p.pos}</span></button>`;
+    return `<button onclick="GM.actions.openPlayerModal('${p.id}')" class="chip">${p.name} <small>${p.pos}</small></button>`;
   }
 
   function chipGLeague(t) {
-    return `<button onclick="GM.actions.openTeamPage('${t.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition">${t.gName}</button>`;
+    return `<button onclick="GM.actions.openTeamPage('${t.id}')" class="chip chip-club">${t.gName}</button>`;
   }
 
   function chipComp(label, tab = 'nba') {
-    return `<button onclick="GM.actions.openCompTab('${tab}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-medium text-amber-300 transition">${label}</button>`;
+    return `<button onclick="GM.actions.openCompTab('${tab}')" class="chip chip-club">${label}</button>`;
   }
 
   function chipPromise(label) {
-    return `<button onclick="GM.actions.setNav('promises')" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition">${label}</button>`;
+    return `<button onclick="GM.actions.setNav('promises')" class="link">${label}</button>`;
   }
 
   function showToast(msg) {
     const box = document.getElementById('toast-container');
     if (!box) return;
+    // Only the newest two stay, so clicking through a week never buries the page.
+    while (box.children.length > 1) box.firstChild.remove();
     const el = document.createElement('div');
-    el.className = 'px-4 py-2.5 rounded-xl bg-obs-card border border-emerald-500/40 text-xs font-semibold text-white shadow-xl';
+    el.className = 'toast';
     el.textContent = msg;
     box.appendChild(el);
     setTimeout(() => {

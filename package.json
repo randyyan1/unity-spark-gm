@@ -15,6 +15,8 @@
     "dist": "npm run prepare:app && electron-builder"
   },
   "devDependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/lexend": "^5.1.0",
     "electron": "^35.0.0",
@@ -39,6 +41,7 @@
       "match-web/**/*",
       "styles/app.css",
       "styles/match.css",
+      "styles/match-theme.css",
       "styles/tailwind.css",
       "styles/fonts.css",
       "styles/fonts/**/*",

@@ -8,13 +8,12 @@
   function createInitialState(userTeamId = 'BOS', difficulty = 'GM Pro', fogMode = true, maxSeasons = 10) {
     const {
       OWNER_ARCHETYPES,
-      ARCHETYPES,
       OFFENSE_SETS,
       DEF_SHELLS,
       FIBA_COUNTRIES_INIT,
       TEAM_SEED
     } = GM.data;
-    const { nextId, clamp, randName, createPlayer, computeTeamChemistry } = GM.core;
+    const { nextId, clamp, randName, randNation, archetypeFor, createPlayer, computeTeamChemistry } = GM.core;
 
     const teams = TEAM_SEED.map((seed, idx) => ({
       ...seed,
@@ -25,7 +24,7 @@
       ptsFor: 0,
       ptsAgainst: 0,
       ownerPatience: clamp(72 + (OWNER_ARCHETYPES[seed.ownerType]?.patienceBonus || 0), 30, 95),
-      windowState: seed.ownerType === 'win_now' ? 'Contending' : seed.ownerType === 'rebuild' ? 'Rebuilding' : 'Balanced',
+      windowState: 'Balanced',
       gm: { name: randName(), competency: clamp(74 + idx * 2, 65, 95) },
       staff: {
         headCoach: { name: randName(), rating: clamp(76 + (idx % 5) * 3, 70, 95), specialty: 'Player Dev' },
@@ -41,22 +40,19 @@
 
     const players = [];
     const positions = ['PG', 'SG', 'SF', 'PF', 'C'];
-    const archKeys = Object.keys(ARCHETYPES);
-    const natPool = FIBA_COUNTRIES_INIT.map(c => c.code);
 
     teams.forEach((t, tIdx) => {
       for (let i = 0; i < 10; i++) {
         const pos = positions[i % 5];
-        const arch = archKeys[(tIdx + i) % archKeys.length];
         const baseOvr = clamp(t.prestige - 14 + (i < 5 ? 6 : -6) + Math.round((Math.random() - 0.5) * 8), 66, 94);
         players.push(createPlayer({
           teamId: t.id,
           league: 'NBA',
           pos,
-          archetype: arch,
+          archetype: archetypeFor(pos),
           age: 20 + ((tIdx * 3 + i * 2) % 14),
           baseOvr,
-          nationality: natPool[(tIdx + i) % natPool.length]
+          nationality: randNation()
         }));
       }
       for (let g = 0; g < 4; g++) {
@@ -64,10 +60,10 @@
           teamId: t.id,
           league: 'GLEAGUE',
           pos: positions[g % 5],
-          archetype: archKeys[(g + 1) % archKeys.length],
+          archetype: archetypeFor(positions[g % 5]),
           age: 19 + (g % 4),
           baseOvr: 67 + g * 2,
-          nationality: natPool[(g + tIdx) % natPool.length]
+          nationality: randNation()
         }));
       }
     });
@@ -77,25 +73,15 @@
         teamId: null,
         league: i % 2 === 0 ? 'EuroLeague' : 'NBL / Global',
         pos: positions[i % 5],
-        archetype: archKeys[i % archKeys.length],
+        archetype: archetypeFor(positions[i % 5]),
         age: 21 + (i % 10),
         baseOvr: 74 + (i % 12),
-        nationality: natPool[i % natPool.length]
+        nationality: randNation(0.25)
       })
     );
 
-    const draftClass = Array.from({ length: 12 }, (_, i) =>
-      createPlayer({
-        teamId: null,
-        league: 'DRAFT',
-        pos: positions[i % 5],
-        archetype: archKeys[i % archKeys.length],
-        age: i < 4 ? 18 : 19,
-        baseOvr: 72 + (i % 8),
-        nationality: natPool[(i * 2) % natPool.length],
-        isProspect: true
-      })
-    );
+    // Filled in by GM.sim.ensureDraft once the rest of the world exists.
+    const draftClass = [];
 
     const scouts = [
       { id: 'sc1', name: randName(), region: 'North America', accuracy: 88, progress: 35 },
@@ -108,7 +94,7 @@
 
     const initialState = {
       season: 1,
-      year: 2026,
+      year: GM.data.FIRST_YEAR,
       dayOfYear: 1,
       phaseIndex: 0,
       gamesPlayed: 0,
@@ -130,8 +116,8 @@
       meetingCooldown: 0,
       pressPending: false,
       promises: [
-        { id: nextId(), title: 'Reach 42 Playoffs Wins Pace', target: 42, current: 0, status: 'Active' },
-        { id: nextId(), title: 'Maintain 78+ Team Chemistry', target: 78, current: 74, status: 'Active' }
+        { id: nextId(), title: 'Win 42 games', kind: 'wins', target: 42, lift: 3, current: 0, status: 'Active' },
+        { id: nextId(), title: 'End the season with chemistry at 78 or better', kind: 'chemistry', target: 78, lift: 3, current: 74, status: 'Active' }
       ],
       socials: [
         {
@@ -140,7 +126,7 @@
           author: 'Owner Office',
           tag: 'BOARD',
           title: 'Welcome to the Front Office',
-          body: `We expect disciplined roster management, G League call-ups, and strong chemistry for ${ut.name}.`,
+          body: `The ${ut.name} are yours to run. Look after the locker room, use the G League to bring players through, and keep an eye on the board targets on your Home screen.`,
           unread: true,
           entityType: 'team',
           entityId: ut.id
@@ -148,22 +134,20 @@
         {
           id: nextId(),
           type: 'fan',
-          author: `${ut.short} Hoops Pod`,
-          handle: `@${ut.short.toLowerCase()}Pod`,
+          author: `${ut.city || ut.name.split(' ').slice(0, -1).join(' ')} Hoops Pod`,
+          handle: `@${ut.short.toLowerCase()}hoopspod`,
           tag: 'BUZZ',
-          body: 'Opening night is here. Excited to see how the new rotations look on the match court.',
-          unread: true,
-          canReply: true
+          body: 'Opening night is here. New front office, same seats. Show us something.',
+          unread: true
         }
       ],
-      gmCarouselLog: [{ year: 2026, text: `${ut.name} hired you as General Manager (${OWNER_ARCHETYPES[ut.ownerType].label}).` }],
+      gmCarouselLog: [{ year: GM.data.FIRST_YEAR, text: `${ut.name} hired you as General Manager (${OWNER_ARCHETYPES[ut.ownerType].label}).` }],
       hallOfFame: [],
       seasonLedger: [],
       playoffs: null,
       trade: { partnerId: partner.id, outIds: [], inIds: [] },
       ui: {
         view: 'home',
-        homeSub: 'overview',
         compTab: 'nba',
         squadTab: 'nba',
         socialFilter: 'all',
@@ -187,10 +171,10 @@
       unread: true,
       day: 1,
       season: 1,
-      year: 2026,
+      year: GM.data.FIRST_YEAR,
       category: 'board',
       title: 'Board expectations posted',
-      body: `${ut.name} wants a professional operation: wage discipline, chemistry, and a competitive record.`
+      body: `The ${ut.name} want a professional operation: wage discipline, chemistry and a winning record.`
     });
     return initialState;
   }

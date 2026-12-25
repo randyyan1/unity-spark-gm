@@ -24,12 +24,8 @@
 
   function resetCareerConfirm() {
     GM.ui.showModal(`
-      <h3 class="text-xl font-lexend font-bold text-white">Start a new career?</h3>
-      <p class="text-sm text-slate-300">This erases your current save. It cannot be undone.</p>
-      <div class="flex justify-end gap-2">
-        <button onclick="GM.actions.closeModal()" class="px-4 py-2 rounded-xl bg-obs-card border border-obs-border text-sm font-semibold text-slate-200">Keep my career</button>
-        <button onclick="GM.actions.resetCareer()" class="px-4 py-2 rounded-xl bg-rose-500 text-slate-950 text-sm font-bold">Erase and start over</button>
-      </div>
+      ${GM.ui.modalHead('Start a new career?', 'This erases your current save. It cannot be undone.')}
+      <div class="modal-foot confirm">${GM.ui.button('Keep my career', 'GM.actions.closeModal()')}${GM.ui.button('Erase and start over', 'GM.actions.resetCareer()', 'danger')}</div>
     `);
   }
 
@@ -42,41 +38,42 @@
 
   function setUserTeam(teamId) {
     const state = GM.core.getState();
-    state.userTeamId = teamId;
-    state.ui.selectedTeamId = teamId;
-    GM.sim.adoptClub(state, GM.core.getTeam(teamId));
-    if (state.trade.partnerId === teamId) {
-      const nextPartner = state.teams.find(t => t.id !== teamId);
-      state.trade.partnerId = nextPartner ? nextPartner.id : teamId;
-      state.trade.outIds = [];
-      state.trade.inIds = [];
-    }
+    const freshCareer = state.season === 1 && state.gamesPlayed === 0;
+    const result = GM.sim.takeNewJob(teamId);
+    // Choosing a club before the first game is not a mid-season rescue job, so the board judges you as normal.
+    if (result.ok && freshCareer) state.job.hiredSeason = null;
     GM.core.saveState();
     GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function advanceDay() {
-    const res = GM.sim.advanceDay();
-    GM.ui.renderAll();
-    if (res && res.message) GM.ui.showToast(res.message);
+    const state = GM.core.getState();
+    if (state.phaseIndex === 6 && state.draft.stage !== 'done' && state.job?.status !== 'fired') return GM.actions.stepDraft();
+    if (state.phaseIndex === 6 && state.job?.status !== 'fired' && GM.ui.openExpiringReminder()) return;
+    runDay();
   }
 
-  function setHomeSub(sub) {
+  /** Plays one day, then opens the season review if that day ended the season. */
+  function runDay(options) {
     const state = GM.core.getState();
-    state.ui.homeSub = sub;
+    const before = state.phaseIndex;
+    const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
+    if (before === 5 && state.phaseIndex === 6) GM.ui.openSeasonReview();
+    else if (res && res.message) GM.ui.showToast(res.message);
+    return res;
+  }
+
+  /** The reminder's own button: the user has seen who leaves and goes ahead. */
+  function startNextSeason() {
+    GM.ui.closeModal();
+    runDay();
   }
 
   function setSocialFilter(filter) {
     const state = GM.core.getState();
     state.ui.socialFilter = filter;
-    GM.ui.renderAll();
-  }
-
-  function markAllSocialsRead() {
-    const state = GM.core.getState();
-    state.socials.forEach(x => { x.unread = false; });
-    GM.core.saveState();
     GM.ui.renderAll();
   }
 
@@ -93,7 +90,7 @@
     p.league = p.league === 'NBA' ? 'GLEAGUE' : 'NBA';
     GM.core.saveState();
     GM.ui.renderAll();
-    GM.ui.showToast(`${p.name} moved to ${p.league}.`);
+    GM.ui.showToast(p.league === 'NBA' ? `${p.name} is back with the first team.` : `${p.name} joins ${GM.core.getUserTeam().gName}.`);
   }
 
   function setTactic(field, value) {
@@ -117,51 +114,24 @@
     if (p) {
       p.trainingFocus = focus;
       GM.core.saveState();
-      GM.ui.showToast(`${p.name} focus: ${focus}`);
+      GM.ui.showToast(`${p.name} will work on ${focus.toLowerCase()} in training.`);
     }
   }
 
-  function upgradePlayerBadge(id) {
-    const { BADGE_CATALOG, BADGE_TIERS } = GM.data;
-    const state = GM.core.getState();
-    const p = state.players.find(x => x.id === id);
-    if (!p || (p.badgeTokens || 0) <= 0) return;
-
-    p.badges = p.badges || [];
-    let targetBadge = null;
-    if (!p.badges.length) {
-      targetBadge = { id: BADGE_CATALOG[0].id, tier: 1 };
-      p.badges.push(targetBadge);
-    } else {
-      targetBadge = p.badges.find(b => (b.tier || 0) < 4) || null;
-      if (!targetBadge) {
-        GM.ui.showToast(`${p.name}'s badges are already maxed at HOF!`);
-        return;
-      }
-      targetBadge.tier = Math.min(4, (targetBadge.tier || 1) + 1);
-    }
-
-    p.badgeTokens -= 1;
-    GM.core.saveState();
+  function upgradePlayerBadge(id, badgeId) {
+    const result = GM.sim.spendBadgeToken(id, badgeId);
     GM.ui.renderAll();
-    GM.ui.showToast(`Upgraded ${p.name}'s badge to ${BADGE_TIERS[targetBadge.tier]}!`);
+    GM.ui.showToast(result.message);
+  }
+
+  function setBadgeFocus(id, badgeId) {
+    const result = GM.sim.setBadgeFocus(id, badgeId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function addPromise() {
-    const state = GM.core.getState();
-    if (state.promises.some(pr => pr.title === 'Win 50 Games' && pr.status === 'Active')) {
-      GM.ui.showToast('You already promised the board 50 wins.');
-      return;
-    }
-    state.promises.push({
-      id: GM.core.nextId(),
-      title: 'Win 50 Games',
-      target: 50,
-      current: GM.core.getUserTeam().w,
-      status: 'Active'
-    });
-    GM.core.saveState();
-    GM.ui.renderAll();
+    GM.ui.openPromisePicker();
   }
 
   function openCompTab(tab) {
@@ -182,7 +152,11 @@
   function simulateFIBA(tourneyId) {
     const result = GM.sim.simulateFIBATournament(tourneyId);
     if (result.status === 'already_completed') {
-      GM.ui.showToast(`${result.tournament.name} has already been completed this season.`);
+      GM.ui.showToast(`${result.tournament.name} has already been played this summer.`);
+      return;
+    }
+    if (result.status === 'not_open') {
+      GM.ui.showToast(`${result.tournament.title} is played in the summer, after the NBA season.`);
       return;
     }
     GM.ui.renderAll();
@@ -252,16 +226,22 @@
 
   /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
   function finishCoachedMatch(live) {
-    const { getTeam } = GM.core;
-    GM.sim.advanceDay({ liveMatch: live });
-    GM.ui.renderAll();
-    GM.ui.showToast(`Final: ${getTeam(live.homeId).short} ${live.hScore} – ${live.aScore} ${getTeam(live.awayId).short}`);
+    runDay({ liveMatch: live });
   }
 
   function setInboxFilter(filter) {
     const state = GM.core.getState();
     state.ui.inboxFilter = filter;
     GM.ui.renderAll();
+  }
+
+  function openInboxItem(id) {
+    const state = GM.core.getState();
+    const item = (state.inbox || []).find(m => m.id === id);
+    if (item) item.unread = false;
+    if (state.ui.view !== 'inbox') state.ui.inboxFilter = 'all';
+    state.ui.inboxOpen = id;
+    setNav('inbox');
   }
 
   function markAllInboxRead() {
@@ -333,15 +313,15 @@
     resetCareer,
     setUserTeam,
     advanceDay,
-    setHomeSub,
+    startNextSeason,
     setSocialFilter,
-    markAllSocialsRead,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,
     setPace,
     setTrainingFocus,
     upgradePlayerBadge,
+    setBadgeFocus,
     addPromise,
     openCompTab,
     setCompTab,
@@ -356,6 +336,7 @@
     exportLinkFile,
     importLinkFile,
     setInboxFilter,
+    openInboxItem,
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,

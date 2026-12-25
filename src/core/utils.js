@@ -18,11 +18,48 @@
     return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
   }
 
-  function randName() {
-    const { FIRST_NAMES, LAST_NAMES } = GM.data;
-    const first = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-    const last = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)].trim();
-    return `${first} ${last}`;
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+
+  /** A country, weighted by how many NBA players come from there. `usa` overrides the American share (0 to 1). */
+  function randNation(usa = GM.data.NAMES.USA.share / 100) {
+    if (Math.random() < usa) return 'USA';
+    const abroad = Object.keys(GM.data.NAMES).filter(code => code !== 'USA');
+    let roll = Math.random() * abroad.reduce((sum, code) => sum + GM.data.NAMES[code].share, 0);
+    return abroad.find(code => (roll -= GM.data.NAMES[code].share) < 0) || abroad[0];
+  }
+
+  // Names given out since the game opened, so two people never share one.
+  const given = new Set();
+
+  function nameTaken(name) {
+    if (given.has(name)) return true;
+    const state = GM.core.peekState && GM.core.peekState();
+    return !!state && [...state.players, ...(state.draftClass || []), ...(state.worldProPlayers || [])].some(p => p.name === name);
+  }
+
+  /** A full name that fits the country and that nobody else in the league has. */
+  function randName(nationality = randNation()) {
+    const pool = GM.data.NAMES[nationality] || GM.data.NAMES.USA;
+    let name;
+    for (let tries = 0; tries < 20; tries++) {
+      name = `${pick(pool.first)} ${pick(pool.last)}`;
+      if (!nameTaken(name)) break;
+    }
+    if (given.size > 3000) given.clear();
+    given.add(name);
+    return name;
+  }
+
+  /** "1 day", "3 days". */
+  function plural(n, word) {
+    return `${n} ${word}${n === 1 ? '' : 's'}`;
+  }
+
+  /** "2026-27" for any season of this career, the current one by default. */
+  function seasonName(season) {
+    const state = GM.core.getState();
+    const ends = state.year - (state.season - (season || state.season));
+    return `${ends - 1}-${String(ends % 100).padStart(2, '0')}`;
   }
 
   function sampleHeightCm(pos) {
@@ -43,7 +80,10 @@
     nextId,
     clamp,
     avg,
+    randNation,
     randName,
+    plural,
+    seasonName,
     sampleHeightCm,
     formatHeight
   });

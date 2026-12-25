@@ -3,6 +3,8 @@
 
   GM.sim = GM.sim || {};
 
+  const AI_CASH_FLOOR = 10;
+
   function marketSalary(player) {
     const ovr = player?.overall || 70;
     return Number(Math.max(2, (ovr - 62) * 1.15 + 2).toFixed(1));
@@ -39,6 +41,8 @@
     team.finances.cash = Number((team.finances.cash + homeIncome + sponsors - wageShare - tax).toFixed(2));
     team.finances.incomeYtd = Number((team.finances.incomeYtd + homeIncome + sponsors).toFixed(2));
     team.finances.expenseYtd = Number((team.finances.expenseYtd + wageShare + tax).toFixed(2));
+    // Rival owners cover losses as they come, so no club is broke when you take it over.
+    if (team.id !== state.userTeamId) team.finances.cash = Math.max(AI_CASH_FLOOR, team.finances.cash);
     if (team.id === state.userTeamId) {
       pushLedger(team, info.home ? `Home gate (${gate.crowd.toLocaleString('en-US')}) and local TV` : 'Road share', homeIncome);
       if (sponsors) pushLedger(team, 'Sponsors', sponsors);
@@ -49,7 +53,7 @@
     }
   }
 
-  function applyPostGameCondition(team, players, minutesById, won, scoreFor) {
+  function applyPostGameCondition(team, players, minutesById, won, lines = {}) {
     const { clamp } = GM.core;
     const aggressive = team.tactics?.matchPlan?.defIntensity === 'Aggressive';
     GM.sim.recordPlayingTime(team, minutesById);
@@ -57,8 +61,11 @@
       const mins = minutesById[p.id] || 18;
       const drain = mins * 0.32 + (aggressive ? 3.5 : 1.2);
       p.fitness = clamp((p.fitness || 90) - drain, 40, 100);
-      const swing = won ? 3 : -3;
-      p.form = clamp((p.form || 74) + swing + (mins >= 24 ? 1 : -1), 40, 99);
+      // Form follows results and how the player did against what is normal for them, and always drifts back to average.
+      const line = lines[p.id];
+      const night = line ? clamp((line.pts - line.expected) * 0.35, -3, 3) : 0;
+      const form = p.form || 74;
+      p.form = clamp(Math.round(form + (won ? 2 : -2) + night + (74 - form) * 0.12), 40, 99);
       p.morale = clamp((p.morale || 76) + (won ? 0.7 : -0.7), 1, 100);
       if (won) {
         p.hotStreak = (p.hotStreak || 0) + 1;
@@ -71,7 +78,6 @@
         p.morale = clamp((p.morale || 76) - 1, 1, 100);
       }
     });
-    void scoreFor;
   }
 
   function reviewBoard(state, userResult) {
@@ -193,6 +199,13 @@
     return result;
   }
 
+  /** Players of yours whose deal runs out before the next season, best first. An option may still keep some of them. */
+  function expiringPlayers(state) {
+    return state.players
+      .filter(p => p.teamId === state.userTeamId && !p.reSignedThisOffseason && (p.contractYears || 0) <= 1 && !p.option)
+      .sort((a, b) => b.overall - a.overall);
+  }
+
   function processContractExpiry(state) {
     const { pushInbox } = GM.core;
     state.players.forEach(p => {
@@ -204,10 +217,19 @@
       p.contractYears = Math.max(0, (p.contractYears || 1) - 1);
       if (p.contractYears <= 0) {
         const aiClub = p.teamId !== state.userTeamId;
+        // Clubs keep the G League players they are still developing. The summer clear-out decides who stays.
+        if (aiClub && p.league === 'GLEAGUE' && p.age < 26) {
+          p.contractYears = 2;
+          return;
+        }
         const asking = marketSalary(p);
-        const affordable = aiClub && getWageRoom(p.teamId) + (p.salary || 0) >= asking;
-        if (affordable && Math.random() < (p.overall >= 78 ? 0.85 : 0.6)) {
-          p.salary = asking;
+        const rising = p.age < 26 && p.pa >= p.overall + 4;
+        // Clubs stretch for their own young starters, so a late pick who blooms is not lost when the first deal ends.
+        const homegrown = p.age < 28 && p.overall >= 78;
+        const room = aiClub ? getWageRoom(p.teamId) + (p.salary || 0) : 0;
+        const affordable = aiClub && room >= asking * (homegrown ? 0.3 : 1);
+        if (affordable && Math.random() < (rising || homegrown ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
+          p.salary = Number(Math.min(asking, Math.max(room, asking * 0.6)).toFixed(1));
           p.contractYears = 1 + Math.floor(Math.random() * 3);
           return;
         }
@@ -221,7 +243,7 @@
           pushInbox({
             category: 'contract',
             title: `${name} hit free agency`,
-            body: `${name} left after the deal expired. Re-sign from Front Office if the wage budget allows.`,
+            body: `${name} left after the deal expired. You can still make an offer in Front Office, under Contracts.`,
             entityType: 'player',
             entityId: p.id
           });
@@ -238,6 +260,7 @@
     reviewBoard,
     expireTradeOffers,
     respondToOffer,
+    expiringPlayers,
     processContractExpiry
   });
 })(window.GM = window.GM || {});

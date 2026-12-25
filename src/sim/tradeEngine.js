@@ -19,6 +19,21 @@
     }, 0);
   }
 
+  function assets(ids) {
+    const state = GM.core.getState();
+    const picks = ids.filter(id => GM.sim.findPick(state, id)).length;
+    const players = ids.length - picks;
+    return [players ? GM.core.plural(players, 'player') : '', picks ? GM.core.plural(picks, 'draft pick') : ''].filter(Boolean).join(' and ');
+  }
+
+  /** Names of players and picks in a deal, such as "No. 6 (2026)". */
+  function assetNames(state, ids) {
+    return ids.map(id => {
+      const pick = GM.sim.findPick(state, id);
+      return pick ? GM.sim.pickLabel(state, pick) : state.players.find(p => p.id === id)?.name;
+    }).filter(Boolean);
+  }
+
   function executeTrade({ agreed = false } = {}) {
     const { getState, getUserTeam, getTeam, getTeamPayroll, saveState, pushInbox } = GM.core;
     const state = getState();
@@ -29,7 +44,7 @@
       return { ok: false, message: 'Cannot trade with your own team.' };
     }
     if (!state.trade.outIds.length || !state.trade.inIds.length) {
-      return { ok: false, message: 'Select at least one player on both sides.' };
+      return { ok: false, message: 'Select at least one player or pick on both sides.' };
     }
 
     const outSal = salarySum(state.trade.outIds);
@@ -49,6 +64,11 @@
     GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
     ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
 
+    if ([...state.trade.outIds, ...state.trade.inIds].some(id => GM.sim.findPick(state, id))) {
+      GM.sim.reportPickTrade(state, partner, assetNames(state, state.trade.outIds), assetNames(state, state.trade.inIds));
+    }
+    state.trade.outIds.forEach(id => GM.sim.movePick(state, id, partner.id));
+    state.trade.inIds.forEach(id => GM.sim.movePick(state, id, ut.id));
     state.trade.outIds.forEach(id => {
       const p = state.players.find(x => x.id === id);
       if (p) {
@@ -70,7 +90,7 @@
       pushInbox({
         category: 'offer',
         title: `Trade completed with ${partner.short}`,
-        body: `${ut.name} sent ${state.trade.outIds.length} player(s) and received ${state.trade.inIds.length}. Payroll is now $${Math.round(nextPayroll)}M.`
+        body: `${ut.name} sent ${assets(state.trade.outIds)} and received ${assets(state.trade.inIds)}. Payroll is now $${Math.round(nextPayroll)}M.`
       });
     }
 
@@ -83,6 +103,7 @@
 
   Object.assign(GM.sim, {
     toggleTradePick,
+    assetNames,
     executeTrade
   });
 })(window.GM = window.GM || {});

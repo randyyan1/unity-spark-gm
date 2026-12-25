@@ -19,8 +19,28 @@
       team.sponsors = team.sponsors || {};
       if (team.id !== state.userTeamId) fillAiSponsors(team);
     });
+    refreshWindows(state);
     if (!state.vision) state.vision = buildVision(GM.core.clubOf(state), state);
     if (!Array.isArray(state.sponsorOffers)) state.sponsorOffers = buildSponsorOffers(state);
+  }
+
+  const OWNER_LEAN = { win_now: 1, rebuild: -1 };
+
+  /** Clubs decide each summer, and again as results come in, whether to chase a title or build for later. */
+  function refreshWindows(state) {
+    const mark = `${state.season}:${Math.floor((state.gamesPlayed || 0) / 20)}`;
+    if (state.windowMark === mark) return;
+    state.windowMark = mark;
+    const strength = team => {
+      const best = state.players.filter(p => p.teamId === team.id && p.league === 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8);
+      const games = team.w + team.l;
+      return GM.core.avg(best) + (OWNER_LEAN[team.ownerType] || 0) + (games >= 15 ? (team.w / games - 0.5) * 8 : 0);
+    };
+    const rows = state.teams.map(team => ({ team, value: strength(team) }));
+    const mean = GM.core.avg(rows.map(r => r.value));
+    rows.forEach(({ team, value }) => {
+      team.windowState = value >= mean + 0.8 ? 'Contending' : value <= mean - 1.4 ? 'Rebuilding' : 'Balanced';
+    });
   }
 
   function buildVision(team, state) {
@@ -84,10 +104,26 @@
     });
   }
 
-  /** Owners cover losses each summer, but the user pays for it in trust and wage budget. */
+  // An owner lets the club keep this much, in $M, and takes most of the rest as profit each summer.
+  const CASH_KEPT = 90;
+
+  /** Owners cover losses each summer, but the user pays for it in trust and wage budget. They also take profits out. */
   function settleBooks(state) {
     state.teams.forEach(team => {
       const { cash } = team.finances;
+      if (cash > CASH_KEPT) {
+        const share = Math.round((cash - CASH_KEPT) * 0.7);
+        if (share < 1) return;
+        team.finances.cash = Number((cash - share).toFixed(2));
+        if (team.id !== state.userTeamId) return;
+        team.ownerPatience = GM.core.clamp(team.ownerPatience + 3, 2, 99);
+        GM.core.pushInbox({
+          category: 'finance',
+          title: 'The owner took a share of the profit',
+          body: `The club ended the year with $${Math.round(cash)}M in cash. The owner took $${share}M and is happy with the books. Money you put into players, staff and facilities stays in the club.`
+        });
+        return;
+      }
       if (cash >= 12) return;
       team.finances.cash = 12;
       if (team.id !== state.userTeamId) return;
@@ -161,7 +197,7 @@
     if (!req || req.blocked) return { ok: false, message: 'The board is not considering that.' };
     const now = GM.sim.clock(state);
     const wait = REQUEST_COOLDOWN - (now - (state.lastRequestAt || 0));
-    if (wait > 0) return { ok: false, message: `The board wants ${wait} more day(s) before another request.` };
+    if (wait > 0) return { ok: false, message: `The board wants ${GM.core.plural(wait, 'more day')} before another request.` };
     if (req.cost && team.finances.cash - req.cost < 8) return { ok: false, message: `That costs $${req.cost}M and the club must keep $8M in reserve.` };
     state.lastRequestAt = now;
 

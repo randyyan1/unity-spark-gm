@@ -48,6 +48,10 @@
     const sal = list => list.reduce((s, p) => s + (p.salary || 0), 0);
     const problems = [];
 
+    const picks = ids => ids.map(id => GM.sim.findPick(state, id)).filter(Boolean);
+    const outPicks = picks(outIds);
+    const inPicks = picks(inIds);
+    if (outPicks.some(p => p.owner !== user.id) || inPicks.some(p => p.owner !== partner.id)) problems.push('A draft pick in this deal has changed hands.');
     if (!tradeWindowOpen(state)) problems.push('The trade deadline has passed. Trades reopen in the offseason.');
     if (outP.some(p => p.teamId !== user.id) || inP.some(p => p.teamId !== partner.id)) problems.push('A player in this deal has changed clubs.');
     outP.filter(p => p.noTrade && !p.wantsOut).forEach(p => problems.push(`${p.name} has a no-trade clause and won't waive it.`));
@@ -62,8 +66,9 @@
     const ceiling = Math.max(payroll, (partner.finances?.wageBudget || 165) + 6);
     if (nextPayroll > ceiling + 0.05) problems.push(`${partner.short} can't take on that much salary.`);
 
-    const gets = outP.reduce((s, p) => s + tradeValue(p, partner), 0) - Math.max(0, outP.length - inP.length) * 2.5;
-    const gives = inP.reduce((s, p) => s + tradeValue(p, partner), 0);
+    const worth = list => list.reduce((s, p) => s + GM.sim.pickValue(state, p, partner), 0);
+    const gets = outP.reduce((s, p) => s + tradeValue(p, partner), 0) + worth(outPicks) - Math.max(0, outP.length - inP.length) * 2.5;
+    const gives = inP.reduce((s, p) => s + tradeValue(p, partner), 0) + worth(inPicks);
     const haggle = 1.04 - ((state.manager?.attrs?.negotiation || 10) - 10) * 0.008;
     const asking = gives > 0 ? gives * haggle : gives;
     const diff = gets - asking;
@@ -71,14 +76,16 @@
     return { ok: !problems.length && diff >= 0, problems, gets, asking, diff, interest, partner };
   }
 
-  /** Cheapest single player who would tip the deal, if there is one. */
+  /** Cheapest single player or draft pick that would tip the deal, if there is one. */
   function whatWouldItTake(partnerId, outIds, inIds) {
     const state = GM.core.getState();
     const user = GM.core.getUserTeam();
-    return rosterOf(state, user.id)
-      .filter(p => !outIds.includes(p.id))
-      .sort((a, b) => tradeValue(a, user) - tradeValue(b, user))
-      .find(p => evaluateTrade(partnerId, [...outIds, p.id], inIds).ok) || null;
+    const players = rosterOf(state, user.id).map(p => ({ id: p.id, name: p.name, value: tradeValue(p, user) }));
+    const picks = GM.sim.picksOwnedBy(state, user.id).map(p => ({ id: p.id, name: `your ${GM.sim.pickLabel(state, p)} pick`, value: GM.sim.pickValue(state, p) }));
+    return [...players, ...picks]
+      .filter(x => !outIds.includes(x.id))
+      .sort((a, b) => a.value - b.value)
+      .find(x => evaluateTrade(partnerId, [...outIds, x.id], inIds).ok) || null;
   }
 
   /** Finds a fair one-for-one between two clubs that improves positional balance or suits both timelines. */
@@ -105,7 +112,7 @@
     p.leftTeamId = null;
   }
 
-  function news(state, text) {
+  function leagueNews(state, text) {
     state.leagueNews.unshift({ season: state.season, day: state.dayOfYear, text });
     if (state.leagueNews.length > 60) state.leagueNews.length = 60;
   }
@@ -124,7 +131,7 @@
       movePlayer(swap.y, pool[0].id);
       [pool[0], pool[1]].forEach(t => { t.dynamics.cohesion = Math.max(5, t.dynamics.cohesion - 3); });
       const text = `${pool[0].short} trade ${swap.x.name} (${swap.x.overall}) to ${pool[1].short} for ${swap.y.name} (${swap.y.overall}).`;
-      news(state, text);
+      leagueNews(state, text);
       GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'TRADE', title: 'Trade completed', body: text, entityType: 'player', entityId: swap.x.id });
     }
     if (left === 3) {
@@ -151,12 +158,14 @@
     const listed = rosterOf(state, state.userTeamId).filter(p => p.tradeListed);
     const every = listed.length ? 4 : 11;
     if (state.gamesPlayed % every !== 0) return;
-    if ((state.tradeOffers || []).some(o => o.status === 'open')) return;
+    state.tradeOffers = state.tradeOffers || [];
+    if (state.tradeOffers.some(o => o.status === 'open')) return;
     const user = GM.core.getUserTeam();
     const partners = state.teams.filter(t => t.id !== user.id).sort(() => Math.random() - 0.5);
     for (const partner of partners) {
       const swap = findSwap(state, user, partner, p => !listed.length || p.tradeListed);
-      if (swap) {
+      // A club that was turned down does not come back with the same deal.
+      if (swap && !state.tradeOffers.some(o => o.outIds.includes(swap.x.id) && o.inIds.includes(swap.y.id))) {
         pushOffer(state, partner, swap.x, swap.y, `${partner.short} want ${swap.x.name}`,
           `${partner.name} offer ${swap.y.name} (${swap.y.pos}, ${swap.y.overall}, $${swap.y.salary}M) for ${swap.x.name} (${swap.x.pos}, ${swap.x.overall}, $${swap.x.salary}M).`);
         return;
@@ -394,8 +403,8 @@
       saveState();
       const gap = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank
         ? `wants to be a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}`
-        : `is looking for about $${ask.salary}M over ${ask.years} year(s)`;
-      return { ok: false, message: `${p.name} ${gap}. ${p.talkRounds} round(s) of talks left.` };
+        : `is looking for about $${ask.salary}M over ${GM.core.plural(ask.years, 'year')}`;
+      return { ok: false, message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
     }
 
     // An extension starts after the current deal, so the summer rollover should not use up its first year.
@@ -433,7 +442,7 @@
       entityId: p.id
     });
     saveState();
-    return { ok: true, message: `${p.name} agreed to ${offer.years} year(s) at $${offer.salary}M.` };
+    return { ok: true, message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
   }
 
   /** Runs before contracts tick down. An exercised option adds the year that is about to be used up. */
@@ -487,6 +496,7 @@
     evaluateTrade,
     whatWouldItTake,
     movePlayer,
+    leagueNews,
     runAiTrades,
     maybeGenerateTradeOffer,
     addRequirement,

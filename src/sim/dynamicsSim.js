@@ -123,7 +123,7 @@
       if (p.injury) return;
       const mins = Math.round(minutesById[p.id] || 0);
       p.avgMin = p.avgMin == null ? mins : Number((p.avgMin * 0.85 + mins * 0.15).toFixed(1));
-      if (mins > 0) {
+      if (mins > 0 && state.phaseIndex !== 5) {
         p.gp = (p.gp || 0) + 1;
         p.minTotal = (p.minTotal || 0) + mins;
       }
@@ -143,7 +143,7 @@
     GM.core.pushInbox({
       category: 'squad',
       title: `${p.name} wants to talk`,
-      body: `${bodies[kind]} Answer from the Dynamics screen before it spreads.`,
+      body: `${bodies[kind]} Answer in Staff & Chemistry, under Dressing Room, before it spreads.`,
       entityType: 'player',
       entityId: p.id
     });

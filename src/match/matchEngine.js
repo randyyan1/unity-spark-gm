@@ -1026,14 +1026,24 @@
       return notes.sort((a, b) => b.rank - a.rank).slice(0, 3);
     }
 
-    /** FM-style match rating out of 10. */
+    /** What a box score line was worth, in points. */
+    const worth = b => b.pts + b.fgm * 0.4 - b.fga * 0.7 - (b.fta - b.ftm) * 0.4 + b.oreb * 0.7 + b.dreb * 0.4
+      + b.ast * 0.7 + b.stl + b.blk * 0.7 - b.pf * 0.3 - b.to;
+    const won = playerId => m.over && margin(sides.indexOf(sideOf(playerId))) > 0;
+
+    /** Did the most over the whole game, with an edge for the winners. A short, sharp cameo does not beat a star's night. */
+    function playerOfTheGame() {
+      const value = id => worth(box[id]) + (won(id) ? 5 : 0);
+      return Object.keys(box).filter(id => box[id].min > 0).reduce((a, b) => (value(b) > value(a) ? b : a));
+    }
+
+    /** FM-style match rating out of 10: what the player added, against what an average player adds in the same minutes. */
     function rating(playerId) {
       const b = box[playerId];
       if (!b || b.min < 1) return null;
-      const good = b.pts + (b.oreb + b.dreb) * 0.9 + b.ast * 1.3 + b.stl * 2 + b.blk * 2;
-      const bad = (b.fga - b.fgm) * 0.8 + (b.fta - b.ftm) * 0.5 + b.to * 1.5 + b.pf * 0.3;
-      const pace = Math.max(8, b.min);
-      return clamp(6 + ((good - bad) / pace - 0.42) * 3.2 * Math.min(1, b.min / 14) + clamp(b.pm, -20, 20) * 0.02, 3, 10);
+      const edge = worth(b) - b.min * 0.38;
+      // Big nights flatten out, so a 10 stays rare.
+      return clamp(6.3 + (edge > 0 ? 3 * (1 - Math.exp(-edge / 14)) : edge * 0.16) + clamp(b.pm, -20, 20) * 0.02 + (won(playerId) ? 0.3 : 0), 3, 10);
     }
 
     function teamStats(idx) {
@@ -1050,8 +1060,7 @@
 
     /** Everything season code needs to record the game. Call once the match is over. */
     function toResult() {
-      const all = Object.keys(box).filter(id => box[id].min > 0);
-      const best = all.sort((a, b) => (rating(b) || 0) - (rating(a) || 0))[0];
+      const best = playerOfTheGame();
       const star = sideOf(best).players[best];
       const line = box[best];
       const manual = m.decisions.filter(d => !d.auto);
@@ -1074,7 +1083,7 @@
 
     return Object.assign(m, {
       nextPossession, simToEnd, toResult, clockText, elapsed, onFloor, bench, sideOf, margin,
-      matchupsFor, zoneTotals, rating, teamStats, advice,
+      matchupsFor, zoneTotals, rating, playerOfTheGame, teamStats, advice,
       queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk
     });
   }

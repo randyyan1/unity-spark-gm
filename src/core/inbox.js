@@ -6,6 +6,8 @@
   function pushInbox(entry) {
     const s = GM.core.getState();
     s.inbox = s.inbox || [];
+    // Yesterday's score is old news once a new one is in, so it stops counting as unread.
+    if (entry.category === 'result') s.inbox.forEach(x => { if (x.category === 'result') x.unread = false; });
     s.inbox.unshift({
       id: GM.core.nextId(),
       unread: true,

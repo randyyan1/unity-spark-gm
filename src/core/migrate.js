@@ -68,7 +68,7 @@
       objectives: [
         { id: 'wins', title: `Win ${winsTarget} games`, metric: 'wins', target: winsTarget },
         { id: 'payroll', title: 'Keep payroll inside the wage budget', metric: 'payroll', target: team.finances?.wageBudget || 165 },
-        { id: 'chem', title: 'Hold chemistry at 72+', metric: 'chemistry', target: 72 },
+        { id: 'chem', title: 'Keep chemistry at 72% or better', metric: 'chemistry', target: 72 },
         { id: 'cash', title: 'Keep operating cash above $8M', metric: 'cash', target: 8 }
       ]
     };

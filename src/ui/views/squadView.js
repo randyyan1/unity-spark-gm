@@ -3,45 +3,77 @@
 
   GM.views = GM.views || {};
 
-  function viewSquad() {
-    const { getState, getUserTeam, getTeamPlayers, formatHeight } = GM.core;
-    const { chipPlayer, chipGLeague } = GM.ui;
-
-    const state = getState();
-    const ut = getUserTeam();
-    const tab = state.ui.squadTab || 'nba';
-    const roster = getTeamPlayers(ut.id, tab === 'gleague' ? 'GLEAGUE' : 'NBA').sort((a, b) => b.overall - a.overall);
-
+  /** The chosen player as a big card beside the list, with the actions used most. */
+  function spotlight(p) {
+    const { playerCard, attr, meter, button, tag } = GM.ui;
+    const { ATTRIBUTE_GROUPS } = GM.data;
+    const groups = GM.core.groupRatings(p);
+    const heat = GM.core.takeoverOf(p);
+    const s = GM.sim.perGame(p);
     return `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-xl font-lexend font-bold text-white">Squad & G League</h2>
-            <p class="text-xs text-slate-400">${ut.name} • Affiliate: ${chipGLeague(ut)}</p>
-          </div>
-          ${GM.ui.tabs('squadTab', tab, [['nba', 'NBA Roster'], ['gleague', `G League (${ut.gw}-${ut.gl})`], ['planner', 'Squad Planner'], ['happiness', 'Happiness']])}
+      <aside class="spotlight">
+        ${playerCard(p, { rating: Math.round(p.overall), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : GM.ui.gem(p.overall).label })}
+        <div class="spot-actions">
+          ${button('Full profile', `GM.actions.openPlayerModal('${p.id}')`, 'primary')}
+          ${button(p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA', `GM.actions.toggleLeagueAssign('${p.id}')`)}
+          ${button('New contract', `GM.actions.openContractTalks('${p.id}')`)}
         </div>
-        ${tab === 'planner' ? GM.tabs.squadPlanner(state) : tab === 'happiness' ? GM.tabs.happiness(state, ut) : `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          ${roster.map(p => `
-            <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex items-center justify-between gap-3">
-              <div class="space-y-1">
-                <div class="flex items-center gap-2">${chipPlayer(p)} <span class="text-xs text-slate-400">${formatHeight(p.heightCm)}</span></div>
-                <div class="text-[11px] text-slate-400">Age ${Math.floor(p.age)} • ${p.archetype} • $${p.salary}M • ${p.contractYears || 0}y • Stats: ${GM.sim.perGame(p).pts.toFixed(1)}p/${GM.sim.perGame(p).reb.toFixed(1)}r/${GM.sim.perGame(p).ast.toFixed(1)}a</div>
-                <div class="flex flex-wrap gap-1.5">${p.squadRole ? GM.ui.tag(GM.data.SQUAD_ROLES[p.squadRole].label) : ''}${GM.ui.moodTag(p)}${GM.core.takeoverOf(p).active ? GM.ui.tag(`Takeover: ${GM.core.takeoverOf(p).name}`, 'warn') : ''}${p.tradeListed ? GM.ui.tag('Trade block', 'warn') : ''}</div>
-                <div class="text-[11px] text-slate-400">Morale ${Math.round(p.morale || 75)} • Form ${Math.round(p.form || 74)} • Fitness ${Math.round(p.fitness || 90)}</div>
-                ${p.injury ? `<div class="text-[11px] text-rose-400 font-semibold">Injured: ${p.injury.name} (${p.injury.daysLeft}d)</div>` : ''}
-              </div>
-              <div class="flex flex-col items-end gap-2">
-                <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-extrabold text-sm">${Math.round(p.overall)}</span>
-                <button onclick="GM.actions.toggleLeagueAssign('${p.id}')" class="px-2.5 py-1 rounded-lg bg-obs-card hover:bg-obs-border border border-obs-border text-[11px] font-semibold text-slate-200">
-                  ${p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA'}
-                </button>
-              </div>
-            </div>
-          `).join('')}
-        </div>`}
-      </div>
-    `;
+        <div class="spot-groups">
+          ${Object.entries(ATTRIBUTE_GROUPS).map(([id, label]) => `<div><span>${label}</span>${attr(groups[id])}${meter(groups[id])}</div>`).join('')}
+        </div>
+        ${heat.active ? tag(`Takeover: ${heat.name}`, 'info') : ''}
+      </aside>`;
+  }
+
+  function rosterTable(state, roster, picked) {
+    const { table, ovr, face, moodTag, attr } = GM.ui;
+    const num = v => Math.round(v);
+    return table(['Rating', 'Player', 'Pos', 'Age', 'Height', 'Playing time', 'Mood', 'Form', 'Fitness', 'Pts', 'Reb', 'Ast', 'Contract'], roster.map(p => {
+      const s = GM.sim.perGame(p);
+      const note = p.injury ? `<em class="bad">Out ${p.injury.daysLeft} days</em>`
+        : p.tradeListed ? '<em class="warn">Trade block</em>'
+          : '';
+      const heat = GM.core.takeoverOf(p);
+      return [
+        ovr(p.overall),
+        `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${heat.active ? `<svg class="flame" viewBox="0 0 20 24" role="img" aria-label="Takeover"><title>Takeover: ${heat.name}</title><path d="M11 1 C18 8 20 12 18 17 C16 22.500 5 23 2 17 C.4 13 3 10 5 8 C5.500 11 8 11.500 8.500 9 C9 6 8 4 11 1 Z"/></svg>` : ''}<small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
+        p.pos,
+        Math.floor(p.age),
+        `<span data-sort="${p.heightCm}" class="nowrap">${GM.core.formatHeight(p.heightCm).split(' (')[0]}</span>`,
+        `<span class="nowrap">${p.squadRole ? GM.data.SQUAD_ROLES[p.squadRole].label : ''}</span>`,
+        `<span data-sort="${p.morale}">${moodTag(p)}</span>`,
+        attr(num(p.form || 74)),
+        attr(num(p.fitness || 90)),
+        s.pts.toFixed(1),
+        s.reb.toFixed(1),
+        s.ast.toFixed(1),
+        `<span class="nowrap" data-sort="${p.salary}">$${p.salary}M, ${p.contractYears || 0}y</span>`
+      ];
+    }), 'Nobody here yet.', roster.map(p => `class="pickable ${p === picked ? 'picked' : ''}" onclick="GM.actions.setTab('squadPick', '${p.id}')"`));
+  }
+
+  function viewSquad() {
+    const state = GM.core.getState();
+    const ut = GM.core.getUserTeam();
+    const tab = state.ui.squadTab || 'nba';
+    const league = tab === 'gleague' ? 'GLEAGUE' : 'NBA';
+    const roster = GM.core.getTeamPlayers(ut.id, league).sort((a, b) => b.overall - a.overall);
+    const picked = roster.find(p => p.id === state.ui.squadPick) || roster[0];
+    const bodies = {
+      planner: () => GM.tabs.squadPlanner(state),
+      happiness: () => GM.tabs.happiness(state, ut)
+    };
+    const list = () => `
+      <div class="squad-layout">
+        ${GM.ui.card('', rosterTable(state, roster, picked))}
+        ${picked ? spotlight(picked) : ''}
+      </div>`;
+    return GM.ui.page(
+      'Squad & G League',
+      `${roster.length} players. Affiliate: ${GM.ui.chipGLeague(ut)}`,
+      GM.ui.tabs('squadTab', tab, [['nba', 'NBA Roster'], ['gleague', `G League (${ut.gw}-${ut.gl})`], ['planner', 'Squad Planner'], ['happiness', 'Happiness']]),
+      (bodies[tab] || list)()
+    );
   }
 
   GM.views.squad = viewSquad;

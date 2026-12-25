@@ -133,7 +133,7 @@ test('every club still has a playable roster after several seasons', () => {
       assert.ok(size >= 8 && size <= 15, `${t.id} has ${size}`);
     });
     assert.equal(new Set(state.players.map(p => p.id)).size, state.players.length);
-    assert.equal(state.draftClass.length, 12);
+    assert.equal(state.draftClass.length, GM.data.DRAFT.CLASS_SIZE);
   }
 });
 

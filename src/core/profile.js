@@ -136,6 +136,11 @@
     return state.teams.find(t => t.id === state.userTeamId) || state.teams[0];
   }
 
+  /** Joins names the way a sentence does: A, B and C. */
+  function listOf(names) {
+    return names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  }
+
   function escapeHtml(text) {
     return String(text == null ? '' : text).replace(/[&<>"']/g, ch => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
@@ -160,6 +165,7 @@
     intangiblesFor,
     takeoverOf,
     clubOf,
+    listOf,
     escapeHtml,
     logDecision
   });

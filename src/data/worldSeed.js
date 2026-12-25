@@ -3,21 +3,13 @@
 
   GM.data = GM.data || {};
 
-  const FIRST_NAMES = [
-    'Marcus', 'Devon', 'Jalen', 'Luka', 'Tariq', 'Mateo', 'Kofi', 'Soren', 'Darius', 'Caleb',
-    'Zaire', 'Nikola', 'Evan', 'Rami', 'Tomas', 'Zion', 'Amir', 'Noah', 'Bram', 'Keita'
-  ];
-
-  const LAST_NAMES = [
-    'Brooks', 'Kovacs', 'Okafor', 'Chen', 'Lindqvist', 'Alvarez', 'Sterling', 'Vance', 'Diallo', 'Patel',
-    'Mercer', 'Novak', 'Bauer', 'Haddad', 'Reyes', 'Grant', 'Sato', 'Kerr', 'Mendez', 'Walsh'
-  ];
-
+  // `first` is a summer the tournament was or will be played, `every` how many years pass between editions.
   const FIBA_TOURNAMENTS = [
-    { id: 'fiba_world_2027', name: 'FIBA World Cup 2027', host: 'Qatar', zone: 'All', size: 16 },
-    { id: 'eurobasket', name: 'EuroBasket Championship', host: 'Europe', zone: 'Europe', size: 8 },
-    { id: 'americup', name: 'FIBA AmeriCup', host: 'Americas', zone: 'Americas', size: 8 },
-    { id: 'fiba_u19_cup', name: 'FIBA U19 World Cup', host: 'Global Youth', zone: 'All', size: 12 }
+    { id: 'fiba_world_2027', name: 'FIBA World Cup', host: 'rotating host', zone: 'All', size: 16, first: 2027, every: 4 },
+    { id: 'olympics', name: 'Olympic Tournament', host: 'Olympic host city', zone: 'All', size: 12, first: 2028, every: 4 },
+    { id: 'eurobasket', name: 'EuroBasket', host: 'Europe', zone: 'Europe', size: 8, first: 2029, every: 4 },
+    { id: 'americup', name: 'FIBA AmeriCup', host: 'the Americas', zone: 'Americas', size: 8, first: 2029, every: 4 },
+    { id: 'fiba_u19_cup', name: 'FIBA U19 World Cup', host: 'rotating host', zone: 'All', size: 12, first: 2027, every: 1, youth: true }
   ];
 
   const FIBA_COUNTRIES_INIT = [
@@ -59,8 +51,6 @@
   };
 
   Object.assign(GM.data, {
-    FIRST_NAMES,
-    LAST_NAMES,
     FIBA_TOURNAMENTS,
     FIBA_COUNTRIES_INIT,
     TEAM_SEED,

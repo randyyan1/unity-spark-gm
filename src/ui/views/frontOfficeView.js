@@ -3,107 +3,93 @@
 
   GM.views = GM.views || {};
 
+  function roster(team, league, picked, side) {
+    const { ovr, face } = GM.ui;
+    const mine = side === 'out';
+    return GM.core.getTeamPlayers(team.id, league).sort((a, b) => b.overall - a.overall).map(p => {
+      const on = picked.includes(p.id);
+      return `<button class="pick ${on ? 'on' : ''}" aria-pressed="${on}" onclick="GM.actions.toggleTradePick('${side}', '${p.id}')">
+        ${ovr(mine ? p.overall : GM.ui.knownRating(p))}${face(p)}<span>${p.name}<small>${p.pos}, age ${Math.floor(p.age)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
+      </button>`;
+    }).join('');
+  }
+
+  function basket(state, title, ids, empty) {
+    const players = ids.map(id => GM.core.findPlayerById(id)).filter(Boolean);
+    const picks = ids.map(id => GM.sim.findPick(state, id)).filter(Boolean);
+    const money = players.reduce((s, p) => s + (p.salary || 0), 0);
+    return `<div class="basket"><header><h4>${title}</h4><span>$${money.toFixed(1)}M</span></header><div>${players.map(p => GM.ui.playerCard(p, { rating: GM.ui.knownRating(p) })).join('')}${picks.map(p => GM.ui.pickCard(state, p)).join('')}${players.length || picks.length ? '' : GM.ui.empty(empty)}</div></div>`;
+  }
+
   function tradePane(state, ut, partner) {
-    const { getTeamPlayers } = GM.core;
-    const myRoster = getTeamPlayers(ut.id, 'NBA');
-    const theirRoster = getTeamPlayers(partner.id, 'NBA');
+    const { select, crest } = GM.ui;
+    const { outIds, inIds } = state.trade;
     return `
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="font-lexend font-bold text-sm text-white">Trade Desk <span class="font-normal text-xs text-slate-400">${GM.tabs.tradeWindowNote(state)}</span></h3>
-        <select onchange="GM.actions.setTradePartner(this.value)" class="px-3 py-2 rounded-xl bg-obs-panel border border-obs-border text-xs text-white">
-          ${state.teams.filter(t => t.id !== ut.id).map(t => `<option value="${t.id}" ${t.id === partner.id ? 'selected' : ''}>Trade with ${t.name}</option>`).join('')}
-        </select>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-          <h3 class="font-bold text-sm text-emerald-300">${ut.name} Outgoing</h3>
-          ${myRoster.map(p => {
-            const active = state.trade.outIds.includes(p.id);
-            return `<button onclick="GM.actions.toggleTradePick('out', '${p.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border text-xs ${active ? 'bg-emerald-500/20 border-emerald-400 text-white' : 'bg-obs-card border-obs-border text-slate-300'}"><span>${p.name} (${p.pos})</span><span>OVR ${p.overall} • $${p.salary}M</span></button>`;
-          }).join('')}
+      <div class="trade">
+        <section class="card" style="${GM.ui.clubVars(ut.id)}">
+          <header class="trade-club">${crest(ut.id)}<h3>${ut.name} Outgoing</h3></header>
+          <div class="picks">${roster(ut, 'NBA', outIds, 'out')}</div>
+          ${GM.ui.pickButtons(state, ut.id, 'out')}
+        </section>
+        <div class="trade-table">
+          ${basket(state, 'You send', outIds, 'Pick players or draft picks of yours.')}
+          ${basket(state, 'You get', inIds, 'Pick players or draft picks of theirs.')}
+          ${tradeVerdict(state, partner)}
         </div>
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-          <h3 class="font-bold text-sm text-sky-300">${partner.name} Incoming</h3>
-          ${theirRoster.map(p => {
-            const active = state.trade.inIds.includes(p.id);
-            return `<button onclick="GM.actions.toggleTradePick('in', '${p.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border text-xs ${active ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-obs-card border-obs-border text-slate-300'}"><span>${p.name} (${p.pos})</span><span>OVR ${p.overall} • $${p.salary}M</span></button>`;
-          }).join('')}
-        </div>
+        <section class="card" style="${GM.ui.clubVars(partner.id)}">
+          <header class="trade-club">${crest(partner.id)}<h3>${partner.name} Incoming</h3></header>
+          <div class="trade-partner">${select(state.teams.filter(t => t.id !== ut.id).map(t => [t.id, `Trade with ${t.name}`]), partner.id, 'GM.actions.setTradePartner(this.value)', 'aria-label="Trade partner"')}</div>
+          <div class="picks">${roster(partner, 'NBA', inIds, 'in')}</div>
+          ${GM.ui.pickButtons(state, partner.id, 'in')}
+        </section>
       </div>
-      ${tradeVerdict(state, partner)}
     `;
   }
 
   function tradeVerdict(state, partner) {
-    const { card, button, tag } = GM.ui;
+    const { card, button, tag, empty } = GM.ui;
     const { outIds, inIds } = state.trade;
-    if (!outIds.length || !inIds.length) return card('Their view', '<p class="text-xs text-slate-400">Pick at least one player on each side to hear what they think.</p>');
+    if (!outIds.length || !inIds.length) return card('Their view', empty('Pick at least one player or draft pick on each side to hear what they think.'));
     const v = GM.sim.evaluateTrade(partner.id, outIds, inIds);
     const tone = v.ok ? 'good' : v.interest === 'Close' ? 'warn' : 'bad';
     return card(`${partner.short}'s view`, `
-      ${v.problems.map(p => `<p class="text-xs text-rose-300">${p}</p>`).join('')}
-      ${v.problems.length ? '' : `<p class="text-xs text-slate-400">${partner.name} are ${partner.windowState.toLowerCase()} and judge players by talent, age, contract and need.</p>`}
-      <div class="flex flex-wrap justify-end gap-2">
-        ${v.ok || v.problems.length ? '' : button('What would it take?', 'GM.actions.askWhatItTakes()')}
+      ${v.problems.map(p => `<p class="text-rose-300">${p}</p>`).join('')}
+      ${v.problems.length ? '' : `<p class="text-slate-300">${partner.name} are ${partner.windowState.toLowerCase()} and judge players by talent, age, contract and need.</p>`}
+      <div class="form-line">
         ${button('Propose & Execute Trade', 'GM.actions.executeTrade()', 'primary', v.problems.length > 0)}
+        ${v.ok || v.problems.length ? '' : button('What would it take?', 'GM.actions.askWhatItTakes()')}
       </div>
     `, tag(v.interest, tone));
   }
 
   function financePane(ut) {
-    const { getTeamPayroll } = GM.core;
+    const { statBand, card, table } = GM.ui;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
-    const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
+    const room = GM.sim.getWageRoom(ut.id);
+    const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(1)}M`;
     return `
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-2xl font-extrabold text-white">$${fin.cash}M</div><div class="text-[11px] text-slate-400">Operating cash</div></div>
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-2xl font-extrabold text-emerald-300">$${getTeamPayroll(ut.id)}M</div><div class="text-[11px] text-slate-400">NBA payroll</div></div>
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-2xl font-extrabold text-sky-300">$${fin.wageBudget}M</div><div class="text-[11px] text-slate-400">Wage budget</div></div>
-        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border"><div class="text-2xl font-extrabold text-amber-300">$${room}M</div><div class="text-[11px] text-slate-400">Wage room</div></div>
-      </div>
-      <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border text-xs text-slate-300">Season income $${fin.incomeYtd}M • Season costs $${fin.expenseYtd}M. Home dates pay the gate. Wages and tax come out after games.</div>
-      <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-        <h3 class="font-lexend font-bold text-sm text-white">Recent Ledger</h3>
-        ${(fin.ledger || []).map(row => `
-          <div class="flex items-center justify-between text-xs p-2.5 rounded-xl bg-obs-card border border-obs-border">
-            <span class="text-slate-300">Day ${row.day} • ${row.label}</span>
-            <span class="${row.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'} font-bold">${row.amount >= 0 ? '+' : ''}${row.amount}</span>
-          </div>
-        `).join('') || '<div class="text-xs text-slate-400">Ledger fills after the first game day.</div>'}
-      </div>
+      ${statBand([
+        [money(fin.cash), 'Operating cash'],
+        [`$${GM.core.getTeamPayroll(ut.id)}M`, 'NBA payroll'],
+        [`$${fin.wageBudget}M`, 'Wage budget'],
+        [`$${room}M`, 'Wage room'],
+        [money(fin.incomeYtd), 'Season income'],
+        [money(fin.expenseYtd), 'Season costs']
+      ])}
+      ${card('Recent Ledger', `<p class="empty">Home dates pay the gate. Wages and tax come out after games.</p>${table(['Day', 'Item', '$M'], (fin.ledger || []).map(r => [r.day, r.label, `<b class="${r.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.amount >= 0 ? '+' : ''}${r.amount}</b>`]), 'The ledger fills after the first game day.')}`)}
     `;
   }
 
   function contractPane(state, ut) {
-    const { getTeamPlayers, getFreeAgents } = GM.core;
-    const roster = getTeamPlayers(ut.id, 'NBA').sort((a, b) => (a.contractYears || 0) - (b.contractYears || 0));
-    const fas = getFreeAgents();
+    const { card, table, ovr, playerCell, moodTag, button } = GM.ui;
+    const list = GM.core.getTeamPlayers(ut.id, 'NBA').sort((a, b) => (a.contractYears || 0) - (b.contractYears || 0));
+    const fas = GM.core.getFreeAgents();
+    const talk = (p, label) => button(label, `GM.actions.openContractTalks('${p.id}')`, 'primary');
     return `
-      <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-        <h3 class="font-lexend font-bold text-sm text-white">Roster Deals</h3>
-        <p class="text-xs text-slate-400">Offers must fit the wage budget. Players weigh money, squad role, clauses, trust in you and the club's record.</p>
-        ${roster.map(p => `
-          <div class="p-3 rounded-xl bg-obs-card border border-obs-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <div class="font-bold text-white">${p.name} <span class="text-slate-400">${p.pos}</span></div>
-              <div class="text-slate-400">$${p.salary}M • ${p.contractYears || 0} year(s) left • Market ~$${GM.sim.marketSalary(p)}M • Morale ${Math.round(p.morale || 75)}</div>
-            </div>
-            <button onclick="GM.actions.openContractTalks('${p.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold">Talk Deal</button>
-          </div>
-        `).join('')}
-      </div>
-      <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-        <h3 class="font-lexend font-bold text-sm text-white">Free Agents</h3>
-        ${fas.map(p => `
-          <div class="p-3 rounded-xl bg-obs-card border border-obs-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <div class="font-bold text-white">${p.name}</div>
-              <div class="text-slate-400">${p.pos} • Market ~$${GM.sim.marketSalary(p)}M</div>
-            </div>
-            <button onclick="GM.actions.openContractTalks('${p.id}')" class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-bold">Offer Deal</button>
-          </div>
-        `).join('') || '<div class="text-xs text-slate-400">No free agents right now. Expired deals appear here in the offseason.</div>'}
-      </div>
+      ${card('Roster Deals', `<p class="empty">Offers must fit the wage budget. Players weigh money, playing time, clauses, trust in you and the club's record.</p>${table(['Rating', 'Player', 'Age', 'Salary', 'Years left', 'Market value', 'Morale', ''], list.map(p => [
+        ovr(p.overall), playerCell(p), Math.floor(p.age), `$${p.salary}M`, p.contractYears || 0, `$${GM.sim.marketSalary(p)}M`, `<span data-sort="${p.morale}">${moodTag(p)}</span>`, talk(p, 'Talk Deal')
+      ]))}`)}
+      ${card('Free Agents', table(['Rating', 'Player', 'Age', 'Market value', ''], fas.map(p => [ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), `$${GM.sim.marketSalary(p)}M`, talk(p, 'Offer Deal')]), 'No free agents right now. Expired deals appear here in the offseason.'))}
     `;
   }
 
@@ -111,19 +97,18 @@
     const { getState, getUserTeam, getTeam } = GM.core;
     const state = getState();
     const ut = getUserTeam();
-    const tab = state.ui.foTab || 'trade';
     const rawPartner = getTeam(state.trade.partnerId);
     const partner = (rawPartner && rawPartner.id !== ut.id) ? rawPartner : state.teams.find(t => t.id !== ut.id);
-
-    return `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-lexend font-bold text-white">Front Office, Trades & Contracts</h2>
-          ${GM.ui.tabs('foTab', tab, [['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']])}
-        </div>
-        ${tab === 'pitch' ? GM.tabs.pitchPlayers(state) : tab === 'moves' ? GM.tabs.leagueMoves(state) : tab === 'finance' ? financePane(ut) : tab === 'contracts' ? contractPane(state, ut) : tradePane(state, ut, partner)}
-      </div>
-    `;
+    const bodies = {
+      trade: () => tradePane(state, ut, partner),
+      finance: () => financePane(ut),
+      contracts: () => contractPane(state, ut),
+      pitch: () => GM.tabs.pitchPlayers(state),
+      moves: () => GM.tabs.leagueMoves(state)
+    };
+    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'trade';
+    return GM.ui.page('Front Office, Trades & Contracts', GM.tabs.tradeWindowNote(state),
+      GM.ui.tabs('foTab', tab, [['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
   }
 
   GM.views.frontoffice = viewFrontOffice;
