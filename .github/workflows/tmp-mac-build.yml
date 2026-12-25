@@ -1,43 +1,32 @@
-name: Mac build with the locker room (temporary)
+name: Play the locker room build on Macs (temporary)
 on:
   push:
     branches: [claude/project-thread-ny5g09]
     paths: [.github/workflows/tmp-mac-build.yml]
 permissions:
   contents: read
+  actions: read
 jobs:
   mac:
-    runs-on: macos-latest
-    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with: { path: tools }
-      - uses: actions/checkout@v4
-        with: { ref: c8e116151e02c94a9043aec4ae950aeea3523a71, path: game }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Build, sign and pack
-        working-directory: game
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-        run: |
-          npm ci
-          npm run prepare:app
-          npx electron-builder --mac dir --x64 -c.mac.identity=null --publish never
-          app="dist/mac/Unity Spark GM.app"
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          mkdir -p staging ../out
-          ditto "$app" "staging/Unity Spark GM.app"
-          ln -s /Applications staging/Applications
-          hdiutil create -volname "Unity Spark GM" -srcfolder staging -ov -format UDZO ../out/Unity-Spark-GM-Mac-Intel.dmg
-      - uses: actions/upload-artifact@v4
-        with: { name: mac-dmg, path: out/*.dmg, retention-days: 7 }
+      - uses: actions/download-artifact@v4
+        with: { name: mac-dmg, path: out, run-id: 51860712826, github-token: "${{ github.token }}" }
       - name: Play the packed copy
+        env:
+          # These machines have no real graphics chip, and macos-latest translates Intel programs.
+          SLOWEST_START: '120'
         run: |
           mkdir m app; hdiutil attach out/*.dmg -mountpoint "$PWD/m" -nobrowse -quiet
           ditto "m/Unity Spark GM.app" "app/Unity Spark GM.app"; hdiutil detach "$PWD/m" -quiet
-          cd tools && npm install --no-save --ignore-scripts playwright-core@1.66.1 >/dev/null 2>&1
-          node scripts/check-desktop.js "../app/Unity Spark GM.app/Contents/MacOS/Unity Spark GM" ../shots
+          npm install --no-save --ignore-scripts playwright-core@1.66.1 >/dev/null 2>&1
+          node scripts/check-desktop.js "app/Unity Spark GM.app/Contents/MacOS/Unity Spark GM" shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, retention-days: 3 }
+        with: { name: "shots-${{ matrix.os }}", path: shots, retention-days: 3 }

@@ -56,7 +56,8 @@ async function main() {
     const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   });
-  assert(seconds < 30, `the game took ${seconds} seconds to open`);
+  console.log('Opened:', JSON.stringify(facts));
+  assert(seconds < Number(process.env.SLOWEST_START || 30), `the game took ${seconds} seconds to open`);
   // The game reopens on the screen it was closed on, and the live models are on Home.
   await page.locator('#nav-container button').first().click();
   if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
