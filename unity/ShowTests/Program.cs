@@ -34,6 +34,8 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "timeline") return Timeline(args);
+        if (args.Length > 0 && args[0] == "fans") return Fans(args);
         Console.WriteLine("Pregame");
         var c = new Crowd(Spec());
         Check(c.Now.Empty > 0.3f, $"doors open with seats still filling ({c.Now.Empty:P0} empty)");
@@ -70,7 +72,7 @@ static class Program
         for (int i = 0; i < 5; i++) r.Scored(1, 2, "x", 2, 260 - i * 20);
         Hold(r, 2, 150, 50, 54, seconds: 20);
         Check(r.Now.Noise < 0.25f && r.Now.Stand < 0.1f, "an away run goes quiet");
-        Hold(r, 4, 300, 90, 92, Phase.Live, offense: 1, seconds: 10);
+        Hold(r, 4, 320, 90, 92, Phase.Live, offense: 1, seconds: 10);
         Check(r.ChantText == "DE-FENSE", "late and close on defense: DE-FENSE");
         Hold(r, 4, 300, 90, 92, Phase.FreeThrows, offense: 1, end: -1, seconds: 2);
         Check(r.Now.Distract == -1, "away free throws: the fans behind that basket wave");
@@ -123,5 +125,73 @@ static class Program
 
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// timeline specs.json out.csv [kind] [homeWins] [awayWins]: plays real games from the app's rosters through the engine,
+    /// keeps the closest one, and writes what the crowd did every few game seconds.
+    /// </summary>
+    static int Timeline(string[] args)
+    {
+        var o = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+        var pool = System.Text.Json.JsonSerializer.Deserialize<MatchSpec[]>(File.ReadAllText(args[1]), o);
+        string kind = args.Length > 3 ? args[3] : "playoffs";
+        int hw = args.Length > 4 ? int.Parse(args[4]) : 3, aw = args.Length > 5 ? int.Parse(args[5]) : 3;
+        System.Text.StringBuilder best = null;
+        int bestGap = 99;
+        for (int seed = 1; seed <= 40; seed++)
+        {
+            var spec = System.Text.Json.JsonSerializer.Deserialize<MatchSpec>(System.Text.Json.JsonSerializer.Serialize(pool[seed % pool.Length], o), o);
+            spec.seed = seed;
+            spec.occasion = new OccasionSpec { kind = kind, game = hw + aw + 1, homeWins = hw, awayWins = aw, giveaway = kind == "regular" ? "" : "#ffffff", towel = kind == "regular" ? "" : spec.teams[0].primary };
+            var sim = new MatchSim(spec) { AutoCoach = true };
+            var crowd = new Crowd(spec);
+            var csv = new System.Text.StringBuilder("t,q,clock,home,away,stand,towels,spin,noise,empty,chant,phones,lights,label\n");
+            void Row(float t) => csv.AppendLine(string.Join(",", t.ToString("F1"), sim.Q, sim.Clock.ToString("F1"), sim.Sides[0].Score, sim.Sides[1].Score,
+                crowd.Now.Stand.ToString("F2"), crowd.Now.Towels.ToString("F2"), crowd.Now.Spin.ToString("F2"), crowd.Now.Noise.ToString("F2"), crowd.Now.Empty.ToString("F2"),
+                crowd.Now.Chant.ToString("F2"), crowd.Now.Phones.ToString("F2"), crowd.Now.Lights.ToString("F2"), "\"" + crowd.Label + (crowd.ChantText != "" ? ": " + crowd.ChantText : "") + "\""));
+            // The pregame, a minute a step.
+            float clock = 0;
+            foreach (var step in new[] { "arrival", "anthem", "visitors", "callout", "tip" })
+            {
+                crowd.Pregame(step);
+                for (int i = 0; i < 40; i++) { crowd.Update(0.5f, 1, 720, 0, 0, Phase.Tip, 0, 1, step == "tip", false, false); if (i % 4 == 0) Row(clock - 200); clock += 0.5f; }
+            }
+            int seen = 0;
+            float t = 0, next = 0;
+            for (int guard = 0; sim.Phase != Phase.Over && guard < 200000; guard++)
+            {
+                bool rest = sim.Phase == Phase.Break;
+                if (rest) { for (int i = 0; i < 30; i++) crowd.Update(0.5f, sim.Q, sim.Clock, sim.Sides[0].Score, sim.Sides[1].Score, sim.Phase, sim.Offense, sim.Dir(sim.Offense), true, true, false); sim.Resume(); }
+                sim.Step(0.1f);
+                t += 0.1f;
+                for (; seen < sim.Events.Count; seen++)
+                {
+                    var e = sim.Events[seen];
+                    if (e.type != "score") continue;
+                    crowd.Scored(e.teamId == spec.teams[0].id ? 0 : 1, e.pts, e.playerId, e.q, sim.Clock);
+                }
+                crowd.Update(0.1f, sim.Q, sim.Clock, sim.Sides[0].Score, sim.Sides[1].Score, sim.Phase, sim.Offense, sim.Dir(sim.Offense), true, false, false);
+                if (t >= next) { Row(t); next = t + 6; }
+            }
+            for (int i = 0; i < 60; i++) { crowd.Update(0.5f, sim.Q, 0, sim.Sides[0].Score, sim.Sides[1].Score, Phase.Over, 0, 1, true, false, true); t += 0.5f; if (i % 4 == 0) Row(t); }
+            int gap = Math.Abs(sim.Sides[0].Score - sim.Sides[1].Score) + (sim.Sides[0].Score > sim.Sides[1].Score ? 0 : 3);
+            if (gap < bestGap) { bestGap = gap; best = csv; }
+        }
+        File.WriteAllText(args[2], best.ToString());
+        Console.WriteLine($"wrote {args[2]} (final margin {bestGap})");
+        return 0;
+    }
+
+    /// <summary>fans out.csv: every seat with its fan, for drawing the bowl without Unity.</summary>
+    static int Fans(string[] args)
+    {
+        var letters = new Letters(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "letters.bytes")));
+        var arena = new Arena(Spec(), letters);
+        var csv = new System.Text.StringBuilder("x,y,z,yaw,luck,r,g,b\n");
+        foreach (var f in arena.Fans) csv.AppendLine(string.Join(",", f.At.X.ToString("F2"), f.At.Y.ToString("F2"), f.At.Z.ToString("F2"), f.Yaw.ToString("F2"), f.Luck.ToString("F3"), f.Shirt.X.ToString("F3"), f.Shirt.Y.ToString("F3"), f.Shirt.Z.ToString("F3")));
+        File.WriteAllText(args[1], csv.ToString());
+        Console.WriteLine($"wrote {arena.Fans.Count} fans");
+        return 0;
     }
 }

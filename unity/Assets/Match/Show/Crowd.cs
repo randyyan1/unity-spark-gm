@@ -312,7 +312,9 @@ namespace Bm.Match
                 t.Noise = Math.Min(t.Noise, 0.18f); t.Stand = 0;
                 Contexts.Add("Away run: the building goes quiet");
             }
-            if (offense == 1 && phase == Phase.Live && ((late && Math.Abs(margin) <= 8) || (Playoffs && Math.Abs(margin) <= 10) || homeRun >= 6))
+            // Defence chants come and go in waves of about forty seconds, and never stop in clutch time.
+            bool wave = ((int)(clock / 40) & 1) == 0 || clutch;
+            if (offense == 1 && phase == Phase.Live && wave && ((late && Math.Abs(margin) <= 8) || (Playoffs && q >= 3 && Math.Abs(margin) <= 8) || homeRun >= 6))
             {
                 t.Chant = Math.Max(t.Chant, 0.8f); chant = "DE-FENSE";
                 if (late) Up(ref t, 0.35f, 0.7f);
