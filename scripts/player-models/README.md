@@ -12,7 +12,7 @@ You only need this to change the body, the uniform or the skins. It takes about 
 
 Then raise `EDITION` in `src/figure/photos.js`, or the game keeps showing the pictures it already took.
 
-- `genes.json`: what each build, face gene and mood is mixed from.
+- `genes.json`: what each build, face gene, sign of age and mood is mixed from.
 - `players.bin`: `BMPLAY1`, the length of a JSON header, the header, then the numbers it points to.
 - `textures/`: skins stored as the difference from the man's own tone, so one set fits every tone.
 

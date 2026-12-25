@@ -75,8 +75,9 @@
         vec3 sheetAt(vec2 at) {
           vec2 px = vec2(at.x, 1.0 - at.y) * 2048.0;
           vec2 h = (px - vec2(1296.0, 352.0)) / vec2(752.0, 1408.0);
-          vec2 a = min(1.0, uLines * 2.0) * vec2(1.0, 0.0), b = vec2(max(0.0, uLines * 2.0 - 1.0));
-          vec3 headTone = mix(mix(texture2D(uHead0, h).rgb, texture2D(uHead1, h).rgb, a.x), texture2D(uHead2, h).rgb, b.x);
+          vec3 headTone = mix(mix(texture2D(uHead0, h).rgb, texture2D(uHead1, h).rgb, min(1.0, uLines * 2.0)), texture2D(uHead2, h).rgb, max(0.0, uLines * 2.0 - 1.0));
+          // Folds and shadows under the eyes deepen with the years.
+          headTone = 0.4 * pow(max(headTone / 0.4, vec3(0.001)), vec3(1.0 + 0.5 * uLines));
           vec3 bodyTone = mix(texture2D(uBody0, vec2(at.x, 1.0 - at.y)).rgb, texture2D(uBody1, vec2(at.x, 1.0 - at.y)).rgb, uLines * 0.6);
           vec2 inside = step(vec2(0.0), h) * step(h, vec2(1.0));
           return mix(bodyTone, headTone, inside.x * inside.y);
@@ -101,7 +102,7 @@
         roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w, 0.42, 0.85);`,
       normal: `
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
-        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0006, 0.0025, uLines) + pores * mix(0.00012, 0.0002, uLines), 1.0);`
+        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0005, 0.0011, uLines) + pores * 0.00012, 1.0);`
     });
   }
 

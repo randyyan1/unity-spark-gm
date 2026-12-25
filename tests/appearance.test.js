@@ -31,11 +31,23 @@ test('years show on every player', () => {
     assert.ok(boy.build.slight > man30.build.slight, 'he fills out');
     assert.ok(boy.hairline <= man30.hairline && man30.hairline <= veteran.hairline, 'hair never grows back');
     assert.ok(boy.grey === 0 && veteran.grey >= man30.grey);
+    assert.ok(veteran.old > man30.old + 0.2 && veteran.aged.bags > man30.aged.bags, 'the face itself ages');
   });
   assert.ok(average(19, l => l.weightKg) + 5 < average(27, l => l.weightKg));
   const bearded = age => average(age, l => (['short', 'full'].includes(l.beard.style) ? 1 : 0));
   assert.ok(bearded(19) < 0.05 && bearded(30) > 0.3);
   assert.ok(average(38, l => (l.grey > 0.2 ? 1 : 0)) > 0.15);
+});
+
+test('a bald man stays bald', () => {
+  crowd.slice(0, 250).forEach(p => {
+    let bald = false;
+    for (let age = 18; age <= 42; age++) {
+      const now = lookOf(p, age).hairstyle === 'bald';
+      assert.ok(now || !bald, `${p.id} grew hair back at ${age}`);
+      bald = now;
+    }
+  });
 });
 
 test('looks fit the country', () => {

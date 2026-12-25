@@ -77,7 +77,7 @@
       add(`old:${k}`, w * look.old);
       add(`child:${k}`, w * look.child);
     });
-    [look.face, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    [look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
     return out;
   }
 

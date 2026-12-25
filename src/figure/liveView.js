@@ -30,7 +30,8 @@
   function note(p, age) {
     const now = Math.floor(p.age);
     const weight = GM.core.formatWeight(GM.core.lookOf(p, age).weightKg);
-    return age === now ? `Age ${age}, today. ${weight}` : `Age ${age}, ${age < now ? 'back then' : 'years from now'}. ${weight}`;
+    const gap = Math.abs(age - now), years = `${gap} ${gap === 1 ? 'year' : 'years'}`;
+    return `Age ${age}, ${!gap ? 'today' : age < now ? `${years} ago` : `in ${years}`}. ${weight}`;
   }
 
   class Live {
