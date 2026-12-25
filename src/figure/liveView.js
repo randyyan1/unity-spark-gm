@@ -8,6 +8,7 @@
 
   const YOUNGEST = 18;
   const OLDEST = 40;
+  const SHARP = 1.35;
   const live = new Set();
 
   /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
@@ -36,7 +37,7 @@
 
   class Live {
     constructor(box, p, model) {
-      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.6 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
+      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
       this.tools = box.closest('.hero')?.querySelector('.figure-tools');
@@ -142,10 +143,13 @@
     draw(seconds) {
       const { canvas, near, far, zoom } = this;
       const mix = (a, b) => a + (b - a) * zoom;
-      const px = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)) * this.detail;
-      const [w, h] = [Math.round(canvas.clientWidth * px), Math.round(canvas.clientHeight * px)];
-      if (!w || !h) return;
-      if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const [wide, high] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
+      if (!wide || !high) return;
+      if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+      // Drawn larger than it is shown, for clean edges on hair and piping.
+      const px = Math.max(1.5, ratio * SHARP) * this.detail / ratio;
+      const [w, h] = [Math.round(wide * px), Math.round(high * px)];
       GM.figure.stand(this.figure, this.still ? null : seconds);
       // The bust is framed by width, so the shoulders fit; the full body by height.
       const tall = near.tall * Math.max(1, h / w);
@@ -156,8 +160,9 @@
         turn: this.turn
       });
       if (shot.lost) return;
-      this.pen.clearRect(0, 0, w, h);
-      this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, w, h);
+      this.pen.clearRect(0, 0, wide, high);
+      this.pen.imageSmoothingQuality = 'high';
+      this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
       this.box.classList.add('ready');
     }
 
