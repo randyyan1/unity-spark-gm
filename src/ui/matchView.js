@@ -548,6 +548,8 @@
 
   /** Welcome, anthem, lineups and rituals before the matchups and the tip. */
   function startIntro() {
+    // Photos are made in the background; asking for everyone now has the faces ready for the intro and the signs.
+    s.match.sides.forEach(side => Object.keys(side.players).forEach(id => { const p = GM.core.findPlayerById(id); if (p) GM.ui.portrait(p); }));
     s.intro = { steps: GM.ui.matchShow.introSteps(s.match), index: -1 };
     nextIntro();
   }
@@ -652,7 +654,7 @@
           </div>
         </div>`;
     }).join('');
-    const learned = qs.learned.length ? `<p class="mv-hint mv-learned">They already know your plan on ${qs.learned.map(l => esc(l.answer ? l.answer.toLowerCase() : l.key)).join(', ')}.</p>` : '';
+    const learned = qs.learned.length ? `<p class="mv-hint mv-learned">Already learned, no need to ask: ${qs.learned.map(l => `${esc(l.from.last)}, “${esc(l.answer || l.key)}”`).join('; ')}.</p>` : '';
     const level = Math.round(GM.core.getUserTeam().tactics.vision?.level || 0);
     return `<h4>${qs.clutch ? 'Crunch time: they want it clear' : 'The players ask'} <small>Grasp of your plan ${level}%</small></h4>${asked}${learned}`;
   }
