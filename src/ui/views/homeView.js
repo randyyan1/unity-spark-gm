@@ -13,6 +13,9 @@
     const ut = getUserTeam();
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
+    const next = GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
+    const cash = ut.finances?.cash;
+    const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
     const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
     const teamOvr = avg(
       players
@@ -80,6 +83,24 @@
           </div>
         </div>
 
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
+            <div class="text-xs text-slate-400">Job Security</div>
+            <div class="text-lg font-bold text-amber-300">${ut.ownerPatience}%</div>
+            <div class="text-[11px] text-slate-400">${(state.board?.objectives || []).map(o => o.title).slice(0, 2).join(' • ')}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
+            <div class="text-xs text-slate-400">Next Fixture</div>
+            <div class="text-lg font-bold text-white">${next ? `${GM.core.getTeam(next.homeId).short} vs ${GM.core.getTeam(next.awayId).short}` : 'See calendar'}</div>
+            <button onclick="GM.actions.setNav('calendar')" class="text-[11px] text-sky-400 font-semibold">Open Calendar →</button>
+          </div>
+          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
+            <div class="text-xs text-slate-400">Cash / Wage Room</div>
+            <div class="text-lg font-bold text-emerald-300">$${cash == null ? '—' : cash}M • $${room}M</div>
+            <button onclick="GM.actions.setFoTab('finance'); GM.actions.setNav('frontoffice')" class="text-[11px] text-sky-400 font-semibold">Open Finances →</button>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-3">
             <div class="flex items-center justify-between">
@@ -97,9 +118,18 @@
           <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="font-lexend font-bold text-sm text-white">Recent Social Buzz & Mail</h3>
-              <button onclick="GM.actions.setNav('socials')" class="text-xs font-semibold text-sky-400 hover:text-sky-300">Open Feed →</button>
+              <button onclick="GM.actions.setNav('inbox')" class="text-xs font-semibold text-sky-400 hover:text-sky-300">Open Inbox →</button>
             </div>
-            ${state.socials.slice(0, 3).map(s => `
+            ${(state.inbox || []).slice(0, 2).map(s => `
+              <div class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-white">${s.title || 'Inbox'}</span>
+                  <span class="px-2 py-0.5 rounded bg-obs-bg text-amber-300 text-[10px] font-bold">${s.category || 'board'}</span>
+                </div>
+                <div class="text-slate-300">${s.body}</div>
+              </div>
+            `).join('')}
+            ${state.socials.slice(0, 2).map(s => `
               <div class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs space-y-1">
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-white">${s.author}</span>

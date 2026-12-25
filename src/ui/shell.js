@@ -27,6 +27,7 @@
     }
 
     const unreadCount = state.socials.filter(s => s.unread).length;
+    const unreadInbox = (state.inbox || []).filter(s => s.unread).length;
     const activePromises = state.promises.filter(p => p.status === 'Active').length;
 
     const navEl = document.getElementById('nav-container');
@@ -37,6 +38,9 @@
       let badgeHtml = '';
       if (item.badge === 'unread' && unreadCount > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">${unreadCount}</span>`;
+      }
+      if (item.badge === 'inbox' && unreadInbox > 0) {
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">${unreadInbox}</span>`;
       }
       if (item.badge === 'promises' && activePromises > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">${activePromises}</span>`;

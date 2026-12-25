@@ -31,6 +31,7 @@
       "index.html",
       "electron/**/*",
       "src/**/*",
+      "data/**/*",
       "styles/app.css",
       "styles/tailwind.css",
       "styles/fonts.css",

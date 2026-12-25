@@ -209,10 +209,14 @@
     if (tone === 'passionate') {
       state.fanApproval = clamp(state.fanApproval + 4, 1, 99);
       state.mediaRep = clamp(state.mediaRep + 1, 1, 99);
+    } else if (tone === 'accountable' || tone === 'future') {
+      state.mediaRep = clamp(state.mediaRep + 3, 1, 99);
+      getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 2, 1, 99);
     } else {
       state.mediaRep = clamp(state.mediaRep + 4, 1, 99);
       getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 3, 1, 99);
     }
+    state.lastInterview = { tone, day: state.dayOfYear, fanApproval: state.fanApproval, mediaRep: state.mediaRep };
     pushSocial({
       type: 'mail',
       author: 'Press Pool',
@@ -231,6 +235,80 @@
     GM.ui.closeModal();
     GM.ui.renderAll();
     GM.ui.showToast(message);
+  }
+
+  function setInboxFilter(filter) {
+    const state = GM.core.getState();
+    state.ui.inboxFilter = filter;
+    GM.ui.renderAll();
+  }
+
+  function markAllInboxRead() {
+    const state = GM.core.getState();
+    (state.inbox || []).forEach(x => { x.unread = false; });
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  function respondToOffer(offerId, accept) {
+    const result = GM.sim.respondToOffer(offerId, accept === true || accept === 'true');
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+  }
+
+  function setMatchPlan(field, value) {
+    const ut = GM.core.getUserTeam();
+    ut.tactics.matchPlan = ut.tactics.matchPlan || GM.core.defaultMatchPlan();
+    ut.tactics.matchPlan[field] = field === 'restStars' ? (value === true || value === 'true') : value;
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  function setRotationMinutes(playerId, minutes) {
+    const ut = GM.core.getUserTeam();
+    const roster = GM.core.getTeamPlayers(ut.id, 'NBA');
+    if (!Array.isArray(ut.tactics.rotation) || !ut.tactics.rotation.length) {
+      ut.tactics.rotation = roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
+    }
+    const row = ut.tactics.rotation.find(r => r.playerId === playerId);
+    if (row) row.minutes = Math.max(0, Math.min(42, Number(minutes) || 0));
+    else ut.tactics.rotation.push({ playerId, minutes: Math.max(0, Math.min(42, Number(minutes) || 0)) });
+    const p = roster.find(x => x.id === playerId);
+    if (p) p.targetMpg = Math.max(0, Math.min(42, Number(minutes) || 0));
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  function assignScout(scoutId, playerId) {
+    if (!playerId) return;
+    const result = GM.sim.assignScout(scoutId, playerId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+  }
+
+  function setFoTab(tab) {
+    const state = GM.core.getState();
+    state.ui.foTab = tab;
+    GM.ui.renderAll();
+  }
+
+  function openContractTalks(playerId) {
+    GM.ui.openContractTalks(playerId);
+  }
+
+  function submitContractOffer(playerId) {
+    const years = document.getElementById('contract-years')?.value;
+    const salary = document.getElementById('contract-salary')?.value;
+    const result = GM.sim.offerContract(playerId, years, salary);
+    GM.ui.closeModal();
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+  }
+
+  function takeNewJob(teamId) {
+    const result = GM.sim.takeNewJob(teamId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   Object.assign(GM.actions, {
@@ -259,6 +337,16 @@
     executeTrade,
     answerPress,
     finishLiveMatch,
+    setInboxFilter,
+    markAllInboxRead,
+    respondToOffer,
+    setMatchPlan,
+    setRotationMinutes,
+    assignScout,
+    setFoTab,
+    openContractTalks,
+    submitContractOffer,
+    takeNewJob,
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,

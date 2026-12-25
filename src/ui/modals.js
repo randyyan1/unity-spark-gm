@@ -87,10 +87,15 @@
         <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-emerald-400">${Math.round(p.overall)}</div><div class="text-xs text-slate-400">Overall</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-sky-300">${p.pa}</div><div class="text-xs text-slate-400">Potential</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-amber-300">$${p.salary}M</div><div class="text-xs text-slate-400">Salary</div></div>
+        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-emerald-400">${GM.sim.scoutingViewLabel && p.teamId !== GM.core.getState().userTeamId ? GM.sim.scoutingViewLabel(p).split(' / ')[0].replace('OVR ', '') : Math.round(p.overall)}</div><div class="text-xs text-slate-400">Overall</div></div>
+        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-sky-300">${p.teamId === GM.core.getState().userTeamId || p.scouted ? p.pa : '??'}</div><div class="text-xs text-slate-400">Potential</div></div>
+        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-2xl font-extrabold text-amber-300">$${p.salary}M</div><div class="text-xs text-slate-400">Salary • ${p.contractYears || 0}y</div></div>
         <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-sm font-bold text-white mt-1">${team ? team.name : 'Free / Global'}</div><div class="text-xs text-slate-400">Affiliation</div></div>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-xs">
+        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Morale ${Math.round(p.morale || 75)}</div>
+        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Form ${Math.round(p.form || 74)}</div>
+        <div class="p-3 rounded-xl bg-obs-bg border border-obs-border">Fitness ${Math.round(p.fitness || 90)}</div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         ${Object.entries(p.buckets).map(([k, v]) => `<div class="p-3 rounded-xl bg-obs-bg border border-obs-border flex justify-between"><span class="capitalize text-slate-400">${k}</span><span class="font-bold text-white">${v}</span></div>`).join('')}
@@ -129,6 +134,9 @@
       reporter: 'Tactics Desk',
       q: `Sitting at ${ut.w}-${ut.l} with ${chem.chemistry}% chemistry in ${ut.tactics.offense}, how is the locker room responding?`
     });
+    if (GM.neural && typeof GM.neural.pickInterview === 'function') {
+      return GM.neural.pickInterview(candidates);
+    }
     return candidates.sort((a, b) => b.weight - a.weight)[0];
   }
 
@@ -146,14 +154,15 @@
       </div>
       <p class="p-4 rounded-xl bg-obs-card border border-obs-border text-slate-100 italic">"${item.q}"</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button onclick="GM.actions.answerPress('passionate')" class="p-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-left transition">
-          <div class="text-xs font-bold text-emerald-300">[Passionate]</div>
-          <div class="text-sm text-white mt-1">We are building a powerhouse from top to bottom!</div>
-        </button>
-        <button onclick="GM.actions.answerPress('calm')" class="p-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-left transition">
-          <div class="text-xs font-bold text-sky-300">[Calm]</div>
-          <div class="text-sm text-white mt-1">Steady development, strong coaching trust, and smart cap management.</div>
-        </button>
+        ${(GM.neural && GM.neural.interviewChoices ? GM.neural.interviewChoices() : [
+          { id: 'passionate', label: '[Passionate]', text: 'We are building a powerhouse from top to bottom!' },
+          { id: 'calm', label: '[Calm]', text: 'Steady development, strong coaching trust, and smart cap management.' }
+        ]).map(choice => `
+          <button onclick="GM.actions.answerPress('${choice.id}')" class="p-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-left transition">
+            <div class="text-xs font-bold text-emerald-300">${choice.label}</div>
+            <div class="text-sm text-white mt-1">${choice.text}</div>
+          </button>
+        `).join('')}
       </div>
     `);
   }
@@ -212,28 +221,55 @@
     `);
   }
 
+  function openContractTalks(playerId) {
+    const p = GM.core.findPlayerById(playerId);
+    if (!p) return;
+    const market = GM.sim.marketSalary ? GM.sim.marketSalary(p) : p.salary;
+    showModal(`
+      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Contract Talks</div>
+          <h3 class="text-xl font-lexend font-bold text-white">${p.name}</h3>
+        </div>
+        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
+      </div>
+      <p class="text-xs text-slate-400">Market estimate $${market}M. Offer must fit the wage budget. Morale ${Math.round(p.morale || 75)} affects the reply.</p>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs space-y-1"><span class="text-slate-400">Years</span><input id="contract-years" type="number" min="1" max="4" value="2" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white" /></label>
+        <label class="text-xs space-y-1"><span class="text-slate-400">Wage ($M)</span><input id="contract-salary" type="number" min="1" step="0.1" value="${market}" class="w-full p-2.5 rounded-xl bg-obs-card border border-obs-border text-white" /></label>
+      </div>
+      <div class="flex justify-end">
+        <button onclick="GM.actions.submitContractOffer('${p.id}')" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">Submit Offer</button>
+      </div>
+    `);
+  }
+
   function openLiveMatchModal() {
     const { getState, getUserTeam } = GM.core;
     const state = getState();
     const ut = getUserTeam();
-    const opp = state.teams.find(t => t.id !== ut.id) || state.teams[1];
+    const fixture = GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
+    const oppId = fixture ? (fixture.homeId === ut.id ? fixture.awayId : fixture.homeId) : null;
+    const opp = state.teams.find(t => t.id === oppId) || state.teams.find(t => t.id !== ut.id) || state.teams[1];
+    const homeId = fixture ? fixture.homeId : ut.id;
+    const awayId = fixture ? fixture.awayId : opp.id;
 
     showModal(`
       <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
         <div>
           <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Live 2D Court Simulation</div>
-          <h3 class="text-xl font-lexend font-bold text-white">${ut.name} vs ${opp.name}</h3>
+          <h3 class="text-xl font-lexend font-bold text-white">${GM.core.getTeam(homeId).name} vs ${GM.core.getTeam(awayId).name}</h3>
         </div>
         <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
       </div>
       <div class="flex items-center justify-between px-4 py-2 rounded-xl bg-obs-card border border-obs-border font-lexend">
-        <span class="font-bold text-emerald-300">${ut.short} <span id="live-home-score" class="text-xl text-white ml-2">0</span></span>
+        <span class="font-bold text-emerald-300">${GM.core.getTeam(homeId).short} <span id="live-home-score" class="text-xl text-white ml-2">0</span></span>
         <span id="live-clock" class="text-xs text-amber-300 font-semibold">Q1 • 12:00</span>
-        <span class="font-bold text-sky-300"><span id="live-away-score" class="text-xl text-white mr-2">0</span> ${opp.short}</span>
+        <span class="font-bold text-sky-300"><span id="live-away-score" class="text-xl text-white mr-2">0</span> ${GM.core.getTeam(awayId).short}</span>
       </div>
       <canvas id="match-canvas" width="960" height="540"></canvas>
       <div class="flex justify-end gap-2">
-        <button onclick="GM.actions.finishLiveMatch('${ut.id}', '${opp.id}')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Sim Final & Log Result</button>
+        <button onclick="GM.actions.finishLiveMatch('${homeId}', '${awayId}')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Sim Final & Log Result</button>
       </div>
     `);
 
@@ -254,6 +290,7 @@
     openPressConference,
     openQuickSimModal,
     openFibaResultsModal,
-    openLiveMatchModal
+    openLiveMatchModal,
+    openContractTalks
   });
 })(window.GM = window.GM || {});

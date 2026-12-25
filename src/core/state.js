@@ -180,6 +180,18 @@
 
     const initRoster = players.filter(p => p.teamId === ut.id && p.league === 'NBA');
     initialState.promises[1].current = computeTeamChemistry(ut, initRoster).chemistry;
+    if (typeof GM.core.migrateState === 'function') GM.core.migrateState(initialState);
+    initialState.inbox = initialState.inbox || [];
+    initialState.inbox.unshift({
+      id: nextId(),
+      unread: true,
+      day: 1,
+      season: 1,
+      year: 2026,
+      category: 'board',
+      title: 'Board expectations posted',
+      body: `${ut.name} wants a professional operation: wage discipline, chemistry, and a competitive record.`
+    });
     return initialState;
   }
 
@@ -202,14 +214,24 @@
     try {
       if (currentState) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState));
+        if (GM.bridge && typeof GM.bridge.exportSignals === 'function') {
+          GM.bridge.exportSignals(currentState);
+        }
       }
     } catch (err) {
       console.warn('Storage save skipped:', err);
     }
   }
 
+  function peekState() {
+    return currentState;
+  }
+
   function getState() {
-    if (!currentState) currentState = loadState();
+    if (!currentState) {
+      currentState = loadState();
+      if (typeof migrateState === 'function') migrateState(currentState);
+    }
     return currentState;
   }
 
@@ -226,6 +248,7 @@
     }
     const prev = getState();
     currentState = createInitialState(prev.userTeamId, prev.difficulty, prev.fogMode, prev.maxSeasons);
+    if (typeof migrateState === 'function') migrateState(currentState);
     saveState();
     return currentState;
   }
@@ -252,6 +275,10 @@
     return [...s.players, ...s.worldProPlayers, ...s.draftClass].find(x => x.id === playerId) || null;
   }
 
+  function getFreeAgents() {
+    return getState().players.filter(p => !p.teamId || p.league === 'FA');
+  }
+
   function pushSocial(entry) {
     const s = getState();
     s.socials.unshift({ id: GM.core.nextId(), unread: true, ...entry });
@@ -263,6 +290,7 @@
     createInitialState,
     loadState,
     saveState,
+    peekState,
     getState,
     setState,
     resetState,
@@ -271,6 +299,7 @@
     getTeamPlayers,
     getTeamPayroll,
     findPlayerById,
+    getFreeAgents,
     pushSocial
   });
 })(window.GM = window.GM || {});
