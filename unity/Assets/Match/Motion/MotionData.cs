@@ -1,0 +1,307 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Text;
+
+namespace Bm.Match
+{
+    /// <summary>A stretch of motion capture on our skeleton, relative to a point on the floor under the hips.</summary>
+    public sealed class Clip
+    {
+        public string Name;
+        public int Tags, Event, Length;
+        public Vector2[] Root;
+        public float[] Yaw;
+        public Vector3[] Hips;
+        public Quaternion[] Bones;
+        public byte[] Contact;
+        public float Speed;
+    }
+
+    public sealed class Skeleton
+    {
+        public string[] Names;
+        public int[] Parents;
+        public string[] Builds;
+        public float[] Heights;
+        /// <summary>Joint positions with the body at rest, per build.</summary>
+        public Vector3[][] Rest;
+
+        public int Find(string name) => Array.IndexOf(Names, name);
+    }
+
+    /// <summary>
+    /// The motion library and the search that picks from it. Every frame is described by where the body is about to
+    /// go, how it is turned, and what its feet are doing. Each player looks for the frame that best fits their own
+    /// next half second, which is how current football and basketball games choose animation.
+    /// </summary>
+    public sealed class MotionLibrary
+    {
+        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16;
+        public const int Fps = 30, Bones = 23, Features = 24;
+
+        public readonly List<Clip> Clips = new List<Clip>();
+        readonly Dictionary<string, int> named = new Dictionary<string, int>();
+        float[] features;
+        int[] frameClip, frameIndex;
+        int count;
+        readonly float[] scale = new float[Features];
+        static readonly int[] ahead = { 6, 12, 18 };
+
+        public MotionLibrary(byte[] data, Skeleton body)
+        {
+            int o = 8;
+            int bones = BitConverter.ToUInt16(data, o), clips = BitConverter.ToUInt16(data, o + 4);
+            o += 6;
+            for (int c = 0; c < clips; c++)
+            {
+                int n = data[o++];
+                var clip = new Clip { Name = Encoding.UTF8.GetString(data, o, n) };
+                o += n;
+                clip.Tags = BitConverter.ToUInt16(data, o);
+                int len = clip.Length = BitConverter.ToUInt16(data, o + 2);
+                clip.Event = BitConverter.ToInt16(data, o + 4);
+                o += 6;
+                clip.Root = new Vector2[len];
+                clip.Yaw = new float[len];
+                clip.Hips = new Vector3[len];
+                clip.Bones = new Quaternion[len * bones];
+                float F(int k) => BitConverter.ToSingle(data, k);
+                for (int i = 0; i < len; i++, o += 24)
+                {
+                    clip.Root[i] = new Vector2(F(o), F(o + 4));
+                    clip.Yaw[i] = F(o + 8);
+                    clip.Hips[i] = new Vector3(F(o + 12), F(o + 16), F(o + 20));
+                }
+                for (int i = 0; i < len * bones; i++, o += 8)
+                    clip.Bones[i] = Quaternion.Normalize(new Quaternion(BitConverter.ToInt16(data, o), BitConverter.ToInt16(data, o + 2), BitConverter.ToInt16(data, o + 4), BitConverter.ToInt16(data, o + 6)));
+                clip.Contact = new byte[len];
+                Array.Copy(data, o, clip.Contact, 0, len);
+                o += len;
+                Add(clip);
+                Add(Mirror(clip, body));
+            }
+            BuildFeatures(body);
+        }
+
+        void Add(Clip c)
+        {
+            float d = 0;
+            for (int i = 1; i < c.Length; i++) d += Vector2.Distance(c.Root[i], c.Root[i - 1]);
+            c.Speed = d / Math.Max(1, c.Length - 1) * Fps;
+            named[c.Name] = Clips.Count;
+            Clips.Add(c);
+        }
+
+        public Clip Named(string name) => Clips[named[name]];
+
+        static Clip Mirror(Clip c, Skeleton body)
+        {
+            var m = new Clip { Name = c.Name + "~", Tags = c.Tags, Event = c.Event, Length = c.Length, Root = new Vector2[c.Length], Yaw = new float[c.Length], Hips = new Vector3[c.Length], Bones = new Quaternion[c.Bones.Length], Contact = new byte[c.Length] };
+            int n = body.Names.Length;
+            var twin = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                string s = body.Names[i];
+                int other = s.EndsWith("L") ? body.Find(s.Substring(0, s.Length - 1) + "R") : s.EndsWith("R") ? body.Find(s.Substring(0, s.Length - 1) + "L") : i;
+                twin[i] = other < 0 ? i : other;
+            }
+            for (int f = 0; f < c.Length; f++)
+            {
+                m.Root[f] = new Vector2(-c.Root[f].X, c.Root[f].Y);
+                m.Yaw[f] = -c.Yaw[f];
+                m.Hips[f] = new Vector3(-c.Hips[f].X, c.Hips[f].Y, c.Hips[f].Z);
+                for (int b = 0; b < n; b++)
+                {
+                    var q = c.Bones[f * n + twin[b]];
+                    m.Bones[f * n + b] = new Quaternion(q.X, -q.Y, -q.Z, q.W);
+                }
+                int k = c.Contact[f];
+                m.Contact[f] = (byte)((k & 1) << 1 | (k & 2) >> 1);
+            }
+            return m;
+        }
+
+        // ---- features --------------------------------------------------------
+
+        void BuildFeatures(Skeleton body)
+        {
+            count = 0;
+            foreach (var c in Clips) if ((c.Tags & Action) == 0) count += c.Length;
+            features = new float[count * Features];
+            frameClip = new int[count];
+            frameIndex = new int[count];
+            var pose = new Pose(body.Names.Length);
+            int fl = body.Find("FootL"), fr = body.Find("FootR"), at = 0;
+            for (int k = 0; k < Clips.Count; k++)
+            {
+                var c = Clips[k];
+                if ((c.Tags & Action) != 0) continue;
+                var left = new Vector3[c.Length];
+                var right = new Vector3[c.Length];
+                for (int f = 0; f < c.Length; f++)
+                {
+                    pose.Sample(c, f);
+                    pose.Solve(body, body.Rest[1]);
+                    left[f] = pose.Pos[fl];
+                    right[f] = pose.Pos[fr];
+                }
+                for (int f = 0; f < c.Length; f++, at++)
+                {
+                    frameClip[at] = k;
+                    frameIndex[at] = f;
+                    Describe(c, f, left, right, features, at * Features);
+                }
+            }
+            for (int j = 0; j < Features; j++)
+            {
+                double sum = 0, sq = 0;
+                for (int i = 0; i < count; i++) { double v = features[i * Features + j]; sum += v; sq += v * v; }
+                double sd = Math.Sqrt(Math.Max(1e-6, sq / count - sum / count * (sum / count)));
+                // The path matters most, then facing, then keeping the feet in step.
+                float weight = j < 6 ? 1.25f : j < 12 ? 1f : j < 18 ? 0.75f : 0.6f;
+                scale[j] = weight / (float)sd;
+            }
+            for (int i = 0; i < count; i++) for (int j = 0; j < Features; j++) features[i * Features + j] *= scale[j];
+        }
+
+        static void Describe(Clip c, int f, Vector3[] left, Vector3[] right, float[] to, int o)
+        {
+            float yaw = c.Yaw[f];
+            int last = c.Length - 1, back = Math.Max(0, last - 2);
+            Vector2 drift = last > 0 ? (c.Root[last] - c.Root[back]) / Math.Max(1, last - back) : Vector2.Zero;
+            for (int k = 0; k < 3; k++)
+            {
+                int t = f + ahead[k];
+                Vector2 p = c.Root[Math.Min(t, last)] + drift * Math.Max(0, t - last);
+                Vector2 d = Turn(p - c.Root[f], yaw);
+                float dy = c.Yaw[Math.Min(t, last)] - yaw;
+                to[o + k * 2] = d.X;
+                to[o + k * 2 + 1] = d.Y;
+                to[o + 6 + k * 2] = MathF.Sin(dy);
+                to[o + 6 + k * 2 + 1] = MathF.Cos(dy);
+            }
+            int n = Math.Min(f + 1, last), m = Math.Max(0, n - 1);
+            Vector3 lv = (left[n] - left[m]) * Fps, rv = (right[n] - right[m]) * Fps;
+            Put(to, o + 12, left[f]);
+            Put(to, o + 15, right[f]);
+            Put(to, o + 18, lv);
+            Put(to, o + 21, rv);
+        }
+
+        static void Put(float[] a, int o, Vector3 v) { a[o] = v.X; a[o + 1] = v.Y; a[o + 2] = v.Z; }
+
+        /// <summary>World to local on the floor, for a body turned by yaw (zero faces +Z).</summary>
+        public static Vector2 Turn(Vector2 v, float yaw)
+        {
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            return new Vector2(v.X * c - v.Y * s, v.X * s + v.Y * c);
+        }
+
+        /// <summary>
+        /// Finds the best frame for a path and a pose. Carrying on with the current frame gets a head start, so a
+        /// body only jumps when somewhere else is clearly better.
+        /// </summary>
+        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame)
+        {
+            Span<float> q = stackalloc float[Features];
+            for (int j = 0; j < Features; j++) q[j] = query[j] * scale[j];
+            float best = float.MaxValue, stay = float.MaxValue;
+            int at = -1;
+            for (int i = 0; i < count; i++)
+            {
+                var c = Clips[frameClip[i]];
+                if ((c.Tags & tags) == 0) { i += c.Length - 1 - frameIndex[i]; continue; }
+                if (frameIndex[i] > c.Length - 6) continue;
+                float cost = (c.Tags & tags) == tags ? 0 : 0.4f;
+                int o = i * Features;
+                for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
+                if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
+                if (cost < best) { best = cost; at = i; }
+            }
+            clip = at < 0 ? nowClip : frameClip[at];
+            frame = at < 0 ? nowFrame : frameIndex[at];
+            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.8f - 0.15f;
+        }
+    }
+
+    /// <summary>A body's pose: bone rotations against their parents, and where that puts every joint.</summary>
+    public sealed class Pose
+    {
+        public Vector3 Hips;
+        public readonly Quaternion[] Local, World;
+        public readonly Vector3[] Pos;
+        public int Contact;
+
+        public Pose(int bones) { Local = new Quaternion[bones]; World = new Quaternion[bones]; Pos = new Vector3[bones]; }
+
+        public void Sample(Clip c, float frame)
+        {
+            int n = Local.Length;
+            float f = Math.Max(0, Math.Min(c.Length - 1, frame));
+            int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
+            float t = f - a;
+            Hips = Vector3.Lerp(c.Hips[a], c.Hips[b], t);
+            for (int i = 0; i < n; i++) Local[i] = t < 0.01f ? c.Bones[a * n + i] : Quaternion.Slerp(c.Bones[a * n + i], c.Bones[b * n + i], t);
+            Contact = c.Contact[t < 0.5f ? a : b];
+        }
+
+        /// <summary>Works out joint positions, in the body's own space.</summary>
+        public void Solve(Skeleton body, Vector3[] rest)
+        {
+            for (int i = 0; i < Local.Length; i++)
+            {
+                int p = body.Parents[i];
+                if (p < 0) { World[i] = Local[i]; Pos[i] = Hips; continue; }
+                World[i] = World[p] * Local[i];
+                Pos[i] = Pos[p] + Vector3.Transform(rest[i] - rest[p], World[p]);
+            }
+        }
+
+        /// <summary>Puts bones from i down back where they belong after bone i has been turned in the world.</summary>
+        public void Refresh(Skeleton body, Vector3[] rest, int from)
+        {
+            int up = body.Parents[from];
+            Local[from] = up < 0 ? World[from] : Quaternion.Conjugate(World[up]) * World[from];
+            for (int i = from + 1; i < Local.Length; i++)
+            {
+                int p = body.Parents[i];
+                World[i] = World[p] * Local[i];
+                Pos[i] = Pos[p] + Vector3.Transform(rest[i] - rest[p], World[p]);
+            }
+        }
+
+        /// <summary>Bends a two-bone limb so its end reaches a point, as far as the limb allows.</summary>
+        public void Reach(Skeleton body, Vector3[] rest, int root, Vector3 target, float weight)
+        {
+            if (weight <= 0.001f) return;
+            int mid = root + 1, end = root + 2;
+            Vector3 a = Pos[root], b = Pos[mid], c = Pos[end];
+            Vector3 goal = Vector3.Lerp(c, target, weight);
+            float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
+            float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Math.Min(ab + bc - 0.004f, Vector3.Distance(a, goal)));
+            Vector3 dir = Vector3.Normalize(goal - a);
+            // Keep the joint bending the way it already does.
+            Vector3 pole = b - a - dir * Vector3.Dot(b - a, dir);
+            if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
+            pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
+            float x = (ab * ab - bc * bc + d * d) / (2 * d);
+            float y = MathF.Sqrt(Math.Max(0, ab * ab - x * x));
+            Vector3 elbow = a + dir * x + pole * y;
+            World[root] = Quaternion.Normalize(Between(b - a, elbow - a) * World[root]);
+            Refresh(body, rest, root);
+            World[mid] = Quaternion.Normalize(Between(Pos[end] - Pos[mid], a + dir * d - Pos[mid]) * World[mid]);
+            Refresh(body, rest, mid);
+        }
+
+        public static Quaternion Between(Vector3 from, Vector3 to)
+        {
+            from = Vector3.Normalize(from);
+            to = Vector3.Normalize(to);
+            float d = Vector3.Dot(from, to);
+            if (d < -0.9999f) return Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);
+            Vector3 c = Vector3.Cross(from, to);
+            return Quaternion.Normalize(new Quaternion(c.X, c.Y, c.Z, 1 + d));
+        }
+    }
+}

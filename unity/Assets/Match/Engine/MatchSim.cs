@@ -97,6 +97,10 @@ namespace Bm.Match
         public float Elapsed => Q <= 4 ? (Q - 1) * Quarter + (Quarter - Clock) : 4 * Quarter + (Q - 5) * Overtime + (Overtime - Clock);
         public int Margin(int side) => Sides[side].Score - Sides[1 - side].Score;
         public IReadOnlyList<Agent> Floor => all;
+        public Agent LastShooter => lastShooter;
+        /// <summary>A caught ball stays in the hands until the player puts it on the floor.</summary>
+        public bool Dribbling => Ball.State == BallState.Held && pendingShot == null && Phase == Phase.Live
+            && !(play == "post" && Ball.Holder == playMan) && (drive != null || movesSinceCatch > 0 || Time - caughtAt > 0.55f && Ball.Holder.Vel.Length > 3);
 
         void RefreshFloor()
         {
