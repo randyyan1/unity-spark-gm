@@ -1,0 +1,100 @@
+'use strict';
+
+/**
+ * Plays a built copy of the game the way a person would and fails if anything goes wrong.
+ *   npm install --no-save playwright-core
+ *   npm run check:app -- "<path to the game's program>" <folder for screenshots>
+ * It uses the computer's own save, so run it on a build machine and not on one you play on.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { _electron } = require('playwright-core');
+
+const [program, shots = 'dist/check'] = process.argv.slice(2);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const problems = [];
+
+async function open() {
+  const app = await _electron.launch({ executablePath: path.resolve(program), args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
+  const page = await app.firstWindow();
+  page.on('pageerror', err => problems.push(String(err)));
+  page.on('console', msg => { if (msg.type() === 'error') problems.push(msg.text()); });
+  await page.waitForSelector('.page-head h2');
+  await page.evaluate(() => document.fonts.ready);
+  return { app, page, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`) }) };
+}
+
+const progress = page => page.evaluate(() => {
+  const { userTeamId, dayOfYear, gamesPlayed } = GM.core.getState();
+  return { userTeamId, dayOfYear, gamesPlayed };
+});
+
+async function main() {
+  fs.mkdirSync(shots, { recursive: true });
+  const { app, page, shot } = await open();
+  const facts = { platform: await page.evaluate(() => desktopAPI.platform) };
+
+  facts.window = await app.evaluate(({ BrowserWindow, screen }) => ({ size: BrowserWindow.getAllWindows()[0].getSize(), room: screen.getPrimaryDisplay().workAreaSize }));
+  assert(facts.window.size.every((side, i) => side <= [facts.window.room.width, facts.window.room.height][i]), 'the window is larger than the screen');
+  await shot('1-home');
+
+  const screens = await page.locator('#nav-container button').count();
+  for (let i = 0; i < screens; i++) {
+    await page.locator('#nav-container button').nth(i).click();
+    const text = await page.locator('#main-content').innerText();
+    assert(text.length > 40, `screen ${i + 1} is empty`);
+    assert(!/undefined|NaN|\[object/.test(text), `screen ${i + 1} shows broken text`);
+    await shot(`2-screen-${i + 1}`);
+  }
+  facts.screens = screens;
+
+  if (facts.platform === 'win32') {
+    const flagFaces = await page.evaluate(async () => (await document.fonts.load('16px Lexend', '\u{1F1FA}\u{1F1F8}')).filter(face => /1F1E6/i.test(face.unicodeRange)).length);
+    assert.equal(flagFaces, 1, 'the flag font did not load');
+  }
+
+  const before = await progress(page);
+  await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(); });
+  await page.waitForSelector('#match-view:not(.hidden)');
+  facts.court = await page.evaluate(() => {
+    const frame = document.querySelector('#match-view iframe');
+    return frame ? frame.src : GM.ui.matchView.session.court.kind;
+  });
+  await pause(1500);
+  await page.evaluate(() => GM.ui.matchView.run('tip'));
+  await pause(12000);
+  await shot('3-match');
+  await page.evaluate(() => GM.ui.matchView.run('skip:end'));
+  await pause(1000);
+  await shot('4-final-score');
+  await page.evaluate(() => GM.ui.matchView.run('finish'));
+  const after = await progress(page);
+  assert(after.gamesPlayed > before.gamesPlayed, 'the coached match was not counted');
+
+  const fullScreen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen());
+  if (facts.platform !== 'darwin') {
+    const pressF11 = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' }));
+    await pressF11();
+    await pause(1500);
+    facts.fullScreen = await fullScreen();
+    await pressF11();
+    await pause(1000);
+  }
+  await app.close();
+
+  const again = await open();
+  assert.deepEqual(await progress(again.page), after, 'the save did not survive a restart');
+  await again.shot('5-after-restart');
+  facts.save = after;
+  await again.app.close();
+
+  assert.deepEqual(problems, []);
+  console.log('The game works:', JSON.stringify(facts, null, 2));
+}
+
+main().catch(err => {
+  console.error(err, problems);
+  process.exit(1);
+});

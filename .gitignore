@@ -3,4 +3,5 @@ dist/
 styles/tailwind.css
 styles/fonts.css
 styles/fonts/
+styles/windows-flags.css
 vendor/

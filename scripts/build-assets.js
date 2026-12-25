@@ -6,6 +6,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const FONTS_OUT_DIR = path.join(ROOT, 'styles', 'fonts');
 const FONTS_CSS_OUT = path.join(ROOT, 'styles', 'fonts.css');
+const FLAGS_CSS_OUT = path.join(ROOT, 'styles', 'windows-flags.css');
+const FLAGS_FONT = 'TwemojiCountryFlags.woff2';
 
 const PACKAGES = [
   { name: '@fontsource/barlow', weights: [400, 500, 600, 700] },
@@ -74,6 +76,16 @@ function collectFontCss() {
   console.log(`Bundled ${copiedCount} font files into styles/fonts/ and wrote styles/fonts.css (${chunks.length} @font-face rules).`);
 }
 
+/** Adds the flag characters to every face the game uses, so flags work whichever font a screen picks. */
+function writeFlagFonts() {
+  fs.copyFileSync(path.join(path.dirname(require.resolve('country-flag-emoji-polyfill')), FLAGS_FONT), path.join(FONTS_OUT_DIR, FLAGS_FONT));
+  const faces = fs.readFileSync(FONTS_CSS_OUT, 'utf8').match(/@font-face\s*\{[^}]*\}/g);
+  const seen = new Set(faces.map(face => ['font-family', 'font-style', 'font-weight'].map(key => face.match(new RegExp(`${key}:[^;]+;`))[0]).join(' ')));
+  const css = [...seen].map(face => `@font-face { ${face} src: url(./fonts/${FLAGS_FONT}) format('woff2'); unicode-range: U+1F1E6-1F1FF; }`);
+  fs.writeFileSync(FLAGS_CSS_OUT, `${css.join('\n')}\n`, 'utf8');
+  console.log(`Wrote styles/windows-flags.css (${css.length} faces).`);
+}
+
 /** The app loads plain scripts from file://, where ES modules are blocked, so three.js ships as one global. */
 function bundleThree() {
   const outfile = path.join(ROOT, 'vendor', 'three.js');
@@ -90,4 +102,5 @@ function bundleThree() {
 }
 
 collectFontCss();
+writeFlagFonts();
 bundleThree();

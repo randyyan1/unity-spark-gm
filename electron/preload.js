@@ -12,3 +12,13 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   readStudyForgeSignals: () => ipcRenderer.sendSync('bm-read-sf-signals'),
   writeBmSignals: (payload) => ipcRenderer.sendSync('bm-write-signals', payload)
 });
+
+// Windows draws flag emoji as two letters, so the game brings its own flags there.
+if (process.platform === 'win32') {
+  window.addEventListener('DOMContentLoaded', () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'styles/windows-flags.css';
+    document.head.append(link);
+  });
+}
