@@ -17,13 +17,15 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problems = [];
 
 async function open() {
+  const began = Date.now();
   const app = await _electron.launch({ executablePath: path.resolve(program), args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
   const page = await app.firstWindow();
   page.on('pageerror', err => problems.push(String(err)));
   page.on('console', msg => { if (msg.type() === 'error') problems.push(msg.text()); });
-  await page.waitForSelector('.page-head h2');
+  await page.waitForSelector('.page-head h2', { timeout: 120000 });
   await page.evaluate(() => document.fonts.ready);
-  return { app, page, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`) }) };
+  const since = () => (Date.now() - began) / 1000;
+  return { app, page, since, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`) }) };
 }
 
 const progress = page => page.evaluate(() => {
@@ -33,8 +35,14 @@ const progress = page => page.evaluate(() => {
 
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
-  const { app, page, shot } = await open();
-  const facts = { platform: await page.evaluate(() => desktopAPI.platform) };
+  const { app, page, shot, since } = await open();
+  const seconds = since();
+  const facts = { platform: await page.evaluate(() => desktopAPI.platform), secondsToHome: seconds };
+  assert(seconds < 20, `the game took ${seconds} seconds to open`);
+  if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
+    await page.waitForSelector('.figure-stage.ready', { timeout: 120000 });
+    facts.secondsToModels = since();
+  }
 
   facts.window = await app.evaluate(({ BrowserWindow, screen }) => ({ size: BrowserWindow.getAllWindows()[0].getSize(), room: screen.getPrimaryDisplay().workAreaSize }));
   assert(facts.window.size.every((side, i) => side <= [facts.window.room.width, facts.window.room.height][i]), 'the window is larger than the screen');

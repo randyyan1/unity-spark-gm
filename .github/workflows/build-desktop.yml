@@ -6,7 +6,7 @@ on:
       platform:
         description: Which version to build
         type: choice
-        options: [windows, mac, both, measure]
+        options: [windows, mac, both]
         default: both
   push:
     tags:
@@ -14,7 +14,7 @@ on:
 
 jobs:
   build-macos:
-    if: github.event_name == 'push' || (inputs.platform == 'mac' || inputs.platform == 'both')
+    if: github.event_name == 'push' || inputs.platform != 'windows'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -39,7 +39,7 @@ jobs:
           path: dist/*.dmg
 
   build-windows:
-    if: github.event_name == 'push' || (inputs.platform == 'windows' || inputs.platform == 'both')
+    if: github.event_name == 'push' || inputs.platform != 'mac'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -111,20 +111,3 @@ jobs:
         with:
           name: unity-spark-gm-windows
           path: dist/*.exe
-
-  measure:
-    if: inputs.platform == 'measure'
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        flags: ['--no-flags', '--use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer', '--use-angle=d3d11-warp --ignore-gpu-blocklist --disable-software-rasterizer']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npm run prepare:app
-      - run: npm install --no-save playwright-core@1.66.1
-      - run: node scripts/tmp/measure.js playwright-core node_modules/electron/dist/electron.exe --disable-gpu-shader-disk-cache ${{ matrix.flags }} .
-        timeout-minutes: 9
