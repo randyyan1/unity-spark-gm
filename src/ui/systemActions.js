@@ -76,6 +76,7 @@
       pos: value('search-pos'),
       style: value('search-style'),
       skill: value('search-skill'),
+      potential: value('search-potential'),
       status: value('search-status'),
       minOvr: value('search-ovr'),
       maxAge: value('search-age'),

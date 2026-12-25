@@ -285,6 +285,7 @@
   }
 
   function join(state, p, teamId, deal, league) {
+    GM.potential.keepScouting(p);
     Object.assign(p, {
       teamId,
       league,
@@ -405,7 +406,7 @@
     GM.core.pushInbox({
       category: 'draft',
       title,
-      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with projected potential ${p.pa}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Projections can be wrong in both directions.`,
+      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together.`,
       entityType: 'player',
       entityId: p.id
     });
@@ -653,6 +654,7 @@
     state.draftClass.slice().forEach(p => {
       Object.assign(p.draft, { no: null, round: null, teamId: null, ovr: p.overall, pa: p.pa, undrafted: true });
       state.draft.undrafted.push(p.id);
+      GM.potential.keepScouting(p);
       Object.assign(p, { teamId: null, league: 'FA', salary: 0.6, contractYears: 0, scouted: true, scoutKnowledge: 100, rookieSeason: state.season + 1 });
       state.players.push(p);
     });

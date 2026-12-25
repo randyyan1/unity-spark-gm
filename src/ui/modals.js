@@ -3,18 +3,53 @@
 
   GM.ui = GM.ui || {};
 
-  function showModal(html) {
+  // Pop-ups opened from other pop-ups, oldest first, so Back returns to the one before.
+  const trail = [];
+  let current = null;
+  let goingBack = false;
+
+  /**
+   * Opens the pop-up. `page` is for pop-ups that lead to each other: { key, label, draw } says what it shows and how to
+   * draw it again, and `turn` swaps it for the one that is open without adding a step back.
+   */
+  function showModal(html, page = null) {
     const modal = document.getElementById('generic-modal');
     const backdrop = document.getElementById('generic-modal-backdrop');
     if (!modal || !backdrop) return;
-    // The same pop-up drawn again keeps its place; a different one starts at the top.
-    const title = () => modal.querySelector('.modal-head h3')?.textContent;
-    const before = backdrop.classList.contains('hidden') ? null : title();
+    const wasOpen = !backdrop.classList.contains('hidden');
+    const scrolled = modal.scrollTop;
+    const heading = () => modal.querySelector('.modal-head h3')?.textContent;
+    const before = wasOpen ? { key: current?.key, heading: heading() } : null;
     modal.innerHTML = html;
     backdrop.classList.remove('hidden');
     // Messages about the day before would cover the buttons at the bottom.
     document.getElementById('toast-container')?.replaceChildren();
-    if (title() !== before) modal.scrollTop = 0;
+
+    const next = page ? { ...page, linked: true } : { key: `heading:${heading()}`, label: 'the last window', draw: () => showModal(html) };
+    // Drawing the same pop-up again keeps its place; a different one starts at the top.
+    const same = !!before && before.key === next.key;
+    const known = trail.findIndex(x => x.key === next.key);
+    if (!wasOpen) trail.length = 0;
+    else if (known >= 0) trail.length = known;
+    else if (!same && !goingBack && !next.turn && (page || current?.linked)) trail.push({ ...current, scrolled });
+    if (!same && !next.turn) modal.scrollTop = 0;
+    current = next;
+    const last = trail[trail.length - 1];
+    if (last) modal.querySelector('.hero-top, .club-hero, .modal-head')?.insertAdjacentHTML('afterbegin', `<button class="pop-back" onclick="GM.ui.modalBack()" aria-label="Back to ${GM.core.escapeHtml(last.label)}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg>Back</button>`);
+    GM.ui.linkPlayers(modal);
+  }
+
+  function modalBack() {
+    const last = trail.pop();
+    if (!last) return closeModal();
+    goingBack = true;
+    try {
+      last.draw();
+    } finally {
+      goingBack = false;
+    }
+    document.getElementById('generic-modal').scrollTop = last.scrolled;
+    return undefined;
   }
 
   /** Title strip every pop-up opens with. */
@@ -25,6 +60,8 @@
   function closeModal() {
     const backdrop = document.getElementById('generic-modal-backdrop');
     if (backdrop) backdrop.classList.add('hidden');
+    trail.length = 0;
+    current = null;
   }
 
   function handleModalBackdropClick(e) {
@@ -42,8 +79,8 @@
     const nba = getTeamPlayers(t.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const gl = getTeamPlayers(t.id, 'GLEAGUE').sort((a, b) => b.overall - a.overall);
     const owner = OWNER_ARCHETYPES[t.ownerType] || OWNER_ARCHETYPES.balanced;
-    const roster = list => table(['Rating', 'Player', 'Age', 'Height'], list.map(p => [
-      ovr(knownRating(p)), playerCell(p), Math.floor(p.age), `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`
+    const roster = list => table(['Rating', 'Player', 'Age', 'Height', 'Potential'], list.map(p => [
+      ovr(knownRating(p)), playerCell(p), Math.floor(p.age), `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm).split(' (')[0]}</span>`, GM.ui.potential(p)
     ]), 'Nobody on this roster.');
 
     showModal(`
@@ -67,7 +104,7 @@
         ${card('NBA Roster', roster(nba))}
         ${card('G League Affiliate', roster(gl), `<span>${t.gName}, ${t.gw}-${t.gl}</span>`)}
       </div>
-    `);
+    `, { key: `club:${t.id}`, label: t.name, draw: () => openTeamPage(t.id) });
   }
 
   function openQuickSimModal() {
@@ -138,6 +175,7 @@
 
   Object.assign(GM.ui, {
     showModal,
+    modalBack,
     modalHead,
     closeModal,
     handleModalBackdropClick,

@@ -163,3 +163,18 @@ test('a new career is still the same league after closing the game before the fi
   GM.core.setState(null);
   assert.equal(names(), before);
 });
+
+test('a player hurt on the day of a coached game still gets that game in their averages', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const m = GM.match.createMatch({ ...GM.sim.nextUserMatch(state), userTeamId: state.userTeamId });
+  m.simToEnd();
+  const live = m.toResult();
+  const [id, line] = Object.entries(live.box).filter(([, l]) => l.teamId === state.userTeamId).sort((a, b) => b[1].pts - a[1].pts)[0];
+  const star = GM.core.findPlayerById(id);
+  star.injury = { name: 'Ankle Sprain', daysLeft: 6, capHit: 4 };
+  GM.sim.advanceDay({ liveMatch: live });
+  assert.equal(star.gp, 1);
+  assert.equal(star.minTotal, Math.round(line.min));
+  assert.equal(GM.sim.perGame(star).pts, line.pts);
+});

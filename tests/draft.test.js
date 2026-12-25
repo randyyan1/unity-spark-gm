@@ -40,9 +40,9 @@ test('a class has 84 ranked prospects, and only their scouted range is shown', (
   });
   const p = state.draftClass[20];
   p.scoutKnowledge = 100;
-  const { ceiling: [low, high] } = GM.draftClass.read(state, p);
-  assert(high > low, 'even a fully scouted ceiling stays a range');
-  assert(GM.sim.scoutingViewLabel(p).endsWith(`PA ${low}-${high}`));
+  const { ceiling } = GM.draftClass.read(state, p);
+  assert.deepEqual([...ceiling], [p.arc.ceiling, p.arc.ceiling], 'a full report shows the real potential');
+  assert(GM.sim.scoutingViewLabel(p).endsWith(`PA ${p.arc.ceiling}`));
 });
 
 test('scouting finds hidden gems the media missed', () => {
