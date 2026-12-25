@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flags: ['--no-flags', '--use-angle=gl', '--use-angle=d3d11-warp']
+        flags: ['--no-flags', '--use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer', '--use-angle=d3d11-warp --ignore-gpu-blocklist --disable-software-rasterizer']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
