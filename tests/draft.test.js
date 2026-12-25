@@ -240,3 +240,24 @@ test('eight seasons keep the league balanced, and late picks reach the starting 
   assert(state.players.length < 260, `${state.players.length} players in the league`);
   assert(JSON.stringify(state).length < 2_000_000);
 });
+
+test('you can shop your own pick on draft night, and the club that takes it is on the clock', () => {
+  const { GM, state } = start();
+  toStage(GM, state, 'live');
+  GM.sim.runDraft(state, 'mine');
+  const slot = GM.sim.onClock(state);
+  const offers = GM.sim.shopPick(state, slot.pickId);
+  assert(offers.length >= 5, `${offers.length} offers for No. ${slot.no}`);
+  offers.forEach(o => assert(GM.sim.evaluateTrade(o.teamId, [slot.pickId], o.give).ok));
+
+  const [best] = offers;
+  state.draft.offers = [{ id: 'call', teamId: best.teamId, give: [], wants: 'someone' }];
+  state.trade = { partnerId: best.teamId, outIds: [slot.pickId], inIds: best.give };
+  assert(GM.sim.executeTrade().ok);
+  assert.equal(GM.sim.onClock(state).owner, best.teamId);
+  assert.equal(state.draft.offers.length, 0, 'calls about a traded pick end');
+  assert.match(state.draft.log[0].text, /^Trade: you send/);
+  assert.equal(GM.sim.shopPick(state, slot.pickId).length, 0, 'you cannot shop a pick you no longer own');
+  GM.sim.runDraft(state, 'all');
+  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 24);
+});

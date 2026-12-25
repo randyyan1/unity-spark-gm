@@ -89,6 +89,54 @@
     return report(GM.sim.tradeUp(pickId));
   }
 
+  /** Every club's best offer for one of your picks, split into picks and players. */
+  function openPickOffers(pickId) {
+    const state = GM.core.getState();
+    const pick = GM.sim.findPick(state, pickId);
+    if (!pick || pick.owner !== state.userTeamId) return;
+    if (!GM.sim.tradeWindowOpen(state)) {
+      GM.ui.showToast('The trade deadline has passed. Picks can move again in the offseason.');
+      return;
+    }
+    const { modalHead, card, table, clubCell, crest, playerCell, ovr, button } = GM.ui;
+    const offers = GM.sim.shopPick(state, pickId);
+    const playerIn = o => o.give.map(id => state.players.find(p => p.id === id)).find(Boolean);
+    const accept = o => `<div class="acts">${button('Accept', `GM.actions.sendPick('${pickId}', '${o.teamId}', '${o.give.join(',')}')`, 'primary')}</div>`;
+    const picksOnly = offers.filter(o => !playerIn(o));
+    const players = offers.filter(playerIn);
+    GM.ui.showModal(`
+      ${modalHead(`Trade ${GM.sim.pickLabel(state, pick)}`, `Your pick has a value of ${Math.round(GM.sim.pickValue(state, pick))}. These are the best offers from the other clubs.`)}
+      ${card('For picks', table(['Club', 'They send', 'Value', ''], picksOnly.map(o => [
+        clubCell(GM.core.getTeam(o.teamId)), GM.sim.assetNames(state, o.give).join('<br>'), Math.round(o.value), accept(o)
+      ]), 'Nobody will send picks for this one.'))}
+      ${card('For a player', table(['Club', 'They send', 'Rating', 'Salary', 'Value', ''], players.map(o => {
+        const p = playerIn(o);
+        const plus = GM.sim.assetNames(state, o.give.filter(id => id !== p.id));
+        return [crest(o.teamId), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), `$${p.salary}M`, Math.round(o.value), accept(o)];
+      }), 'Nobody has a player who fits your wage budget for this one.'))}
+      <div class="modal-foot confirm">
+        ${button('Keep the pick', 'GM.actions.closeModal()')}
+        ${button('Build your own deal', `GM.actions.buildPickDeal('${pickId}')`)}
+      </div>
+    `);
+  }
+
+  function sendPick(pickId, teamId, give) {
+    const state = GM.core.getState();
+    state.trade = { partnerId: teamId, outIds: [pickId], inIds: give.split(',') };
+    GM.ui.closeModal();
+    return report(GM.sim.executeTrade());
+  }
+
+  /** Opens the trade desk with the pick already in the deal. */
+  function buildPickDeal(pickId) {
+    const state = GM.core.getState();
+    const partner = state.teams.find(t => t.id === state.trade.partnerId && t.id !== state.userTeamId) || state.teams.find(t => t.id !== state.userTeamId);
+    state.trade = { partnerId: partner.id, outIds: [pickId], inIds: [] };
+    GM.ui.closeModal();
+    GM.actions.setTab('foTab', 'trade', 'frontoffice');
+  }
+
   function moveYoungster(id) {
     GM.actions.toggleLeagueAssign(id);
   }
@@ -121,6 +169,9 @@
     acceptPickOffer,
     askPickPrice,
     tradeUp,
+    openPickOffers,
+    sendPick,
+    buildPickDeal,
     moveYoungster,
     askRelease,
     releaseYoungster

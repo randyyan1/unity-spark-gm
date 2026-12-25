@@ -18,7 +18,6 @@
   const short = id => (id ? GM.core.getTeam(id).short : 'Nobody');
   const club = (id, extra) => GM.ui.clubCell(GM.core.getTeam(id), extra);
   const mineRow = (state, id) => (id === state.userTeamId ? 'class="mine"' : '');
-  const listOf = names => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   function trend(p) {
@@ -103,11 +102,11 @@
   // Draft room
 
   function orderCard(state) {
-    const { card, button, tag, crest } = GM.ui;
+    const { card, button, crest } = GM.ui;
     const left = state.draft.order.filter(o => !o.playerId);
     return card('Draft order', `<div class="order">${left.map(o => {
       const mine = o.owner === state.userTeamId;
-      return `<div class="order-row ${mine ? 'mine' : ''}">${place(o.no)}${crest(o.owner)}<span>${o.from !== o.owner ? muted(`from ${o.from}`) : `Round ${o.round}`}</span>${mine ? tag('Yours', 'good') : button('Ask the price', `GM.actions.askPickPrice('${o.pickId}')`)}</div>`;
+      return `<div class="order-row ${mine ? 'mine' : ''}">${place(o.no)}${crest(o.owner)}<span>${o.from !== o.owner ? muted(`from ${o.from}`) : `Round ${o.round}`}</span>${mine ? button('Trade it', `GM.actions.openPickOffers('${o.pickId}')`, 'primary') : button('Ask the price', `GM.actions.askPickPrice('${o.pickId}')`)}</div>`;
     }).join('')}</div>`);
   }
 
@@ -204,7 +203,7 @@
     const next = state.draft.order.find(o => !o.playerId && o.owner === state.userTeamId);
     const offers = state.draft.offers.map(o => `
       <div class="offer" style="${GM.ui.clubVars(o.teamId)}">
-        ${crest(o.teamId)}<p><b>${GM.core.getTeam(o.teamId).name} are calling.</b> They offer ${listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))} for your pick. They want ${o.wants}.</p>
+        ${crest(o.teamId)}<p><b>${GM.core.getTeam(o.teamId).name} are calling.</b> They offer ${GM.core.listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))} for your pick. They want ${o.wants}.</p>
         ${button('Accept', `GM.actions.acceptPickOffer('${o.id}')`, 'primary')}
       </div>`).join('');
     const counts = GM.draftClass.POSITIONS.map(pos => `${pos} ${GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => p.pos === pos).length}`).join(', ');
@@ -216,6 +215,7 @@
         <div class="tools">
           ${mine ? '' : button('Next pick', "GM.actions.runDraft('one')", 'primary btn-big')}
           ${mine || !next ? '' : button('Skip to my pick', "GM.actions.runDraft('mine')", 'plain btn-big')}
+          ${next ? button(mine ? 'Trade this pick' : `Trade No. ${next.no}`, `GM.actions.openPickOffers('${next.pickId}')`, 'plain btn-big') : ''}
           ${button(mine ? 'Let staff finish the draft' : 'Finish the draft', "GM.actions.runDraft('all')", 'plain btn-big')}
         </div>`)}
       ${offers ? `<div class="offers-live">${offers}</div>` : ''}
@@ -328,12 +328,12 @@
     };
     return `
       ${card('Your picks', `
-        ${note('Picks can go into any deal on the trade desk. A pick from a weak club is worth more.')}
-        ${mine.length ? `<div class="pick-shelf">${mine.map(p => pickCard(state, p, `Value ${Math.round(GM.sim.pickValue(state, p))}`)).join('')}</div>` : empty('You have traded every pick away.')}
+        ${note(open ? 'Choose a pick to see what every club would give you for it. Picks can also go into any deal on the trade desk.' : 'The trade deadline has passed. You can trade picks again in the offseason.')}
+        ${mine.length ? `<div class="pick-shelf">${mine.map(p => `<div class="pick-mine">${pickCard(state, p, `Value ${Math.round(GM.sim.pickValue(state, p))}`)}${GM.ui.button('See offers', `GM.actions.openPickOffers('${p.id}')`, 'primary', !open)}</div>`).join('')}</div>` : empty('You have traded every pick away.')}
         ${lost.length ? note(`Traded away: ${lost.map(p => `${GM.sim.pickLabel(state, p)} to ${short(p.owner)}`).join('; ')}.`) : ''}
       `)}
       ${card('Ask the price', `
-        ${note(open ? 'Choose a pick to hear what the club wants for it. R1 is a first-round pick.' : 'The trade deadline has passed. Picks can move again in the offseason.')}
+        ${open ? note('Choose a pick to hear what the club wants for it. R1 is a first-round pick.') : ''}
         ${table(['Club', ...years], rivals.map(t => [club(t.id), ...years.map(y => `<div class="pick-asks">${owned.get(t.id).filter(p => p.year === y).map(ask).join('') || muted('None')}</div>`)]))}
       `)}
     `;

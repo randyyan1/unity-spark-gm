@@ -76,6 +76,8 @@
     pick.owner = teamId;
     const slot = state.draft?.order?.find(o => o.pickId === id);
     if (slot && !slot.playerId) slot.owner = teamId;
+    // Calls about the pick on the clock end as soon as it changes hands.
+    if (slot && slot === onClock(state)) state.draft.offers = [];
   }
 
   // The draft year
@@ -368,11 +370,54 @@
     const team = teamOf(state, offer.teamId);
     movePick(state, slot.pickId, team.id);
     offer.give.forEach(id => movePick(state, id, state.userTeamId));
-    state.draft.offers = [];
-    announce(state, `Trade: you send No. ${slot.no} to ${team.short} for ${offer.give.map(id => pickLabel(state, findPick(state, id))).join(' and ')}.`, 'mine');
+    announce(state, `Trade: you send No. ${slot.no} to ${team.short} for ${GM.core.listOf(offer.give.map(id => pickLabel(state, findPick(state, id))))}.`, 'mine');
     GM.core.logDecision('draft', 'trade_down', {});
     GM.core.saveState();
     return { ok: true, message: `${team.short} get No. ${slot.no}.` };
+  }
+
+  /**
+   * What every rival would give for a pick you own: their best picks, and their best player.
+   * Each offer is one they accept on the trade desk, so taking it always goes through.
+   */
+  function shopPick(state, id) {
+    const pick = findPick(state, id);
+    if (!pick || pick.owner !== state.userTeamId || !pickValue(state, pick)) return [];
+    const user = teamOf(state, state.userTeamId);
+    const budget = (user.finances?.wageBudget || 999) - GM.core.getTeamPayroll(user.id);
+    return state.teams.filter(t => t.id !== user.id).flatMap(team => {
+      const accepts = give => GM.sim.evaluateTrade(team.id, [id], give).ok;
+      const theirs = picksOwnedBy(state, team.id).filter(p => pickValue(state, p) > 0);
+      const worth = p => GM.sim.tradeValue(p, user);
+      const player = nba(state, team.id).filter(p => p.salary <= budget).sort((a, b) => worth(b) - worth(a)).find(p => worth(p) > 0 && accepts([p.id]));
+      // A player who is worth much less than the pick comes with one of their picks on top.
+      const extra = player && [...theirs].sort((a, b) => pickValue(state, b) - pickValue(state, a)).find(p => accepts([player.id, p.id]));
+      const offers = [bestPackage(theirs.map(p => p.id), ids => packageValue(state, ids), accepts), player && [player.id, extra?.id].filter(Boolean)];
+      return offers.filter(Boolean).map(give => ({
+        teamId: team.id,
+        give,
+        value: give.reduce((s, x) => s + (x === player?.id ? worth(player) : pickValue(state, findPick(state, x))), 0)
+      }));
+    }).sort((a, b) => b.value - a.value);
+  }
+
+  /** The most valuable set of up to three picks that the owner would still agree to give. */
+  function bestPackage(ids, valueOf, accepts) {
+    const sets = [];
+    ids.forEach((a, i) => {
+      sets.push([a]);
+      ids.slice(i + 1).forEach((b, j) => {
+        sets.push([a, b]);
+        ids.slice(i + j + 2).forEach(c => sets.push([a, b, c]));
+      });
+    });
+    return sets.map(give => ({ give, v: valueOf(give) })).sort((a, b) => b.v - a.v).find(s => accepts(s.give))?.give || null;
+  }
+
+  /** Puts a trade with draft picks into the draft night news. */
+  function reportPickTrade(state, team, sent, got) {
+    if (!['combine', 'live'].includes(state.draft.stage)) return;
+    announce(state, `Trade: you send ${GM.core.listOf(sent)} to ${team.short} for ${GM.core.listOf(got)}.`, 'mine');
   }
 
   /** The cheapest picks of yours a rival would accept for one of theirs. */
@@ -393,7 +438,7 @@
     const pick = findPick(state, targetId);
     const from = teamOf(state, pick.owner);
     const label = pickLabel(state, pick);
-    const sent = give.map(id => pickLabel(state, findPick(state, id))).join(' and ');
+    const sent = GM.core.listOf(give.map(id => pickLabel(state, findPick(state, id))));
     movePick(state, targetId, state.userTeamId);
     give.forEach(id => movePick(state, id, from.id));
     announce(state, `Trade: you get ${label} from ${from.short} for ${sent}.`, 'mine');
@@ -595,6 +640,8 @@
     interestIn,
     acceptPickOffer,
     quoteFor,
+    shopPick,
+    reportPickTrade,
     tradeUp,
     findPick,
     picksOwnedBy,
