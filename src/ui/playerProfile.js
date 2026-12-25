@@ -54,7 +54,7 @@
   }
 
   function openPlayerModal(playerId) {
-    const { BADGE_TIERS, BADGE_CATALOG, SQUAD_ROLES } = GM.data;
+    const { SQUAD_ROLES } = GM.data;
     const { findPlayerById, getTeam, formatHeight, getState, personalityLabel } = GM.core;
     const { button, tag, moodTag, select, table } = GM.ui;
     const p = findPlayerById(playerId);
@@ -67,7 +67,6 @@
     const label = GM.sim.scoutingViewLabel(p);
     const rating = exact ? Math.round(p.overall) : label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
     const s = GM.sim.perGame(p);
-    const badgeName = id => (BADGE_CATALOG.find(b => b.id === id) || { label: id }).label;
     const box = (value, text, tone = 'text-white') => `<div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-xl font-extrabold ${tone}">${value}</div><div class="text-[11px] text-slate-400">${text}</div></div>`;
     const onRoster = state.players.includes(p);
 
@@ -99,9 +98,7 @@
       </div>` : ''}
       ${seen ? attributeGrid(p, exact) : '<div class="p-3 rounded-xl bg-obs-bg border border-obs-border text-xs text-slate-400">Not scouted yet. Assign a scout to learn about this player.</div>'}
       ${exact ? takeoverPanel(p) : ''}
-      <div class="flex flex-wrap gap-2">
-        ${(p.badges || []).map(b => tag(`${badgeName(b.id)}: ${BADGE_TIERS[b.tier] || 'Bronze'}`, 'warn')).join('')}
-      </div>
+      ${seen ? GM.ui.card('Badges', GM.ui.badgeList(p)) : ''}
       ${mine ? talkPanel(p) : ''}
       <div class="flex flex-wrap items-center gap-2">
         ${mine ? `<span class="text-xs text-slate-400">Expected playing time</span>${select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`, 'aria-label="Expected playing time"')}` : ''}

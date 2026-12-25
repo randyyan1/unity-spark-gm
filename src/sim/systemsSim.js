@@ -12,6 +12,7 @@
     GM.sim.ensureSquadFields(state);
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
+    [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;
   }
@@ -19,6 +20,7 @@
   function runDailySystems(state) {
     ensureSystems(state);
     GM.sim.runDynamicsDay(state);
+    GM.sim.runBadgeDay(state);
     GM.sim.runStaffDay(state);
     GM.sim.runClubDay(state);
     GM.sim.runCareerDay(state);
@@ -49,6 +51,7 @@
     // AI clubs reset the pecking order each summer. The user's promises to players carry over.
     state.players.filter(p => p.teamId !== state.userTeamId).forEach(p => { p.squadRole = null; });
     ensureSystems(state);
+    GM.sim.giveSeasonTokens(state);
     GM.sim.rollStaffContracts(state);
     GM.sim.openClubYear(state);
     GM.sim.openCareerYear(state);

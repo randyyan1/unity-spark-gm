@@ -121,30 +121,16 @@
     }
   }
 
-  function upgradePlayerBadge(id) {
-    const { BADGE_CATALOG, BADGE_TIERS } = GM.data;
-    const state = GM.core.getState();
-    const p = state.players.find(x => x.id === id);
-    if (!p || (p.badgeTokens || 0) <= 0) return;
-
-    p.badges = p.badges || [];
-    let targetBadge = null;
-    if (!p.badges.length) {
-      targetBadge = { id: BADGE_CATALOG[0].id, tier: 1 };
-      p.badges.push(targetBadge);
-    } else {
-      targetBadge = p.badges.find(b => (b.tier || 0) < 4) || null;
-      if (!targetBadge) {
-        GM.ui.showToast(`${p.name}'s badges are already maxed at HOF!`);
-        return;
-      }
-      targetBadge.tier = Math.min(4, (targetBadge.tier || 1) + 1);
-    }
-
-    p.badgeTokens -= 1;
-    GM.core.saveState();
+  function upgradePlayerBadge(id, badgeId) {
+    const result = GM.sim.spendBadgeToken(id, badgeId);
     GM.ui.renderAll();
-    GM.ui.showToast(`Upgraded ${p.name}'s badge to ${BADGE_TIERS[targetBadge.tier]}!`);
+    GM.ui.showToast(result.message);
+  }
+
+  function setBadgeFocus(id, badgeId) {
+    const result = GM.sim.setBadgeFocus(id, badgeId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function addPromise() {
@@ -342,6 +328,7 @@
     setPace,
     setTrainingFocus,
     upgradePlayerBadge,
+    setBadgeFocus,
     addPromise,
     openCompTab,
     setCompTab,

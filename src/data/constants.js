@@ -11,19 +11,6 @@
     C: [208, 224]
   };
 
-  const BADGE_CATALOG = [
-    { id: 'limitless_range', label: 'Limitless Range', cat: 'Shooting', minAttr: 82, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'deadeye', label: 'Deadeye', cat: 'Shooting', minAttr: 76, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'ankle_breaker', label: 'Ankle Breaker', cat: 'Playmaking', minAttr: 78, minHeightCm: 0, maxHeightCm: 211 },
-    { id: 'dime_dropper', label: 'Dime Dropper', cat: 'Playmaking', minAttr: 75, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'posterizer', label: 'Posterizer', cat: 'Finishing', minAttr: 77, minHeightCm: 190, maxHeightCm: 999 },
-    { id: 'challenger', label: 'Challenger', cat: 'Defense', minAttr: 74, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'anchor_rim', label: 'Paint Protector', cat: 'Defense', minAttr: 76, minHeightCm: 203, maxHeightCm: 999 },
-    { id: 'rebound_chaser', label: 'Rebound Chaser', cat: 'Defense', minAttr: 73, minHeightCm: 198, maxHeightCm: 999 }
-  ];
-
-  const BADGE_TIERS = ['None', 'Bronze', 'Silver', 'Gold', 'HOF'];
-
   const INJURY_TYPES = [
     { name: 'Ankle Sprain', days: 10, physCapHit: 0, risk: 'Low' },
     { name: 'Hamstring Strain', days: 18, physCapHit: 1, risk: 'Med' },
@@ -64,8 +51,6 @@
 
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,
-    BADGE_CATALOG,
-    BADGE_TIERS,
     INJURY_TYPES,
     CBA,
     PHASES,

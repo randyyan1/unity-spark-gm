@@ -93,7 +93,7 @@ function testOldSave() {
     delete t.tactics.familiarity;
     ['assistant', 'analyst', 'shootingCoach', 'skillsCoach', 'defenseCoach'].forEach(k => delete t.staff[k]);
   });
-  old.players.forEach(p => ['personality', 'trust', 'squadRole', 'clubId', 'trainRating'].forEach(k => delete p[k]));
+  old.players.forEach(p => ['personality', 'trust', 'squadRole', 'clubId', 'trainRating', 'badgeVer'].forEach(k => delete p[k]));
   store[GM.core.STORAGE_KEY] = JSON.stringify(old);
   const fresh = loadGame(store);
   const state = fresh.core.getState();
@@ -173,4 +173,33 @@ function testScouting() {
   assert.strictEqual(GM.sim.runScoutTick().ok, false, 'extra scouting should be once a day');
 }
 
-[testRatings, testScouting, testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(run => test(run.name, run));
+function testBadges() {
+  const GM = loadGame({});
+  const state = GM.core.getState();
+  state.players.forEach(p => p.badges.forEach(b => assert(b.tier <= GM.core.badgeCap(p, GM.core.badgeDef(b.id)), `${p.name} can't have ${b.id} at tier ${b.tier}`)));
+  const mine = GM.core.getTeamPlayers(state.userTeamId, 'NBA');
+  const p = mine.find(x => GM.sim.growableBadges(x).length);
+  const { def } = GM.sim.growableBadges(p)[0];
+  const tier = () => p.badges.find(b => b.id === def.id)?.tier || 0;
+  const before = tier();
+  assert(GM.sim.spendBadgeToken(p.id, def.id).ok);
+  assert.strictEqual(tier(), before + 1);
+  p.badgeTokens = 0;
+  assert.strictEqual(GM.sim.spendBadgeToken(p.id, def.id).ok, false, 'spent a token they do not have');
+
+  const flawed = mine[0];
+  flawed.injury = null;
+  flawed.badges = [{ id: 'reaches_in', tier: 1 }];
+  GM.sim.setBadgeFocus(flawed.id, 'reaches_in');
+  state.dayOfYear = 7;
+  for (let i = 0; i < 17; i++) GM.sim.runBadgeDay(state);
+  assert(!flawed.badges.some(b => b.id === 'reaches_in'), 'a flaw should be coachable');
+
+  const old = mine[1];
+  old.badges = [{ id: 'limitless_range', tier: 3 }];
+  old.buckets.shooting = 50;
+  for (let i = 0; i < 3; i++) GM.sim.runBadgeDay(state);
+  assert(!old.badges.some(b => b.id === 'limitless_range'), 'badges should fade with the ratings');
+}
+
+[testRatings, testBadges, testScouting, testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(run => test(run.name, run));
