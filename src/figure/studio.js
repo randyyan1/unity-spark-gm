@@ -59,6 +59,15 @@
     return studio;
   }
 
+  /** Whether this computer can draw in 3D at all. Asked once, before the models load. */
+  function canDraw() {
+    try {
+      return !!open();
+    } catch (err) {
+      return false;
+    }
+  }
+
   /**
    * Draws one frame. `shot` is { centre: [x, y, z], tall, turn } in metres: what to look at, how much height fits
    * in the picture, and how far the camera has walked round him.
@@ -91,7 +100,13 @@
     scene.add(figure.root);
     renderer.render(scene, camera);
     scene.remove(figure.root); // the next man has the studio to himself
-    return { canvas, top: canvas.height - height };
+    // A laptop waking up can lose its graphics, and this picture is empty then. The next one gets a new studio.
+    const lost = renderer.getContext().isContextLost();
+    if (lost) {
+      renderer.dispose();
+      studio = null;
+    }
+    return { canvas, top: canvas.height - height, lost };
   }
 
   /** Gives back the memory of the big canvas while nothing is being drawn. */
@@ -109,5 +124,5 @@
     return { centre: [head.x, head.y + 0.232 - tall / 2, head.z], tall };
   }
 
-  Object.assign(GM.figure, { shoot, framing, rest });
+  Object.assign(GM.figure, { canDraw, shoot, framing, rest });
 })(window.GM = window.GM || {});

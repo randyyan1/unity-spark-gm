@@ -150,6 +150,7 @@
         tall: mix(tall, far.tall),
         turn: this.turn
       });
+      if (shot.lost) return;
       this.pen.clearRect(0, 0, w, h);
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, w, h);
       this.box.classList.add('ready');

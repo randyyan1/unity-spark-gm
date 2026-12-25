@@ -242,7 +242,7 @@
     if (loading) return loading;
     const get = path => fetch(FOLDER + path).then(r => { if (!r.ok && r.status) throw new Error(`${path}: ${r.status}`); return r; });
     loading = (async () => {
-      if (!window.THREE) return null;
+      if (!window.THREE || !GM.figure.canDraw()) return null;
       const model = parse(await (await get('players.bin')).arrayBuffer());
       model.images = {};
       await Promise.all(TEXTURES.map(async name => {
