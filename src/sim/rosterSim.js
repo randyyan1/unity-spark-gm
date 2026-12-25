@@ -71,7 +71,8 @@
         let pick = callUp && (!freeAgent || callUp.overall >= freeAgent.overall) ? callUp : freeAgent;
         if (pick) {
           if (pick === freeAgent) pick.salary = Math.max(2, Math.min(GM.sim.marketSalary(pick), GM.sim.getWageRoom(team.id)));
-          placeOnRoster(pick, team.id, 1 + Math.floor(Math.random() * 3));
+          // A call-up keeps the deal they are on.
+          placeOnRoster(pick, team.id, (pick === callUp && pick.contractYears) || 1 + Math.floor(Math.random() * 3));
         } else {
           pick = generatePlayer(state, {
             teamId: team.id,

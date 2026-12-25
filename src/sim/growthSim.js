@@ -149,7 +149,9 @@
     state.teams.filter(t => t.id !== state.userTeamId).forEach(team => {
       const squad = state.players.filter(p => p.teamId === team.id);
       const top = p => (coachNotices(state, p) ? (p.pa + p.arc.ceiling) / 2 : p.pa);
-      const worth = p => p.overall + (p.age <= 25 ? Math.max(0, top(p) - p.overall) * 0.35 : 0);
+      // Nobody cuts a drafted player before the end of the first season.
+      const fresh = p => (p.draft?.no && p.rookieSeason >= state.season ? 100 : 0);
+      const worth = p => p.overall + (p.age <= 25 ? Math.max(0, top(p) - p.overall) * 0.35 : 0) + fresh(p);
       squad.filter(p => p.league === 'NBA').sort((a, b) => worth(b) - worth(a)).slice(13).forEach(p => {
         if (p.age <= 23) p.league = 'GLEAGUE';
         else release(p);
