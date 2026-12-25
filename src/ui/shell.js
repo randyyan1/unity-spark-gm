@@ -93,6 +93,12 @@
       `;
     }
 
+    const mine = document.getElementById('sidebar-coach');
+    if (mine) {
+      const me = GM.core.coachPerson(state);
+      mine.innerHTML = `${GM.ui.face(me)}<span><b>${me.name === 'You' ? 'Your coach' : GM.core.escapeHtml(me.name)}</b><small>${me.teamId ? 'Your coach' : 'Between jobs'}</small></span>`;
+    }
+
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
     const counts = badgeCounts(state);

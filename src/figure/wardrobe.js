@@ -235,11 +235,13 @@
       wear(g, material);
       return pos;
     };
-    const cloth = ([name, picture, highest]) => put(name, GM.figure.materials.tailored(T, {
+    // Trousers lie behind whatever hangs over them, or they would come through at the hem.
+    const behind = m => Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 30000 });
+    const cloth = ([name, picture, highest]) => put(name, (highest ? behind : m => m)(GM.figure.materials.tailored(T, {
       uSheet: { value: sheet(T, model, picture) },
       uMain: tone(outfit.main), uLower: tone(outfit.trousers), uShirt: tone(outfit.shirt), uTie: tone(outfit.tie),
       uBadge: { value: badgeFor(T, kit) }, uBadgeOn: { value: outfit.type === 'zip' ? 1 : 0 }, uWool: { value: name === 'Shirt' ? 0 : 1 }, uOpen: { value: outfit.open ? 1 : 0 }
-    }, name === 'Shirt' ? sheet(T, model, 'wear_shirt_normal') : null), highest);
+    }, name === 'Shirt' ? sheet(T, model, 'wear_shirt_normal') : null)), highest);
     cloth(top);
     if (!full) return null;
     if (legs) cloth(legs);

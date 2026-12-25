@@ -84,12 +84,12 @@ body:not(.in-front) #front { display: none; }
 .front-settings { position: relative; display: grid; align-content: start; gap: 14px; width: min(640px, 100%); padding: 8px clamp(20px, 3vw, 44px) 32px; overflow-y: auto; }
 
 .careers { position: relative; display: grid; align-content: start; gap: 12px; padding: 8px clamp(20px, 3vw, 44px) 32px; overflow-y: auto; }
-.career { display: grid; grid-template-columns: 84px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 20px; padding: 0 20px 0 0; border-radius: 18px; overflow: hidden; background: linear-gradient(100deg, var(--club), var(--club-deep) 46%, color-mix(in oklab, var(--club-deep), #0b0b0f 60%)); }
+.career { display: grid; grid-template-columns: 84px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) 200px; align-items: center; gap: 20px; padding: 0 20px 0 0; border-radius: 18px; overflow: hidden; background: linear-gradient(100deg, var(--club), var(--club-deep) 46%, color-mix(in oklab, var(--club-deep), #0b0b0f 60%)); }
 .career-face { align-self: end; height: 84px; overflow: hidden; }
 .career-face img { width: 100%; }
 .career b { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
 .career span { font-size: 13.5px; color: rgba(255, 255, 255, 0.84); }
-.career-go { display: flex; gap: 8px; }
+.career-go { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ---- choosing a club ------------------------------------------------------ */
 
@@ -166,7 +166,7 @@ body:not(.in-front) #front { display: none; }
 .step:disabled { opacity: 0.3; cursor: not-allowed; }
 
 @media (max-width: 1180px) {
-  .career { grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+  .career { grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) 200px; }
   .career-when { display: none; }
   .front-head .btn-big { padding: 8px 16px; min-height: 42px; }
 }
@@ -180,3 +180,8 @@ body:not(.in-front) #front { display: none; }
 .me-face img { width: 100%; }
 .me h3 { margin: 0; font: italic 800 38px/1 var(--display); letter-spacing: 0; }
 .me p { margin: 4px 0 0; color: rgba(255, 255, 255, 0.86); }
+#sidebar-foot { gap: 6px; }
+#sidebar-coach { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 11px; padding: 7px 10px; background: none; text-align: left; }
+#sidebar-coach .face { width: 40px; height: 40px; }
+#sidebar-coach b { display: block; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.25; color: #fff; text-overflow: ellipsis; white-space: nowrap; }
+#sidebar-coach small { display: block; font-size: 13px; line-height: 1.25; color: rgba(255, 255, 255, 0.78); }

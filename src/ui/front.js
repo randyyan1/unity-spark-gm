@@ -230,7 +230,7 @@
           <span class="career-face">${GM.ui.portrait(p)}</span>
           <div><b>${c.team}</b><span>${esc(c.coach.name === 'You' ? 'Your coach' : c.coach.name)}${c.titles ? `, ${c.titles} title${c.titles === 1 ? '' : 's'}` : ''}</span></div>
           <div><b>${c.record}</b><span>${c.season} season, day ${c.day}</span></div>
-          <div class="career-when"><b>${c.current ? 'Playing now' : 'Kept'}</b><span>${c.savedAt ? `Last played ${when(c.savedAt)}` : ''}</span></div>
+          <div class="career-when"><b>${c.current ? 'Playing now' : 'Put aside'}</b><span>${c.savedAt ? `Last played ${when(c.savedAt)}` : ''}</span></div>
           <div class="career-go">
             <button class="btn btn-danger" onclick="GM.front.erase('${c.id}')"><span>Delete</span></button>
             <button class="btn btn-primary" onclick="GM.front.${c.current ? 'play()' : `swap('${c.id}')`}" ${c.current ? 'data-first' : ''}><span>${c.current ? 'Continue' : 'Load'}</span></button>

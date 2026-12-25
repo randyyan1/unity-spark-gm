@@ -38,6 +38,7 @@
     const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;
     const { card, table, ovr, playerCell, playerCard, statBand, button, knownRating } = GM.ui;
     const t = getTeam(teamId) || getUserTeam();
+    const me = GM.core.coachPerson();
     const mine = t.id === getUserTeam().id;
     const nba = getTeamPlayers(t.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const gl = getTeamPlayers(t.id, 'GLEAGUE').sort((a, b) => b.overall - a.overall);
@@ -52,7 +53,7 @@
         <span class="club-ghost">${t.short}</span>
         <div>
           <h3>${t.name}</h3>
-          <p>${t.w}-${t.l} this season. ${owner.label}. GM: ${GM.core.escapeHtml(t.gm.name)} (${t.gm.competency}).</p>
+          <p>${t.w}-${t.l} this season. ${owner.label}. ${mine ? `Coached by ${me.name === 'You' ? 'you' : GM.core.escapeHtml(me.name)}` : `GM: ${GM.core.escapeHtml(t.gm.name)} (${t.gm.competency})`}.</p>
           <div class="hero-actions">${mine ? button('Open Squad', "GM.actions.closeModal(); GM.actions.setNav('squad')", 'primary') : button('Talk trade', `GM.actions.closeModal(); GM.actions.setTradePartner('${t.id}'); GM.actions.setTab('foTab', 'trade', 'frontoffice')`, 'primary')}</div>
         </div>
         <div class="versus-cards">${nba.slice(0, 3).map(p => playerCard(p, { rating: knownRating(p) })).join('')}</div>

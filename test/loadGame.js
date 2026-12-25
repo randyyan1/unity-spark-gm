@@ -27,5 +27,6 @@ module.exports = function loadGame() {
     if (src.startsWith('src/ui/') || src === 'src/main.js' || src.includes('/court')) continue;
     vm.runInContext(fs.readFileSync(path.join(ROOT, src), 'utf8'), context, { filename: src });
   }
+  context.GM.testWindow = context;
   return context.GM;
 };

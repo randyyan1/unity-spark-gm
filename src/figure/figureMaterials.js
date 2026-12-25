@@ -272,6 +272,7 @@
         uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen; float silk;`,
       map: `
         vec3 sheet = texture2D(uSheet, vSheet).rgb;
+        sheet.gb = smoothstep(vec2(0.1), vec2(0.62), sheet.gb); // the picture's own noise must not dye plain cloth
         // Worn patches in the photographed cloth would show up as pale bands.
         sheet.r = mix(min(sheet.r, 0.53), sheet.r, max(1.0 - uWool, min(1.0, 2.0 * max(sheet.g, sheet.b))));
         // With no tie, the shirt buttons up where the tie would be.
