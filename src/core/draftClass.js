@@ -27,8 +27,8 @@
   /** What the media expect from the prospect ranked at this slot: rating today and potential. */
   function slotLine(slot) {
     return {
-      ovr: 62.5 + 14.5 * Math.exp(-(slot - 1) / 15),
-      pa: 71.5 + 15.5 * Math.exp(-(slot - 1) / 17)
+      ovr: 61.5 + 15.5 * Math.exp(-(slot - 1) / 26),
+      pa: 70 + 17 * Math.exp(-(slot - 1) / 30)
     };
   }
 
@@ -85,7 +85,7 @@
   function createProspect(state, slot, pos, strength) {
     const line = slotLine(slot);
     // Top names leave school early. Late picks are often older college players.
-    const age = slot <= 8 ? 18 + Math.floor(Math.random() * 3) : slot <= 20 ? 19 + Math.floor(Math.random() * 4) : 20 + Math.floor(Math.random() * 4);
+    const age = slot <= 14 ? 18 + Math.floor(Math.random() * 3) : slot <= 40 ? 19 + Math.floor(Math.random() * 4) : 20 + Math.floor(Math.random() * 4);
     const p = GM.core.createPlayer({
       teamId: null,
       league: 'DRAFT',

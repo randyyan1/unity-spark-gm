@@ -62,7 +62,7 @@
   }
 
   function defaultBoard(state, team) {
-    const winsTarget = team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41;
+    const winsTarget = GM.sim.winsTarget(state, team);
     return {
       warningSent: false,
       objectives: [

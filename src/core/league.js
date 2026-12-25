@@ -94,15 +94,21 @@
       const starter = i < 5;
       const pos = starter ? order[i] : POSITIONS[i % 5];
       const step = starter ? STARTERS[i] : -BENCH_GAP;
-      return createPlayer({
+      const age = Math.max(19, 20 + ((idx * 3 + i * 2) % 14) + (AGE_SHIFT[team.ownerType] || 0));
+      const player = createPlayer({
         teamId: team.id,
         league: 'NBA',
         pos,
         archetype: archetypeFor(pos),
-        age: Math.max(19, 20 + ((idx * 3 + i * 2) % 14) + (AGE_SHIFT[team.ownerType] || 0)),
+        age,
         baseOvr: Math.round(clamp(level + step + (Math.random() - 0.5) * 6, 64, 95)),
         nationality: randNation()
       });
+      // Only the young still have room to grow, or the whole league would improve in its first years.
+      const room = age <= 22 ? 11 : age <= 25 ? 6 : age <= 28 ? 3 : 1;
+      player.pa = Math.min(99, player.overall + Math.round(Math.random() * room));
+      player.peakAge = Math.max(27, age);
+      return player;
     });
     return [...squad, ...createFarm(team)];
   }

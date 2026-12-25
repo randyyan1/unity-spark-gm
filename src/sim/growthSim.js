@@ -196,7 +196,8 @@
 
   /** Players who were already in the league get a draft past, and a few G League players hide more than anyone expects. */
   function ensureOrigins(state) {
-    const PICKS = 24;
+    const ROUND = state.teams.length;
+    const PICKS = ROUND * GM.data.DRAFT.ROUNDS;
     const taken = new Set(state.players.filter(p => p.draft && p.draft.no).map(p => `${p.draft.year}:${p.draft.no}`));
     // The nearest pick to `no` that nobody else holds from that year.
     const freePick = (year, no) => {
@@ -213,11 +214,11 @@
       const years = Math.max(1, Math.floor(p.age) - 18 - Math.floor(roll('entry') * 4));
       const year = state.year - years;
       const likely = clamp((88 - (p.pa || p.overall)) / 14, 0, 1);
-      const slot = Math.max(1, Math.round(1 + likely * 22 + (roll('slot') - 0.5) * 14));
+      const slot = Math.max(1, Math.round(1 + likely * PICKS * 0.92 + (roll('slot') - 0.5) * PICKS * 0.58));
       // Picks from drafts held in this career belong to the players who were picked there.
       const no = slot > PICKS || years < state.season ? null : freePick(year, slot);
       if (no) taken.add(`${year}:${no}`);
-      p.draft = { year, no, round: no && Math.ceil(no / 8), undrafted: !no, teamId: null };
+      p.draft = { year, no, round: no && Math.ceil(no / ROUND), undrafted: !no, teamId: null };
       // Nobody was at a club before the draft that brought him in.
       if (p.joinedSeason != null) p.joinedSeason = Math.max(p.joinedSeason, state.season - years + 1);
       if (p.league === 'GLEAGUE' && p.age <= 23 && roll('gem') < HIDDEN_GEM_SHARE) {

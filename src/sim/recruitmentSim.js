@@ -122,7 +122,9 @@
     const left = DEADLINE_GAME - state.gamesPlayed;
     const tries = left <= 0 ? 4 : left <= 5 ? 1 : 0;
     const chance = tries ? 0.5 : 0.07;
-    for (let i = 0; i < Math.max(1, tries); i++) {
+    // About forty trades a season across thirty clubs.
+    const calls = Math.round(Math.max(1, tries) * (state.teams.length / 8));
+    for (let i = 0; i < calls; i++) {
       if (Math.random() > chance) continue;
       const pool = state.teams.filter(t => t.id !== state.userTeamId).sort(() => Math.random() - 0.5);
       const swap = pool.length >= 2 && findSwap(state, pool[0], pool[1]);

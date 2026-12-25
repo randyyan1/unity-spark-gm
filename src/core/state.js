@@ -37,6 +37,8 @@
     const ut = teams.find(t => t.id === userTeamId) || teams[0];
     const partner = teams.find(t => t.id !== ut.id) || teams[1];
 
+    const wins = GM.sim.winsTarget({ teams, players }, ut) + 1;
+
     const initialState = {
       season: 1,
       year: GM.data.FIRST_YEAR,
@@ -61,7 +63,7 @@
       meetingCooldown: 0,
       pressPending: false,
       promises: [
-        { id: nextId(), title: 'Win 42 games', kind: 'wins', target: 42, lift: 3, current: 0, status: 'Active' },
+        { id: nextId(), title: `Win ${wins} games`, kind: 'wins', target: wins, lift: 3, current: 0, status: 'Active' },
         { id: nextId(), title: 'End the season with chemistry at 78 or better', kind: 'chemistry', target: 78, lift: 3, current: 74, status: 'Active' }
       ],
       socials: [
