@@ -32,6 +32,7 @@
   canvas.addEventListener('click', e => {
     if (unity && ready) send('Click', `${e.clientX / innerWidth},${1 - e.clientY / innerHeight}`);
   });
+  canvas.addEventListener('webglcontextlost', () => post(JSON.stringify({ type: 'failed', message: 'The graphics card stopped drawing.' })));
   // Shortcuts belong to the coach's screen even when the picture was clicked last.
   window.addEventListener('keydown', e => parent.postMessage({ bmKey: { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey } }, '*'));
   createUnityInstance(canvas, {

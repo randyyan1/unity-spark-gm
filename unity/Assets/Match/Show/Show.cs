@@ -58,9 +58,10 @@ namespace Bm.Match
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
+            // The coach's screen gets its first picture of the teams before the tip.
+            Post(true);
             Pump(3);
             Play = Tape.Start + 0.05f;
-            Post(true);
         }
 
         public Actor ActorOf(Agent a)

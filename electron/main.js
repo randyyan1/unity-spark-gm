@@ -3,6 +3,7 @@
 const path = require('path');
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const { readSignalFile, writeSignalFile } = require('./signalFiles');
+const unityMatch = require('./unityMatch');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
@@ -19,6 +20,10 @@ function studyForgeExportPath() {
 }
 
 function registerBridgeIpc() {
+  ipcMain.on('bm-unity-match-url', (event) => {
+    // The smoke test plays a whole game in one go, which only the built-in engine can do.
+    event.returnValue = isSmokeTest ? null : unityMatch.url();
+  });
   ipcMain.on('bm-read-sf-signals', (event) => {
     event.returnValue = readSignalFile(studyForgeExportPath());
   });
@@ -248,6 +253,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'index.html'));
 }
 
+unityMatch.registerScheme();
+
 const gotLock = isSmokeTest ? true : app.requestSingleInstanceLock();
 
 if (!gotLock) {
@@ -261,6 +268,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    unityMatch.serve();
     registerBridgeIpc();
     buildAppMenu();
     createWindow();
