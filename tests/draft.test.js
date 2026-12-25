@@ -50,6 +50,7 @@ test('scouting finds hidden gems the media missed', () => {
   let gems = 0;
   let real = 0;
   for (let i = 0; i < 40; i++) {
+    state.year += 1; // each year has its own class strength
     state.draftClass = GM.draftClass.buildClass(state);
     state.draftClass.filter(p => p.draft.rank > 16).forEach(p => {
       p.scoutKnowledge = 100;
@@ -239,4 +240,61 @@ test('eight seasons keep the league balanced, and late picks reach the starting 
   assert(unsigned < 93, `a player rated ${unsigned} has no club`);
   assert(state.players.length < 260, `${state.players.length} players in the league`);
   assert(JSON.stringify(state).length < 2_000_000);
+});
+
+test('you can shop your own pick on draft night, and the club that takes it is on the clock', () => {
+  const { GM, state } = start();
+  toStage(GM, state, 'live');
+  GM.sim.runDraft(state, 'mine');
+  const slot = GM.sim.onClock(state);
+  const offers = GM.sim.shopPick(state, slot.pickId);
+  assert(offers.length >= 5, `${offers.length} offers for No. ${slot.no}`);
+  offers.forEach(o => assert(GM.sim.evaluateTrade(o.teamId, [slot.pickId], o.give).ok));
+
+  const [best] = offers;
+  state.draft.offers = [{ id: 'call', teamId: best.teamId, give: [], wants: 'someone' }];
+  state.trade = { partnerId: best.teamId, outIds: [slot.pickId], inIds: best.give };
+  assert(GM.sim.executeTrade().ok);
+  assert.equal(GM.sim.onClock(state).owner, best.teamId);
+  assert.equal(state.draft.offers.length, 0, 'calls about a traded pick end');
+  assert.match(state.draft.log[0].text, /^Trade: you send/);
+  assert.equal(GM.sim.shopPick(state, slot.pickId).length, 0, 'you cannot shop a pick you no longer own');
+  GM.sim.runDraft(state, 'all');
+  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 24);
+});
+
+test('the main button never skips one of your picks', () => {
+  const { GM, state } = start();
+  toStage(GM, state, 'live');
+  assert.equal(GM.sim.nextDraftStep(state), GM.sim.onClock(state).owner === state.userTeamId ? 'Make Your Pick' : 'Go to My Pick');
+  GM.sim.runDraft(state, 'mine');
+  const slot = GM.sim.onClock(state);
+  assert.equal(slot.owner, state.userTeamId);
+  assert.equal(GM.sim.nextDraftStep(state), 'Make Your Pick');
+
+  const choice = GM.sim.staffChoice(state);
+  GM.sim.runDraft(state, 'staff');
+  assert.equal(slot.playerId, choice.id, 'the staff take the player they named');
+  assert.equal(state.draft.order.filter(o => o.playerId).length, slot.no, 'only that one pick was made');
+  while (state.draft.order.some(o => !o.playerId && o.owner === state.userTeamId)) {
+    GM.sim.runDraft(state, 'mine');
+    GM.sim.runDraft(state, 'staff');
+  }
+  if (state.draft.stage === 'live') assert.equal(GM.sim.nextDraftStep(state), 'Finish Draft');
+});
+
+test('before the first game the weakest squad has the best lottery odds', () => {
+  const { GM, state } = start();
+  const topEight = t => GM.core.avg(mine(GM, { userTeamId: t.id }, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8));
+  const rated = GM.sim.draftTable(state).map(topEight);
+  assert.deepEqual([...rated], [...rated].sort((a, b) => a - b));
+});
+
+test('a hurt star with no club still gets signed in the summer', () => {
+  const { GM, state } = start();
+  const club = state.teams.find(t => t.id !== state.userTeamId);
+  const star = GM.core.getTeamPlayers(club.id, 'NBA').sort((a, b) => b.overall - a.overall)[0];
+  Object.assign(star, { teamId: null, leftTeamId: club.id, overall: 95, age: 27, injury: { name: 'Achilles / ACL Tear', daysLeft: 200, capHit: 4 } });
+  GM.sim.runOffseasonRosters(state);
+  assert(star.teamId, 'a 95 does not sit out the summer');
 });

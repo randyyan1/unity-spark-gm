@@ -40,7 +40,10 @@
 
   /** Reverse order of the table so far. Used for the real order and to guess where a pick will land. */
   function standings(state) {
-    return [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst) || a.prestige - b.prestige);
+    const best = {};
+    // Before the season starts every record is level, so the weakest squad goes first.
+    const topEight = t => (best[t.id] ??= GM.core.avg(GM.core.getTeamPlayers(t.id, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8)));
+    return [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst) || topEight(a) - topEight(b));
   }
 
   /** Same points scale as tradeValue(), so picks and players can sit in one deal. */
@@ -76,6 +79,8 @@
     pick.owner = teamId;
     const slot = state.draft?.order?.find(o => o.pickId === id);
     if (slot && !slot.playerId) slot.owner = teamId;
+    // Calls about the pick on the clock end as soon as it changes hands.
+    if (slot && slot === onClock(state)) state.draft.offers = [];
   }
 
   // The draft year
@@ -267,27 +272,28 @@
     return take(state, aiChoice(state, teamOf(state, onClock(state).owner)));
   }
 
-  function staffPick(state) {
+  /** Who the staff would take for you: your board first, then the best three by what the squad needs. */
+  function staffChoice(state) {
     const avoid = state.draft.avoid;
     // No need to spend a pick on someone who has already agreed to sign.
     const list = GM.draftClass.boardOrder(state, available(state)).filter(p => p.id !== state.draft.pactId);
     const need = p => positionNeed(state, state.userTeamId, p.pos);
     const ranked = state.draft.board.find(id => list.some(p => p.id === id));
     const best = ranked ? list[0] : list.slice(0, 3).filter(p => !avoid.includes(p.id)).sort((a, b) => need(b) - need(a))[0] || list[0];
-    return take(state, best);
+    return best;
   }
 
-  /** Plays rival picks one at a time, or all of them until the user is on the clock. */
+  /** Plays rival picks one at a time, or all of them until the user is on the clock. 'staff' also makes the user's current pick. */
   function runDraft(state, mode = 'mine') {
     let steps = 0;
     while (state.draft.stage === 'live') {
       const mine = onClock(state).owner === state.userTeamId;
-      if (mine && mode !== 'all') {
+      if (mine && mode !== 'all' && !(mode === 'staff' && !steps)) {
         if (!state.draft.offers.length && !state.draft.asked) makeOffers(state);
         return;
       }
-      if (mode === 'start' || (mode === 'one' && steps >= 1)) return;
-      if (mine) staffPick(state);
+      if (mode === 'start' || ((mode === 'one' || mode === 'staff') && steps >= 1)) return;
+      if (mine) take(state, staffChoice(state));
       else aiPick(state);
       state.draft.asked = false;
       steps += 1;
@@ -368,11 +374,54 @@
     const team = teamOf(state, offer.teamId);
     movePick(state, slot.pickId, team.id);
     offer.give.forEach(id => movePick(state, id, state.userTeamId));
-    state.draft.offers = [];
-    announce(state, `Trade: you send No. ${slot.no} to ${team.short} for ${offer.give.map(id => pickLabel(state, findPick(state, id))).join(' and ')}.`, 'mine');
+    announce(state, `Trade: you send No. ${slot.no} to ${team.short} for ${GM.core.listOf(offer.give.map(id => pickLabel(state, findPick(state, id))))}.`, 'mine');
     GM.core.logDecision('draft', 'trade_down', {});
     GM.core.saveState();
     return { ok: true, message: `${team.short} get No. ${slot.no}.` };
+  }
+
+  /**
+   * What every rival would give for a pick you own: their best picks, and their best player.
+   * Each offer is one they accept on the trade desk, so taking it always goes through.
+   */
+  function shopPick(state, id) {
+    const pick = findPick(state, id);
+    if (!pick || pick.owner !== state.userTeamId || !pickValue(state, pick)) return [];
+    const user = teamOf(state, state.userTeamId);
+    const budget = (user.finances?.wageBudget || 999) - GM.core.getTeamPayroll(user.id);
+    return state.teams.filter(t => t.id !== user.id).flatMap(team => {
+      const accepts = give => GM.sim.evaluateTrade(team.id, [id], give).ok;
+      const theirs = picksOwnedBy(state, team.id).filter(p => pickValue(state, p) > 0);
+      const worth = p => GM.sim.tradeValue(p, user);
+      const player = nba(state, team.id).filter(p => p.salary <= budget).sort((a, b) => worth(b) - worth(a)).find(p => worth(p) > 0 && accepts([p.id]));
+      // A player who is worth much less than the pick comes with one of their picks on top.
+      const extra = player && [...theirs].sort((a, b) => pickValue(state, b) - pickValue(state, a)).find(p => accepts([player.id, p.id]));
+      const offers = [bestPackage(theirs.map(p => p.id), ids => packageValue(state, ids), accepts), player && [player.id, extra?.id].filter(Boolean)];
+      return offers.filter(Boolean).map(give => ({
+        teamId: team.id,
+        give,
+        value: give.reduce((s, x) => s + (x === player?.id ? worth(player) : pickValue(state, findPick(state, x))), 0)
+      }));
+    }).sort((a, b) => b.value - a.value);
+  }
+
+  /** The most valuable set of up to three picks that the owner would still agree to give. */
+  function bestPackage(ids, valueOf, accepts) {
+    const sets = [];
+    ids.forEach((a, i) => {
+      sets.push([a]);
+      ids.slice(i + 1).forEach((b, j) => {
+        sets.push([a, b]);
+        ids.slice(i + j + 2).forEach(c => sets.push([a, b, c]));
+      });
+    });
+    return sets.map(give => ({ give, v: valueOf(give) })).sort((a, b) => b.v - a.v).find(s => accepts(s.give))?.give || null;
+  }
+
+  /** Puts a trade with draft picks into the draft night news. */
+  function reportPickTrade(state, team, sent, got) {
+    if (!['combine', 'live'].includes(state.draft.stage)) return;
+    announce(state, `Trade: you send ${GM.core.listOf(sent)} to ${team.short} for ${GM.core.listOf(got)}.`, 'mine');
   }
 
   /** The cheapest picks of yours a rival would accept for one of theirs. */
@@ -393,7 +442,7 @@
     const pick = findPick(state, targetId);
     const from = teamOf(state, pick.owner);
     const label = pickLabel(state, pick);
-    const sent = give.map(id => pickLabel(state, findPick(state, id))).join(' and ');
+    const sent = GM.core.listOf(give.map(id => pickLabel(state, findPick(state, id))));
     movePick(state, targetId, state.userTeamId);
     give.forEach(id => movePick(state, id, from.id));
     announce(state, `Trade: you get ${label} from ${from.short} for ${sent}.`, 'mine');
@@ -545,6 +594,14 @@
   // Moving through the calendar
 
   /** One step on. Whatever the user left open is settled by staff. */
+  /** What the main button does next. On draft night it never goes past one of the user's picks. */
+  function nextDraftStep(state) {
+    const slot = state.draft.stage === 'live' && onClock(state);
+    if (!slot) return GM.data.DRAFT_STAGES[state.draft.stage].next;
+    if (slot.owner === state.userTeamId) return 'Make Your Pick';
+    return state.draft.order.some(o => !o.playerId && o.owner === state.userTeamId) ? 'Go to My Pick' : 'Finish Draft';
+  }
+
   function advanceDraft(state = GM.core.getState()) {
     const { stage } = state.draft;
     if (stage === 'season') openCombine(state);
@@ -587,6 +644,9 @@
     finishDraft,
     runDraft,
     onClock,
+    draftTable: standings,
+    nextDraftStep,
+    staffChoice,
     availableProspects: available,
     makeUserPick,
     workOut,
@@ -595,6 +655,8 @@
     interestIn,
     acceptPickOffer,
     quoteFor,
+    shopPick,
+    reportPickTrade,
     tradeUp,
     findPick,
     picksOwnedBy,
