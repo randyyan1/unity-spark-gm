@@ -4,10 +4,6 @@ name: Test Build
 # Run it from Actions > Test Build > Run workflow. "Game branch" picks which version of the game to build.
 
 on:
-  # Runs once from this branch so the first release exists before the workflow reaches main. Remove before merging.
-  push:
-    branches: [claude/ci-test-build-rybwfn]
-    paths: ['.github/workflows/test-build.yml', 'scripts/build-mobile-web.js', 'mobile/**']
   workflow_dispatch:
     inputs:
       ref:
@@ -19,7 +15,7 @@ permissions:
   contents: write
 
 env:
-  GAME_REF: ${{ inputs.ref || 'claude/project-thread-ny5g09' }}
+  GAME_REF: ${{ inputs.ref }}
 
 concurrency:
   group: test-build
@@ -204,11 +200,6 @@ jobs:
             done
             xcrun simctl shutdown "$id"
           done
-
-      - name: TEMP print small pictures
-        if: always()
-        run: |
-          for f in shots/*.png; do sips -s format jpeg -s formatOptions 45 -Z 700 "$f" --out "${f%.png}.jpg" >/dev/null; echo "PIC $f"; base64 -i "${f%.png}.jpg" | tr -d '\n'; echo; echo "ENDPIC"; done
 
       - uses: actions/upload-artifact@v4
         if: always()
