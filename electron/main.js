@@ -161,6 +161,7 @@ function createWindow() {
               var desktopApi = !!(window.desktopAPI && window.desktopAPI.isDesktop);
               var titleRendered = !!(main && main.innerText.includes('Front Office'));
               var navCount = document.querySelectorAll('#nav-container button').length;
+              var navExpected = window.GM && GM.data ? GM.data.NAV_ITEMS.length : null;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
               var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;
@@ -195,6 +196,7 @@ function createWindow() {
                 desktopApi: desktopApi,
                 titleRendered: titleRendered,
                 navCount: navCount,
+                navExpected: navExpected,
                 tailwindLoaded: bodyBg,
                 dayBefore: dayBefore,
                 dayAfterAdvance: dayAfterAdvance,
@@ -212,7 +214,8 @@ function createWindow() {
           const passed =
             payload.desktopApi === true &&
             payload.titleRendered === true &&
-            payload.navCount === 12 &&
+            payload.navCount > 0 &&
+            payload.navCount === payload.navExpected &&
             payload.dayAfterAdvance === 2 &&
             payload.neuralTagged > 0 &&
             payload.interview >= 2 &&
