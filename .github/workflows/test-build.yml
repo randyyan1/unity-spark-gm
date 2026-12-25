@@ -146,8 +146,8 @@ jobs:
         working-directory: game
         run: |
           npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7
-          npx cap add ios --packagemanager SPM
-          npx cap sync ios
+          pod --version
+          npx cap add ios
           # One app for both iPhone and iPad.
           sed -i '' 's/TARGETED_DEVICE_FAMILY = [^;]*;/TARGETED_DEVICE_FAMILY = "1,2";/' ios/App/App.xcodeproj/project.pbxproj
           grep -c 'TARGETED_DEVICE_FAMILY = "1,2"' ios/App/App.xcodeproj/project.pbxproj
@@ -158,7 +158,7 @@ jobs:
       - name: Build the app (not signed)
         working-directory: game
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           app=build-ios/Build/Products/Release-iphoneos/App.app
@@ -178,7 +178,7 @@ jobs:
         working-directory: game
         continue-on-error: true
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO build | tail -5
           app=build-sim/Build/Products/Debug-iphonesimulator/App.app
