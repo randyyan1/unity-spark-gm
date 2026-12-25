@@ -65,15 +65,16 @@
   function financePane(ut) {
     const { statBand, card, table } = GM.ui;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
-    const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
+    const room = GM.sim.getWageRoom(ut.id);
+    const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(1)}M`;
     return `
       ${statBand([
-        [`$${fin.cash}M`, 'Operating cash'],
+        [money(fin.cash), 'Operating cash'],
         [`$${GM.core.getTeamPayroll(ut.id)}M`, 'NBA payroll'],
         [`$${fin.wageBudget}M`, 'Wage budget'],
         [`$${room}M`, 'Wage room'],
-        [`$${fin.incomeYtd}M`, 'Season income'],
-        [`$${fin.expenseYtd}M`, 'Season costs']
+        [money(fin.incomeYtd), 'Season income'],
+        [money(fin.expenseYtd), 'Season costs']
       ])}
       ${card('Recent Ledger', `<p class="empty">Home dates pay the gate. Wages and tax come out after games.</p>${table(['Day', 'Item', '$M'], (fin.ledger || []).map(r => [r.day, r.label, `<b class="${r.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.amount >= 0 ? '+' : ''}${r.amount}</b>`]), 'The ledger fills after the first game day.')}`)}
     `;

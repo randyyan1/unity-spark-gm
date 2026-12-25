@@ -55,6 +55,13 @@
     return `${n} ${word}${n === 1 ? '' : 's'}`;
   }
 
+  /** "2026-27" for any season of this career, the current one by default. */
+  function seasonName(season) {
+    const state = GM.core.getState();
+    const ends = state.year - (state.season - (season || state.season));
+    return `${ends - 1}-${String(ends % 100).padStart(2, '0')}`;
+  }
+
   function sampleHeightCm(pos) {
     const { POS_HEIGHT_RANGES } = GM.data;
     const [lo, hi] = POS_HEIGHT_RANGES[pos] || [198, 208];
@@ -76,6 +83,7 @@
     randNation,
     randName,
     plural,
+    seasonName,
     sampleHeightCm,
     formatHeight
   });

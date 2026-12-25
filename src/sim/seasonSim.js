@@ -19,6 +19,7 @@
     GM.sim.healOverSummer(state);
 
     state.season += 1;
+    state.ui.calendarPage = '';
     state.year += 1;
     state.dayOfYear = 1;
     state.phaseIndex = 0;
@@ -62,9 +63,9 @@
           p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, p.pa);
         }
         p.lastDelta = delta;
-      } else if (p.age > p.peakAge + 4 || p.age >= 33) {
-        // Decline speeds up in the mid-thirties, which is what opens places for young players.
-        const drop = p.age >= 37 ? 4 : p.age >= 35 ? 3 : p.age >= 33 ? 2 : 1;
+      } else if (p.age > p.peakAge + 3 || p.age >= 32) {
+        // Decline starts around 30 and speeds up in the mid-thirties, which is what opens places for young players.
+        const drop = p.age >= 37 ? 4 : p.age >= 34 ? 3 : p.age >= 32 ? 2 : 1;
         bucketKeys.forEach(k => {
           p.buckets[k] = clamp((p.buckets[k] || 70) - drop, 40, 99);
         });
@@ -84,19 +85,19 @@
 
     state.gmCarouselLog.unshift({
       year: state.year,
-      text: `Season ${state.season} tipped off for ${ut.name}.`
+      text: `The ${GM.core.seasonName()} season tips off for the ${ut.name}.`
     });
     if (pushInbox) {
       pushInbox({
         category: 'board',
-        title: `What the board wants in season ${state.season}`,
+        title: `What the board wants in ${GM.core.seasonName()}`,
         body: `${(state.board.objectives || []).map(o => o.title).join('. ')}.`
       });
     }
 
     GM.sim.runSeasonStart(state);
     saveState();
-    return { type: 'new_season', message: `Season ${state.season} is here. Opening night is next.` };
+    return { type: 'new_season', message: `The ${GM.core.seasonName()} season is here. Opening night is next.` };
   }
 
   /** Uses the coached result when this is the game the user just played, otherwise sims it. */
@@ -200,6 +201,8 @@
 
   function playoffBrief(state, ut) {
     const next = GM.sim.nextUserMatch(state);
+    // A dismissed GM has no next game.
+    if (!next) return 'The regular season is over and the playoffs begin.';
     const opp = GM.core.getTeam(next.homeId === ut.id ? next.awayId : next.homeId);
     const seed = state.playoffs.seeds.indexOf(ut.id) + 1;
     return `You finished ${ut.w}-${ut.l} and go in as the No. ${seed} seed. You open against the ${opp.name}, best of seven. The better seed hosts games 1, 2, 5 and 7.`;
@@ -209,7 +212,7 @@
   function dayMessage(state) {
     const ut = GM.core.getUserTeam();
     const last = state.lastMatch;
-    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : 'Your team did not play today.';
+    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : state.phaseIndex === 5 ? GM.sim.playoffNews(state) : 'Your team did not play today.';
     const home = last.homeId === ut.id;
     const [mine, theirs] = home ? [last.hScore, last.aScore] : [last.aScore, last.hScore];
     const opp = GM.core.getTeam(home ? last.awayId : last.homeId);

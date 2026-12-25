@@ -16,7 +16,7 @@
         clubCell(t),
         `<b>${t.w}</b>`,
         t.l,
-        games(t) ? (t.w / games(t)).toFixed(3) : '.000',
+        games(t) ? (t.w / games(t)).toFixed(3).replace(/^0/, '') : '.000',
         lead > t.w - t.l ? ((lead - (t.w - t.l)) / 2).toFixed(1) : '–',
         per(t.ptsFor, t),
         per(t.ptsAgainst, t),

@@ -21,7 +21,7 @@
     const offer = item.category === 'offer' && item.status === 'open' && item.offerId;
     return `
       <article class="letter">
-        <header>${tag(NAMES[item.category] || 'Board', 'info')}<span>Season ${item.season || state.season}, day ${item.day || state.dayOfYear}${item.status ? `, ${item.status}` : ''}</span></header>
+        <header>${tag(NAMES[item.category] || 'Board', 'info')}<span>${GM.core.seasonName(item.season)}, day ${item.day || state.dayOfYear}${item.status ? `, ${item.status}` : ''}</span></header>
         <h3>${item.title || 'Update'}</h3>
         <p>${item.body || ''}</p>
         ${subject(item)}

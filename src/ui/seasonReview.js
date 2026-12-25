@@ -40,7 +40,7 @@
     const { card, row, tag, button, playerCard, empty } = GM.ui;
     const { plural } = GM.core;
     const place = GM.sim.seeding(state).findIndex(t => t.id === team.id) + 1;
-    const line = s => `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast`;
+    const line = s => `${s.pts.toFixed(1)} points a game`;
     const best = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => p.gp >= 20).sort((a, b) => GM.sim.awardScore(state, b) - GM.sim.awardScore(state, a)).slice(0, 3);
     const honours = state.awards.filter(a => a.season === state.season && a.team === team.short && !/^Player of the Month|^All-Star/.test(a.label));
     const league = ['Finals MVP', 'Most Valuable Player', 'Defensive Player of the Year', 'Rookie of the Year', 'Executive of the Year']

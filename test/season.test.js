@@ -1,0 +1,118 @@
+'use strict';
+
+// A season as the user lives it: schedule, box scores, the G League, the playoffs, the summer and the money.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const loadGame = require('./loadGame');
+
+const sum = (list, pick) => list.reduce((n, x) => n + pick(x), 0);
+
+function playTo(GM, phase) {
+  const state = GM.core.getState();
+  for (let day = 0; day < 200 && state.phaseIndex < phase; day++) {
+    state.job = { ...state.job, status: 'employed', firedDay: null };
+    GM.core.getUserTeam().ownerPatience = 70;
+    GM.sim.advanceDay();
+  }
+  assert.equal(state.phaseIndex, phase);
+  return state;
+}
+
+test('every club plays 82 games, about half at home, without long runs in one building', () => {
+  const GM = loadGame();
+  const { schedule, teams } = GM.core.getState();
+  teams.forEach(t => {
+    const homes = schedule.map(r => r.games.find(g => g.homeId === t.id || g.awayId === t.id)).map(g => g.homeId === t.id);
+    assert.equal(homes.length, 82);
+    const home = homes.filter(Boolean).length;
+    assert.ok(home >= 40 && home <= 42, `${t.id} hosts ${home}`);
+    const longest = homes.reduce((s, h) => ({ last: h, run: h === s.last ? s.run + 1 : 1, best: Math.max(s.best, h === s.last ? s.run + 1 : 1) }), { last: null, run: 0, best: 0 }).best;
+    assert.ok(longest <= 5, `${t.id} has ${longest} in a row in one building`);
+  });
+});
+
+test('box scores add up to the final score', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const [home, away] = state.teams;
+  for (let i = 0; i < 20; i++) {
+    const before = Object.fromEntries(state.players.map(p => [p.id, p.pts || 0]));
+    const res = GM.sim.playGame(home.id, away.id);
+    const scored = team => sum(state.players.filter(p => p.teamId === team.id && p.league === 'NBA'), p => (p.pts || 0) - before[p.id]);
+    assert.equal(scored(home), res.hScore);
+    assert.equal(scored(away), res.aScore);
+  }
+});
+
+test('G League stats stay out of the NBA line', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const kid = state.players.find(p => p.teamId === state.userTeamId && p.league === 'GLEAGUE');
+  for (let i = 0; i < 12; i++) GM.sim.advanceDay();
+  assert.equal(kid.gp || 0, 0);
+  assert.ok(kid.farm.gp > 0 && GM.sim.perGame(kid).pts > 0);
+});
+
+test('the playoffs keep a full bracket, and the better seed hosts games 1, 2, 5 and 7', () => {
+  const GM = loadGame();
+  const state = playTo(GM, 6);
+  const po = state.playoffs;
+  const rounds = [...po.past.map(r => r.series), po.series];
+  assert.deepEqual(rounds.map(r => r.length), [4, 2, 1]);
+  rounds.flat().forEach(s => {
+    assert.ok(po.seeds.indexOf(s.a) < po.seeds.indexOf(s.b));
+    assert.equal(s.games.length, s.aw + s.bw);
+    assert.equal(Math.max(s.aw, s.bw), 4);
+    s.games.forEach((g, i) => assert.equal(g.homeId, [0, 1, 4, 6].includes(i) ? s.a : s.b));
+  });
+  assert.equal(po.champion, po.series[0].winner);
+  const mine = rounds.flat().filter(s => [s.a, s.b].includes(state.userTeamId));
+  assert.equal(GM.sim.userPlayoffGames(state).length, sum(mine, s => s.games.length));
+});
+
+test('a GM who is dismissed on the last day still sees the playoffs start', () => {
+  const GM = loadGame();
+  const state = playTo(GM, 3);
+  while (state.gamesPlayed < 81) GM.sim.advanceDay();
+  // The board loses patience between the last game and the playoff draw.
+  const { advanceScouting } = GM.sim;
+  GM.sim.advanceScouting = () => { GM.core.getUserTeam().ownerPatience = 1; advanceScouting(); };
+  GM.sim.advanceDay();
+  assert.equal(state.job.status, 'fired');
+  assert.equal(state.phaseIndex, 5);
+  assert.ok(state.playoffs);
+});
+
+test('the draft and the summer tournaments belong to the year the season ends in', () => {
+  const GM = loadGame();
+  const state = playTo(GM, 6);
+  assert.equal(GM.core.seasonName(), `${state.year - 1}-${String(state.year % 100)}`);
+  const open = GM.sim.tournamentsFor(state).filter(t => t.open);
+  assert.ok(open.length && open.every(t => t.year === state.year));
+  const result = GM.sim.simulateFIBATournament(open[0].id);
+  assert.equal(result.status, 'simulated');
+  assert.equal(GM.sim.simulateFIBATournament(open[0].id).status, 'already_completed');
+});
+
+test('promises can only be made while there is time to keep them', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const [first] = GM.sim.openTeamPromises(state);
+  assert.ok(GM.sim.makeTeamPromise(first.id).ok);
+  assert.ok(!GM.sim.openTeamPromises(state).some(d => d.id === first.id));
+  playTo(GM, 6);
+  GM.sim.advanceDay();
+  assert.ok(state.promises.every(p => p.status !== 'Active' || p.current >= 0));
+});
+
+test('owners cover losses and take a share of large profits', () => {
+  const GM = loadGame();
+  const state = playTo(GM, 6);
+  const [poor, rich] = state.teams.filter(t => t.id !== state.userTeamId);
+  poor.finances.cash = -20;
+  rich.finances.cash = 300;
+  while (state.phaseIndex === 6) GM.sim.advanceDay();
+  assert.ok(poor.finances.cash >= 12 && poor.finances.cash < 60, `poor has ${poor.finances.cash}`);
+  assert.ok(rich.finances.cash < 200, `rich has ${rich.finances.cash}`);
+});

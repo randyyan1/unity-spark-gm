@@ -373,7 +373,7 @@
     const state = GM.core.getState();
     if (!p.draft) return '';
     if (p.league !== 'DRAFT') {
-      const log = (p.arc?.log || []).map(l => `season ${l.season}: ${l.from} to ${l.to}`).join('; ');
+      const log = (p.arc?.log || []).map(l => `${GM.core.seasonName(l.season)}: ${l.from} to ${l.to}`).join('; ');
       const by = p.draft.teamId ? ` by ${GM.core.getTeam(p.draft.teamId).name}` : '';
       const story = p.draft.no ? `Round ${p.draft.round}, pick ${p.draft.no} in ${p.draft.year}${by}` : `Undrafted in ${p.draft.year}${p.draft.teamId ? `, signed${by}` : ''}`;
       return card('Draft story', row(`${strong(story)}${p.draft.rank ? ` ${muted(`The media had this player ${p.draft.rank}.`)}` : ''}`) + (log ? row(`${strong('Leaps')} ${muted(log)}`) : ''));

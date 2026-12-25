@@ -37,7 +37,7 @@
       <section class="mu">
         ${side(ut, 'left')}${side(opp, 'right')}
         <div class="mu-bar">
-          <div><b>${next.label}</b><span>${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
+          <div><b>${next.label}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
           <div class="mu-actions">
             <button class="btn btn-big btn-primary" onclick="GM.actions.openMatch()"><span>Coach Next Match</span></button>
             <button class="btn btn-big btn-plain" onclick="GM.actions.advanceDay()"><span>Advance 1 Day</span></button>
@@ -115,7 +115,7 @@
         <div class="stack">
           ${card('Board and promises', `
             ${objectives.map(GM.ui.objectiveRow).join('')}
-            ${state.promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} of ${pr.target}</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
+            ${state.promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
           ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span><div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}
         </div>

@@ -16,7 +16,7 @@
           const ok = GM.sim.cultureMet(state, c.id);
           return row(`<b>${c.label}</b> <small>${c.weight}</small>`, tag(ok ? 'Met' : 'Not met', ok ? 'good' : 'warn'));
         }).join(''))}
-        ${card('Three-year plan', state.vision.plan.map(p => row(`<b>Season ${p.season}</b> <small>win ${p.wins} games</small>`, p.result == null ? tag(p.season === state.season ? 'Current' : 'Upcoming', 'info') : tag(`${p.result} wins`, p.result >= p.wins ? 'good' : 'bad'))).join(''))}
+        ${card('Three-year plan', state.vision.plan.map(p => row(`<b>${GM.core.seasonName(p.season)}</b> <small>win ${p.wins} games</small>`, p.result == null ? tag(p.season === state.season ? 'Current' : 'Upcoming', 'info') : tag(`${p.result} wins`, p.result >= p.wins ? 'good' : 'bad'))).join(''))}
         ${card('Supporter confidence', fans.parts.map(p => `<div class="gauge"><span>${p.label}</span>${GM.ui.attr(p.value)}${meter(p.value)}</div>`).join(''), `<span>Overall <b>${state.fanApproval}%</b></span>`)}
       </div>
     `;

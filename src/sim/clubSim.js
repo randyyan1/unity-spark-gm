@@ -104,10 +104,26 @@
     });
   }
 
-  /** Owners cover losses each summer, but the user pays for it in trust and wage budget. */
+  // An owner lets the club keep this much, in $M, and takes most of the rest as profit each summer.
+  const CASH_KEPT = 90;
+
+  /** Owners cover losses each summer, but the user pays for it in trust and wage budget. They also take profits out. */
   function settleBooks(state) {
     state.teams.forEach(team => {
       const { cash } = team.finances;
+      if (cash > CASH_KEPT) {
+        const share = Math.round((cash - CASH_KEPT) * 0.7);
+        if (share < 1) return;
+        team.finances.cash = Number((cash - share).toFixed(2));
+        if (team.id !== state.userTeamId) return;
+        team.ownerPatience = GM.core.clamp(team.ownerPatience + 3, 2, 99);
+        GM.core.pushInbox({
+          category: 'finance',
+          title: 'The owner took a share of the profit',
+          body: `The club ended the year with $${Math.round(cash)}M in cash. The owner took $${share}M and is happy with the books. Money you put into players, staff and facilities stays in the club.`
+        });
+        return;
+      }
       if (cash >= 12) return;
       team.finances.cash = 12;
       if (team.id !== state.userTeamId) return;

@@ -122,7 +122,7 @@
       </div>
       ${prospect ? '' : GM.ui.draftFile(p)}
       ${mine ? talkPanel(p) : ''}
-      ${(p.history || []).length ? card('Career', table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [h.season, h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??']))) : ''}
+      ${(p.history || []).length ? card('Career', table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [GM.core.seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??']))) : ''}
       ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
     `);
   }

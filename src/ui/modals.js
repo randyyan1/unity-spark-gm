@@ -12,6 +12,8 @@
     const before = backdrop.classList.contains('hidden') ? null : title();
     modal.innerHTML = html;
     backdrop.classList.remove('hidden');
+    // Messages about the day before would cover the buttons at the bottom.
+    document.getElementById('toast-container')?.replaceChildren();
     if (title() !== before) modal.scrollTop = 0;
   }
 

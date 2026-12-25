@@ -31,7 +31,7 @@
           <div class="promise">
             <div><b>${pr.title}</b>${tag(pr.status, tone[pr.status] || 'info')}</div>
             ${meter(pr.target ? (pr.current / pr.target) * 100 : 0)}
-            <small>${pr.current} of ${pr.target}</small>
+            <small>${pr.current} now, ${pr.target} needed</small>
           </div>`).join('') || empty('You have not promised anyone anything.'))}
         ${card('Board Card & Job Security', `
           <div class="security"><b>${patience}%</b><span>Job security</span>${meter(patience)}</div>

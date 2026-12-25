@@ -135,7 +135,7 @@
           id: nextId(),
           type: 'fan',
           author: `${ut.city || ut.name.split(' ').slice(0, -1).join(' ')} Hoops Pod`,
-          handle: `@${ut.short.toLowerCase()}HoopsPod`,
+          handle: `@${ut.short.toLowerCase()}hoopspod`,
           tag: 'BUZZ',
           body: 'Opening night is here. New front office, same seats. Show us something.',
           unread: true
@@ -174,7 +174,7 @@
       year: GM.data.FIRST_YEAR,
       category: 'board',
       title: 'Board expectations posted',
-      body: `${ut.name} wants a professional operation: wage discipline, chemistry, and a competitive record.`
+      body: `The ${ut.name} want a professional operation: wage discipline, chemistry and a winning record.`
     });
     return initialState;
   }

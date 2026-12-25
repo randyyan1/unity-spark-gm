@@ -88,7 +88,7 @@
       club.innerHTML = `
         <span class="club-ghost" aria-hidden="true">${team.short}</span>
         <button class="club-mark" onclick="GM.actions.openTeamPage('${team.id}')" aria-label="Open ${team.name}">${team.short}</button>
-        <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">Season ${state.season}, day ${state.dayOfYear}</span></div>
+        <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">${GM.core.seasonName()}, day ${state.dayOfYear}</span></div>
         <button class="club-pick" onclick="GM.ui.openClubPicker()" aria-label="${team.name}, change club">${team.name}${ARROW('m8 10 4 4 4-4')}</button>
       `;
     }
@@ -115,7 +115,7 @@
     const header = document.getElementById('top-header');
     if (!header) return;
     const next = GM.sim.nextUserMatch(state);
-    const games = state.phaseIndex === 6 ? `Season ${state.season} is over`
+    const games = state.phaseIndex === 6 ? `${GM.core.seasonName()} is over`
       : state.phaseIndex === 5 && state.playoffs ? (next ? next.label : state.playoffs.name)
         : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 

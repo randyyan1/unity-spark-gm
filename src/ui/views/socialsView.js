@@ -10,7 +10,7 @@
   function socialFeed(state) {
     const filter = state.ui.socialFilter || 'all';
     const items = state.socials.filter(s => filter === 'all' || s.type === filter);
-    return `<div class="feed">${items.map(s => `
+    const html = `<div class="feed">${items.map(s => `
       <article class="post ${s.unread ? 'unread' : ''}">
         <span class="post-mark">${(s.author || '?').replace('@', '').slice(0, 1)}</span>
         <div>
@@ -19,13 +19,16 @@
           <p>${s.body}</p>
         </div>
       </article>`).join('') || GM.ui.empty('Nothing here yet.')}</div>`;
+    // Every post shows in full here, so seeing the page counts as reading it.
+    items.forEach(s => { s.unread = false; });
+    return html;
   }
 
   GM.views.socials = function viewSocials() {
     const state = GM.core.getState();
-    const { page, tabBar, button } = GM.ui;
+    const { page, tabBar } = GM.ui;
     return page('Socials & Mail', 'What the owner, the media and the fans are saying.',
-      button('Mark All Read', 'GM.actions.markAllSocialsRead()') + tabBar(state.ui.socialFilter || 'all', FILTERS, id => `GM.actions.setSocialFilter('${id}')`),
+      tabBar(state.ui.socialFilter || 'all', FILTERS, id => `GM.actions.setSocialFilter('${id}')`),
       socialFeed(state));
   };
 

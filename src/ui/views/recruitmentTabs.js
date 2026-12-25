@@ -118,7 +118,7 @@
   }
 
   function leagueMovesTab(state) {
-    return GM.ui.card('League moves', state.leagueNews.map(n => GM.ui.row(n.text, `<small>Season ${n.season}, day ${n.day}</small>`)).join('') || GM.ui.empty('No trades between other clubs yet.'));
+    return GM.ui.card('League moves', state.leagueNews.map(n => GM.ui.row(n.text, `<small>${GM.core.seasonName(n.season)}, day ${n.day}</small>`)).join('') || GM.ui.empty('No trades between other clubs yet.'));
   }
 
   function tradeWindowNote(state) {

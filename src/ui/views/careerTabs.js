@@ -58,17 +58,17 @@
     const { card, table, empty } = GM.ui;
     const bySeason = {};
     state.awards.forEach(a => { (bySeason[a.season] = bySeason[a.season] || []).push(a); });
-    return Object.keys(bySeason).sort((a, b) => b - a).slice(0, 5).map(s => card(`Season ${s}`, table(['Award', 'Winner', 'Club', ''], bySeason[s].map(a => [`<b>${a.label}</b>`, a.playerId && GM.core.findPlayerById(a.playerId) ? GM.ui.playerCell(GM.core.findPlayerById(a.playerId)) : GM.core.escapeHtml(a.name), a.team, `<span class="text-slate-400">${a.detail}</span>`])))).join('') || card('Awards', empty('The first Player of the Month is named after 14 games.'));
+    return Object.keys(bySeason).sort((a, b) => b - a).slice(0, 5).map(s => card(`${GM.core.seasonName(Number(s))} season`, table(['Award', 'Winner', 'Club', ''], bySeason[s].map(a => [`<b>${a.label}</b>`, a.playerId && GM.core.findPlayerById(a.playerId) ? GM.ui.playerCell(GM.core.findPlayerById(a.playerId)) : GM.core.escapeHtml(a.name), a.team, `<span class="text-slate-400">${a.detail}</span>`])))).join('') || card('Awards', empty('The first Player of the Month is named after 14 games.'));
   }
 
   function historyTab(state) {
     const { card, table, row, empty } = GM.ui;
     const records = Object.values(state.records);
     return `
-      ${card('Your seasons', table(['Season', 'Club', 'Record', 'Champion', 'MVP'], state.seasonHistory.map(h => [h.season, h.team, `${h.w}-${h.l}`, h.champion, h.mvp]), 'Finish a season to start your history.'))}
+      ${card('Your seasons', table(['Season', 'Club', 'Record', 'Champion', 'MVP'], state.seasonHistory.map(h => [GM.core.seasonName(h.season), h.team, `${h.w}-${h.l}`, h.champion, h.mvp]), 'A season is added here when the next one starts.'))}
       <div class="split">
-        ${card('League records', records.map(r => row(`${r.label} <b class="fig">${r.value}</b>`, `${r.holder}, season ${r.season}`)).join('') || empty('Records start after the first regular season.'))}
-        ${card('Hall of Fame', state.hallOfFame.map(h => row(`<b>${h.name}</b>`, `${h.team}, season ${h.season}`)).join('') || empty('Empty for now.'))}
+        ${card('League records', records.map(r => row(`${r.label} <b class="fig">${r.value}</b>`, `${r.holder}, ${GM.core.seasonName(r.season)}`)).join('') || empty('Records start after the first regular season.'))}
+        ${card('Hall of Fame', state.hallOfFame.map(h => row(`<b>${h.name}</b>`, `${h.team}, ${GM.core.seasonName(h.season)}`)).join('') || empty('Empty for now.'))}
       </div>
     `;
   }

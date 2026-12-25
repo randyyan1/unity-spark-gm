@@ -77,13 +77,6 @@
     GM.ui.renderAll();
   }
 
-  function markAllSocialsRead() {
-    const state = GM.core.getState();
-    state.socials.forEach(x => { x.unread = false; });
-    GM.core.saveState();
-    GM.ui.renderAll();
-  }
-
   function setSquadTab(tab) {
     const state = GM.core.getState();
     state.ui.squadTab = tab;
@@ -322,7 +315,6 @@
     advanceDay,
     startNextSeason,
     setSocialFilter,
-    markAllSocialsRead,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,

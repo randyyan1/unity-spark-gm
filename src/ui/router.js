@@ -12,9 +12,6 @@
     }
     ['inter', 'barlow'].forEach(f => document.body.classList.toggle(`font-${f}`, state.ui.font === f));
 
-    GM.ui.renderSidebar();
-    GM.ui.renderTopHeader();
-
     const main = document.getElementById('main-content');
     if (!main) return;
     GM.ui.applyTheme();
@@ -24,6 +21,9 @@
     const top = main.scrollTop;
     main.dataset.view = state.ui.view;
     main.innerHTML = viewFn ? viewFn() : '';
+    // After the page, because opening the inbox or the feed changes the unread counts.
+    GM.ui.renderSidebar();
+    GM.ui.renderTopHeader();
 
     if (state.job?.status === 'fired') {
       const openings = state.teams.filter(t => t.id !== state.userTeamId).slice(0, 3);

@@ -83,7 +83,7 @@
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label, name: p.name, playerId: p.id, team: team?.short || '', detail: detail || '' });
     if (state.awards.length > 120) state.awards.length = 120;
     p.honours = p.honours || [];
-    p.honours.unshift(`${label}, season ${state.season}`);
+    p.honours.unshift(`${label}, ${GM.core.seasonName()}`);
     p.morale = GM.core.clamp((p.morale || 75) + 3, 1, 100);
     if (p.teamId === state.userTeamId) {
       GM.core.pushInbox({ category: 'awards', title: `${p.name}: ${label}`, body: detail || `${p.name} was recognised by the league.`, entityType: 'player', entityId: p.id });
@@ -134,7 +134,7 @@
     const isUser = boss.id === state.userTeamId;
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label: 'Executive of the Year', name: isUser ? state.manager.name : boss.gm.name, playerId: null, team: boss.short, detail: `${boss.w}-${boss.l}` });
     if (isUser) {
-      state.manager.honours.unshift(`Executive of the Year, season ${state.season}`);
+      state.manager.honours.unshift(`Executive of the Year, ${GM.core.seasonName()}`);
       state.manager.reputation = GM.core.clamp(state.manager.reputation + 6, 1, 99);
     }
     state.awardedSeason = state.season;
@@ -180,7 +180,7 @@
     if (champ === state.userTeamId) {
       state.manager.record.titles += 1;
       state.manager.reputation = GM.core.clamp(state.manager.reputation + 12, 1, 99);
-      state.manager.honours.unshift(`League champion, season ${state.season}`);
+      state.manager.honours.unshift(`League champion, ${GM.core.seasonName()}`);
     }
   }
 
