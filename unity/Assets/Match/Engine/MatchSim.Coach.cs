@@ -128,8 +128,9 @@ namespace Bm.Match
             if (late) return close && rng.Chance(Margin(s.Index) < 0 ? 0.45f : 0.12f);
             // Two stay in hand for the last few minutes.
             if (s.Timeouts <= (Q < 4 ? 2 : 1)) return false;
-            int run = Sides[1 - s.Index].Run;
-            if (run >= 5) return rng.Chance(0.45f + (run - 5) * 0.15f + (s.Spec.coach - 75) * 0.008f);
+            // Early on it takes a real run to stop the game.
+            int run = Sides[1 - s.Index].Run, enough = Q < 4 ? 8 : 5;
+            if (run >= enough) return rng.Chance(0.45f + (run - enough) * 0.15f + (s.Spec.coach - 75) * 0.008f);
             return s.Five.Average(a => a.Energy) < 74 && rng.Chance(0.14f);
         }
 
