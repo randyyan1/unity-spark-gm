@@ -11,8 +11,16 @@
     else arr.push(playerId);
   }
 
+  function salarySum(ids) {
+    const state = GM.core.getState();
+    return ids.reduce((sum, id) => {
+      const p = state.players.find(x => x.id === id);
+      return sum + (p?.salary || 0);
+    }, 0);
+  }
+
   function executeTrade() {
-    const { getState, getUserTeam, getTeam, saveState } = GM.core;
+    const { getState, getUserTeam, getTeam, getTeamPayroll, saveState, pushInbox } = GM.core;
     const state = getState();
     const ut = getUserTeam();
     const partner = getTeam(state.trade.partnerId);
@@ -24,14 +32,38 @@
       return { ok: false, message: 'Select at least one player on both sides.' };
     }
 
+    const outSal = salarySum(state.trade.outIds);
+    const inSal = salarySum(state.trade.inIds);
+    const nextPayroll = getTeamPayroll(ut.id) - outSal + inSal;
+    const budget = ut.finances?.wageBudget || 999;
+    if (nextPayroll > budget + 0.05) {
+      return { ok: false, message: `Trade would put payroll at $${nextPayroll.toFixed(1)}M, over the $${budget}M wage budget.` };
+    }
+
     state.trade.outIds.forEach(id => {
       const p = state.players.find(x => x.id === id);
-      if (p) p.teamId = partner.id;
+      if (p) {
+        p.teamId = partner.id;
+        p.morale = Math.max(50, (p.morale || 75) - 4);
+      }
     });
     state.trade.inIds.forEach(id => {
       const p = state.players.find(x => x.id === id);
-      if (p) p.teamId = ut.id;
+      if (p) {
+        p.teamId = ut.id;
+        p.scouted = true;
+        p.scoutKnowledge = 100;
+        p.morale = Math.min(99, (p.morale || 75) + 2);
+      }
     });
+
+    if (pushInbox) {
+      pushInbox({
+        category: 'offer',
+        title: `Trade completed with ${partner.short}`,
+        body: `${ut.name} sent ${state.trade.outIds.length} player(s) and received ${state.trade.inIds.length}. Payroll is now $${Math.round(nextPayroll)}M.`
+      });
+    }
 
     state.trade.outIds = [];
     state.trade.inIds = [];

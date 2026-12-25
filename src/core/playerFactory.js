@@ -39,7 +39,7 @@
     const pa = clamp(overall + Math.round(Math.random() * 12), overall, 99);
     const heightCm = sampleHeightCm(pos);
 
-    return {
+    const player = {
       id: nextId(),
       name: randName(),
       pos,
@@ -51,6 +51,10 @@
       salary: Number((Math.max(2, (overall - 62) * 1.15 + Math.random() * 4)).toFixed(1)),
       targetMpg: league === 'NBA' ? clamp(Math.round((overall - 52) * 0.9), 8, 36) : 22,
       morale: 76,
+      form: 74,
+      fitness: 92,
+      contractYears: isProspect ? 0 : 1 + Math.floor(Math.random() * 3),
+      scoutKnowledge: isProspect ? 0 : 100,
       buckets,
       overall,
       pa,
@@ -73,6 +77,10 @@
       reb: 0,
       ast: 0
     };
+    if (GM.neural && typeof GM.neural.shapePlayer === 'function') {
+      GM.neural.shapePlayer(player, { baseOvr });
+    }
+    return player;
   }
 
   Object.assign(GM.core, {

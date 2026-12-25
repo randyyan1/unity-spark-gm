@@ -1,12 +1,56 @@
 'use strict';
 
 const path = require('path');
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const fs = require('fs');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
 
 let mainWindow = null;
+
+function bmExportDir() {
+  return path.join(app.getPath('userData'), 'exports');
+}
+
+function bmExportPath() {
+  return path.join(bmExportDir(), 'bm-signals.json');
+}
+
+function readOptionalStudyForgeSignals() {
+  const candidates = [
+    path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'),
+    path.join(__dirname, '..', 'data', 'study-forge-signals.json')
+  ];
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+      }
+    } catch (err) {
+      /* optional import: ignore unreadable files */
+    }
+  }
+  return null;
+}
+
+function registerBridgeIpc() {
+  ipcMain.on('bm-read-sf-signals', (event) => {
+    event.returnValue = readOptionalStudyForgeSignals();
+  });
+  ipcMain.on('bm-write-signals', (event, payload) => {
+    try {
+      fs.mkdirSync(bmExportDir(), { recursive: true });
+      fs.writeFileSync(bmExportPath(), JSON.stringify(payload, null, 2));
+      event.returnValue = { ok: true, path: bmExportPath() };
+    } catch (err) {
+      event.returnValue = { ok: false, error: String(err) };
+    }
+  });
+  ipcMain.on('bm-signal-export-path', (event) => {
+    event.returnValue = bmExportPath();
+  });
+}
 
 function buildAppMenu() {
   if (!isMac) {
@@ -134,10 +178,20 @@ function createWindow() {
               var titleRendered = !!(main && main.innerText.includes('Front Office'));
               var navCount = document.querySelectorAll('#nav-container button').length;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
+              var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
+              var interview = window.GM && GM.neural ? GM.neural.interviewChoices().length : 0;
+              var fan = window.GM && GM.neural ? GM.neural.composeSocial('fan', { star: GM.core.getState().players[0] }) : '';
+              var bridge = window.GM && GM.bridge ? GM.bridge.status() : null;
               if (window.GM && GM.actions) {
+                GM.actions.setNav('inbox');
+                GM.actions.setNav('calendar');
+                GM.actions.setNav('tactics');
+                GM.actions.openPressConference();
+                GM.actions.closeModal();
                 GM.actions.advanceDay();
               }
               var dayAfterAdvance = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
+              var exportPayload = window.GM && GM.bridge ? GM.bridge.exportSignals() : null;
               if (window.GM && GM.actions) {
                 GM.actions.resetCareerConfirm();
               }
@@ -147,7 +201,12 @@ function createWindow() {
                 navCount: navCount,
                 tailwindLoaded: bodyBg,
                 dayBefore: dayBefore,
-                dayAfterAdvance: dayAfterAdvance
+                dayAfterAdvance: dayAfterAdvance,
+                neuralTagged: neuralTagged,
+                interview: interview,
+                fan: fan,
+                bridge: bridge,
+                exportAvg: exportPayload && exportPayload.roster
               };
             })();
           `);
@@ -156,8 +215,12 @@ function createWindow() {
           const passed =
             payload.desktopApi === true &&
             payload.titleRendered === true &&
-            payload.navCount === 10 &&
+            payload.navCount === 12 &&
             payload.dayAfterAdvance === 2 &&
+            payload.neuralTagged > 0 &&
+            payload.interview >= 2 &&
+            !!payload.fan &&
+            payload.bridge && payload.bridge.present === true &&
             payload.errors.length === 0;
 
           console.log(`SMOKE_RESULT:${JSON.stringify(payload)}`);
@@ -196,6 +259,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    registerBridgeIpc();
     buildAppMenu();
     createWindow();
 

@@ -57,6 +57,11 @@
   const OFFENSE_SETS = ['5-Out Pace', 'Motion 2K', 'Horns Flare', 'Triangle Split', 'Pick & Roll Spread'];
   const DEF_SHELLS = ['Drop Coverage', 'Switch Everything', 'Ice Side P&R', '2-3 Zone', 'Full-Court Press'];
 
+  const CRASH_BOARDS = ['Get Back', 'Balanced', 'Crash'];
+  const THREE_VOLUME = ['Low', 'Balanced', 'High'];
+  const DEF_INTENSITY = ['Conservative', 'Balanced', 'Aggressive'];
+  const INBOX_CATEGORIES = ['result', 'injury', 'board', 'offer', 'scout', 'contract', 'finance'];
+
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,
     BADGE_CATALOG,
@@ -67,6 +72,10 @@
     OWNER_ARCHETYPES,
     ARCHETYPES,
     OFFENSE_SETS,
-    DEF_SHELLS
+    DEF_SHELLS,
+    CRASH_BOARDS,
+    THREE_VOLUME,
+    DEF_INTENSITY,
+    INBOX_CATEGORIES
   });
 })(window.GM = window.GM || {});
