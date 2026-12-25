@@ -42,7 +42,8 @@ namespace Bm.Match
         public bool AtBreak { get; private set; }
         public bool Over { get; private set; }
         public float Fade;                  // 1 is black: dips between scenes
-        string highlight = "";
+        string replayName = "";
+        int moments;                        // how many have been shown
         float replayFrom = -1, replayTo, replayT, replayAt = -99, lastReplay = -99, keyUntil = -1, hudAt, stateAt = -9, squeakAt;
         int replayAngle, lastScore, lastPhase = -1;
         Agent replayHero;
@@ -107,17 +108,18 @@ namespace Bm.Match
         {
             float from = Play;
             int trip = Sim.Trip;
-            string was = Sim.Highlight;
+            bool clutch = Sim.Highlight == "Clutch time";
             for (int i = 0; i < 1200; i++)
             {
                 if (Sim.Phase == Phase.Break || Sim.Phase == Phase.Over) { Play = Tape.End; keyUntil = Tape.End; Cut(); return; }
                 StepSim();
-                if (Sim.Trip != trip) { trip = Sim.Trip; was = ""; }
-                if (Sim.Highlight != "" && Sim.Highlight != was && Sim.Time > from + 1)
+                if (Sim.Trip != trip) { trip = Sim.Trip; clutch = false; }
+                bool close = Sim.Highlight == "Clutch time" && !clutch;
+                if ((close || Sim.Moments != moments) && Sim.Time > from + 1)
                 {
                     float at = Sim.Time;
                     Play = Math.Max(from, Math.Max(Tape.Start + 0.05f, at - 5.5f));
-                    keyUntil = at + (Sim.Highlight == "Clutch time" ? 14 : 2.6f);
+                    keyUntil = at + (close ? 14 : 2.6f);
                     Cut();
                     return;
                 }
@@ -198,15 +200,18 @@ namespace Bm.Match
                 squeakAt = Play + 0.35f + (Play * 7919 % 1) * 1.1f;
                 Sounds.Add(Sound.Squeak);
             }
-            if (f.Highlight != highlight)
+            if (f.Moments != moments)
             {
-                highlight = f.Highlight;
-                if (highlight != "" && highlight != "Tip-off" && highlight != "Clutch time") { replayAt = Play; replayHero = f.Hero; Camera.Shake = highlight == "Poster" || highlight == "Dunk" ? 1 : 0; }
+                moments = f.Moments;
+                replayAt = Play;
+                replayName = f.Moment;
+                replayHero = f.Hero;
+                Camera.Shake = replayName == "Poster" || replayName == "Dunk" ? 1 : 0;
             }
-            bool special = highlight == "Poster" || highlight == "Ankle breaker" || highlight == "Buzzer beater";
+            bool special = replayName == "Poster" || replayName == "Ankle breaker" || replayName == "Buzzer beater";
             if (Replays && Speed <= 2 && Started && replayAt > 0 && Play > replayAt + 1.5f)
             {
-                if (f.Phase != Phase.FreeThrows && (Play - lastReplay > (special ? 15 : 75) || KeyMoments) && replayAt - 2.4f > Tape.Start)
+                if (f.Phase != Phase.FreeThrows && (Play - lastReplay > (special ? 40 : 75) || KeyMoments) && replayAt - 2.4f > Tape.Start)
                 {
                     InReplay = true;
                     lastReplay = Play;
@@ -214,7 +219,7 @@ namespace Bm.Match
                     replayTo = replayAt + 0.9f;
                     replayAngle = (int)(replayAt * 10) % 3;
                     Cut();
-                    Outbox.Enqueue(new Json().Open().Add("type", "replay").Add("on", true).Add("text", highlight).Close().ToString());
+                    Outbox.Enqueue(new Json().Open().Add("type", "replay").Add("on", true).Add("text", replayName).Close().ToString());
                 }
                 replayAt = -99;
             }
@@ -259,7 +264,7 @@ namespace Bm.Match
             switch (e.type)
             {
                 case "score":
-                    bool big = highlight == "Dunk" || highlight == "Poster" || e.pts == 3 || ClutchFrame;
+                    bool big = e.text.Contains("throws it down") || e.pts == 3 || ClutchFrame;
                     Excitement = side == 0 ? Math.Min(1.05f, Excitement + (big ? 0.5f : 0.2f)) : Math.Max(0.08f, Excitement - 0.1f);
                     Sounds.Add(side == 0 ? Sound.Cheer : Sound.Groan);
                     if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
@@ -399,6 +404,7 @@ namespace Bm.Match
             lastScore = Sim.Sides[0].Score + Sim.Sides[1].Score;
             news.Clear();
             badges.Clear();
+            moments = Sim.Moments;
             replayAt = -99;
             Cut();
             Stop();

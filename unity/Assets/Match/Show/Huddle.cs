@@ -173,6 +173,8 @@ namespace Bm.Match
                 into.Add(p.Who);
             }
             var c = coach.Walk;
+            // Held here, because on the way in the sideline still has its own idea of where the coach belongs.
+            c.Goal = Centre + (beat == Beat.Break ? new Vector2(Centre.X < 0 ? -0.4f : 0.4f, -0.6f) : new Vector2(0, -0.55f));
             if (beat == Beat.Talk && clock > coachMove)
             {
                 // Works round the group, player by player, with the odd look at the board.
@@ -211,7 +213,8 @@ namespace Bm.Match
             }
             if (beat == Beat.Break)
             {
-                eye.Set(new Vector3(Centre.X + s * 0.8f, 0.5f, Centre.Y - 2.3f), mid + new Vector3(0, 0.75f, 0.5f), 58, shot != 9);
+                // From the open corner of the ring, with the coach stepping to the other side of it.
+                eye.Set(new Vector3(Centre.X + s * 2.0f, 0.6f, Centre.Y - 1.75f), mid + new Vector3(0, 0.5f, 0.35f), 58, shot != 9);
                 shot = 9;
                 return;
             }
