@@ -407,7 +407,7 @@
       seatBase: box(1.02, 0.36, 0.5),
       towel: box(0.42, 0.07, 0.3),
       towelBand: box(0.43, 0.072, 0.05),
-      shoe: box(0.12, 0.1, 0.3),
+      shoe: keep(new T.CapsuleGeometry(0.055, 0.2, 4, 10)),
       sole: box(0.125, 0.03, 0.31),
       strip: box(1.0, 0.025, 0.025),
       plate: keep(new T.PlaneGeometry(1.0, 0.25)),
@@ -460,7 +460,7 @@
       tb.rotation.y = t.rotation.y;
       // Shoes under the seat, toes out.
       [-0.1, 0.1].forEach(dx => {
-        add(geo.shoe, shoe, dx - 0.18, 0.05, 0.42);
+        add(geo.shoe, shoe, dx - 0.18, 0.06, 0.42).rotation.x = Math.PI / 2;
         add(geo.sole, sole, dx - 0.18, 0.015, 0.42);
       });
       scene.add(g);

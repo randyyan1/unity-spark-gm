@@ -125,6 +125,8 @@ button.front-tile:hover, button.front-tile:focus-visible { transform: translateY
 .coach-stage { height: 100%; }
 .coach-stage .portrait { left: 50%; width: auto; height: min(78%, 620px); transform: translateX(-50%); }
 .has-locker .front-coach .coach-stage { filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.55)); }
+/* The coach is lit in his own studio, so the carpet gets a soft shadow under his feet by hand. */
+.has-locker .front-coach::before { content: ''; position: absolute; left: 50%; bottom: 14px; width: min(300px, 46%); height: 46px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0)); pointer-events: none; }
 .nameplate { position: absolute; left: 28px; bottom: clamp(18px, 3.4vh, 32px); display: grid; gap: 3px; pointer-events: none; }
 .nameplate small { font: 600 12px/1.2 var(--copy); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
 .nameplate b { font: italic 800 clamp(30px, 4.6vh, 44px)/0.95 var(--display); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
