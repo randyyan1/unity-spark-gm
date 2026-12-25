@@ -901,8 +901,8 @@ button.person small { font-weight: 400; }
 .shelf.six { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
 .table .acts.start { justify-content: flex-start; }
 .table .moved { white-space: nowrap; }
-.shelf > div { display: grid; justify-items: center; align-content: start; gap: 9px; }
-.shelf .pcard { width: 100%; }
+.shelf > div { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 9px; }
+.shelf .pcard { width: 100%; align-content: end; }
 .shelf:has(> :nth-child(-n + 5):last-child) { grid-template-columns: repeat(auto-fill, 168px); }
 
 .lottery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

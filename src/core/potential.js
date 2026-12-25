@@ -66,6 +66,7 @@
   function read(state, p) {
     const known = knowledge(state, p) / 100;
     const { POTENTIAL_CLASSES, POTENTIAL_ACCURACY } = GM.data;
+    const STARTER = classIndex(81);
     const seen = hype(p);
     // Nobody has heard of an overseas player until a scout has been to a game.
     const unheard = !isLeague(p) && p.league !== 'DRAFT' && known < 0.2;
@@ -95,7 +96,8 @@
       range,
       mid,
       gap,
-      bloomer: level >= 3 && gap >= BLOOMER_GAP && POTENTIAL_CLASSES.indexOf(cls) <= classIndex(81)
+      // Nobody expected a starter, and that is what this player can become, or better.
+      bloomer: level >= 3 && gap >= BLOOMER_GAP && classIndex(seen) > STARTER && POTENTIAL_CLASSES.indexOf(cls) <= STARTER
     };
   }
 
