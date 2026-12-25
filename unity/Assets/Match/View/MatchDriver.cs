@@ -46,7 +46,6 @@ namespace Bm.Match.View
             eye.farClipPlane = 120;
             eye.allowHDR = false;
             eye.allowMSAA = true;
-            eye.useOcclusionCulling = false;
             bodies = new BodyData(Resources.Load<TextAsset>("bodies").bytes);
             motion = new MotionLibrary(Resources.Load<TextAsset>("motion").bytes, bodies.Skeleton);
             letters = new Letters(Resources.Load<TextAsset>("letters").bytes);
@@ -123,7 +122,6 @@ namespace Bm.Match.View
         }
 
 #if UNITY_EDITOR
-        string talk = "";
         void OnGUI()
         {
             if (show == null) return;
