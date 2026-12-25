@@ -30,18 +30,17 @@
     const { table, playerCell, button, meter, tag, ovr } = GM.ui;
     const { formatHeight } = GM.core;
     return table(['Scout view', 'Player', 'Age', 'Height', 'Style', 'Potential', 'Scouted', ''], list.map(p => {
-      const known = Math.round(p.scoutKnowledge || 0);
+      const known = Math.floor(GM.potential.knowledge(state, p));
       const scout = state.scouts.find(s => s.targetId === p.id);
       const take = p.league === 'DRAFT' && GM.draftClass?.scoutTake ? GM.draftClass.scoutTake(state, p) : '';
-      const potential = (GM.sim.scoutingViewLabel(p).match(/PA (.+)/) || [])[1];
       return [
         ovr(GM.ui.knownRating(p)),
         playerCell(p, `${p.pos}, ${showLeague ? p.league : p.nationality}`),
         Math.floor(p.age),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
         p.archetype,
-        `${potential ? GM.ui.attr(potential) : '<span class="text-slate-400">Unknown</span>'}${take ? `<small class="under" title="${take}">${take}</small>` : ''}`,
-        `${known}%${meter(known)}`,
+        `${GM.ui.potential(p)}${take ? `<small class="under" title="${take}">${take}</small>` : ''}`,
+        `${known}%${meter(known, 'known')}`,
         `<div class="acts">${scout ? tag(`${scout.name} watching`, 'info') : known >= 100 ? '' : button('Send a scout', `GM.actions.sendScoutTo('${p.id}')`)}${p.league === 'DRAFT' ? button('Interview', `GM.actions.openProspectInterview('${p.id}')`) : ''}${button(state.shortlist.includes(p.id) ? 'Remove' : 'Shortlist', `GM.actions.toggleShortlist('${p.id}')`)}</div>`
       ];
     }));
@@ -60,12 +59,12 @@
       ])}
       <div class="split thirds">
         ${state.scouts.map(sc => {
-          const target = targets.find(p => p.id === sc.targetId);
-          const progress = target ? Math.round(target.scoutKnowledge || 0) : 0;
+          const target = sc.targetId && GM.core.findPlayerById(sc.targetId);
+          const progress = target ? Math.floor(GM.potential.knowledge(state, target)) : 0;
           return card(sc.name, `
-            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>No assignment</b><small>Pick a player for ${sc.name.split(' ')[0]} to watch.</small></div></div>`}
-            ${meter(progress)}
-            ${select([['', 'Assign a prospect'], ...targets.map(p => [p.id, `${p.name} (${p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
+            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>No assignment</b><small>Pick a player for ${sc.name.split(' ')[0]} to watch.</small></div></div>`}
+            ${meter(progress, 'known')}
+            ${select([['', 'Assign a prospect'], ...(target && !targets.includes(target) ? [target] : []).concat(targets).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
           `, `<span>${sc.region}, ${sc.accuracy}% accurate</span>`);
         }).join('')}
       </div>

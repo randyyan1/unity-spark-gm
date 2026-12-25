@@ -54,13 +54,14 @@
       p.post = null;
       p.fitness = 92;
       p.form = 74;
-      if (p.age < p.peakAge && p.overall < p.pa) {
+      const cap = GM.potential.trainingCap(p);
+      if (p.age < p.peakAge && p.overall < cap) {
         const delta = GM.newgen.yearlyGrowth(p);
         if (delta > 0) {
           bucketKeys.forEach(k => {
             p.buckets[k] = clamp((p.buckets[k] || 70) + delta, 40, 99);
           });
-          p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, p.pa);
+          p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, cap);
         }
         p.lastDelta = delta;
       } else if (p.age > p.peakAge + 3 || p.age >= 32) {

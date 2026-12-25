@@ -66,7 +66,7 @@
   }
 
   function squadWatch(players) {
-    const { chipPlayer, tag, row } = GM.ui;
+    const { tag, row } = GM.ui;
     const items = [];
     players.forEach(p => {
       const heat = GM.core.takeoverOf(p);
@@ -76,7 +76,7 @@
       else if (p.morale < 58) items.push([p, GM.ui.moodTag(p)]);
       else if (p.fitness < 66) items.push([p, tag(`Fitness ${Math.round(p.fitness)}`, 'warn')]);
     });
-    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(`<div class="person">${GM.ui.face(p)}<div>${chipPlayer(p)}</div></div>`, mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
+    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(GM.ui.playerCell(p), mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
   }
 
   function viewHome() {

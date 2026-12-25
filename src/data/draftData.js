@@ -28,9 +28,11 @@
     { upTo: 99, star: 0.025, starter: 0.12, rotation: 0.24 }
   ];
 
-  // Highest rating each outcome can reach.
+  // Highest rating each outcome can reach. A star is either Franchise (90 or better) or Elite.
+  const FRANCHISE_SHARE = { top: 0.6, upTo: 3, rest: 0.45 };
   const DRAFT_CEILINGS = {
-    star: [89, 97],
+    franchise: [90, 97],
+    elite: [87, 89],
     starter: [82, 88],
     rotation: [75, 80],
     fringe: [66, 74]
@@ -54,5 +56,5 @@
     gone: 'Out of the league'
   };
 
-  Object.assign(GM.data, { DRAFT, DRAFT_OUTCOMES, DRAFT_CEILINGS, DRAFT_STAGES, OUTCOME_LABELS });
+  Object.assign(GM.data, { DRAFT, DRAFT_OUTCOMES, FRANCHISE_SHARE, DRAFT_CEILINGS, DRAFT_STAGES, OUTCOME_LABELS });
 })(window.GM = window.GM || {});
