@@ -1,62 +1,38 @@
 'use strict';
 
 const path = require('path');
-const fs = require('fs');
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { readSignalFile, writeSignalFile } = require('./signalFiles');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
 
 let mainWindow = null;
 
-function bmExportDir() {
-  return path.join(app.getPath('userData'), 'exports');
-}
-
+// Study Forge reads this file. The game never writes anywhere else on its behalf.
 function bmExportPath() {
-  return path.join(bmExportDir(), 'bm-signals.json');
+  return path.join(app.getPath('userData'), 'exports', 'bm-signals.json');
 }
 
-function readOptionalStudyForgeSignals() {
-  // A file placed in imports/ wins. Otherwise use the newest export from the Study Forge desktop
-  // app, whose data folder is named after the package in development and the product when installed.
-  // The bundled defaults are loaded by the page itself, so they are not reported as an import.
-  const exportsFrom = name => path.join(app.getPath('appData'), name, 'exports', 'study-forge-signals.json');
-  const modified = file => {
-    try {
-      return fs.statSync(file).mtimeMs;
-    } catch (err) {
-      return 0;
-    }
-  };
-  const live = ['StudyForge', 'studyforge-desktop'].map(exportsFrom).sort((a, b) => modified(b) - modified(a));
-  for (const file of [path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'), ...live]) {
-    try {
-      if (fs.existsSync(file)) {
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
-      }
-    } catch (err) {
-      /* optional import: ignore unreadable files */
-    }
-  }
-  return null;
+function studyForgeExportPath() {
+  return path.join(app.getPath('appData'), 'StudyForge', 'exports', 'study-forge-signals.json');
 }
 
 function registerBridgeIpc() {
   ipcMain.on('bm-read-sf-signals', (event) => {
-    event.returnValue = readOptionalStudyForgeSignals();
+    event.returnValue = readSignalFile(studyForgeExportPath());
   });
   ipcMain.on('bm-write-signals', (event, payload) => {
+    if (isSmokeTest) {
+      event.returnValue = { ok: true, path: '' };
+      return;
+    }
     try {
-      fs.mkdirSync(bmExportDir(), { recursive: true });
-      fs.writeFileSync(bmExportPath(), JSON.stringify(payload, null, 2));
+      writeSignalFile(bmExportPath(), payload);
       event.returnValue = { ok: true, path: bmExportPath() };
     } catch (err) {
       event.returnValue = { ok: false, error: String(err) };
     }
-  });
-  ipcMain.on('bm-signal-export-path', (event) => {
-    event.returnValue = bmExportPath();
   });
 }
 
@@ -187,7 +163,7 @@ function createWindow() {
               var navCount = document.querySelectorAll('#nav-container button').length;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
-              var interview = window.GM && GM.neural ? GM.neural.interviewChoices().length : 0;
+              var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;
               var fan = window.GM && GM.neural ? GM.neural.composeSocial('fan', { star: GM.core.getState().players[0] }) : '';
               var bridge = window.GM && GM.bridge ? GM.bridge.status() : null;
               if (window.GM && GM.actions) {
@@ -214,7 +190,7 @@ function createWindow() {
                 interview: interview,
                 fan: fan,
                 bridge: bridge,
-                exportAvg: exportPayload && exportPayload.roster
+                exportSchema: exportPayload && exportPayload.schema
               };
             })();
           `);
@@ -229,6 +205,7 @@ function createWindow() {
             payload.interview >= 2 &&
             !!payload.fan &&
             payload.bridge && payload.bridge.present === true &&
+            payload.exportSchema === 'bm-signals/2' &&
             payload.errors.length === 0;
 
           console.log(`SMOKE_RESULT:${JSON.stringify(payload)}`);

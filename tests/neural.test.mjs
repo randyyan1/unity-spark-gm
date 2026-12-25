@@ -13,6 +13,7 @@ function loadGame({ store = {}, desktopAPI } = {}) {
   const saved = new Map(Object.entries(store));
   const ctx = vm.createContext({
     console, Math, Date, JSON, desktopAPI,
+    setTimeout: () => 1, clearTimeout: () => {},
     localStorage: {
       getItem: k => (saved.has(k) ? saved.get(k) : null),
       setItem: (k, v) => saved.set(k, v),
@@ -96,12 +97,12 @@ test('generated players keep their talent level and scouts disagree by player', 
 test('the bridge prefers live Study Forge signals and bounds what it accepts', () => {
   const live = loadGame({ desktopAPI: { readStudyForgeSignals: () => signals(1.7) } }).GM;
   assert.equal(live.core.getState().neuralNet.gates[0], 1.7);
-  assert.equal(live.bridge.status().origin, 'runtime-import');
+  assert.equal(live.bridge.status().origin, 'live');
   assert.equal(live.bridge.status().exportedAt, '2026-12-25T00:00:00.000Z');
 
   const wild = loadGame({ desktopAPI: { readStudyForgeSignals: () => signals(500) } }).GM;
   assert.equal(wild.core.getState().neuralNet.gates[0], 2);
 
   const none = loadGame({ desktopAPI: { readStudyForgeSignals: () => null } }).GM;
-  assert.equal(none.bridge.status().origin, 'bundled-defaults');
+  assert.equal(none.bridge.status().origin, 'bundled');
 });
