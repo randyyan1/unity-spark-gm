@@ -599,10 +599,11 @@ button.person small { font-weight: 400; }
 .tactics { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
 .board { position: relative; overflow: hidden; margin: 0 -18px -18px; border-radius: 0 0 var(--r-lg) var(--r-lg); }
 .floor { display: block; width: 100%; }
-.token { position: absolute; display: grid; justify-items: center; width: 132px; transform: translate(-50%, -62%); transition: left 0.35s, top 0.35s; }
+.token { position: absolute; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 160px; transform: translate(-50%, -62%); transition: left 0.35s, top 0.35s; }
 .token-face { position: relative; display: block; width: 74px; height: 66px; overflow: hidden; }
 .token-face .portrait { position: absolute; left: -6%; top: 0; width: 112%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45)); }
 .token-name { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 2px 2px 2px 8px; background: #0b0b0d; color: #fff; font-size: 13.5px; font-weight: 600; white-space: nowrap; border-radius: 9px; }
+.token-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .token-name small { font-size: 13px; font-weight: 500; opacity: 0.75; }
 .token-name .ovr { min-width: 32px; height: 22px; padding: 0 5px; }
 .token-name .ovr b { font-size: 17px; }
@@ -721,6 +722,7 @@ button.person small { font-weight: 400; }
 /* ---- scouting, training, staff, club and league tabs ----------------------- */
 
 .under { display: block; font-size: 13.5px; color: var(--dim); }
+@media (max-width: 1240px) { td .under { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; min-width: 150px; overflow: hidden; } }
 .fig { font: 600 15px/1 var(--copy) !important; font-variant-numeric: tabular-nums; }
 .rank { display: inline-block; width: 22px; color: var(--dim); }
 .person > div > b { display: block; font-weight: 600; }

@@ -40,7 +40,7 @@
         Math.floor(p.age),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
         p.archetype,
-        `${potential ? GM.ui.attr(potential) : '<span class="text-slate-400">Unknown</span>'}${take ? `<small class="under">${take}</small>` : ''}`,
+        `${potential ? GM.ui.attr(potential) : '<span class="text-slate-400">Unknown</span>'}${take ? `<small class="under" title="${take}">${take}</small>` : ''}`,
         `${known}%${meter(known)}`,
         `<div class="acts">${scout ? tag(`${scout.name} watching`, 'info') : known >= 100 ? '' : button('Send a scout', `GM.actions.sendScoutTo('${p.id}')`)}${p.league === 'DRAFT' ? button('Interview', `GM.actions.openProspectInterview('${p.id}')`) : ''}${button(state.shortlist.includes(p.id) ? 'Remove' : 'Shortlist', `GM.actions.toggleShortlist('${p.id}')`)}</div>`
       ];
