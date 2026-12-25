@@ -200,6 +200,27 @@
     return result;
   }
 
+  function connectGithubLink() {
+    const field = id => document.getElementById(id).value;
+    return GM.githubLink.connect(field('github-link-repo'), field('github-link-token')).then(result => {
+      if (result.ok) GM.ui.renderAll();
+      GM.ui.showToast(result.message);
+    });
+  }
+
+  function disconnectGithubLink() {
+    GM.githubLink.disconnect();
+    GM.ui.renderAll();
+    GM.ui.showToast('Disconnected. You can also delete the token on GitHub.');
+  }
+
+  function syncGithubLink() {
+    return GM.githubLink.sync({ force: true }).then(ok => {
+      GM.ui.renderAll();
+      GM.ui.showToast(ok ? 'Synced with GitHub.' : GM.githubLink.status().error);
+    });
+  }
+
   function exportLinkFile() {
     const blob = new Blob([JSON.stringify(GM.bridge.collectExport())], { type: 'application/json' });
     const link = document.createElement('a');
@@ -330,6 +351,9 @@
     setTradePartner,
     toggleTradePick,
     executeTrade,
+    connectGithubLink,
+    disconnectGithubLink,
+    syncGithubLink,
     exportLinkFile,
     importLinkFile,
     finishLiveMatch,

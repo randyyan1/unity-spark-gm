@@ -3,13 +3,37 @@
 
   GM.views = GM.views || {};
 
+  function githubRow() {
+    const cloud = GM.githubLink.status();
+    const button = 'px-3 py-2 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-white';
+    if (cloud.connected) {
+      const line = cloud.error || (cloud.syncedAt ? `Last synced ${new Date(cloud.syncedAt).toLocaleString()}.` : 'Waiting for the first sync.');
+      return `
+          <div class="w-full flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="text-slate-300">Through GitHub: ${cloud.repo}. ${line}</div>
+            <div class="flex flex-wrap gap-2 font-semibold">
+              <button onclick="GM.actions.syncGithubLink()" class="${button}">Sync now</button>
+              <button onclick="GM.actions.disconnectGithubLink()" class="${button}">Disconnect</button>
+            </div>
+          </div>`;
+    }
+    const input = 'px-3 py-2 rounded-xl bg-obs-card border border-obs-border text-white';
+    return `
+          <div class="w-full flex flex-wrap items-center gap-2 text-xs">
+            <div class="w-full text-slate-300">Connect through GitHub with the same private repository and token as in Study Forge. The token stays on this computer.</div>
+            <input id="github-link-repo" aria-label="Private repository" placeholder="owner/repository" autocomplete="off" spellcheck="false" class="${input}" />
+            <input id="github-link-token" aria-label="GitHub token" type="password" placeholder="github_pat_…" autocomplete="off" class="${input}" />
+            <button onclick="GM.actions.connectGithubLink()" class="${button} font-semibold">Connect</button>
+          </div>`;
+  }
+
   function linkCard() {
     const link = GM.bridge.status();
     const human = GM.bridge.humanModel();
     const when = link.exportedAt ? new Date(link.exportedAt).toLocaleDateString() : '';
     const line = link.origin === 'live' ? `Connected. Study Forge last shared data on ${when}.`
-      : link.origin === 'imported' ? `Using the file you loaded from ${when}.`
-        : 'Not connected yet. Open Study Forge on this computer, or load its link file.';
+      : link.origin === 'imported' ? `Using Study Forge data from ${when}.`
+        : 'Not connected yet. Open Study Forge on this computer, connect through GitHub, or load its link file.';
     return `
         <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -20,7 +44,7 @@
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
             <button onclick="GM.actions.exportLinkFile()" class="px-3 py-2 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-white">Save file for Study Forge</button>
             <label class="px-3 py-2 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-white cursor-pointer">Load Study Forge file<input type="file" accept="application/json,.json" class="hidden" onchange="GM.actions.importLinkFile(this)" /></label>
-          </div>
+          </div>${githubRow()}
         </div>`;
   }
 
