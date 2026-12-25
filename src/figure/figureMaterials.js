@@ -131,6 +131,13 @@
         // Oilier and drier patches, so the shine breaks up instead of covering him like a glaze.
         roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.16, 0.4, 0.88);`,
       normal: `
+        // Creases and hollows (the armpit, under the collarbone, round the nose and lips) catch less light. With no
+        // shadow in them the body reads as one smooth lump of clay, so they are darkened by how sharply they curve in.
+        vec3 flatN = normalize(vNormal), at3 = -vViewPosition;
+        vec3 ax = dFdx(at3), ay = dFdy(at3);
+        float bendX = dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12), bendY = dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12);
+        float hollowed = smoothstep(4.0, 45.0, -(bendX + bendY) * 0.5);
+        diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.001, uLines) + pores * 0.00012, 1.0);`
     });
