@@ -89,12 +89,14 @@ jobs:
         shell: pwsh
         run: |
           $game = Start-Process 'dist/Unity Spark GM.exe' -PassThru
-          Start-Sleep 25
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $area.Size)
-          $picture.Save("$PWD\dist\check\6-desktop.png")
+          foreach ($photo in @{ Wait = 4; Name = '6-desktop-loading' }, @{ Wait = 45; Name = '7-desktop' }) {
+            Start-Sleep $photo.Wait
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $area.Size)
+            $picture.Save("$PWD\dist\check\$($photo.Name).png")
+          }
           Get-Process 'Unity Spark GM' | Stop-Process -Force
 
       - name: Keep the pictures from the check

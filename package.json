@@ -69,7 +69,8 @@
       ]
     },
     "portable": {
-      "artifactName": "Unity Spark GM.${ext}"
+      "artifactName": "Unity Spark GM.${ext}",
+      "splashImage": "build/splash.bmp"
     },
     "nsis": {
       "artifactName": "Unity Spark GM Setup.${ext}",
