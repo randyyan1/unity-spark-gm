@@ -36,6 +36,26 @@
   canvas.addEventListener('webglcontextlost', () => post(JSON.stringify({ type: 'failed', message: 'The graphics card stopped drawing.' })));
   // Shortcuts belong to the coach's screen even when the picture was clicked last.
   window.addEventListener('keydown', e => parent.postMessage({ bmKey: { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey } }, '*'));
+  // Without a graphics card, unfinished frames pile up and hold the whole page. Asking for one pixel makes the card finish first.
+  // Only the first frames and slow ones are asked, so a fast machine never waits.
+  let drawn = 0, last = 0;
+  const pixel = new Uint8Array(4);
+  const finish = now => {
+    requestAnimationFrame(finish);
+    if (!unity) return;
+    const slow = now - last > 200;
+    last = now;
+    if (drawn++ >= 10 && !slow) return;
+    const gl = canvas.getContext('webgl2');
+    if (!gl || gl.isContextLost()) return;
+    const frame = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+  };
+  requestAnimationFrame(finish);
   createUnityInstance(canvas, {
     dataUrl: 'Build/web.data',
     frameworkUrl: 'Build/web.framework.js',
