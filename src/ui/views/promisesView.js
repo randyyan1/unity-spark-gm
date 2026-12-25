@@ -27,11 +27,11 @@
     const tone = { Fulfilled: 'good', Broken: 'bad' };
     return page('Board & Locker Room Promises', 'What you owe the owner, the dressing room and the fans.', button('Add Promise', 'GM.actions.addPromise()', 'primary'), `
       <div class="split wide-left top">
-        ${card('Promises', state.promises.map(pr => `
+        ${card('Promises', [...state.promises].sort((a, b) => (b.status === 'Active') - (a.status === 'Active')).map(pr => `
           <div class="promise">
             <div><b>${pr.title}</b>${tag(pr.status, tone[pr.status] || 'info')}</div>
             ${meter(pr.target ? (pr.current / pr.target) * 100 : 0)}
-            <small>${pr.current} now, ${pr.target} needed</small>
+            <small>${pr.status === 'Active' ? `${pr.current} now, ${pr.target} needed` : `Ended at ${pr.current}, ${pr.target} needed${pr.season ? ` (${GM.core.seasonName(pr.season)})` : ''}`}</small>
           </div>`).join('') || empty('You have not promised anyone anything.'))}
         ${card('Board Card & Job Security', `
           <div class="security"><b>${patience}%</b><span>Job security</span>${meter(patience)}</div>

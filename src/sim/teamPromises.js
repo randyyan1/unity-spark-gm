@@ -47,6 +47,7 @@
 
   function settle(team, pr, kept) {
     pr.status = kept ? 'Fulfilled' : 'Broken';
+    pr.season = GM.core.getState().season;
     team.ownerPatience = GM.core.clamp(team.ownerPatience + (kept ? pr.lift || 3 : -(pr.lift || 3) - 1), 2, 99);
     GM.core.pushInbox({
       category: 'board',

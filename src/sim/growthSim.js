@@ -202,7 +202,8 @@
       const years = Math.max(1, Math.round(p.age - 20 - roll('entry') * 2));
       const likely = clamp((88 - (p.pa || p.overall)) / 14, 0, 1);
       const no = Math.max(1, Math.round(1 + likely * 22 + (roll('slot') - 0.5) * 14));
-      const undrafted = no > 24;
+      // Picks from drafts held in this career belong to the players who were picked there.
+      const undrafted = no > 24 || years < state.season;
       p.draft = { year: state.year - years, no: undrafted ? null : no, round: undrafted ? null : Math.ceil(no / 8), undrafted, teamId: null };
       if (p.league === 'GLEAGUE' && p.age <= 23 && roll('gem') < HIDDEN_GEM_SHARE) {
         const ceiling = 80 + Math.floor(roll('top') * 9);

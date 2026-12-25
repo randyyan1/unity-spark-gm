@@ -116,3 +116,14 @@ test('owners cover losses and take a share of large profits', () => {
   assert.ok(poor.finances.cash >= 12 && poor.finances.cash < 60, `poor has ${poor.finances.cash}`);
   assert.ok(rich.finances.cash < 200, `rich has ${rich.finances.cash}`);
 });
+
+test('a pick from a draft held in this career belongs to one player only', () => {
+  const GM = loadGame();
+  const state = playTo(GM, 6);
+  GM.sim.advanceDay();
+  const spare = GM.core.createPlayer({ teamId: null, league: 'FA', age: 21, baseOvr: 74 });
+  state.players.push(spare);
+  GM.sim.ensureOrigins(state);
+  assert.equal(spare.draft.no, null);
+  assert.ok(state.players.filter(p => p.draft.year === state.year - 1 && p.draft.no).length <= 24);
+});
