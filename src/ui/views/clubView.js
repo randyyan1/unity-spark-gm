@@ -10,24 +10,25 @@
     const now = { wins: team.w, payroll: GM.core.getTeamPayroll(team.id), chemistry: chem, cash: Math.round(team.finances.cash) };
     const met = o => (o.metric === 'payroll' ? now.payroll <= o.target : o.metric === 'wins' ? now.wins >= (o.target * state.gamesPlayed) / 82 : now[o.metric] >= o.target);
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        ${card('This season', state.board.objectives.map(o => row(`<span class="font-semibold text-white">${o.title}</span> <span class="text-slate-400">now ${now[o.metric]}</span>`, tag(met(o) ? 'On track' : 'Behind', met(o) ? 'good' : 'bad'))).join(''), `<span class="text-xs font-bold text-amber-300">Job security ${team.ownerPatience}%</span>`)}
+      <div class="split">
+        ${card('This season', state.board.objectives.map(o => row(`<b>${o.title}</b> <small>now ${now[o.metric]}</small>`, tag(met(o) ? 'On track' : 'Behind', met(o) ? 'good' : 'bad'))).join(''), `<span>Job security <b>${team.ownerPatience}%</b></span>`)}
         ${card('Club culture', state.vision.culture.map(c => {
           const ok = GM.sim.cultureMet(state, c.id);
-          return row(`<span class="font-semibold text-white">${c.label}</span> <span class="text-slate-400">${c.weight}</span>`, tag(ok ? 'Met' : 'Not met', ok ? 'good' : 'warn'));
+          return row(`<b>${c.label}</b> <small>${c.weight}</small>`, tag(ok ? 'Met' : 'Not met', ok ? 'good' : 'warn'));
         }).join(''))}
-        ${card('Three-year plan', state.vision.plan.map(p => row(`<span class="font-semibold text-white">Season ${p.season}</span> <span class="text-slate-400">win ${p.wins} games</span>`, p.result == null ? tag(p.season === state.season ? 'Current' : 'Upcoming', 'info') : tag(`${p.result} wins`, p.result >= p.wins ? 'good' : 'bad'))).join(''))}
-        ${card('Supporter confidence', fans.parts.map(p => `<div class="space-y-1 text-xs"><div class="flex justify-between"><span class="text-slate-300">${p.label}</span><span class="font-bold">${p.value}</span></div>${meter(p.value)}</div>`).join(''), `<span class="text-xs font-bold text-sky-300">Overall ${state.fanApproval}%</span>`)}
+        ${card('Three-year plan', state.vision.plan.map(p => row(`<b>Season ${p.season}</b> <small>win ${p.wins} games</small>`, p.result == null ? tag(p.season === state.season ? 'Current' : 'Upcoming', 'info') : tag(`${p.result} wins`, p.result >= p.wins ? 'good' : 'bad'))).join(''))}
+        ${card('Supporter confidence', fans.parts.map(p => `<div class="gauge"><span>${p.label}</span>${GM.ui.attr(p.value)}${meter(p.value)}</div>`).join(''), `<span>Overall <b>${state.fanApproval}%</b></span>`)}
       </div>
     `;
   }
 
   function facilitiesTab(state, team) {
-    const { card, row, tag, meter } = GM.ui;
+    const { card, tag } = GM.ui;
+    const pips = n => `<div class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
     return card('Facilities', Object.entries(GM.data.FACILITIES).map(([key, f]) => {
       const job = team.projects.find(p => p.key === key);
-      return `<div class="space-y-1.5">${row(`<span class="font-bold text-white">${f.label}</span> <span class="text-slate-400">${f.effect}</span>`, `${job ? tag(`Upgrade ready in ${job.daysLeft} days`, 'info') : ''}<span class="font-bold text-white">Level ${team.facilities[key]} of 10</span>`)}${meter(team.facilities[key] * 10)}</div>`;
-    }).join('') + '<p class="text-xs text-slate-400">Ask for upgrades under Board Requests.</p>');
+      return `<div class="gauge"><span><b>${f.label}</b><small class="under">${f.effect}</small></span><span>${job ? tag(`Upgrade ready in ${job.daysLeft} days`, 'info') : ''} Level <b class="fig">${team.facilities[key]}</b> of 10</span>${pips(team.facilities[key])}</div>`;
+    }).join('') + '<p class="note">Ask for upgrades under Board Requests.</p>');
   }
 
   function requestsTab(state, team) {
@@ -35,8 +36,8 @@
     const wait = 15 - (GM.sim.clock(state) - (state.lastRequestAt || 0));
     return card('Ask the board', `
       ${field('Your argument', select([['results', 'Our results have earned it'], ['ambition', 'It shows ambition'], ['finances', 'We can afford it'], ['ultimatum', 'Agree, or I may walk']], state.ui.boardArg || 'results', "GM.actions.setTab('boardArg', this.value)", 'id="board-arg"'))}
-      <p class="text-xs text-slate-400">${wait > 0 ? `The board will hear another request in ${wait} day(s).` : 'The board will hear one request now. An ultimatum works best with a strong reputation, and costs you if it fails.'} The club has $${team.finances.cash}M in cash.</p>
-      ${GM.sim.requestCatalog(team).map(r => row(`<span class="font-semibold text-white">${r.label}</span> <span class="text-slate-400">${r.note}${r.cost ? `, $${r.cost}M` : ''}</span>`, button('Request', `GM.actions.makeBoardRequest('${r.id}')`, 'primary', wait > 0 || r.blocked))).join('')}
+      <p class="note">${wait > 0 ? `The board will hear another request in ${wait} day${wait === 1 ? '' : 's'}.` : 'The board will hear one request now. An ultimatum works best with a strong reputation, and costs you if it fails.'} The club has $${team.finances.cash}M in cash.</p>
+      ${GM.sim.requestCatalog(team).map(r => row(`<b>${r.label}</b><small class="under">${r.note}${r.cost ? `, $${r.cost}M` : ''}</small>`, button('Request', `GM.actions.makeBoardRequest('${r.id}')`, 'primary', wait > 0 || r.blocked))).join('')}
     `);
   }
 
@@ -44,21 +45,19 @@
     const { card, row, button, tag, empty } = GM.ui;
     const gate = GM.sim.gateFor(team, state);
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="split">
         ${card('Sponsors', Object.entries(GM.data.SPONSOR_SLOTS).map(([slot, s]) => {
           const deal = team.sponsors[slot];
-          if (deal) return row(`<span class="font-bold text-white">${s.label}</span> <span class="text-slate-400">${deal.brand}, $${deal.annual}M a year${deal.bonus ? `, $${deal.bonus}M more for ${deal.bonusWins} wins` : ''}</span>`, tag(`${deal.years} season(s) left`, 'good'));
+          if (deal) return row(`<b>${s.label}</b><small class="under">${deal.brand}, $${deal.annual}M a year${deal.bonus ? `, $${deal.bonus}M more for ${deal.bonusWins} wins` : ''}</small>`, tag(`${deal.years} season${deal.years === 1 ? '' : 's'} left`, 'good'));
           const offers = state.sponsorOffers.filter(o => o.slot === slot);
-          return `<div class="space-y-2"><div class="text-xs font-bold text-slate-300">${s.label}</div>${offers.map(o => row(`<span class="font-semibold text-white">${o.brand}</span> <span class="text-slate-400">$${o.annual}M a year, ${o.years} season(s)${o.bonus ? `, plus $${o.bonus}M for ${o.bonusWins} wins` : ''}</span>`, button('Sign', `GM.actions.signSponsor('${o.id}')`, 'primary'))).join('') || empty('New offers arrive next season.')}</div>`;
+          return `<div class="offers"><h4>${s.label}</h4>${offers.map(o => row(`<b>${o.brand}</b><small class="under">$${o.annual}M a year, ${o.years} season${o.years === 1 ? '' : 's'}${o.bonus ? `, plus $${o.bonus}M for ${o.bonusWins} wins` : ''}</small>`, button('Sign', `GM.actions.signSponsor('${o.id}')`, 'primary'))).join('') || empty('New offers arrive next season.')}</div>`;
         }).join(''))}
         ${card('Tickets', `
-          <label class="text-xs block space-y-2">
-            <span class="text-slate-400">Average ticket price: <span class="font-bold text-white">$${team.ticketPrice}</span></span>
-            <input type="range" min="50" max="180" step="5" value="${team.ticketPrice}" onchange="GM.actions.setTicketPrice(this.value)" class="w-full accent-emerald-400" />
-          </label>
-          ${row('<span class="text-slate-400">Expected crowd</span>', `${gate.crowd.toLocaleString('en-US')} of ${gate.capacity.toLocaleString('en-US')}`)}
-          ${row('<span class="text-slate-400">Gate income compared with a normal night</span>', `${Math.round(gate.factor * 100)}%`)}
-          <p class="text-xs text-slate-400">Higher prices bring in more per seat but empty the building and annoy supporters.</p>
+          <div class="security"><b id="ticket-price">$${team.ticketPrice}</b><span>Average ticket price</span></div>
+          <input type="range" min="50" max="180" step="5" value="${team.ticketPrice}" aria-label="Average ticket price" oninput="document.getElementById('ticket-price').textContent = '$' + this.value" onchange="GM.actions.setTicketPrice(this.value)" />
+          ${row('Expected crowd', `<b>${gate.crowd.toLocaleString('en-US')} </b> of ${gate.capacity.toLocaleString('en-US')}`)}
+          ${row('Gate income compared with a normal night', `<b>${Math.round(gate.factor * 100)}%</b>`)}
+          <p class="note">Higher prices bring in more per seat but empty the building and annoy supporters.</p>
         `)}
       </div>
     `;

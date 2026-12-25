@@ -35,7 +35,7 @@
           : GM.core.takeoverOf(p).active ? '<em class="hot">Takeover</em>' : '';
       return [
         ovr(p.overall),
-        `<div class="who">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button><small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
+        `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button><small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
         p.pos,
         Math.floor(p.age),
         `<span data-sort="${p.heightCm}" class="nowrap">${GM.core.formatHeight(p.heightCm).split(' (')[0]}</span>`,

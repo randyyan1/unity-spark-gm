@@ -187,12 +187,12 @@
 
   /** Face, name and a small note: the first cell of any list of players. */
   function playerCell(p, note = p.pos) {
-    return `<div class="who">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
+    return `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
   }
 
   /** Club mark, name and a small note, opening the club's page. */
   function clubCell(team, note = '') {
-    return `<button class="who" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span>${team.name}${note ? `<small>${note}</small>` : ''}</span></button>`;
+    return `<button class="person" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span>${team.name}${note ? `<small>${note}</small>` : ''}</span></button>`;
   }
 
   /** Player card in the style of a 2K collectible: face, overall, name and a few figures. */

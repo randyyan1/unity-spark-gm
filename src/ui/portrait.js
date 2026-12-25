@@ -106,5 +106,10 @@
     return `<span class="crest ${size}" style="${GM.ui.clubVars(team.id)}"><b>${team.short}</b></span>`;
   }
 
-  Object.assign(GM.ui, { portrait, crest });
+  /** Blank outline for an empty slot. */
+  function noFace(size = 'lg') {
+    return `<span class="face ${size} blank"><svg viewBox="0 0 200 200" class="portrait" aria-hidden="true"><ellipse cx="100" cy="88" rx="38" ry="48" fill="currentColor"/><path d="M26 200C30 156 60 146 100 146S170 156 174 200Z" fill="currentColor"/></svg></span>`;
+  }
+
+  Object.assign(GM.ui, { portrait, crest, noFace });
 })(window.GM = window.GM || {});

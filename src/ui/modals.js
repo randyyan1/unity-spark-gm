@@ -30,110 +30,66 @@
   function openTeamPage(teamId) {
     const { OWNER_ARCHETYPES } = GM.data;
     const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;
+    const { card, table, ovr, playerCell, playerCard, statBand, button, knownRating } = GM.ui;
     const t = getTeam(teamId) || getUserTeam();
+    const mine = t.id === getUserTeam().id;
     const nba = getTeamPlayers(t.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const gl = getTeamPlayers(t.id, 'GLEAGUE').sort((a, b) => b.overall - a.overall);
     const owner = OWNER_ARCHETYPES[t.ownerType] || OWNER_ARCHETYPES.balanced;
+    const roster = list => table(['Rating', 'Player', 'Age', 'Height'], list.map(p => [
+      ovr(knownRating(p)), playerCell(p), Math.floor(p.age), `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`
+    ]), 'Nobody on this roster.');
 
     showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div class="flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-obs-card border border-obs-border flex items-center justify-center font-lexend font-extrabold text-emerald-400">${t.short}</div>
-          <div>
-            <h3 class="text-xl font-lexend font-bold text-white">${t.name} <span class="text-slate-400 text-sm font-normal">(${t.w}-${t.l})</span></h3>
-            <div class="text-xs text-slate-400">${owner.label} • GM: ${t.gm.name} (${t.gm.competency}) • Affiliate: ${t.gName} (${t.gw}-${t.gl})</div>
-          </div>
+      <header class="club-hero" style="${GM.ui.clubVars(t.id)}">
+        <button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button>
+        <span class="club-ghost">${t.short}</span>
+        <div>
+          <h3>${t.name}</h3>
+          <p>${t.w}-${t.l} this season. ${owner.label}. GM: ${GM.core.escapeHtml(t.gm.name)} (${t.gm.competency}).</p>
+          <div class="hero-actions">${mine ? button('Open Squad', "GM.actions.closeModal(); GM.actions.setNav('squad')", 'primary') : button('Talk trade', `GM.actions.closeModal(); GM.actions.setTradePartner('${t.id}'); GM.actions.setTab('foTab', 'trade', 'frontoffice')`, 'primary')}</div>
         </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-lg font-bold text-white">${t.prestige}</div><div class="text-[11px] text-slate-400">Prestige</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-lg font-bold text-emerald-400">$${getTeamPayroll(t.id)}M</div><div class="text-[11px] text-slate-400">Payroll</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-lg font-bold text-sky-300">${t.windowState}</div><div class="text-[11px] text-slate-400">Window</div></div>
-        <div class="p-3 rounded-xl bg-obs-card border border-obs-border"><div class="text-sm font-bold text-white truncate">${t.staff.headCoach.name}</div><div class="text-[11px] text-slate-400">Head Coach</div></div>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="space-y-2">
-          <h4 class="text-xs uppercase tracking-wider text-slate-400 font-bold">NBA Roster (Height Everywhere)</h4>
-          ${nba.map(p => `
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-obs-card/70 border border-obs-border text-xs">
-              <div><span class="font-semibold text-white">${p.name}</span> <span class="text-slate-400">• ${p.pos} • ${formatHeight(p.heightCm)}</span></div>
-              <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold">${Math.round(p.overall)}</span>
-            </div>
-          `).join('')}
-        </div>
-        <div class="space-y-2">
-          <h4 class="text-xs uppercase tracking-wider text-slate-400 font-bold">G League Affiliate — ${t.gName}</h4>
-          ${gl.map(p => `
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-obs-card/70 border border-obs-border text-xs">
-              <div><span class="font-semibold text-white">${p.name}</span> <span class="text-slate-400">• ${p.pos} • ${formatHeight(p.heightCm)}</span></div>
-              <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-bold">${Math.round(p.overall)}</span>
-            </div>
-          `).join('')}
-        </div>
+        <div class="versus-cards">${nba.slice(0, 3).map(p => playerCard(p, { rating: knownRating(p) })).join('')}</div>
+      </header>
+      ${statBand([
+        [t.prestige, 'Prestige'],
+        [`$${getTeamPayroll(t.id)}M`, 'Payroll'],
+        [t.windowState, 'Window'],
+        [t.staff.headCoach.name, 'Head Coach']
+      ])}
+      <div class="split top">
+        ${card('NBA Roster', roster(nba))}
+        ${card('G League Affiliate', roster(gl), `<span>${t.gName}, ${t.gw}-${t.gl}</span>`)}
       </div>
     `);
   }
 
   function openQuickSimModal() {
+    const { card, button } = GM.ui;
     showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Single-Clock Engine</div>
-          <h3 class="text-xl font-lexend font-bold text-white">Day-by-Day Clock</h3>
-        </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
+      ${modalHead('Day-by-Day Clock', 'Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.')}
+      <div class="tools">
+        ${button('Coach Next Match', 'GM.actions.closeModal(); GM.actions.openMatch()', 'primary btn-big')}
+        ${button('Advance 1 Day', 'GM.actions.closeModal(); GM.actions.advanceDay()', 'plain btn-big')}
       </div>
-      <p class="text-sm text-slate-300">Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.</p>
-      <div class="flex flex-wrap gap-3">
-        <button onclick="GM.actions.closeModal(); GM.actions.openMatch();" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">Coach Next Match</button>
-        <button onclick="GM.actions.closeModal(); GM.actions.advanceDay();" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Advance 1 Day</button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        ${[[false, 'Continue until'], [true, 'Go on holiday until']].map(([holiday, title]) => `
-          <div class="p-3 rounded-xl bg-obs-card border border-obs-border space-y-2">
-            <div class="text-xs font-bold text-white">${title}</div>
-            <div class="flex flex-wrap gap-2">${Object.entries(GM.sim.STOPS).map(([id, stop]) => GM.ui.button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>
-          </div>
-        `).join('')}
+      <div class="split">
+        ${[[false, 'Continue until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}
       </div>
     `);
   }
 
   function openFibaResultsModal({ tournament, isU19, gold, silver, bronze, mvp }) {
-    const { chipPlayer } = GM.ui;
+    const { chipPlayer, card, row, button } = GM.ui;
+    const step = (kind, team, note) => `<div class="medal ${kind}"><span>${team.flag}</span><b>${team.name}</b><small>${note}</small></div>`;
     showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Isolated ${isU19 ? 'U19' : 'Senior'} Bracket • ${tournament.host}</div>
-          <h3 class="text-xl font-lexend font-bold text-white">${tournament.name}</h3>
-        </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
+      ${modalHead(tournament.name, `${isU19 ? 'U19' : 'Senior'} bracket, ${tournament.host}`)}
+      <div class="podium">
+        ${step('silver', silver, 'Silver, +1 rating')}
+        ${step('gold', gold, 'Gold, +2 rating')}
+        ${step('bronze', bronze, 'Bronze')}
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center">
-          <div class="text-2xl">🥇</div>
-          <div class="font-bold text-white mt-1">${gold.flag} ${gold.name}</div>
-          <div class="text-xs text-amber-300">GOLD (+2 Rating)</div>
-        </div>
-        <div class="p-4 rounded-xl bg-slate-500/10 border border-slate-400/30 text-center">
-          <div class="text-2xl">🥈</div>
-          <div class="font-bold text-white mt-1">${silver.flag} ${silver.name}</div>
-          <div class="text-xs text-slate-300">SILVER (+1 Rating)</div>
-        </div>
-        <div class="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 text-center">
-          <div class="text-2xl">🥉</div>
-          <div class="font-bold text-white mt-1">${bronze.flag} ${bronze.name}</div>
-          <div class="text-xs text-orange-300">BRONZE</div>
-        </div>
-      </div>
-      <div class="p-4 rounded-xl bg-obs-card border border-obs-border flex flex-wrap items-center justify-between gap-2">
-        <div class="text-xs text-slate-400">Isolated Tournament MVP (${isU19 ? 'Age ≤ 19' : 'Senior'})</div>
-        <div class="font-semibold text-white">${mvp ? chipPlayer(mvp) : 'National Star'}</div>
-      </div>
-      <div class="flex justify-end">
-        <button onclick="GM.actions.closeModal()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Close Results</button>
-      </div>
+      ${card('', row(`Tournament MVP (${isU19 ? '19 or younger' : 'senior'})`, mvp ? chipPlayer(mvp) : 'National Star'))}
+      <div class="modal-foot">${button('Close Results', 'GM.actions.closeModal()', 'primary')}</div>
     `);
   }
 
@@ -141,28 +97,32 @@
     const p = GM.core.findPlayerById(playerId);
     if (!p) return;
     const { SQUAD_ROLES } = GM.data;
-    const { field, input, select, button } = GM.ui;
+    const { field, input, select, button, playerCard, statBand, knownRating } = GM.ui;
     const ask = GM.sim.contractDemand(p);
+    const rounds = p.talkRounds == null ? 3 : p.talkRounds;
     const extras = [ask.playerOption ? 'would like a player option' : '', ask.noTrade ? 'wants a no-trade clause' : ''].filter(Boolean).join(' and ');
     showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Contract Talks</div>
-          <h3 class="text-xl font-lexend font-bold text-white">${p.name}</h3>
-          <div class="text-xs text-slate-400">${GM.core.personalityLabel(p)} • ${p.talkRounds == null ? 3 : p.talkRounds} round(s) of talks left • Wage room $${GM.sim.getWageRoom(GM.core.getState().userTeamId)}M</div>
+      ${modalHead(`Contract Talks: ${p.name}`, `${GM.core.personalityLabel(p)}. ${rounds} round${rounds === 1 ? '' : 's'} of talks left.`)}
+      <div class="talks">
+        ${playerCard(p, { rating: knownRating(p), line: `${p.archetype}, age ${Math.floor(p.age)}` })}
+        <div class="stack">
+          ${statBand([
+            [`$${ask.salary}M`, `Asking price, ${ask.years} year${ask.years === 1 ? '' : 's'}`],
+            [`$${GM.sim.marketSalary(p)}M`, 'Market value'],
+            [`$${GM.sim.getWageRoom(GM.core.getState().userTeamId)}M`, 'Your wage room']
+          ])}
+          <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.</p>
+          <div class="fields">
+            ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
+            ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
+            ${field('Signing bonus ($M)', input('contract-bonus', 0, 'type="number" min="0" step="0.5"'))}
+            ${field('Expected playing time', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), ask.squadRole, '', 'id="contract-role"'))}
+            ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], 'none', '', 'id="contract-option"'))}
+            ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], 'no', '', 'id="contract-ntc"'))}
+          </div>
+          <div class="modal-foot">${button('Submit offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary btn-big')}</div>
         </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300" aria-label="Close">✕</button>
       </div>
-      <p class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs text-slate-200">The agent asks for about <span class="font-bold text-white">$${ask.salary}M over ${ask.years} year(s)</span> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}. Market value is about $${GM.sim.marketSalary(p)}M.</p>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
-        ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
-        ${field('Signing bonus ($M)', input('contract-bonus', 0, 'type="number" min="0" step="0.5"'))}
-        ${field('Expected playing time', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), ask.squadRole, '', 'id="contract-role"'))}
-        ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], 'none', '', 'id="contract-option"'))}
-        ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], 'no', '', 'id="contract-ntc"'))}
-      </div>
-      <div class="flex justify-end">${button('Submit offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary')}</div>
     `);
   }
 

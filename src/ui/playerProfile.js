@@ -104,7 +104,7 @@
         [s.gp ? s.reb.toFixed(1) : '0', 'Rebounds'],
         [s.gp ? s.ast.toFixed(1) : '0', 'Assists'],
         [s.gp ? s.min.toFixed(0) : '0', s.gp ? `Minutes, ${s.gp} games` : 'Minutes, no games yet'],
-        [`$${p.salary}M`, `${p.contractYears || 0} year(s)${p.option ? `, ${p.option} option` : ''}${p.noTrade ? ', no-trade' : ''}`]
+        [`$${p.salary}M`, `${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}${p.option ? `, ${p.option} option` : ''}${p.noTrade ? ', no-trade' : ''}`]
       ])}
       ${mine ? statBand([['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => [l === 'Training' ? (v / 10).toFixed(1) : Math.round(v), l, '', meter(v)])) : ''}
       ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Assign a scout to learn about this player.'))}
@@ -132,7 +132,7 @@
       <div class="compare">${players.map(p => GM.ui.playerCard(p, { rating: known(p) ? Math.round(p.overall) : '??' })).join('<b>vs</b>')}</div>
       ${GM.ui.table(['', players[0].name, players[1].name], [
         ['Position and age', ...players.map(p => `${p.pos}, ${Math.floor(p.age)}`)],
-        ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year(s)`)],
+        ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}`)],
         line('Overall', players.map(p => Math.round(p.overall))),
         line('Potential', players.map(p => p.pa)),
         ...Object.entries(ATTRIBUTES).map(([key, d]) => line(d.label, attrs.map(a => a[key]))),

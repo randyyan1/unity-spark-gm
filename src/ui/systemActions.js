@@ -185,13 +185,9 @@
     const team = GM.core.getTeam(teamId);
     const { field, select, button } = GM.ui;
     GM.ui.showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div><div class="text-xs text-emerald-400 font-semibold">Job interview</div><h3 class="text-xl font-lexend font-bold text-white">${team.name}</h3></div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300" aria-label="Close">✕</button>
-      </div>
-      <p class="text-xs text-slate-400">The owner is a ${GM.data.OWNER_ARCHETYPES[team.ownerType].label}. Answer with that in mind. You get one interview.</p>
+      ${GM.ui.modalHead(`Job interview: ${team.name}`, `The owner is a ${GM.data.OWNER_ARCHETYPES[team.ownerType].label}. Answer with that in mind. You get one interview.`)}
       ${GM.sim.JOB_QUESTIONS.map((q, i) => field(q.q, select(q.options.map(o => [o.id, o.label]), q.options[0].id, '', `id="job-q${i}"`))).join('')}
-      <div class="flex justify-end">${button('Finish interview', `GM.actions.finishJobInterview('${teamId}')`, 'primary')}</div>
+      <div class="modal-foot">${button('Finish interview', `GM.actions.finishJobInterview('${teamId}')`, 'primary')}</div>
     `);
   }
 
@@ -203,9 +199,8 @@
 
   function confirmResign() {
     GM.ui.showModal(`
-      <h3 class="text-xl font-lexend font-bold text-white">Resign from ${GM.core.getUserTeam().name}?</h3>
-      <p class="text-sm text-slate-300">You leave straight away and choose from the clubs that want you.</p>
-      <div class="flex justify-end gap-2">${GM.ui.button('Stay', 'GM.actions.closeModal()')}${GM.ui.button('Resign', 'GM.actions.resign()', 'danger')}</div>
+      ${GM.ui.modalHead(`Resign from ${GM.core.getUserTeam().name}?`, 'You leave straight away and choose from the clubs that want you.')}
+      <div class="modal-foot confirm">${GM.ui.button('Stay', 'GM.actions.closeModal()')}${GM.ui.button('Resign', 'GM.actions.resign()', 'danger')}</div>
     `);
   }
 

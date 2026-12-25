@@ -24,12 +24,8 @@
 
   function resetCareerConfirm() {
     GM.ui.showModal(`
-      <h3 class="text-xl font-lexend font-bold text-white">Start a new career?</h3>
-      <p class="text-sm text-slate-300">This erases your current save. It cannot be undone.</p>
-      <div class="flex justify-end gap-2">
-        <button onclick="GM.actions.closeModal()" class="px-4 py-2 rounded-xl bg-obs-card border border-obs-border text-sm font-semibold text-slate-200">Keep my career</button>
-        <button onclick="GM.actions.resetCareer()" class="px-4 py-2 rounded-xl bg-rose-500 text-slate-950 text-sm font-bold">Erase and start over</button>
-      </div>
+      ${GM.ui.modalHead('Start a new career?', 'This erases your current save. It cannot be undone.')}
+      <div class="modal-foot confirm">${GM.ui.button('Keep my career', 'GM.actions.closeModal()')}${GM.ui.button('Erase and start over', 'GM.actions.resetCareer()', 'danger')}</div>
     `);
   }
 

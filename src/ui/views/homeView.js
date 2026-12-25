@@ -29,7 +29,7 @@
           <div class="mu-team">
             <b>${team.name.split(' ').pop()}</b>
             <span>${team.name.split(' ').slice(0, -1).join(' ')}, ${team.w}-${team.l}</span>
-            ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(star.overall)}</button>` : ''}
+            ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(GM.ui.knownRating(star))}</button>` : ''}
           </div>
         </div>`;
     };
@@ -58,7 +58,7 @@
     const rows = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
     return GM.ui.card('Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
       i + 1,
-      `<button class="who" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${t.city}</span></button>`,
+      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${t.name.split(' ').pop()}</span></button>`,
       t.w,
       t.l,
       `${t.ptsFor - t.ptsAgainst > 0 ? '+' : ''}${t.ptsFor - t.ptsAgainst}`
@@ -76,7 +76,7 @@
       else if (p.morale < 58) items.push([p, GM.ui.moodTag(p)]);
       else if (p.fitness < 66) items.push([p, tag(`Fitness ${Math.round(p.fitness)}`, 'warn')]);
     });
-    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(`<div class="who">${GM.ui.face(p)}<div>${chipPlayer(p)}</div></div>`, mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
+    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(`<div class="person">${GM.ui.face(p)}<div>${chipPlayer(p)}</div></div>`, mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
   }
 
   function viewHome() {

@@ -36,8 +36,22 @@
     const five = [...starters].sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos));
     return `<div class="board">${floor()}${five.map((p, i) => `
       <button class="token" style="left:${spots[i][0]}%;top:${spots[i][1]}%" onclick="GM.actions.openPlayerModal('${p.id}')">
-        <span class="token-face">${portrait(p)}</span><span class="token-name">${p.name.split(' ').slice(1).join(' ') || p.name} ${ovr(p.overall)}</span>
+        <span class="token-face">${portrait(p)}</span><span class="token-name">${p.name.split(' ').slice(1).join(' ') || p.name} <small>${GM.core.formatHeight(p.heightCm).split(' ')[0]}</small> ${ovr(p.overall)}</span>
       </button>`).join('')}</div>`;
+  }
+
+  /** Average height of the likely five, ours against the next opponent's. */
+  function heightLine(state, starters) {
+    const { avg, formatHeight, getTeam } = GM.core;
+    const mean = list => formatHeight(Math.round(avg(list.map(p => p.heightCm))));
+    const next = GM.sim.nextUserMatch(state);
+    const opp = next && getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    return `Projected starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
+  }
+
+  function startersOf(team) {
+    const { players, minutesById } = GM.sim.selectRotation(team);
+    return [...players].sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0)).slice(0, 5);
   }
 
   /** A few choices as one strip, with the chosen one lit. */
@@ -50,8 +64,7 @@
     const { card, field, select, meter, tabBar, table, ovr, attr, playerCell, badge } = GM.ui;
     const { formatHeight } = GM.core;
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
-    const picked = GM.sim.selectRotation(team);
-    const starters = [...picked.players].sort((a, b) => (picked.minutesById[b.id] || 0) - (picked.minutesById[a.id] || 0)).slice(0, 5);
+    const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
     const rotation = (team.tactics.rotation && team.tactics.rotation.length)
       ? team.tactics.rotation
@@ -66,7 +79,7 @@
       <div class="tactics">
         <section class="card">
           <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'With the ball'], ['defense', 'Without the ball']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
-          <div class="card-body">${board(team, starters, side)}</div>
+          <div class="card-body"><p class="note">${heightLine(state, starters)}</p>${board(team, starters, side)}</div>
         </section>
         <div class="stack">
           ${card('Setup', `
@@ -106,6 +119,6 @@
     const team = GM.core.getUserTeam();
     const tab = state.ui.tacTab || 'plan';
     const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics & Rotation'], ['opponent', 'Next Opponent']]);
-    return GM.ui.page('Tactics & 2K', `${team.tactics.offense} with the ball, ${team.tactics.defense} without it.`, tabBar, tab === 'opponent' ? GM.tabs.nextOpponent(state) : planTab(state, team));
+    return GM.ui.page('Tactics, Rotation & Match Plan', `${team.tactics.offense} with the ball, ${team.tactics.defense} without it.`, tabBar, tab === 'opponent' ? GM.tabs.nextOpponent(state) : planTab(state, team));
   };
 })(window.GM = window.GM || {});
