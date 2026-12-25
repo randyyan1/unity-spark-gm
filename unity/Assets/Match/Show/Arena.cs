@@ -17,7 +17,7 @@ namespace Bm.Match
         public const int Seats = 12;
         const float BowlX = 17.2f, BowlFar = 10.9f, BowlNear = -13.4f;
 
-        public readonly Shape Set = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
+        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
         public readonly List<Fan> Fans = new List<Fan>();
         readonly Letters letters;
         readonly TeamSpec home, away;
@@ -175,7 +175,7 @@ namespace Bm.Match
             double r = rng.NextDouble();
             string[] plain = { "#d8d8d8", "#1c1d22", "#6b7078", "#7a2f2f", "#2f4a7a", "#c9b48a", "#3c5a41" };
             Vector3 shirt = r < 0.42 ? a * 1.1f + new Vector3(0.01f) : r < 0.56 ? b * 0.85f + new Vector3(0.01f) : r < 0.6 ? Shape.Rgb(away.primary) : Shape.Rgb(plain[rng.Next(plain.Length)]);
-            Fans.Add(new Fan { At = at, Yaw = yaw, Luck = (float)rng.NextDouble(), Size = 0.93f + 0.13f * (float)rng.NextDouble(), Who = rng.Next(8), Shirt = shirt * (0.75f + 0.4f * (float)rng.NextDouble()) });
+            Fans.Add(new Fan { At = at, Yaw = yaw, Luck = (float)rng.NextDouble(), Size = 0.93f + 0.13f * (float)rng.NextDouble(), Who = rng.Next(16), Shirt = shirt * (0.75f + 0.4f * (float)rng.NextDouble()) });
         }
 
         void Courtside(Random rng)
@@ -191,6 +191,7 @@ namespace Bm.Match
             for (int s = -1; s <= 1; s += 2) for (float z = -6.6f; z < 6.7f; z += 0.68f) if (MathF.Abs(z) > 1.9f) Row(s * 16.4f, z, -s * MathF.PI / 2);
         }
 
+        /// <summary>Lights, beams and the scoreboard. Apart from the rest so that the overhead camera can look past them.</summary>
         void Roof()
         {
             Vector3 steel = new Vector3(0.02f, 0.021f, 0.025f);
@@ -200,15 +201,15 @@ namespace Bm.Match
                 {
                     float x = (i + 0.5f) * 4.4f, z = (j + 0.5f) * 3.6f;
                     if (MathF.Abs(x) > 16 || MathF.Abs(z) > 10) continue;
-                    Set.Box(new Vector3(x, 17.2f, z), new Vector3(2.5f, 0.35f, 2.0f), steel);
-                    Set.Quad(new Vector3(x - 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z + 0.95f), new Vector3(x - 1.2f, 17, z + 0.95f), new Vector4(1, 0.97f, 0.92f, 1), new Vector2(0.5f, 1));
+                    Rig.Box(new Vector3(x, 17.2f, z), new Vector3(2.5f, 0.35f, 2.0f), steel);
+                    Rig.Quad(new Vector3(x - 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z + 0.95f), new Vector3(x - 1.2f, 17, z + 0.95f), new Vector4(1, 0.97f, 0.92f, 1), new Vector2(0.5f, 1));
                 }
-            for (int i = -3; i <= 3; i++) Set.Box(new Vector3(i * 7, 18.4f, 0), new Vector3(0.3f, 0.9f, 70), steel);
-            for (int j = -3; j <= 3; j++) Set.Box(new Vector3(0, 18.7f, j * 8), new Vector3(80, 0.6f, 0.3f), steel);
+            for (int i = -3; i <= 3; i++) Rig.Box(new Vector3(i * 7, 18.4f, 0), new Vector3(0.3f, 0.9f, 70), steel);
+            for (int j = -3; j <= 3; j++) Rig.Box(new Vector3(0, 18.7f, j * 8), new Vector3(80, 0.6f, 0.3f), steel);
             // The scoreboard over centre court.
-            Set.Box(new Vector3(0, 11.6f, 0), new Vector3(6.6f, 3.3f, 4.4f), new Vector3(0.012f), 0.4f);
-            Set.Box(new Vector3(0, 9.65f, 0), new Vector3(7.4f, 0.42f, 5.2f), new Vector3(0.012f), 0.4f);
-            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Set.Tube(new Vector3(s * 2.6f, 13.2f, t * 1.7f), new Vector3(s * 2.6f, 18.5f, t * 1.7f), 0.03f, steel);
+            Rig.Box(new Vector3(0, 11.6f, 0), new Vector3(6.6f, 3.3f, 4.4f), new Vector3(0.012f), 0.4f);
+            Rig.Box(new Vector3(0, 9.65f, 0), new Vector3(7.4f, 0.42f, 5.2f), new Vector3(0.012f), 0.4f);
+            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Rig.Tube(new Vector3(s * 2.6f, 13.2f, t * 1.7f), new Vector3(s * 2.6f, 18.5f, t * 1.7f), 0.03f, steel);
         }
 
         /// <summary>Redraws the scoreboard's four faces.</summary>
@@ -320,7 +321,7 @@ namespace Bm.Match
                 for (int i = 0; i < 6; i++)
                 {
                     float z = (i < 3 ? -1 : 1) * (4.9f + (i % 3) * 0.78f), px = end * (HalfX + 1.15f);
-                    Fans.Add(new Fan { At = new Vector3(px, -0.06f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 8, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
+                    Fans.Add(new Fan { At = new Vector3(px, -0.06f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
                     Vector3 lens = new Vector3(px - end * 0.33f, 0.74f, z);
                     Set.Box(lens, new Vector3(0.1f, 0.12f, 0.16f), dark, 0.4f);
                     Set.Tube(lens, lens - new Vector3(end * 0.3f, 0, 0), 0.05f, i % 2 == 0 ? white * 0.8f : dark, 0.4f, 9);
@@ -330,7 +331,7 @@ namespace Bm.Match
             for (int i = 0; i < 6; i++)
             {
                 float x = -2.75f + i * 1.1f;
-                Fans.Add(new Fan { At = new Vector3(x, 0.36f, -10.15f), Yaw = 0, Luck = 1.6f + 0.1f * i, Size = 1, Who = (i * 5 + 2) % 8, Shirt = i % 2 == 0 ? new Vector3(0.05f, 0.055f, 0.07f) : a * 0.8f + new Vector3(0.01f) });
+                Fans.Add(new Fan { At = new Vector3(x, 0.36f, -10.15f), Yaw = 0, Luck = 1.6f + 0.1f * i, Size = 1, Who = (i * 5 + 2) % 16, Shirt = i % 2 == 0 ? new Vector3(0.05f, 0.055f, 0.07f) : a * 0.8f + new Vector3(0.01f) });
                 Set.Box(new Vector3(x + 0.2f, 0.785f, -9.22f), new Vector3(0.21f, 0.006f, 0.29f), white, 0.2f, 0, R(-0.4f, 0.4f));
                 if (i % 2 == 0) Bottle(new Vector3(x - 0.22f, 0.78f, -9.2f), new Vector3(0.25f, 0.45f, 0.6f));
             }

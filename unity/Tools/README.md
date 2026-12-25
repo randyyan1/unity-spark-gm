@@ -12,7 +12,7 @@
     python3 build_bodies.py <makehuman repo data> <release data> <out>
     python3 build_motion.py <folder of .bvh files> <out>/bodies.bytes <out>
 
-`build_show.py` makes the lettering (`letters.bytes`) and the wood grain (`wood.png`). `crowd.html` draws the crowd (`crowd.png`).
+`build_show.py` makes the lettering (`letters.bytes`) and the wood grain (`wood.png`). `build_crowd.py` makes sixteen fans in six poses from MakeHuman data (CC0) and `crowd.html` draws them into `crowd.png` and `crowd_mask.png` (where the shirt takes the team colour). Save them at 4096x2048 and 1024x512: Unity only compresses sides that are powers of two.
 
 The jersey, shorts and piping are cut from the body mesh by `build_bodies.py`. The file layouts are read by
 `Assets/Match/Motion/BodyData.cs` and `MotionData.cs`; `body.js` reads bodies for the browser.

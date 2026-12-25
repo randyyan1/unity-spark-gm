@@ -62,12 +62,14 @@
       badgeCount: {},
       sound: true,
       quality: 'auto',
+      panels: true,
       drawTimer: 0
     };
     Object.assign(s, readPrefs());
     takeSnapshot();
     const host = root();
     host.classList.remove('hidden');
+    host.classList.toggle('bare', !s.panels);
     host.innerHTML = shellHtml();
     host.addEventListener('click', onClick);
     host.addEventListener('change', onChange);
@@ -130,14 +132,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, quality = 'auto' } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, quality };
+      const { camera = 'broadcast', sound = true, quality = 'auto', panels = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, quality, panels };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality, panels: s.panels }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -419,6 +421,11 @@
       if (s.unity) s.unity.send('camera', v);
       else s.court.setCamera(v);
     },
+    panels() {
+      s.panels = !s.panels;
+      savePrefs();
+      root().classList.toggle('bare', !s.panels);
+    },
     sound() {
       s.sound = !s.sound;
       savePrefs();
@@ -556,6 +563,7 @@
       const views = s.unity ? GM.match.UNITY_CAMERAS.map(([id]) => id) : GM.match.CAMERAS;
       run(`camera:${views[(views.indexOf(s.camera) + 1) % views.length]}`);
     }
+    else if (k === 'h') run('panels');
     else if (k >= '1' && k <= '6') run(`play:${PLAY_KEYS[Number(k) - 1]}`);
     else if (k === '+' || k === '=') run(`speed:${SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(s.speed) + 1)]}`);
     else if (k === '-') run(`speed:${SPEEDS[Math.max(0, SPEEDS.indexOf(s.speed) - 1)]}`);
@@ -630,6 +638,7 @@
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
+        <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'} panels</button>
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
@@ -657,7 +666,12 @@
     };
     [0, 1].forEach(i => {
       set(`mv-score${i}`, live ? frame.score[i] : 0);
-      set(`mv-meta${i}`, `${snap[i].fouls >= 5 ? 'Bonus against' : `Fouls ${snap[i].fouls}`} · TO ${snap[i].timeouts}`);
+      set(`mv-meta${i}`, `Fouls ${snap[i].fouls} · TO ${snap[i].timeouts}`);
+      const meta = el(`mv-meta${i}`);
+      if (meta) {
+        meta.classList.toggle('bonus', snap[i].fouls >= 5);
+        meta.title = snap[i].fouls >= 5 ? 'In the penalty: every foul sends the other team to the line' : '';
+      }
     });
     set('mv-q', GM.match.periodName(live ? frame.q : 1));
     set('mv-time', clockText(live ? frame.clock : m.clock));

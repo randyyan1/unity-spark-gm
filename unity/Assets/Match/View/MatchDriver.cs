@@ -114,30 +114,32 @@ namespace Bm.Match.View
             painter.Frame();
             speakers.Update(show, dt, volume);
             while (show.Outbox.Count > 0) BmPost(show.Outbox.Dequeue());
-            Adapt(dt);
+            Adapt(Time.unscaledDeltaTime);
         }
 
         // Each step down gives up the least noticeable thing left: fine pixels, half the crowd, reflections, then more pixels.
         static readonly (int quality, float sharp)[] steps = { (2, 1.25f), (2, 1), (1, 1), (0, 1), (0, 0.8f), (0, 0.65f) };
-        int step, counted;
+        int step, counted, stuck;
         bool chosen;
         float spent;
 
         /// <summary>Drops detail when the machine cannot hold about forty frames a second, and never flickers back.</summary>
-        void Adapt(float dt)
+        void Adapt(float real)
         {
             counted++;
-            spent += Time.unscaledDeltaTime;
+            spent += real;
             if (spent > 5)
             {
                 BmPost(new Json().Open().Add("type", "speed").Add("fps", counted / spent).Add("quality", painter.Quality).Add("step", step).Close().ToString());
                 spent = counted = 0;
             }
-            settle -= dt;
+            settle -= Math.Min(real, 1);
             if (settle > 0 || chosen || step == steps.Length - 1) return;
-            slow += (dt - slow) * 0.03f;
-            if (slow < 0.0255f) return;
-            step++;
+            // Frames this long mean there is no graphics card to speak of: go straight to the bottom rather than step by step.
+            stuck = real > 0.5f ? stuck + 1 : 0;
+            slow += (Math.Min(real, 0.1f) - slow) * 0.03f;
+            if (stuck < 2 && slow < 0.0255f) return;
+            step = stuck >= 2 ? steps.Length - 1 : step + 1;
             Detail();
             slow = 0;
             settle = 3;

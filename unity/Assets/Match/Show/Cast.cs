@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace Bm.Match
@@ -19,7 +20,9 @@ namespace Bm.Match
     {
         public Vector2 At, Speed, Goal;
         public float Yaw, Face, Top = 1.6f;
-        public bool There => Vector2.Distance(At, Goal) < 0.12f;
+        /// <summary>Points to pass on the way to the goal, in order.</summary>
+        public readonly List<Vector2> Via = new List<Vector2>();
+        public bool There => Via.Count == 0 && Vector2.Distance(At, Goal) < 0.12f;
 
         public static float Turn(float from, float to)
         {
@@ -29,28 +32,34 @@ namespace Bm.Match
             return d;
         }
 
-        static void Step(ref Vector2 at, ref Vector2 speed, ref float yaw, Vector2 goal, float face, float top, float dt)
+        void Step(ref Vector2 at, ref Vector2 speed, ref float yaw, ref int next, float dt)
         {
-            Vector2 to = goal - at;
-            float d = to.Length();
-            Vector2 want = d < 0.05f ? Vector2.Zero : to / d * Math.Min(top, MathF.Sqrt(2 * 2.2f * d));
+            while (next < Via.Count && Vector2.Distance(at, Via[next]) < 0.3f) next++;
+            bool passing = next < Via.Count;
+            Vector2 to = (passing ? Via[next] : Goal) - at;
+            float d = to.Length(), face = Face;
+            // Points on the way are rounded at a jog; only the last one is a stop.
+            Vector2 want = d < 0.05f ? Vector2.Zero : to / d * Math.Min(Top, MathF.Sqrt(2 * 2.2f * (passing ? d + 0.6f : d)));
             Vector2 dv = want - speed;
             float max = 4.5f * dt, n = dv.Length();
             speed += n <= max ? dv : dv * (max / n);
             at += speed * dt;
-            float look = speed.Length() > 0.7f && d > 0.5f ? MathF.Atan2(speed.X, speed.Y) : face;
+            float look = speed.Length() > 0.7f && (passing || d > 0.5f) ? MathF.Atan2(speed.X, speed.Y) : face;
             yaw += Math.Max(-5 * dt, Math.Min(5 * dt, Turn(yaw, look)));
         }
 
         public void Update(Performer p, float now, float dt, Act act = Act.None, float actStart = 0, float actLength = 0)
         {
-            Step(ref At, ref Speed, ref Yaw, Goal, Face, Top, dt);
+            int next = 0;
+            Step(ref At, ref Speed, ref Yaw, ref next, dt);
+            Via.RemoveRange(0, next);
+            next = 0;
             var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength };
             Vector2 a = At, s = Speed;
             float y = Yaw;
             for (int k = 0; k < 12; k++)
             {
-                Step(ref a, ref s, ref y, Goal, Face, Top, 0.05f);
+                Step(ref a, ref s, ref y, ref next, 0.05f);
                 if (k == 3) { c.Ahead1 = a; c.Yaw1 = y; }
                 if (k == 7) { c.Ahead2 = a; c.Yaw2 = y; }
                 if (k == 11) { c.Ahead3 = a; c.Yaw3 = y; }

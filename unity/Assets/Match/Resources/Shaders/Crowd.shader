@@ -5,6 +5,7 @@ Shader "Bm/Crowd"
         Pass
         {
             Cull Off
+            AlphaToMask On
             CGPROGRAM
             #pragma target 3.5
             #include "UnityCG.cginc"
