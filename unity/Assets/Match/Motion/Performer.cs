@@ -475,7 +475,9 @@ namespace Bm.Match
             hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 9)));
             if (hold <= 0) return;
             if (!keep) at = Vector3.Lerp(at, now, Math.Min(1, dt * 12));
-            at.Y = now.Y;
+            // A foot that has to catch up with the body steps there, lifted in a small arc, instead of sliding
+            // across the floor.
+            at.Y = now.Y + (keep ? 0 : 0.28f * hold * (1 - hold) * Math.Min(1, drift / 0.2f));
             var turn = Pose.World[foot];
             Pose.Reach(body, rest, foot - 2, ToBody(at), hold);
             Pose.World[foot] = turn;
