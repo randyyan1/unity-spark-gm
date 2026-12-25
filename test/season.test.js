@@ -126,3 +126,26 @@ test('a pick from a draft held in this career belongs to one player only', () =>
   assert.equal(spare.draft.no, null);
   assert.ok(state.players.filter(p => p.draft.year === state.year - 1 && p.draft.no).length <= 24);
 });
+
+test('players who start the game were each drafted with their own pick, before they joined their club', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const picks = state.players.filter(p => p.draft.no).map(p => `${p.draft.year}:${p.draft.no}`);
+  assert.equal(new Set(picks).size, picks.length);
+  assert.ok(state.players.every(p => p.joinedSeason == null || state.year - state.season + p.joinedSeason > p.draft.year));
+});
+
+test('the best rating of a coached game usually goes to a winner', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  GM.sim.fillRosters(state, { includeUser: true });
+  const [home, away] = state.teams;
+  let winners = 0;
+  for (let i = 0; i < 20; i++) {
+    const m = GM.match.createMatch({ homeId: home.id, awayId: away.id, userTeamId: null });
+    m.simToEnd();
+    const best = Object.keys(m.box).reduce((a, b) => ((m.rating(b) || 0) > (m.rating(a) || 0) ? b : a));
+    if (m.margin(m.sides.indexOf(m.sideOf(best))) > 0) winners += 1;
+  }
+  assert.ok(winners >= 11, `${winners} of 20`);
+});

@@ -1032,14 +1032,19 @@
       return notes.sort((a, b) => b.rank - a.rank).slice(0, 3);
     }
 
-    /** FM-style match rating out of 10. */
+    /**
+     * FM-style match rating out of 10: what the player added, against what an average player adds in the same minutes.
+     * Winning lifts it a little once the game is over, so the player of the game usually comes from the winners.
+     */
     function rating(playerId) {
       const b = box[playerId];
       if (!b || b.min < 1) return null;
-      const good = b.pts + (b.oreb + b.dreb) * 0.9 + b.ast * 1.3 + b.stl * 2 + b.blk * 2;
-      const bad = (b.fga - b.fgm) * 0.8 + (b.fta - b.ftm) * 0.5 + b.to * 1.5 + b.pf * 0.3;
-      const pace = Math.max(8, b.min);
-      return clamp(6 + ((good - bad) / pace - 0.42) * 3.2 * Math.min(1, b.min / 14) + clamp(b.pm, -20, 20) * 0.02, 3, 10);
+      const added = b.pts + b.fgm * 0.4 - b.fga * 0.7 - (b.fta - b.ftm) * 0.4 + b.oreb * 0.7 + b.dreb * 0.4
+        + b.ast * 0.7 + b.stl + b.blk * 0.7 - b.pf * 0.3 - b.to;
+      const edge = added - b.min * 0.38;
+      const won = m.over && margin(sides.indexOf(sideOf(playerId))) > 0;
+      // Big nights flatten out, so a 10 stays rare.
+      return clamp(6.3 + (edge > 0 ? 3 * (1 - Math.exp(-edge / 14)) : edge * 0.16) + clamp(b.pm, -20, 20) * 0.02 + (won ? 0.3 : 0), 3, 10);
     }
 
     function teamStats(idx) {
