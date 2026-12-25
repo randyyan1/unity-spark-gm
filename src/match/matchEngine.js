@@ -1092,17 +1092,18 @@
     return q <= 4 ? `Q${q}` : q === 5 ? 'OT' : `OT${q - 4}`;
   }
 
-  /** The shirt number of everyone in a squad: their own when they have one, otherwise a free one that is always the same. */
+  /** The shirt number of everyone in a squad. Their own if it is free (a borrowed player may clash), otherwise the next one. */
   function jerseys(players) {
     const numbers = {};
     const taken = new Set();
-    players.filter(p => p.number != null).forEach(p => { numbers[p.id] = p.number; taken.add(p.number); });
-    players.filter(p => p.number == null).forEach(p => {
-      let n = [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56;
+    const give = (p, n) => {
       while (taken.has(n)) n = (n + 1) % 56;
       taken.add(n);
       numbers[p.id] = n;
-    });
+    };
+    const own = p => p.number != null;
+    players.filter(own).forEach(p => give(p, p.number));
+    players.filter(p => !own(p)).forEach(p => give(p, [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56));
     return numbers;
   }
 

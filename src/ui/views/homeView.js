@@ -8,7 +8,7 @@
 
   /** Next game as a split poster: your star on the left, theirs on the right. */
   function matchup(state, ut) {
-    const { clubVars, portrait, ovr } = GM.ui;
+    const { clubVars, ovr } = GM.ui;
     const next = GM.sim.nextUserMatch(state);
     if (!next) {
       return `
@@ -25,7 +25,7 @@
       return `
         <div class="mu-side ${cls}" style="${clubVars(team.id)}">
           <span class="mu-ghost" aria-hidden="true">${team.short}</span>
-          ${star ? `<div class="mu-star">${portrait(star)}</div>` : ''}
+          ${star ? `<div class="mu-star">${GM.figure.stage(star)}</div>` : ''}
           <div class="mu-team">
             <b>${team.name.split(' ').pop()}</b>
             <span>${team.name.split(' ').slice(0, -1).join(' ')}, ${team.w}-${team.l}</span>

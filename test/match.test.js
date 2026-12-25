@@ -205,6 +205,5 @@ test('the coach panel and the shirts on court show the same numbers', () => {
   const m = GM.match.createMatch({ homeId: 'BOS', awayId: 'LAL', userTeamId: 'BOS', seed: 3 });
   const shirts = spec.teams[0].players;
   shirts.forEach(p => assert.equal(m.sides[0].players[p.id].number, p.number));
-  const generated = shirts.filter(p => p.number !== 77).map(p => p.number);
-  assert.equal(new Set(generated).size, available.length - 2);
+  assert.equal(new Set(shirts.map(p => p.number)).size, shirts.length);
 });

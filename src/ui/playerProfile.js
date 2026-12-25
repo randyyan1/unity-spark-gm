@@ -83,7 +83,7 @@
     GM.ui.showModal(`
       <header class="hero" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
         <button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button>
-        <div class="hero-face">${GM.ui.portrait(p)}</div>
+        <div class="hero-face">${GM.figure.stage(p)}</div>
         <div class="hero-main">
           <h3><small>${first}</small>${rest.join(' ') || first}</h3>
           <p>${p.pos}, ${formatHeight(p.heightCm)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
@@ -103,6 +103,7 @@
             ${button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
+          ${GM.figure.controls(p)}
         </div>
         <div class="hero-ovr">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span><span>${prospect ? 'Possible ceiling' : 'Potential'} <b>${exact ? p.pa : prospect ? GM.sim.scoutingViewLabel(p).split(' / PA ')[1] || '??' : '??'}</b></span></div>
       </header>
