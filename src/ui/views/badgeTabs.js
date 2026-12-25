@@ -5,8 +5,8 @@
   GM.tabs = GM.tabs || {};
 
   function mark(b) {
-    if (GM.ui.badge) return GM.ui.badge(b);
     const def = GM.core.badgeDef(b.id);
+    if (GM.ui.badge && !def.flaw) return GM.ui.badge(b);
     return GM.ui.tag(def.flaw ? def.label : `${def.label}: ${GM.data.BADGE_TIERS[b.tier]}`, def.flaw ? 'bad' : 'warn');
   }
 
