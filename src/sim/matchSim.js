@@ -176,6 +176,7 @@
     const at = getTeam(awayId);
     const hRot = selectRotation(ht);
     const aRot = selectRotation(at);
+    const features = GM.neural && GM.neural.matchFeatures ? GM.neural.matchFeatures(ht, at, hRot, aRot) : null;
     const hStrength = teamStrength(ht, hRot) + 2.5;
     const aStrength = teamStrength(at, aRot);
 
@@ -188,6 +189,7 @@
     if (hScore === aScore) hScore += Math.random() > 0.5 ? 2 : -2;
     hScore = Math.max(78, hScore);
     aScore = Math.max(78, aScore);
+    if (features) GM.neural.learnMatch(features, hScore > aScore);
 
     if (!isPlayoff) {
       ht.ptsFor += hScore;
@@ -204,7 +206,7 @@
         at.w += 1;
         ht.l += 1;
         at.gw += 1;
-        at.gl += 1;
+        ht.gl += 1;
       }
     }
 

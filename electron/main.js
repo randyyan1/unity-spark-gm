@@ -18,11 +18,19 @@ function bmExportPath() {
 }
 
 function readOptionalStudyForgeSignals() {
-  const candidates = [
-    path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'),
-    path.join(__dirname, '..', 'data', 'study-forge-signals.json')
-  ];
-  for (const file of candidates) {
+  // A file placed in imports/ wins. Otherwise use the newest export from the Study Forge desktop
+  // app, whose data folder is named after the package in development and the product when installed.
+  // The bundled defaults are loaded by the page itself, so they are not reported as an import.
+  const exportsFrom = name => path.join(app.getPath('appData'), name, 'exports', 'study-forge-signals.json');
+  const modified = file => {
+    try {
+      return fs.statSync(file).mtimeMs;
+    } catch (err) {
+      return 0;
+    }
+  };
+  const live = ['StudyForge', 'studyforge-desktop'].map(exportsFrom).sort((a, b) => modified(b) - modified(a));
+  for (const file of [path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'), ...live]) {
     try {
       if (fs.existsSync(file)) {
         return JSON.parse(fs.readFileSync(file, 'utf8'));

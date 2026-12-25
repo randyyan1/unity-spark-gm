@@ -11,6 +11,14 @@
   const L4_IN = GM_DIM + H2_DIM;
   const CHANNELS = ['creation', 'interview', 'social', 'scout', 'contract', 'board'];
   const SEED = 20261224;
+  const FORM_REST = 74;
+  const SHAPE_GAIN = 1200; // turns the small differences between profiles into about ±2 rating points
+
+  // Outlook head: win probability for a fixture, learned from every league game played.
+  const OUTLOOK_IN = 6;
+  const OUTLOOK_HIDDEN = 6;
+  const OUTLOOK_LR = 0.05;
+  const OUTLOOK_MIN_GAMES = 60;
 
   function seededRand(seed) {
     let a = seed >>> 0;
@@ -58,6 +66,20 @@
     };
   }
 
+  function createOutlook(seed = SEED + 1) {
+    const rng = seededRand(seed);
+    return {
+      W1: makeMat(OUTLOOK_HIDDEN, OUTLOOK_IN, 0.5, rng),
+      b1: new Array(OUTLOOK_HIDDEN).fill(0),
+      W2: makeMat(1, OUTLOOK_HIDDEN, 0.3, rng)[0],
+      b2: 0,
+      games: 0,
+      homeWins: 0,
+      netLoss: Math.LN2,
+      baseLoss: Math.LN2
+    };
+  }
+
   let bootNet = null;
 
   function ensureNet(state) {
@@ -66,9 +88,16 @@
       if (!bootNet) bootNet = createFreshNet();
       return bootNet;
     }
-    if (!s.neuralNet || !Array.isArray(s.neuralNet.W1)) s.neuralNet = bootNet || createFreshNet();
+    if (!s.neuralNet || !Array.isArray(s.neuralNet.W1)) {
+      s.neuralNet = bootNet || createFreshNet();
+      bootNet = null; // one career owns it, so a new career starts untrained
+    }
     if (!Array.isArray(s.neuralNet.gates) || s.neuralNet.gates.length !== GM_DIM) {
       s.neuralNet.gates = CHANNELS.map(() => 1);
+    }
+    const o = s.neuralNet.outlook;
+    if (!o || !Array.isArray(o.W1) || o.W1.length !== OUTLOOK_HIDDEN || o.W1[0].length !== OUTLOOK_IN) {
+      s.neuralNet.outlook = createOutlook();
     }
     return s.neuralNet;
   }
@@ -113,7 +142,12 @@
     const exps = logits.map(v => Math.exp(clamp(v - maxL, -30, 30)));
     const sum = exps.reduce((a, b) => a + b, 0) || 1;
     const probs = exps.map(v => v / sum);
-    return { x, h1, h2, gmGated, probs, pick: probs.indexOf(Math.max(...probs)) };
+    // How far each channel sits above or below its resting value, scaled by its Study Forge gate.
+    const lean = net.b3.map((b, m) => {
+      const raw = sigmoid(b + net.W3[m].reduce((s, w, j) => s + w * h2[j], 0));
+      return (raw - sigmoid(b)) * (net.gates[m] || 1);
+    });
+    return { x, h1, h2, gmGated, lean, probs, pick: probs.indexOf(Math.max(...probs)) };
   }
 
   function runNet(ctx) {
@@ -122,6 +156,99 @@
     const fw = forward(encodeContext(ctx), net);
     net.steps = (net.steps || 0) + 1;
     return fw;
+  }
+
+  // Rotation averages, chemistry and record: what a GM can see before tip-off.
+  function matchFeatures(home, away, homeRotation, awayRotation) {
+    const side = (team, rotation) => {
+      const players = rotation.players;
+      const mean = (key, rest) => players.length
+        ? players.reduce((sum, p) => sum + (p[key] == null ? rest : p[key]), 0) / players.length
+        : rest;
+      return {
+        overall: mean('overall', 70),
+        form: mean('form', FORM_REST),
+        fitness: mean('fitness', 90),
+        chemistry: GM.core.computeTeamChemistry(team).chemistry,
+        winRate: (team.w + 1) / (team.w + team.l + 2)
+      };
+    };
+    const h = side(home, homeRotation);
+    const a = side(away, awayRotation);
+    return [
+      clamp((h.overall - a.overall) / 8, -2, 2),
+      clamp((h.form - a.form) / 15, -2, 2),
+      clamp((h.fitness - a.fitness) / 20, -2, 2),
+      clamp((h.chemistry - a.chemistry) / 20, -2, 2),
+      clamp((h.winRate - a.winRate) * 2, -2, 2),
+      1
+    ];
+  }
+
+  function outlookForward(o, x) {
+    const h = o.W1.map((row, j) => Math.tanh(o.b1[j] + row.reduce((s, w, i) => s + w * x[i], 0)));
+    return { h, p: sigmoid(o.b2 + o.W2.reduce((s, w, j) => s + w * h[j], 0)) };
+  }
+
+  function homeWinRate(o) {
+    return (o.homeWins + 5) / (o.games + 10);
+  }
+
+  // Study Forge's policy: the network is used only while it beats the simple baseline.
+  function outlookTrusted(o) {
+    return o.games >= OUTLOOK_MIN_GAMES && o.netLoss < o.baseLoss;
+  }
+
+  // Each game is scored before it is learned from, so the losses compared are out of sample.
+  function learnMatch(x, homeWon) {
+    const net = ensureNet();
+    if (!net || net.enabled === false) return;
+    const o = net.outlook;
+    const y = homeWon ? 1 : 0;
+    const { h, p } = outlookForward(o, x);
+    const logLoss = q => -Math.log(clamp(y ? q : 1 - q, 1e-6, 1));
+    const keep = Math.min(0.99, o.games / (o.games + 1));
+    o.netLoss = o.netLoss * keep + logLoss(p) * (1 - keep);
+    o.baseLoss = o.baseLoss * keep + logLoss(homeWinRate(o)) * (1 - keep);
+
+    const lr = OUTLOOK_LR / Math.sqrt(1 + o.games / 600);
+    const err = p - y;
+    for (let j = 0; j < OUTLOOK_HIDDEN; j++) {
+      const back = err * o.W2[j] * (1 - h[j] * h[j]);
+      o.W2[j] = clamp(o.W2[j] - lr * err * h[j], -4, 4);
+      for (let i = 0; i < OUTLOOK_IN; i++) o.W1[j][i] = clamp(o.W1[j][i] - lr * back * x[i], -4, 4);
+      o.b1[j] = clamp(o.b1[j] - lr * back, -4, 4);
+    }
+    o.b2 = clamp(o.b2 - lr * err, -4, 4);
+    o.games += 1;
+    o.homeWins += y;
+  }
+
+  function winOutlook(homeId, awayId) {
+    const o = ensureNet().outlook;
+    const home = GM.core.getTeam(homeId);
+    const away = GM.core.getTeam(awayId);
+    if (!home || !away) return null;
+    const trusted = outlookTrusted(o);
+    const homeWin = trusted
+      ? outlookForward(o, matchFeatures(home, away, GM.sim.selectRotation(home), GM.sim.selectRotation(away))).p
+      : homeWinRate(o);
+    return { homeWin, source: trusted ? 'neural' : 'baseline', games: o.games };
+  }
+
+  function userOutlook() {
+    const state = GM.core.peekState && GM.core.peekState();
+    const next = state && GM.sim && GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
+    const outlook = next ? winOutlook(next.homeId, next.awayId) : null;
+    if (!outlook) return null;
+    return Object.assign(outlook, {
+      win: next.homeId === state.userTeamId ? outlook.homeWin : 1 - outlook.homeWin
+    });
+  }
+
+  function outlookStatus(state) {
+    const o = ensureNet(state).outlook;
+    return { games: o.games, trusted: outlookTrusted(o), netLoss: o.netLoss, baseLoss: o.baseLoss };
   }
 
   function fallbackPick(list, seedText) {
@@ -133,22 +260,32 @@
 
   function shapePlayer(player, opts = {}) {
     try {
-      const fw = runNet({
+      const profile = buckets => runNet({
         channel: 'creation',
         ovr: opts.baseOvr || player.overall,
         age: player.age,
-        prestige: opts.prestige
+        prestige: opts.prestige,
+        // No match history yet: the player's own profile is what sets one apart from another.
+        form: buckets.shooting,
+        fitness: buckets.physical,
+        morale: buckets.iq,
+        knowledge: buckets.technical
       });
+      const base = opts.baseOvr || player.overall;
+      const fw = profile(player.buckets);
+      // Compare with a flat player of the same level, so talent is reshaped and not inflated.
+      const flat = profile({ shooting: base, physical: base, iq: base, technical: base });
+      const lean = fw.lean.map((v, i) => v - flat.lean[i]);
       const keys = ['shooting', 'technical', 'physical', 'iq'];
       keys.forEach((k, i) => {
-        const bias = Math.round((fw.gmGated[i % GM_DIM] || 0) * 6);
+        const bias = clamp(Math.round(lean[i] * SHAPE_GAIN), -4, 4);
         player.buckets[k] = clamp((player.buckets[k] || 70) + bias, 55, 98);
       });
       player.overall = GM.core.computeOverall(player.buckets, player.archetype);
       player.pa = clamp(Math.max(player.pa || player.overall, player.overall + Math.round((fw.probs[0] || 0.2) * 8)), player.overall, 99);
       player.morale = clamp(70 + Math.round((fw.probs[1] || 0.2) * 20), 55, 95);
       player.form = clamp(68 + Math.round((fw.probs[2] || 0.2) * 16), 55, 92);
-      player.neuralTag = CHANNELS[fw.pick % CHANNELS.length];
+      player.neuralTag = CHANNELS[lean.indexOf(Math.max(...lean))];
       return player;
     } catch (err) {
       player.neuralTag = 'fallback';
@@ -168,58 +305,70 @@
     }
   }
 
+  function lastResult(state) {
+    const m = state && state.lastMatch;
+    if (!m) return null;
+    const home = m.homeId === state.userTeamId;
+    return (home ? m.hScore > m.aScore : m.aScore > m.hScore) ? 'win' : 'loss';
+  }
+
   function interviewChoices() {
-    const fallback = [
+    const state = (GM.core.peekState && GM.core.peekState()) || null;
+    const choices = [
       { id: 'passionate', label: '[Passionate]', text: 'We are building a powerhouse from top to bottom!' },
       { id: 'calm', label: '[Calm]', text: 'Steady development, strong coaching trust, and smart cap management.' }
     ];
-    try {
-      const fw = runNet({ channel: 'interview' });
-      const extra = fw.gmGated[2] > 0
-        ? { id: 'accountable', label: '[Accountable]', text: 'That result is on the staff and me. We will fix the rotation and the habits.' }
-        : { id: 'future', label: '[Long View]', text: 'The standard is the same in October and April: develop people and protect the budget.' };
-      return fw.pick % 2 === 0 ? [fallback[0], fallback[1], extra] : [fallback[1], extra, fallback[0]];
-    } catch (err) {
-      return fallback;
-    }
+    choices.push(lastResult(state) === 'loss'
+      ? { id: 'accountable', label: '[Accountable]', text: 'That result is on the staff and me. We will fix the rotation and the habits.' }
+      : { id: 'future', label: '[Long View]', text: 'The standard is the same in October and April: develop people and protect the budget.' });
+    return choices;
   }
 
   function composeSocial(kind, ctx = {}) {
     const state = (GM.core.peekState && GM.core.peekState()) || { fanApproval: 65, dayOfYear: 1, userTeamId: null, teams: [] };
     const ut = (state.teams || []).find(t => t.id === state.userTeamId) || { short: 'BM', city: 'Home', w: 0, l: 0 };
     const star = ctx.star;
-    const templates = kind === 'fan'
-      ? [
-          `${ut.short} fans want cleaner late-game offense after a ${ut.w}-${ut.l} start.`,
-          `${star ? star.name : 'The core'} is the timeline topic tonight. Fitness and minutes are the argument.`,
-          `Road chatter: can ${ut.city} keep the wage bill calm and still contend?`,
-          `Supporters liked the last rotation tweak. They want the bench to keep crashing the glass.`,
-          `A skeptical fan wants a clearer board update before the next homestand.`
-        ]
-      : [
-          `Board desk: keep chemistry honest and the cash line above the floor.`,
-          `Medical note copied to the GM inbox after the latest workload check.`,
-          `Cap office reminder: extensions still have to fit the wage budget.`
-        ];
-    try {
-      const fw = runNet({ channel: 'social', star, ovr: star?.overall, morale: star?.morale });
-      const idx = Math.abs(fw.pick) % templates.length;
-      const heat = fw.gmGated[2] > 0.15 ? ' The replies are loud.' : ' The room is measured.';
-      return templates[idx] + heat;
-    } catch (err) {
-      return fallbackPick(templates, `${state.dayOfYear}-${kind}`) || templates[0];
+    if (kind !== 'fan') {
+      return fallbackPick([
+        `Board desk: keep chemistry honest and the cash line above the floor.`,
+        `Medical note copied to the GM inbox after the latest workload check.`,
+        `Cap office reminder: extensions still have to fit the wage budget.`
+      ], `${state.dayOfYear}-${kind}`);
     }
+    const outlook = userOutlook();
+    const win = outlook ? outlook.win : 0.5;
+    let templates;
+    if (win >= 0.6) {
+      templates = [
+        `${ut.short} fans are calling the next one a win already. ${ut.w}-${ut.l} has them loud.`,
+        `Supporters expect a comfortable night next time out and want the bench to get minutes.`,
+        `${star ? star.name : 'The core'} is the timeline topic. Fans want a statement game next.`
+      ];
+    } else if (win <= 0.4) {
+      templates = [
+        `${ut.short} fans are bracing for the next one. ${ut.w}-${ut.l} and the matchup looks rough.`,
+        `A skeptical fan wants to see a different rotation before the next tip-off.`,
+        `Can ${star ? star.name : 'the core'} carry ${ut.city} through the next one? The replies are split.`
+      ];
+    } else {
+      templates = [
+        `${ut.short} fans want cleaner late-game offense at ${ut.w}-${ut.l}. The next one is a coin flip.`,
+        `${star ? star.name : 'The core'} is the timeline topic tonight. Fitness and minutes are the argument.`,
+        `Road chatter: can ${ut.city} keep the wage bill calm and still contend?`
+      ];
+    }
+    return fallbackPick(templates, `${state.season}-${state.dayOfYear}-${kind}`);
   }
 
+  // The scout's read of the player's room to grow. A less accurate scout misses by more.
   function scoutJudgment(player, scout) {
-    try {
-      const fw = runNet({ channel: 'scout', ovr: player.overall, age: player.age, knowledge: player.scoutKnowledge });
-      const lean = fw.gmGated[3] > 0 ? 'upside lean' : 'role lean';
-      const conf = Math.round(55 + (fw.probs[3] || 0.2) * 40);
-      return `${scout.name} reads ${player.name} as a ${lean} (${conf}% confidence).`;
-    } catch (err) {
-      return `${scout.name} filed a standard look on ${player.name}.`;
-    }
+    const accuracy = scout.accuracy || 80;
+    const roll = seededRand(Array.from(`${player.id}-${scout.id || scout.name}`)
+      .reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7))();
+    const read = (player.pa - player.overall) + (roll * 2 - 1) * (100 - accuracy) / 4;
+    const lean = read >= 6 ? 'upside lean' : 'role lean';
+    const knowledge = clamp((player.scoutKnowledge || 0) / 100, 0, 1);
+    return `${scout.name} reads ${player.name} as ${read >= 6 ? 'an' : 'a'} ${lean} (${Math.round(accuracy * (0.7 + 0.3 * knowledge))}% confidence).`;
   }
 
   function contractLean(player, wage, market) {
@@ -244,6 +393,11 @@
     interviewChoices,
     composeSocial,
     scoutJudgment,
-    contractLean
+    contractLean,
+    matchFeatures,
+    learnMatch,
+    winOutlook,
+    userOutlook,
+    outlookStatus
   });
 })(window.GM = window.GM || {});

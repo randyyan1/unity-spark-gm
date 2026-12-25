@@ -38,6 +38,11 @@
     return null;
   }
 
+  function gate(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.max(0.4, Math.min(2, n)) : 1;
+  }
+
   function normalizeSignals(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const weights = raw.generation && raw.generation.angleWeights ? raw.generation.angleWeights : null;
@@ -46,6 +51,7 @@
       source: raw.source || 'study-forge',
       angleWeights: weights,
       quads: (raw.decision && raw.decision.quads) || ['do', 'schedule', 'quick', 'reflect'],
+      exportedAt: raw.exportedAt || null,
       fallbackPolicy: (raw.decision && raw.decision.fallbackPolicy) || 'baseline-unless-neural-beats'
     };
   }
@@ -69,12 +75,12 @@
     }
     const w = loaded.signals.angleWeights;
     net.gates = [
-      Number(w.if_cond) || 1,
-      Number(w.connection) || 1,
-      Number(w.visual_cloze) || 1,
-      Number(w.before_if) || 1,
-      Number(w.after_if) || 1,
-      Number(w.if_not) || 1
+      gate(w.if_cond),
+      gate(w.connection),
+      gate(w.visual_cloze),
+      gate(w.before_if),
+      gate(w.after_if),
+      gate(w.if_not)
     ];
     net.bridge = { present: true, origin: loaded.origin, quads: loaded.signals.quads };
     return loaded;
@@ -98,6 +104,7 @@
       mediaRep: s.mediaRep,
       ownerPatience: ut ? ut.ownerPatience : null,
       interview: s.lastInterview || null,
+      neural: GM.neural && GM.neural.outlookStatus ? GM.neural.outlookStatus(s) : null,
       roster: {
         count: roster.length,
         avgOverall: Number(avg('overall', 75).toFixed(2)),
@@ -140,6 +147,7 @@
     return {
       present: loaded.present,
       origin: loaded.origin,
+      exportedAt: loaded.signals ? loaded.signals.exportedAt : null,
       exportKey: EXPORT_KEY
     };
   }

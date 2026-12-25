@@ -14,6 +14,7 @@
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
     const next = GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
+    const outlook = GM.neural && GM.neural.userOutlook ? GM.neural.userOutlook() : null;
     const cash = ut.finances?.cash;
     const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
     const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
@@ -92,6 +93,9 @@
           <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
             <div class="text-xs text-slate-400">Next Fixture</div>
             <div class="text-lg font-bold text-white">${next ? `${GM.core.getTeam(next.homeId).short} vs ${GM.core.getTeam(next.awayId).short}` : 'See calendar'}</div>
+            ${outlook ? `<div class="text-[11px] text-slate-400">${outlook.source === 'neural'
+              ? `Win chance ${Math.round(outlook.win * 100)}% • learned from ${outlook.games} games`
+              : `Win chance ${Math.round(outlook.win * 100)}% • home-court average, still learning`}</div>` : ''}
             <button onclick="GM.actions.setNav('calendar')" class="text-[11px] text-sky-400 font-semibold">Open Calendar →</button>
           </div>
           <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">

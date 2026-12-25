@@ -5,6 +5,7 @@
   "main": "electron/main.js",
   "private": true,
   "scripts": {
+    "test": "node --test tests/neural.test.mjs",
     "build:assets": "node scripts/build-assets.js",
     "build:css": "tailwindcss -i styles/input.css -o styles/tailwind.css --minify",
     "prepare:app": "npm run build:assets && npm run build:css",
