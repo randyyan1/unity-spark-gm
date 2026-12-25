@@ -115,13 +115,31 @@ namespace Bm.Match
             foreach (var s in Shots) if (s.side == side && s.zone == zoneName) { taken++; if (s.made) made++; }
         }
 
+        /// <summary>
+        /// Coaches stop a run before it gets away, rest tired legs, and keep one or two back for a close finish.
+        /// Better coaches see a run coming sooner.
+        /// </summary>
+        bool WantsTimeout(Side s)
+        {
+            if (Phase != Phase.Dead || s.Timeouts <= 0) return false;
+            float since = Elapsed - MathF.Max(s.LastTimeoutAt, Sides[1 - s.Index].LastTimeoutAt);
+            if (since < 80 || Clock > Quarter - 60) return false;
+            bool late = Q >= 4 && Clock < 150, close = Math.Abs(Margin(0)) <= 8;
+            if (late) return close && rng.Chance(Margin(s.Index) < 0 ? 0.45f : 0.12f);
+            // Two stay in hand for the last few minutes.
+            if (s.Timeouts <= (Q < 4 ? 2 : 1)) return false;
+            int run = Sides[1 - s.Index].Run;
+            if (run >= 5) return rng.Chance(0.45f + (run - 5) * 0.15f + (s.Spec.coach - 75) * 0.008f);
+            return s.Five.Average(a => a.Energy) < 74 && rng.Chance(0.14f);
+        }
+
         void Assistant(Side s)
         {
             var other = Sides[1 - s.Index];
             var t = s.Tactics;
             int behind = -Margin(s.Index);
             bool user = s.Index == UserSide;
-            if (other.Run >= 9 && s.Timeouts > 1 && Elapsed - s.LastTimeoutAt > 150 && Phase == Phase.Dead) { TakeTimeout(s, true); return; }
+            if (WantsTimeout(s)) { TakeTimeout(s, true); return; }
             if (!rng.Chance(0.04f + s.Spec.coach * 0.0006f)) return;
             void Switch(string shell, string why)
             {

@@ -86,7 +86,7 @@
     if (s.court) s.court.dispose();
     if (s.unity) s.unity.dispose();
     const host = root();
-    host.classList.remove('unity', 'huddle');
+    host.classList.remove('unity', 'huddle', 'over');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     host.removeEventListener('input', onInput);
@@ -498,7 +498,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name]) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -591,6 +591,7 @@
     put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
     el('mv-overlay').classList.toggle('open', !!s.overlay);
     root().classList.toggle('huddle', inHuddle());
+    root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
@@ -630,6 +631,7 @@
         ${s.unity ? '' : seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}
         ${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
         ${seg(SPEEDS.map(v => [v, `${v}x`]), s.speed, 'speed')}
+        ${s.stage === 'live' ? '<button class="mv-btn" data-do="skip:quarter" title="The assistant sees out the quarter">Skip quarter</button>' : ''}
         <button class="mv-btn ${s.paused ? 'warn' : ''}" data-do="pause" title="Space">${s.paused ? 'Resume' : 'Pause'}</button>
       </div>`;
   }
@@ -702,13 +704,13 @@
     const pickOne = (label, field, options) => `<label>${label}<select data-set="${field}">${options.map(o => `<option ${t[field] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
     const choose = (label, field, options) => `<div class="mv-field"><span>${label}</span><div class="mv-seg wide">${options.map(o => `<button data-do="tactic:${field}:${o}" class="${t[field] === o ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
     return `
-      ${pickOne('Offence', 'offense', OFFENSE_SETS)}
-      ${pickOne('Defence', 'defense', DEF_SHELLS)}
+      ${pickOne('Offense', 'offense', OFFENSE_SETS)}
+      ${pickOne('Defense', 'defense', DEF_SHELLS)}
       <label>Tempo <b id="mv-pace">${t.pace}</b><input type="range" min="90" max="112" value="${t.pace}" data-set="pace"></label>
       ${choose('Three-point volume', 'threeVolume', THREE_VOLUME)}
       ${choose('Defensive intensity', 'defIntensity', DEF_INTENSITY)}
       ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}
-      <p class="mv-hint">Changes start on the next possession and last for this game only. Pressing and aggressive defence force turnovers but tire players and draw fouls.</p>`;
+      <p class="mv-hint">Changes start on the next possession and last for this game only. Pressing and aggressive defense force turnovers but tire players and draw fouls.</p>`;
   }
   commands.tactic = arg => {
     const i = arg.indexOf(':');
@@ -735,7 +737,7 @@
       .sort((a, b) => (out ? (b.pos === out.pos) - (a.pos === out.pos) : 0) || b.overall - a.overall);
     return `
       <button class="mv-toggle ${s.match.autoSubs ? 'on' : ''}" data-do="autosubs"><i></i><span>Assistant handles the rotation<small>Your own subs are left alone for five minutes</small></span></button>
-      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offence' : 'Make first option'}</button></div>${badgesHtml(out)}` : ''}
+      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offense' : 'Make first option'}</button></div>${badgesHtml(out)}` : ''}
       <h4>${out ? `Replace ${esc(out.last)} with` : 'Bench'}</h4>
       ${out ? '' : '<p class="mv-hint">Pick a player on the left, then choose who replaces them.</p>'}
       ${bench.map(p => {
@@ -858,7 +860,7 @@
       s.talk.reactions.forEach(r => { (by[r.mood] = by[r.mood] || []).push(r.name.split(' ').slice(1).join(' ')); });
       return `<h4>${GM.match.TALKS[s.talk.type].label}</h4><div class="mv-moods">${Object.entries(by).map(([k, names]) => `<div class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b><span>${names.map(esc).join(', ')}</span></div>`).join('')}</div>`;
     }
-    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${t.text}</span></button>`).join('')}</div>`;
+    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
   }
 
   function quarterTable() {
@@ -921,14 +923,11 @@
         </div>`;
     }
     const won = m.margin(m.userSide) > 0;
-    const best = Object.keys(s.snap.ratings).filter(id => s.snap.ratings[id] != null).sort((x, y) => s.snap.ratings[y] - s.snap.ratings[x])[0];
-    const star = m.sideOf(best).players[best];
-    const b = s.snap.box[best];
     return `
       <div class="mv-sheet wide">
         <p class="mv-kicker ${won ? 'good' : 'bad'}">${won ? 'Win' : 'Loss'}</p>
         <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
-        <p>Player of the game: <b>${esc(star.name)}</b>, ${b.pts} pts, ${b.oreb + b.dreb} reb, ${b.ast} ast, rated ${s.snap.ratings[best].toFixed(1)}.</p>
+        <p>${esc(m.toResult().summary)}</p>
         <div class="mv-scroll">
           <div class="mv-cols"><div>${quarterTable()}</div><div>${teamTable()}</div></div>
           <h4>${esc(h.name)}</h4>${boxHtml(0)}

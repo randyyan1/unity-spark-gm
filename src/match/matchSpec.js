@@ -45,6 +45,13 @@
     }, {});
   }
 
+  /** The front office's own portrait of a player when it has one, in the terms Unity reads. */
+  function courtLook(p) {
+    const look = GM.core.lookOf ? GM.core.lookOf(p) : lookOf(p.id);
+    const beard = look.beard;
+    return { ...look, beard: beard && typeof beard === 'object' ? (beard.amount == null ? beard.style !== 'none' : beard.amount > 0.3) : !!beard };
+  }
+
   function teamSpec(teamId) {
     const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
     const team = getTeam(teamId);
@@ -82,7 +89,7 @@
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: numbers[p.id],
+          number: p.number ?? numbers[p.id],
           pos: p.pos,
           archetype: p.archetype,
           heightCm: p.heightCm || 200,
@@ -93,7 +100,7 @@
           takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
-          look: lookOf(p.id)
+          look: courtLook(p)
         };
       })
     };

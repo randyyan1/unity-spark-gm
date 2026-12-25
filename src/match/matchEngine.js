@@ -18,12 +18,12 @@
   const BONUS = 5;
 
   const PLAYS = {
-    auto: { label: 'Auto', hint: 'Run the called offence' },
+    auto: { label: 'Auto', hint: 'Run the called offense' },
     pnr: { label: 'Pick & Roll', hint: 'Your ball handler off a big screen' },
     iso: { label: 'Isolation', hint: 'Clear out for one player' },
     post: { label: 'Post Up', hint: 'Feed a big on the block' },
     three: { label: 'Spot-Up 3', hint: 'Screen a shooter open' },
-    cut: { label: 'Backdoor Cut', hint: 'Punish tight or pressing defences' }
+    cut: { label: 'Backdoor Cut', hint: 'Punish tight or pressing defenses' }
   };
 
   const SHOUTS = {
@@ -34,10 +34,10 @@
   };
 
   const TALKS = {
-    calm: { label: 'Trust the plan', text: 'Stay with what we worked on. The shots will come.' },
-    fire: { label: 'Light a fire', text: 'That is not good enough. I want to see some fight.' },
-    praise: { label: 'Praise them', text: 'Great work. Keep doing exactly that.' },
-    focus: { label: 'Lock in on defence', text: 'Get stops. Everything starts at that end.' }
+    calm: { label: 'Trust the plan', pre: 'You know the plan and you have put in the work. Go and play.', text: 'Stay with what we worked on. The shots will come.' },
+    fire: { label: 'Light a fire', pre: 'They think they can push you around. Hit them first.', text: 'That is not good enough. I want to see some fight.' },
+    praise: { label: 'Praise them', pre: 'I would not swap this group for anyone. Enjoy it out there.', text: 'Great work. Keep doing exactly that.' },
+    focus: { label: 'Lock in on defense', pre: 'First five possessions, five stops. Set the tone.', text: 'Get stops. Everything starts at that end.' }
   };
 
   // Shot mix by zone: rim, mid, three.
@@ -114,7 +114,7 @@
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: jersey(p.id),
+          number: p.number ?? jersey(p.id),
           pos: p.pos,
           heightCm: p.heightCm || 200,
           overall: p.overall,

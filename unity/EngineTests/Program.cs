@@ -47,6 +47,7 @@ static class Program
             var l = sims.SelectMany(s => s.Shots).Where(s => s.zone == z).ToList();
             Console.WriteLine($"  {z,-6}{l.Count / (games * 2.0),6:0.0} a game, {l.Count(s => s.made) * 100.0 / Math.Max(1, l.Count):0.0}%");
         }
+        Console.WriteLine($"timeouts a side {sims.Sum(s => s.Events.Count(e => e.type == "timeout")) / (games * 2.0):0.0}, most threes taken by a side {sims.Max(s => s.Sides.Max(t => t.Roster.Sum(a => a.Box.tpa)))}");
         Console.WriteLine($"margin {sims.Average(s => Math.Abs(s.Margin(0))):0.0}, highest scorer avg {sims.Average(s => s.Sides.Max(t => t.Roster.Max(a => a.Box.pts))):0}, home wins {sims.Count(s => s.Margin(0) > 0) * 100.0 / games:0}%, better team wins {sims.Count(s => s.Margin(0) * (Strength(s, 0) - Strength(s, 1)) > 0) * 100.0 / games:0}%, wall seconds/game {sims.Average(s => s.Time) / 60:0} min");
         var words = new[] { "picks off", "strips", "throws it away", "loses the handle", "charge", "Shot-clock" };
         Console.WriteLine("turnovers: " + string.Join(", ", words.Select(w => $"{w} {sims.Sum(s => s.Events.Count(e => e.type == "turnover" && e.text.Contains(w))) / (games * 2.0):0.0}")));
