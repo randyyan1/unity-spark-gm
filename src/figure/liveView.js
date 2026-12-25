@@ -122,6 +122,9 @@
       if (!this.canvas.isConnected || !this.canvas.offsetParent) return this.stop();
       this.frame = requestAnimationFrame(t => this.tick(t));
       if (this.covered()) return undefined;
+      const resized = this.resized(time);
+      if (resized === 'still going') return undefined;
+      if (resized) this.dirty = true;
       const goal = this.view === 'full' ? 1 : 0;
       const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
       // Breathing does not need every frame; a hand on the model does.
@@ -143,8 +146,18 @@
       }
       this.dirty = false;
       this.draw(time / 1000);
-      this.pace(gap, moving);
+      // Going to full screen always costs a few slow frames, which say nothing about the computer.
+      if (!resized) this.pace(gap, moving);
       return undefined;
+    }
+
+    /** Whether his box has a new size, as in full screen. A model that holds still has to be drawn again then too. */
+    resized(time) {
+      const size = [this.canvas.clientWidth, this.canvas.clientHeight, window.devicePixelRatio].join();
+      if (size !== this.size) Object.assign(this, { size, sizedAt: time });
+      if (size === this.drawn) return false;
+      // Without a graphics card every picture is slow, so it waits until the window has settled.
+      return GM.figure.noCard && this.drawn && time - this.sizedAt < 150 ? 'still going' : true;
     }
 
     /** Whether a pop-up or the match is in front of him. */
@@ -180,6 +193,7 @@
       this.pen.imageSmoothingQuality = 'high';
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
       this.box.classList.add('ready');
+      this.drawn = this.size;
     }
 
     /** Gives up sharpness, then breathing, on a computer that cannot keep up. */
