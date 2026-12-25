@@ -22,16 +22,14 @@
   }
 
   function generatePlayer(state, { teamId, league, pos, baseOvr, age }) {
-    const archetypes = Object.keys(GM.data.ARCHETYPES);
-    const nations = GM.data.FIBA_COUNTRIES_INIT.map(c => c.code);
     const player = GM.core.createPlayer({
       teamId,
       league,
       pos,
-      archetype: archetypes[Math.floor(Math.random() * archetypes.length)],
+      archetype: GM.core.archetypeFor(pos),
       age,
       baseOvr,
-      nationality: nations[Math.floor(Math.random() * nations.length)]
+      nationality: GM.core.randNation()
     });
     if (teamId === state.userTeamId) player.scouted = true;
     return player;

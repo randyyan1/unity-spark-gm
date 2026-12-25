@@ -128,7 +128,6 @@
 
   function shapeProspect(player, { baseOvr = 74, state = null } = {}) {
     const nation = GM.data.NEWGEN_NATIONS[player.nationality] || GM.data.NEWGEN_NATIONS.USA;
-    player.name = `${pick(nation.first)} ${pick(nation.last)}`;
     rollRatings(player, baseOvr, nation, classStrength(state));
     describe(player, nation);
     player.peakOverall = player.overall;

@@ -8,13 +8,12 @@
   function createInitialState(userTeamId = 'BOS', difficulty = 'GM Pro', fogMode = true, maxSeasons = 10) {
     const {
       OWNER_ARCHETYPES,
-      ARCHETYPES,
       OFFENSE_SETS,
       DEF_SHELLS,
       FIBA_COUNTRIES_INIT,
       TEAM_SEED
     } = GM.data;
-    const { nextId, clamp, randName, createPlayer, computeTeamChemistry } = GM.core;
+    const { nextId, clamp, randName, randNation, archetypeFor, createPlayer, computeTeamChemistry } = GM.core;
 
     const teams = TEAM_SEED.map((seed, idx) => ({
       ...seed,
@@ -41,22 +40,19 @@
 
     const players = [];
     const positions = ['PG', 'SG', 'SF', 'PF', 'C'];
-    const archKeys = Object.keys(ARCHETYPES);
-    const natPool = FIBA_COUNTRIES_INIT.map(c => c.code);
 
     teams.forEach((t, tIdx) => {
       for (let i = 0; i < 10; i++) {
         const pos = positions[i % 5];
-        const arch = archKeys[(tIdx + i) % archKeys.length];
         const baseOvr = clamp(t.prestige - 14 + (i < 5 ? 6 : -6) + Math.round((Math.random() - 0.5) * 8), 66, 94);
         players.push(createPlayer({
           teamId: t.id,
           league: 'NBA',
           pos,
-          archetype: arch,
+          archetype: archetypeFor(pos),
           age: 20 + ((tIdx * 3 + i * 2) % 14),
           baseOvr,
-          nationality: natPool[(tIdx + i) % natPool.length]
+          nationality: randNation()
         }));
       }
       for (let g = 0; g < 4; g++) {
@@ -64,10 +60,10 @@
           teamId: t.id,
           league: 'GLEAGUE',
           pos: positions[g % 5],
-          archetype: archKeys[(g + 1) % archKeys.length],
+          archetype: archetypeFor(positions[g % 5]),
           age: 19 + (g % 4),
           baseOvr: 67 + g * 2,
-          nationality: natPool[(g + tIdx) % natPool.length]
+          nationality: randNation()
         }));
       }
     });
@@ -77,10 +73,10 @@
         teamId: null,
         league: i % 2 === 0 ? 'EuroLeague' : 'NBL / Global',
         pos: positions[i % 5],
-        archetype: archKeys[i % archKeys.length],
+        archetype: archetypeFor(positions[i % 5]),
         age: 21 + (i % 10),
         baseOvr: 74 + (i % 12),
-        nationality: natPool[i % natPool.length]
+        nationality: randNation(0.25)
       })
     );
 

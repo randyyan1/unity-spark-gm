@@ -3,16 +3,6 @@
 
   GM.data = GM.data || {};
 
-  const FIRST_NAMES = [
-    'Marcus', 'Devon', 'Jalen', 'Luka', 'Tariq', 'Mateo', 'Kofi', 'Soren', 'Darius', 'Caleb',
-    'Zaire', 'Nikola', 'Evan', 'Rami', 'Tomas', 'Zion', 'Amir', 'Noah', 'Bram', 'Keita'
-  ];
-
-  const LAST_NAMES = [
-    'Brooks', 'Kovacs', 'Okafor', 'Chen', 'Lindqvist', 'Alvarez', 'Sterling', 'Vance', 'Diallo', 'Patel',
-    'Mercer', 'Novak', 'Bauer', 'Haddad', 'Reyes', 'Grant', 'Sato', 'Kerr', 'Mendez', 'Walsh'
-  ];
-
   const FIBA_TOURNAMENTS = [
     { id: 'fiba_world_2027', name: 'FIBA World Cup 2027', host: 'Qatar', zone: 'All', size: 16 },
     { id: 'eurobasket', name: 'EuroBasket Championship', host: 'Europe', zone: 'Europe', size: 8 },
@@ -59,8 +49,6 @@
   };
 
   Object.assign(GM.data, {
-    FIRST_NAMES,
-    LAST_NAMES,
     FIBA_TOURNAMENTS,
     FIBA_COUNTRIES_INIT,
     TEAM_SEED,

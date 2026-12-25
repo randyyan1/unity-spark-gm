@@ -3,38 +3,57 @@
 
   GM.sim = GM.sim || {};
 
-  function generateSchedule(teamIds) {
-    const ids = (teamIds || []).slice();
-    const n = ids.length;
-    if (n < 2 || n % 2 !== 0) return [];
-    const rounds = [];
-    for (let r = 0; r < 82; r++) {
-      const rot = r % (n - 1);
-      const order = [ids[0]];
-      for (let i = 1; i < n; i++) {
-        order.push(ids[1 + ((i - 1 + rot) % (n - 1))]);
-      }
-      const flip = Math.floor(r / (n - 1)) % 2 === 1;
-      const games = [];
-      for (let i = 0; i < n / 2; i++) {
-        const a = order[i];
-        const b = order[n - 1 - i];
-        games.push({
-          homeId: flip ? b : a,
-          awayId: flip ? a : b,
-          played: false,
-          hScore: null,
-          aScore: null
-        });
-      }
-      rounds.push({ round: r + 1, games });
+  const ROUNDS = 82;
+
+  function shuffled(list) {
+    const out = list.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
     }
-    return rounds;
+    return out;
+  }
+
+  /** Every club meets every other once, in a random order. */
+  function roundRobin(teamIds) {
+    const [fixed, ...rest] = shuffled(teamIds);
+    const n = teamIds.length;
+    return shuffled(rest.map((_, turn) => {
+      const order = [fixed, ...rest.map((__, i) => rest[(i + turn) % rest.length])];
+      return Array.from({ length: n / 2 }, (__, i) => [order[i], order[n - 1 - i]]);
+    }));
+  }
+
+  /** 82 rounds with the opponents mixed up, home games shared out evenly and no long runs at home or away. */
+  function generateSchedule(teamIds) {
+    const ids = teamIds || [];
+    if (ids.length < 2 || ids.length % 2 !== 0) return [];
+    const hosted = {};
+    const homeGames = {};
+    const run = {};
+    const pairs = [];
+    while (pairs.length < ROUNDS) pairs.push(...roundRobin(ids));
+    // The club that should host is the one behind on home games in this matchup, then overall, then the one on the road longest.
+    const owed = (a, b) => ((hosted[`${b}:${a}`] || 0) - (hosted[`${a}:${b}`] || 0)) * 4
+      + ((homeGames[b] || 0) - (homeGames[a] || 0)) * 1.5
+      + (run[b] || 0) - (run[a] || 0)
+      + Math.random() - 0.5;
+    return pairs.slice(0, ROUNDS).map((games, i) => ({
+      round: i + 1,
+      games: games.map(([a, b]) => {
+        const [homeId, awayId] = owed(a, b) >= 0 ? [a, b] : [b, a];
+        hosted[`${homeId}:${awayId}`] = (hosted[`${homeId}:${awayId}`] || 0) + 1;
+        homeGames[homeId] = (homeGames[homeId] || 0) + 1;
+        run[homeId] = Math.max(0, run[homeId] || 0) + 1;
+        run[awayId] = Math.min(0, run[awayId] || 0) - 1;
+        return { homeId, awayId, played: false, hScore: null, aScore: null };
+      })
+    }));
   }
 
   function ensureSchedule(state) {
     if (!state) return [];
-    if (!Array.isArray(state.schedule) || state.schedule.length !== 82) {
+    if (!Array.isArray(state.schedule) || state.schedule.length !== ROUNDS) {
       state.schedule = generateSchedule((state.teams || []).map(t => t.id));
     }
     return state.schedule;
@@ -47,7 +66,7 @@
 
   function nextUserFixture(state) {
     const schedule = ensureSchedule(state);
-    const nextRound = Math.min(82, (state.gamesPlayed || 0) + 1);
+    const nextRound = Math.min(ROUNDS, (state.gamesPlayed || 0) + 1);
     const round = schedule.find(r => r.round === nextRound);
     if (!round) return null;
     const game = round.games.find(g => g.homeId === state.userTeamId || g.awayId === state.userTeamId);
@@ -66,10 +85,10 @@
         ? { homeId: series.a, awayId: series.b, isPlayoff: true, label: `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
         : null;
     }
-    if (state.phaseIndex > 3 || state.gamesPlayed >= 82) return null;
+    if (state.phaseIndex > 3 || state.gamesPlayed >= ROUNDS) return null;
     const fixture = nextUserFixture(state);
     return fixture && !fixture.played
-      ? { homeId: fixture.homeId, awayId: fixture.awayId, isPlayoff: false, label: `Game ${fixture.round} of 82` }
+      ? { homeId: fixture.homeId, awayId: fixture.awayId, isPlayoff: false, label: `Game ${fixture.round} of ${ROUNDS}` }
       : null;
   }
 

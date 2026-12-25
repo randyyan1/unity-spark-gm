@@ -49,7 +49,7 @@
     }
   }
 
-  function applyPostGameCondition(team, players, minutesById, won, scoreFor) {
+  function applyPostGameCondition(team, players, minutesById, won, lines = {}) {
     const { clamp } = GM.core;
     const aggressive = team.tactics?.matchPlan?.defIntensity === 'Aggressive';
     GM.sim.recordPlayingTime(team, minutesById);
@@ -57,8 +57,11 @@
       const mins = minutesById[p.id] || 18;
       const drain = mins * 0.32 + (aggressive ? 3.5 : 1.2);
       p.fitness = clamp((p.fitness || 90) - drain, 40, 100);
-      const swing = won ? 3 : -3;
-      p.form = clamp((p.form || 74) + swing + (mins >= 24 ? 1 : -1), 40, 99);
+      // Form follows results and how the player did against what is normal for them, and always drifts back to average.
+      const line = lines[p.id];
+      const night = line ? clamp((line.pts - line.expected) * 0.35, -3, 3) : 0;
+      const form = p.form || 74;
+      p.form = clamp(Math.round(form + (won ? 2 : -2) + night + (74 - form) * 0.12), 40, 99);
       p.morale = clamp((p.morale || 76) + (won ? 0.7 : -0.7), 1, 100);
       if (won) {
         p.hotStreak = (p.hotStreak || 0) + 1;
@@ -71,7 +74,6 @@
         p.morale = clamp((p.morale || 76) - 1, 1, 100);
       }
     });
-    void scoreFor;
   }
 
   function reviewBoard(state, userResult) {

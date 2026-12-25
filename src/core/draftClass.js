@@ -9,7 +9,6 @@
   const BUCKETS = ['shooting', 'technical', 'physical', 'iq'];
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const pickOne = list => list[Math.floor(Math.random() * list.length)];
 
   function gauss() {
     const u = Math.max(1e-9, Math.random());
@@ -85,17 +84,16 @@
 
   function createProspect(state, slot, pos, strength) {
     const line = slotLine(slot);
-    const nations = GM.data.FIBA_COUNTRIES_INIT.map(c => c.code);
     // Top names leave school early. Late picks are often older college players.
     const age = slot <= 8 ? 18 + Math.floor(Math.random() * 3) : slot <= 20 ? 19 + Math.floor(Math.random() * 4) : 20 + Math.floor(Math.random() * 4);
     const p = GM.core.createPlayer({
       teamId: null,
       league: 'DRAFT',
       pos,
-      archetype: pickOne(Object.keys(GM.data.ARCHETYPES)),
+      archetype: GM.core.archetypeFor(pos),
       age,
       baseOvr: Math.round(line.ovr + 2),
-      nationality: Math.random() < 0.45 ? 'USA' : pickOne(nations),
+      nationality: GM.core.randNation(0.55),
       isProspect: true
     });
     const seenOvr = Math.round(line.ovr + strength * 0.4 + gauss() * 0.8);
