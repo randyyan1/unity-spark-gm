@@ -76,8 +76,8 @@ test('a GM who is dismissed on the last day still sees the playoffs start', () =
   const state = playTo(GM, 3);
   while (state.gamesPlayed < 81) GM.sim.advanceDay();
   // The board loses patience between the last game and the playoff draw.
-  const { advanceScouting } = GM.sim;
-  GM.sim.advanceScouting = () => { GM.core.getUserTeam().ownerPatience = 1; advanceScouting(); };
+  // This stands in for the press step, whose answers could win some patience back.
+  GM.interviews.maybeInvite = () => { GM.core.getUserTeam().ownerPatience = 1; };
   GM.sim.advanceDay();
   assert.equal(state.job.status, 'fired');
   assert.equal(state.phaseIndex, 5);
