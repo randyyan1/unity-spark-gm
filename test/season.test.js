@@ -19,14 +19,13 @@ function playTo(GM, phase) {
   return state;
 }
 
-test('every club plays 82 games, about half at home, without long runs in one building', () => {
+test('every club plays 82 games, half of them at home, without long runs in one building', () => {
   const GM = loadGame();
   const { schedule, teams } = GM.core.getState();
   teams.forEach(t => {
     const homes = schedule.map(r => r.games.find(g => g.homeId === t.id || g.awayId === t.id)).map(g => g.homeId === t.id);
     assert.equal(homes.length, 82);
-    const home = homes.filter(Boolean).length;
-    assert.ok(home >= 40 && home <= 42, `${t.id} hosts ${home}`);
+    assert.equal(homes.filter(Boolean).length, 41, `${t.id} home games`);
     const longest = homes.reduce((s, h) => ({ last: h, run: h === s.last ? s.run + 1 : 1, best: Math.max(s.best, h === s.last ? s.run + 1 : 1) }), { last: null, run: 0, best: 0 }).best;
     assert.ok(longest <= 5, `${t.id} has ${longest} in a row in one building`);
   });

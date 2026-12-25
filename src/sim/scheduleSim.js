@@ -4,6 +4,7 @@
   GM.sim = GM.sim || {};
 
   const ROUNDS = 82;
+  const LONGEST_RUN = 5;
 
   function shuffled(list) {
     const out = list.slice();
@@ -24,10 +25,43 @@
     }));
   }
 
-  /** 82 rounds with the opponents mixed up, home games shared out evenly and no long runs at home or away. */
-  function generateSchedule(teamIds) {
-    const ids = teamIds || [];
-    if (ids.length < 2 || ids.length % 2 !== 0) return [];
+  /** The longest spell a club has in a row at home or on the road. */
+  function longestRun(rounds, id) {
+    let best = 0;
+    let run = 0;
+    let last = null;
+    rounds.forEach(r => {
+      const home = r.games.some(g => g.homeId === id);
+      run = home === last ? run + 1 : 1;
+      last = home;
+      best = Math.max(best, run);
+    });
+    return best;
+  }
+
+  /** Swaps the venue of a few games until every club hosts exactly half, picking the swaps that keep runs short. */
+  function evenOut(rounds, ids) {
+    const homes = Object.fromEntries(ids.map(id => [id, rounds.filter(r => r.games.some(g => g.homeId === id)).length]));
+    const half = rounds.length / 2;
+    const flip = g => { [g.homeId, g.awayId] = [g.awayId, g.homeId]; };
+    for (let guard = 0; guard < 40; guard++) {
+      const rich = ids.find(id => homes[id] > half);
+      const poor = ids.find(id => homes[id] < half);
+      if (!rich || !poor) return;
+      const choices = rounds.flatMap(r => r.games).filter(g => g.homeId === rich && g.awayId === poor).map(game => {
+        flip(game);
+        const cost = Math.max(longestRun(rounds, rich), longestRun(rounds, poor));
+        flip(game);
+        return { game, cost };
+      }).sort((a, b) => a.cost - b.cost);
+      if (!choices.length) return;
+      flip(choices[0].game);
+      homes[rich] -= 1;
+      homes[poor] += 1;
+    }
+  }
+
+  function drawRounds(ids) {
     const hosted = {};
     const homeGames = {};
     const run = {};
@@ -38,7 +72,7 @@
       + ((homeGames[b] || 0) - (homeGames[a] || 0)) * 1.5
       + (run[b] || 0) - (run[a] || 0)
       + Math.random() - 0.5;
-    return pairs.slice(0, ROUNDS).map((games, i) => ({
+    const rounds = pairs.slice(0, ROUNDS).map((games, i) => ({
       round: i + 1,
       games: games.map(([a, b]) => {
         const [homeId, awayId] = owed(a, b) >= 0 ? [a, b] : [b, a];
@@ -49,6 +83,17 @@
         return { homeId, awayId, played: false, hScore: null, aScore: null };
       })
     }));
+    evenOut(rounds, ids);
+    return rounds;
+  }
+
+  /** 82 rounds with the opponents mixed up, 41 home games each and never more than five in a row in one place. */
+  function generateSchedule(teamIds) {
+    const ids = teamIds || [];
+    if (ids.length < 2 || ids.length % 2 !== 0) return [];
+    let rounds = drawRounds(ids);
+    for (let tries = 0; tries < 6 && ids.some(id => longestRun(rounds, id) > LONGEST_RUN); tries++) rounds = drawRounds(ids);
+    return rounds;
   }
 
   function ensureSchedule(state) {
