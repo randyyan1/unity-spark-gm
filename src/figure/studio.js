@@ -1,0 +1,112 @@
+(function (GM) {
+  'use strict';
+
+  GM.figure = GM.figure || {};
+
+  // One small photo studio for the whole app. Every portrait and the turning model in the profile are shot here,
+  // so the game only ever holds one extra graphics context.
+
+  let studio = null;
+
+  function open() {
+    if (studio) return studio;
+    const T = window.THREE;
+    const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(1);
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = T.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    const scene = new T.Scene();
+    const camera = new T.PerspectiveCamera(20, 1, 0.1, 30);
+
+    // Soft boxes for the skin and eyes to reflect.
+    const room = new T.Scene();
+    const panel = (w, h, x, y, z, power, tint = '#ffffff') => {
+      const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(tint).multiplyScalar(power), side: T.DoubleSide }));
+      m.position.set(x, y, z);
+      m.lookAt(0, 0, 0);
+      room.add(m);
+    };
+    room.background = new T.Color('#23262d');
+    panel(4, 5, -4.5, 3.5, 5, 9, '#fff3e2');
+    panel(3, 5, 6, 1.5, 2.5, 3.5, '#dfe9ff');
+    panel(8, 3, 0, 7, -1, 4);
+    panel(10, 10, 0, -6, 0, 0.18, '#b98a58');
+    const pmrem = new T.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(room, 0.03).texture;
+    scene.environmentIntensity = 0.5;
+    pmrem.dispose();
+
+    const lamp = (tint, power, x, y, z) => {
+      const l = new T.DirectionalLight(tint, power);
+      l.position.set(x, y, z);
+      scene.add(l, l.target);
+      return l;
+    };
+    const key = lamp('#fff6ea', 2.45, -1.5, 1.7, 2.6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.radius = 3.5;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.004;
+    const fill = lamp('#dce7ff', 0.5, 2.2, 0.5, 2);
+    const rimA = lamp('#ffffff', 2.6, 2.4, 1.6, -2.2);
+    const rimB = lamp('#ffffff', 1.5, -2.6, 1.2, -2);
+    const lamps = [[key, [-1.5, 1.7, 2.6]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
+    studio = { renderer, scene, camera, key, lamps };
+    return studio;
+  }
+
+  /**
+   * Draws one frame. `shot` is { centre: [x, y, z], tall, turn } in metres: what to look at, how much height fits
+   * in the picture, and how far the camera has walked round him.
+   */
+  function shoot(figure, width, height, { centre, tall, turn = 0, lift = 0 }) {
+    const { renderer, scene, camera, key, lamps } = open();
+    const canvas = renderer.domElement;
+    // The canvas only ever grows, because resizing it for every picture is slow. The picture is its bottom left corner.
+    if (canvas.width < width || canvas.height < height) renderer.setSize(Math.max(canvas.width, width), Math.max(canvas.height, height), false);
+    renderer.setViewport(0, 0, width, height);
+    renderer.setScissor(0, 0, width, height);
+    renderer.setScissorTest(true);
+    camera.aspect = width / height;
+    camera.fov = 20;
+    const away = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    camera.near = Math.max(0.1, away - 1.5);
+    camera.far = away + 2;
+    camera.updateProjectionMatrix();
+    camera.position.set(centre[0] + Math.sin(turn) * away, centre[1] + lift, centre[2] + Math.cos(turn) * away);
+    camera.lookAt(...centre);
+    // The lights walk round with the camera, as they would in a photo session.
+    lamps.forEach(([l, [x, y, z]]) => {
+      const [c, s] = [Math.cos(turn * 0.6), Math.sin(turn * 0.6)];
+      l.position.set(centre[0] + x * c + z * s, centre[1] + y, centre[2] - x * s + z * c);
+      l.target.position.set(...centre);
+    });
+    const half = tall * 0.62;
+    Object.assign(key.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.5, far: 7 });
+    key.shadow.camera.updateProjectionMatrix();
+    scene.add(figure.root);
+    renderer.render(scene, camera);
+    return { canvas, top: canvas.height - height };
+  }
+
+  /** Gives back the memory of the big canvas while nothing is being drawn. */
+  function rest() {
+    if (studio && !GM.figure.live) studio.renderer.setSize(16, 16, false);
+  }
+
+  /** The two framings used in the app: head and shoulders, and head to toe. */
+  function framing(figure, kind) {
+    const T = window.THREE;
+    const head = new T.Vector3().setFromMatrixPosition(figure.bones.Head.matrixWorld);
+    if (kind === 'full') return { centre: [0, figure.look.heightCm / 200 - 0.01, 0], tall: figure.look.heightCm / 100 * 1.09 };
+    // Wide enough for his shoulders, with room above for the tallest hair.
+    const tall = Math.max(0.54, 2 * (new T.Vector3().setFromMatrixPosition(figure.bones.ArmL.matrixWorld).x + 0.085));
+    return { centre: [head.x, head.y + 0.232 - tall / 2, head.z], tall };
+  }
+
+  Object.assign(GM.figure, { shoot, framing, rest });
+})(window.GM = window.GM || {});

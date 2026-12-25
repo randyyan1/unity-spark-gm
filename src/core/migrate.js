@@ -81,6 +81,7 @@
 
     players.forEach(p => ensurePlayer(p, { ownRoster: p.teamId === state.userTeamId }));
     extras.forEach(p => ensurePlayer(p));
+    GM.core.ensureNumbers(state);
 
     (state.teams || []).forEach(t => ensureTeam(t, players));
 

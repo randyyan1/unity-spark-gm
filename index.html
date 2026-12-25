@@ -2,12 +2,13 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Unity Spark GM — Hoops Front Office</title>
   <link rel="stylesheet" href="styles/fonts.css" />
   <link rel="stylesheet" href="styles/tailwind.css" />
   <link rel="stylesheet" href="styles/app.css" />
+  <link rel="stylesheet" href="styles/figure.css" />
   <link rel="stylesheet" href="styles/match.css" />
   <link rel="stylesheet" href="styles/match-theme.css" />
 </head>
@@ -56,6 +57,7 @@
   <script defer src="src/core/utils.js"></script>
   <script defer src="src/core/playerFactory.js"></script>
   <script defer src="src/core/profile.js"></script>
+  <script defer src="src/core/appearance.js"></script>
   <script defer src="src/core/badges.js"></script>
   <script defer src="src/core/chemistry.js"></script>
   <script defer src="src/core/inbox.js"></script>
@@ -96,6 +98,14 @@
   <script defer src="src/match/playback.js"></script>
   <script defer src="src/match/court2d.js"></script>
   <script defer src="src/match/court3d.js"></script>
+
+  <!-- 3D players -->
+  <script defer src="src/figure/figureData.js"></script>
+  <script defer src="src/figure/figureMaterials.js"></script>
+  <script defer src="src/figure/figure.js"></script>
+  <script defer src="src/figure/studio.js"></script>
+  <script defer src="src/figure/photos.js"></script>
+  <script defer src="src/figure/liveView.js"></script>
 
   <!-- UI -->
   <script defer src="src/ui/theme.js"></script>

@@ -103,8 +103,9 @@
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
       const numbers = new Set();
-      const jersey = id => {
-        let n = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56;
+      // Shirt numbers are kept on the player and are already unique at a club; a borrowed player may still clash.
+      const jersey = p => {
+        let n = p.number || 0;
         while (numbers.has(n)) n = (n + 1) % 56;
         numbers.add(n);
         return n;
@@ -114,7 +115,7 @@
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: jersey(p.id),
+          number: jersey(p),
           pos: p.pos,
           heightCm: p.heightCm || 200,
           overall: p.overall,
