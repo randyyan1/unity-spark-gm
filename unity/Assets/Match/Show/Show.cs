@@ -42,7 +42,7 @@ namespace Bm.Match
         public bool AtBreak { get; private set; }
         public bool Over { get; private set; }
         public float Fade;                  // 1 is black: dips between scenes
-        string highlight = "";
+        string highlight = "", replayName = "";     // what is happening now, and what the next replay shows
         float replayFrom = -1, replayTo, replayT, replayAt = -99, lastReplay = -99, keyUntil = -1, hudAt, stateAt = -9, squeakAt;
         int replayAngle, lastScore, lastPhase = -1;
         Agent replayHero;
@@ -201,9 +201,9 @@ namespace Bm.Match
             if (f.Highlight != highlight)
             {
                 highlight = f.Highlight;
-                if (highlight != "" && highlight != "Tip-off" && highlight != "Clutch time") { replayAt = Play; replayHero = f.Hero; Camera.Shake = highlight == "Poster" || highlight == "Dunk" ? 1 : 0; }
+                if (highlight != "" && highlight != "Tip-off" && highlight != "Clutch time") { replayAt = Play; replayName = highlight; replayHero = f.Hero; Camera.Shake = highlight == "Poster" || highlight == "Dunk" ? 1 : 0; }
             }
-            bool special = highlight == "Poster" || highlight == "Ankle breaker" || highlight == "Buzzer beater";
+            bool special = replayName == "Poster" || replayName == "Ankle breaker" || replayName == "Buzzer beater";
             if (Replays && Speed <= 2 && Started && replayAt > 0 && Play > replayAt + 1.5f)
             {
                 if (f.Phase != Phase.FreeThrows && (Play - lastReplay > (special ? 15 : 75) || KeyMoments) && replayAt - 2.4f > Tape.Start)
@@ -214,7 +214,7 @@ namespace Bm.Match
                     replayTo = replayAt + 0.9f;
                     replayAngle = (int)(replayAt * 10) % 3;
                     Cut();
-                    Outbox.Enqueue(new Json().Open().Add("type", "replay").Add("on", true).Add("text", highlight).Close().ToString());
+                    Outbox.Enqueue(new Json().Open().Add("type", "replay").Add("on", true).Add("text", replayName).Close().ToString());
                 }
                 replayAt = -99;
             }
