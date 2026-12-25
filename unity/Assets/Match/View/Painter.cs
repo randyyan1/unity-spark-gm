@@ -32,7 +32,7 @@ namespace Bm.Match.View
         readonly Vector4[] matrix = new Vector4[69];
 
         readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, paint, sign, label;
-        readonly Mesh setMesh, glassMesh, courtMesh, paintMesh, crowdMesh, ballMesh, boardMesh;
+        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, ballMesh, boardMesh;
         Mesh netMesh, scoreMesh, stoolMesh, labelMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
@@ -82,6 +82,7 @@ namespace Bm.Match.View
             Shader.SetGlobalVector("_TeamB", Convert.V4(Shape.Rgb(spec.secondary)));
 
             setMesh = Keep(Convert.Fill(null, a.Set));
+            rigMesh = Keep(Convert.Fill(null, a.Rig));
             glassMesh = Keep(Convert.Fill(null, a.Glass));
             courtMesh = Keep(Convert.Fill(null, a.Court));
             paintMesh = Keep(Convert.Fill(null, a.Paint));
@@ -256,6 +257,7 @@ namespace Bm.Match.View
                 if (Quality == 2 && d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
             }
             Draw(setMesh, set);
+            if (!Overhead) Draw(rigMesh, set);
             Draw(crowdMesh, crowd, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
             Draw(courtMesh, floor);
@@ -318,6 +320,9 @@ namespace Bm.Match.View
             Draw(netMesh, glass);
         }
 
+        /// <summary>From up among the lights they would only be in the way.</summary>
+        bool Overhead => show.Eye.At.Y > 14;
+
         void Signs()
         {
             var f = show.Now;
@@ -329,7 +334,7 @@ namespace Bm.Match.View
                 show.Arena.Score(scratch, f.HomeScore, f.AwayScore, period, clock, shot);
                 scoreMesh = Convert.Fill(scoreMesh, scratch);
             }
-            Draw(scoreMesh, sign);
+            if (!Overhead) Draw(scoreMesh, sign);
 
             scratch.Clear();
             N.Vector3 right = To(camera.transform.right), up = To(camera.transform.up);
@@ -350,6 +355,9 @@ namespace Bm.Match.View
                     var at = p.World + new N.Vector3(0, 2.32f * p.Scale + 0.16f, 0);
                     float size = away(at);
                     at += up * (size * (0.055f + 0.02f * Mathf.Clamp01(t * 3)));
+                    // A dark edge, so the call reads on wood as well as on the crowd.
+                    for (int e = 0; e < 4; e++)
+                        letters.Write(scratch, pop.Text, at + (right * (e % 2 * 2 - 1) + up * (e / 2 * 2 - 1)) * (0.0026f * size), right, up, 0.036f * size, new N.Vector4(0.01f, 0.012f, 0.02f, a * 0.8f));
                     letters.Write(scratch, pop.Text, at, right, up, 0.036f * size, pop.Bad ? new N.Vector4(1, 0.16f, 0.08f, a) : new N.Vector4(1, 0.62f, 0.08f, a));
                 }
             }

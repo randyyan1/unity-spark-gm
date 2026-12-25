@@ -17,7 +17,7 @@ namespace Bm.Match
         public const int Seats = 12;
         const float BowlX = 17.2f, BowlFar = 10.9f, BowlNear = -13.4f;
 
-        public readonly Shape Set = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
+        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
         public readonly List<Fan> Fans = new List<Fan>();
         readonly Letters letters;
         readonly TeamSpec home, away;
@@ -191,6 +191,7 @@ namespace Bm.Match
             for (int s = -1; s <= 1; s += 2) for (float z = -6.6f; z < 6.7f; z += 0.68f) if (MathF.Abs(z) > 1.9f) Row(s * 16.4f, z, -s * MathF.PI / 2);
         }
 
+        /// <summary>Lights, beams and the scoreboard. Apart from the rest so that the overhead camera can look past them.</summary>
         void Roof()
         {
             Vector3 steel = new Vector3(0.02f, 0.021f, 0.025f);
@@ -200,15 +201,15 @@ namespace Bm.Match
                 {
                     float x = (i + 0.5f) * 4.4f, z = (j + 0.5f) * 3.6f;
                     if (MathF.Abs(x) > 16 || MathF.Abs(z) > 10) continue;
-                    Set.Box(new Vector3(x, 17.2f, z), new Vector3(2.5f, 0.35f, 2.0f), steel);
-                    Set.Quad(new Vector3(x - 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z + 0.95f), new Vector3(x - 1.2f, 17, z + 0.95f), new Vector4(1, 0.97f, 0.92f, 1), new Vector2(0.5f, 1));
+                    Rig.Box(new Vector3(x, 17.2f, z), new Vector3(2.5f, 0.35f, 2.0f), steel);
+                    Rig.Quad(new Vector3(x - 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z - 0.95f), new Vector3(x + 1.2f, 17, z + 0.95f), new Vector3(x - 1.2f, 17, z + 0.95f), new Vector4(1, 0.97f, 0.92f, 1), new Vector2(0.5f, 1));
                 }
-            for (int i = -3; i <= 3; i++) Set.Box(new Vector3(i * 7, 18.4f, 0), new Vector3(0.3f, 0.9f, 70), steel);
-            for (int j = -3; j <= 3; j++) Set.Box(new Vector3(0, 18.7f, j * 8), new Vector3(80, 0.6f, 0.3f), steel);
+            for (int i = -3; i <= 3; i++) Rig.Box(new Vector3(i * 7, 18.4f, 0), new Vector3(0.3f, 0.9f, 70), steel);
+            for (int j = -3; j <= 3; j++) Rig.Box(new Vector3(0, 18.7f, j * 8), new Vector3(80, 0.6f, 0.3f), steel);
             // The scoreboard over centre court.
-            Set.Box(new Vector3(0, 11.6f, 0), new Vector3(6.6f, 3.3f, 4.4f), new Vector3(0.012f), 0.4f);
-            Set.Box(new Vector3(0, 9.65f, 0), new Vector3(7.4f, 0.42f, 5.2f), new Vector3(0.012f), 0.4f);
-            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Set.Tube(new Vector3(s * 2.6f, 13.2f, t * 1.7f), new Vector3(s * 2.6f, 18.5f, t * 1.7f), 0.03f, steel);
+            Rig.Box(new Vector3(0, 11.6f, 0), new Vector3(6.6f, 3.3f, 4.4f), new Vector3(0.012f), 0.4f);
+            Rig.Box(new Vector3(0, 9.65f, 0), new Vector3(7.4f, 0.42f, 5.2f), new Vector3(0.012f), 0.4f);
+            for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Rig.Tube(new Vector3(s * 2.6f, 13.2f, t * 1.7f), new Vector3(s * 2.6f, 18.5f, t * 1.7f), 0.03f, steel);
         }
 
         /// <summary>Redraws the scoreboard's four faces.</summary>

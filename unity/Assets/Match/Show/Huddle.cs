@@ -215,6 +215,7 @@ namespace Bm.Match
                 shot = 9;
                 return;
             }
+            // The talk card covers the foot of the picture, so everyone sits a little high in it.
             float held = clock - shotAt;
             bool cut = false;
             if (held > (shot == 1 ? 13 : 6)) { shot = shot == 1 ? 2 + rng.Next(3) : 1; shotAt = clock; held = 0; }
@@ -224,18 +225,18 @@ namespace Bm.Match
                 // Inside the ring. Eyes drift from face to face and settle on whoever is being spoken to.
                 float pan = MathF.Sin(held * 0.33f) * 0.55f;
                 Vector3 look = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.38f, 0) : mid + new Vector3(MathF.Sin(pan) * 2, 0.02f, MathF.Cos(pan) * 2);
-                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look + new Vector3(0, 0.05f, 0), 54, 2.2f, dt, cut);
+                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look - new Vector3(0, 0.2f, 0), 58, 2.2f, dt, cut);
             }
-            else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, 0.12f, 1.2f), 44, cut);
+            else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, -0.16f, 1.2f), 47, cut);
             else if (shot == 3)
             {
                 float a = 0.5f + held * 0.05f;
-                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, 0.4f, 0.8f), 40, cut);
+                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, -0.1f, 0.8f), 40, cut);
             }
             else
             {
                 // Past a player's shoulder, looking back at the coach.
-                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.42f, coach.Body.World.Z), 36, cut);
+                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.24f, coach.Body.World.Z), 36, cut);
             }
         }
         int lastShot;

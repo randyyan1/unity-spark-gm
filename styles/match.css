@@ -66,6 +66,7 @@
 .mv-panel { position: absolute; top: 92px; max-height: calc(100% - 192px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 #mv-left { left: 12px; width: 256px; }
 #mv-right { right: 12px; width: 300px; }
+#match-view.bare .mv-panel { display: none; }
 .mv-panel header { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px 4px; }
 .mv-panel header h3 { font-weight: 700; font-size: 13px; }
 .mv-panel header small { color: var(--dim); }
