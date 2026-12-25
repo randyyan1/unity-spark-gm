@@ -242,6 +242,7 @@
     if (loading) return loading;
     const get = path => fetch(FOLDER + path).then(r => { if (!r.ok && r.status) throw new Error(`${path}: ${r.status}`); return r; });
     loading = (async () => {
+      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
       if (!window.THREE || !GM.figure.canDraw()) return null;
       const model = parse(await (await get('players.bin')).arrayBuffer());
       model.images = {};

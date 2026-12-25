@@ -5,13 +5,30 @@
 
   // Skin, hair, cloth and eyes. Each starts from three.js's own physical material and changes only what it needs.
 
+  // Random values in a small block that repeats every 64 steps. Reading them is far quicker than working them out in
+  // the shader, both to draw and for Windows to prepare.
+  const GRID = 64;
   const NOISE = `
-    float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    uniform mediump sampler3D uNoise;
     float noise3(vec3 p) {
-      vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
-                 mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
+      vec3 i = floor(p), f = fract(p);
+      return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${GRID}.0, 0.0).r;
     }`;
+
+  let noise = null;
+
+  function noiseBlock(T) {
+    if (noise) return noise;
+    const values = new Uint8Array(GRID ** 3);
+    for (let i = 0, seed = 7; i < values.length; i++) {
+      seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + i | 0;
+      values[i] = (seed ^ (seed >>> 13)) >>> 11;
+    }
+    const block = new T.Data3DTexture(values, GRID, GRID, GRID);
+    Object.assign(block, { format: T.RedFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, wrapR: T.RepeatWrapping, unpackAlignment: 1, needsUpdate: true });
+    noise = { value: block };
+    return noise;
+  }
 
   // Bends the shading normal by the slope of a height, measured between neighbouring pixels.
   const BUMP = `
@@ -36,7 +53,7 @@
     material.userData.uniforms = uniforms;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, uniforms);
+      Object.assign(shader.uniforms, uniforms, { uNoise: noiseBlock(window.THREE) });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${vertexHead}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexMain}`);
@@ -119,8 +136,7 @@
     return patch(m, 'player-fur', u, {
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute vec3 aRest; attribute float aLayer;
         uniform float uTop, uSide, uFlat, uCeiling, uIsBeard, uComb, uBandY, uBandZ; uniform vec3 uBeardLen;
-        varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut;
-        ${NOISE}`,
+        varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut;`,
       vertexMain: `
         vRest = aRest; vGrow = aGrow; vBeard = aBeard; vLayer = aLayer;
         float top = smoothstep(0.25, 0.85, aGrow.w);
