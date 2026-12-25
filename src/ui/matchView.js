@@ -6,7 +6,7 @@
   const SPEEDS = [1, 2, 4, 8];
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
-  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
+  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high (runs hot)'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
   const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
@@ -77,6 +77,8 @@
     host.addEventListener('change', onChange);
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
+    AWAY.forEach(kind => window.addEventListener(kind, onAway));
+    document.addEventListener('visibilitychange', onAway);
     const url = GM.match.unityUrl();
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
     else startLocal();
@@ -98,9 +100,46 @@
     host.removeEventListener('change', onChange);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);
+    AWAY.forEach(kind => window.removeEventListener(kind, onAway));
+    document.removeEventListener('visibilitychange', onAway);
     host.innerHTML = '';
     host.classList.add('hidden');
     s = null;
+  }
+
+  // ---- staying cool ---------------------------------------------------------
+
+  const AWAY = ['focus', 'blur'];
+  // Clicking the picture moves the focus into it, which also reads as leaving for a moment.
+  const onAway = () => setTimeout(setPace, 50);
+
+  /** Pictures a second worth drawing now. Thirty is smooth enough to coach by and half the work of sixty. */
+  function paceNow() {
+    if (document.hidden) return 1;
+    if (!document.hasFocus()) return 6;
+    if (s.paused || s.overlay === 'leave' || s.stage === 'final') return 8;
+    return s.quality === 'high' ? 60 : 30;
+  }
+
+  function setPace() {
+    if (!s) return;
+    const pace = paceNow();
+    if (pace === s.pace) return;
+    s.pace = pace;
+    s.pacedAt = performance.now();
+    if (s.unity) s.unity.pace(pace);
+  }
+
+  /** Auto keeps to medium, and gives up more if this computer still falls behind. */
+  const detail = () => (s.quality === 'auto' ? (s.strained ? 'low' : 'medium') : s.quality);
+
+  function onSpeed({ fps }) {
+    // Only a stretch played at full pace says anything about the computer.
+    if (s.quality !== 'auto' || s.strained || s.pace !== 30 || performance.now() - s.pacedAt < 9000) return;
+    s.slow = fps < 23 ? (s.slow || 0) + 1 : 0;
+    if (s.slow < 2) return;
+    s.strained = true;
+    s.unity.send('quality', detail());
   }
 
   /** Runs the match on the built-in engine and court. */
@@ -174,7 +213,7 @@
             s.unity.send('camera', s.camera);
             s.unity.send('speed', s.speed);
             s.unity.send('volume', s.sound ? 0.7 : 0);
-            s.unity.send('quality', s.quality);
+            s.unity.send('quality', detail());
             refresh();
           }
           drawScore(hud);
@@ -185,6 +224,7 @@
           onUnityBreak(news);
         },
         replay(news) { s.replay = news.on ? news.text || 'Replay' : null; refresh(); },
+        speed: onSpeed,
         caption: news => showCaption(news),
         badge(news) {
           const seen = s.badgeCount[news.playerId] = s.badgeCount[news.playerId] || {};
@@ -332,6 +372,8 @@
   function loop(now) {
     if (!s) return;
     s.raf = requestAnimationFrame(loop);
+    setPace();
+    if (now - s.last < 1000 / s.pace - 4) return;
     const real = Math.min(0.1, (now - s.last) / 1000);
     s.last = now;
     step(real, now);
@@ -530,7 +572,8 @@
     quality(v) {
       s.quality = v;
       savePrefs();
-      s.unity.send('quality', v);
+      s.strained = false;
+      s.unity.send('quality', detail());
     },
     skipreplay() { s.unity.send('skipreplay'); },
     render(v) {
@@ -713,6 +756,7 @@
 
   function refresh() {
     if (!s) return;
+    setPace();
     put('mv-top', topHtml());
     put('mv-left', leftHtml());
     put('mv-right', rightHtml());
@@ -750,7 +794,7 @@
       <div class="mv-tools">
         <button class="mv-btn" data-do="leave">${s.stage === 'pre' ? 'Back' : 'Leave'}</button>
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
         <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'} panels</button>
       </div>

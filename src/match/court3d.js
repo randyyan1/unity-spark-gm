@@ -29,14 +29,14 @@
     if (!T) return null;
     let renderer;
     try {
-      renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
     } catch (err) {
       console.warn('3D court unavailable:', err);
       return null;
     }
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
-    let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+    let pixelRatio = Math.min(1.25, window.devicePixelRatio || 1);
     renderer.setPixelRatio(pixelRatio);
 
     const scene = new T.Scene();
