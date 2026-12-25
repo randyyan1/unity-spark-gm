@@ -195,7 +195,7 @@
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
     runAllStar(state);
-    if (state.phaseIndex >= 5 && state.awardedSeason !== state.season) {
+    if (state.phaseIndex >= 4 && state.awardedSeason !== state.season) {
       seasonAwards(state);
       refreshOpenings(state);
     }

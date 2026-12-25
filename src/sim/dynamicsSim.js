@@ -123,7 +123,7 @@
       if (p.injury) return;
       const mins = Math.round(minutesById[p.id] || 0);
       p.avgMin = p.avgMin == null ? mins : Number((p.avgMin * 0.85 + mins * 0.15).toFixed(1));
-      if (mins > 0 && state.phaseIndex !== 5) {
+      if (mins > 0 && state.phaseIndex < 4) {
         p.gp = (p.gp || 0) + 1;
         p.minTotal = (p.minTotal || 0) + mins;
       }

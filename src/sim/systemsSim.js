@@ -61,7 +61,7 @@
     week: { label: 'One week', done: (s, start) => s.dayOfYear - start.day >= 7 },
     month: { label: 'One month', done: (s, start) => s.dayOfYear - start.day >= 28 },
     deadline: { label: 'Trade deadline', done: s => s.gamesPlayed >= GM.sim.DEADLINE_GAME - 1 },
-    playoffs: { label: 'Playoffs', done: s => s.phaseIndex >= 5 },
+    playoffs: { label: 'Playoffs', done: s => s.phaseIndex >= 4 },
     offseason: { label: 'Offseason', done: s => s.phaseIndex === 6 }
   };
 

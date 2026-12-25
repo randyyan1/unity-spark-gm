@@ -26,7 +26,7 @@
     state.gamesPlayed = 0;
     state.playoffs = null;
     state.tournamentAwards = {};
-    state.schedule = GM.sim.generateSchedule(state.teams.map(t => t.id));
+    state.schedule = GM.sim.generateSchedule(state.teams);
     state.tradeOffers = [];
 
     state.teams.forEach(t => {
@@ -101,11 +101,11 @@
   }
 
   /** Uses the coached result when this is the game the user just played, otherwise sims it. */
-  function playGame(homeId, awayId, { liveMatch = null, isPlayoff = false } = {}) {
+  function playGame(homeId, awayId, { liveMatch = null, isPlayoff = false, playIn = false } = {}) {
     if (liveMatch && liveMatch.homeId === homeId && liveMatch.awayId === awayId) {
-      return GM.sim.commitLiveGame(liveMatch, { isPlayoff });
+      return GM.sim.commitLiveGame(liveMatch, { isPlayoff, playIn });
     }
-    return GM.sim.simGamePair(homeId, awayId, { isPlayoff });
+    return GM.sim.simGamePair(homeId, awayId, { isPlayoff, playIn });
   }
 
   function playScheduledRound(state, liveMatch) {
@@ -176,19 +176,18 @@
       }
 
       if (state.gamesPlayed >= CBA.REG_GAMES) {
-        state.phaseIndex = 5;
         GM.sim.setupPlayoffs();
         if (pushInbox) {
           pushInbox({
             category: 'board',
-            title: 'Playoffs are set',
+            title: state.phaseIndex === 4 ? 'The play-in is next' : 'Playoffs are set',
             body: playoffBrief(state, ut)
           });
         }
       } else {
         state.phaseIndex = state.gamesPlayed >= 58 ? 3 : state.gamesPlayed >= 28 ? 2 : 1;
       }
-    } else if (state.phaseIndex === 5 && state.playoffs) {
+    } else if ([4, 5].includes(state.phaseIndex) && state.playoffs) {
       GM.sim.advancePlayoffsDay(liveMatch);
     } else if (state.phaseIndex === 0 || state.gamesPlayed >= CBA.REG_GAMES) {
       GM.sim.advanceScouting();
@@ -200,19 +199,24 @@
   }
 
   function playoffBrief(state, ut) {
-    const next = GM.sim.nextUserMatch(state);
     // A dismissed GM has no next game.
-    if (!next) return 'The regular season is over and the playoffs begin.';
-    const opp = GM.core.getTeam(next.homeId === ut.id ? next.awayId : next.homeId);
-    const seed = state.playoffs.seeds.indexOf(ut.id) + 1;
-    return `You finished ${ut.w}-${ut.l} and go in as the No. ${seed} seed. You open against the ${opp.name}, best of seven. The better seed hosts games 1, 2, 5 and 7.`;
+    if (state.job?.status === 'fired') return 'The regular season is over and the playoffs begin.';
+    const record = `You finished ${ut.w}-${ut.l}`;
+    const seed = state.playoffs.seedNo[ut.id];
+    const next = GM.sim.nextUserMatch(state);
+    const opp = next && GM.core.getTeam(next.homeId === ut.id ? next.awayId : next.homeId);
+    if (state.phaseIndex === 5) return `${record} and go in as the No. ${seed} seed. You open against the ${opp.name}, best of seven. The better seed hosts games 1, 2, 5 and 7.`;
+    const place = `${GM.core.ordinal(GM.sim.seeding(state, ut.conf).indexOf(ut) + 1)} in the ${ut.conf}`;
+    if (!seed) return `${record}, ${place}. That is outside the top 10, so your season is over. The draft lottery is next for you.`;
+    if (seed <= 6) return `${record}, ${place}, and go straight to the first round. Your opponent comes out of the play-in games or the seeds below you.`;
+    return `${record}, ${place}, and go into the play-in against the ${opp.name}. ${seed <= 8 ? 'Win one of two games and you are in the playoffs.' : 'You need to win twice to reach the playoffs.'}`;
   }
 
   /** What happened to the user's team today, in one line. */
   function dayMessage(state) {
     const ut = GM.core.getUserTeam();
     const last = state.lastMatch;
-    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : state.phaseIndex === 5 ? GM.sim.playoffNews(state) : 'Your team did not play today.';
+    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : state.phaseIndex >= 4 ? GM.sim.playoffNews(state) : 'Your team did not play today.';
     const home = last.homeId === ut.id;
     const [mine, theirs] = home ? [last.hScore, last.aScore] : [last.aScore, last.hScore];
     const opp = GM.core.getTeam(home ? last.awayId : last.homeId);

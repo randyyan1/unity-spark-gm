@@ -6,67 +6,12 @@
   const STORAGE_KEY = 'unity_spark_gm_state_v1';
 
   function createInitialState(userTeamId = 'BOS', difficulty = 'GM Pro', fogMode = true, maxSeasons = 10) {
-    const {
-      OWNER_ARCHETYPES,
-      OFFENSE_SETS,
-      DEF_SHELLS,
-      FIBA_COUNTRIES_INIT,
-      TEAM_SEED
-    } = GM.data;
-    const { nextId, clamp, randName, randNation, archetypeFor, createPlayer, computeTeamChemistry } = GM.core;
+    const { OWNER_ARCHETYPES, FIBA_COUNTRIES_INIT, TEAM_SEED } = GM.data;
+    const { nextId, randName, randNation, archetypeFor, createPlayer, computeTeamChemistry } = GM.core;
 
-    const teams = TEAM_SEED.map((seed, idx) => ({
-      ...seed,
-      w: 0,
-      l: 0,
-      gw: 0,
-      gl: 0,
-      ptsFor: 0,
-      ptsAgainst: 0,
-      ownerPatience: clamp(72 + (OWNER_ARCHETYPES[seed.ownerType]?.patienceBonus || 0), 30, 95),
-      windowState: 'Balanced',
-      gm: { name: randName(), competency: clamp(74 + idx * 2, 65, 95) },
-      staff: {
-        headCoach: { name: randName(), rating: clamp(76 + (idx % 5) * 3, 70, 95), specialty: 'Player Dev' },
-        trainer: { name: randName(), rating: clamp(75 + ((idx + 2) % 5) * 3, 70, 94) },
-        scoutLead: { name: randName(), rating: clamp(77 + ((idx + 1) % 5) * 3, 70, 95) }
-      },
-      tactics: {
-        offense: OFFENSE_SETS[idx % OFFENSE_SETS.length],
-        defense: DEF_SHELLS[idx % DEF_SHELLS.length],
-        pace: 99 + (idx % 5)
-      }
-    }));
-
-    const players = [];
+    const teams = TEAM_SEED.map(GM.core.createClub);
+    const players = teams.flatMap(GM.core.createSquad);
     const positions = ['PG', 'SG', 'SF', 'PF', 'C'];
-
-    teams.forEach((t, tIdx) => {
-      for (let i = 0; i < 10; i++) {
-        const pos = positions[i % 5];
-        const baseOvr = clamp(t.prestige - 14 + (i < 5 ? 6 : -6) + Math.round((Math.random() - 0.5) * 8), 66, 94);
-        players.push(createPlayer({
-          teamId: t.id,
-          league: 'NBA',
-          pos,
-          archetype: archetypeFor(pos),
-          age: 20 + ((tIdx * 3 + i * 2) % 14),
-          baseOvr,
-          nationality: randNation()
-        }));
-      }
-      for (let g = 0; g < 4; g++) {
-        players.push(createPlayer({
-          teamId: t.id,
-          league: 'GLEAGUE',
-          pos: positions[g % 5],
-          archetype: archetypeFor(positions[g % 5]),
-          age: 19 + (g % 4),
-          baseOvr: 67 + g * 2,
-          nationality: randNation()
-        }));
-      }
-    });
 
     const worldProPlayers = Array.from({ length: 16 }, (_, i) =>
       createPlayer({
