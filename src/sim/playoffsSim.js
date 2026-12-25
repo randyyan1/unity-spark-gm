@@ -50,14 +50,14 @@
     });
   }
 
-  function advancePlayoffsDay() {
+  function advancePlayoffsDay(liveMatch = null) {
     const state = GM.core.getState();
     const po = state.playoffs;
     if (!po) return;
 
     po.series.forEach(s => {
       if (s.winner) return;
-      const res = GM.sim.simGamePair(s.a, s.b, { isPlayoff: true });
+      const res = GM.sim.playGame(s.a, s.b, { liveMatch, isPlayoff: true });
       if (res.hScore > res.aScore) s.aw += 1;
       else s.bw += 1;
       if (s.aw === 4) s.winner = s.a;
