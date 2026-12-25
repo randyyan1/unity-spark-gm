@@ -243,7 +243,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .stat { min-width: 0; padding: 13px 16px; background: var(--panel); }
 .stat-value { font: italic 800 36px/1 var(--display); font-variant-numeric: tabular-nums; }
 .stat-label { margin-top: 3px; font-size: 13.5px; color: var(--dim); }
-.stat-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--panel); }
+.stat-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); background: var(--panel); }
 .stat-band .stat { background: none; box-shadow: 1px 0 0 var(--line); }
 .stat-band .stat { display: flex; flex-direction: column; align-items: flex-start; }
 .stat-band .meter { width: 100%; margin-top: auto; }
@@ -480,7 +480,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .spot-groups { display: grid; gap: 9px; padding: 14px 16px; background: var(--panel); }
 .spot-groups > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: baseline; }
 .spot-groups .meter { grid-column: 1 / -1; }
-.spot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 0 5px; }
+.spot-actions { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 7px; padding: 0 5px; }
 .spot-actions .btn { padding-left: 6px; padding-right: 6px; }
 .spot-actions .btn:first-child { grid-column: 1 / -1; }
 @media (max-width: 1240px) {
@@ -561,6 +561,7 @@ button.person small { font-weight: 400; }
 .table td .btn { min-height: 29px; padding: 3px 11px; font-size: 15px; }
 .table td .control { min-height: 30px; padding: 3px 7px; }
 .table .meter { width: 84px; margin-top: 3px; }
+.table .person { white-space: nowrap; }
 .table .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
 .card-body > .btn, .stack > .btn { justify-self: start; }
 .page-body input[type='range'] { width: 100%; }
@@ -568,6 +569,12 @@ button.person small { font-weight: 400; }
 @media (min-width: 1000px) {
   .split.top, .split.wide-left.top { align-items: start; }
   .split.fifths { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 1240px) {
+  .split.thirds { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+  .split.fifths { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+  .split.wide-left.top { grid-template-columns: minmax(0, 1fr); }
+  .stat-band:has(> :nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* ---- tactics -------------------------------------------------------------- */
@@ -659,7 +666,7 @@ button.person small { font-weight: 400; }
 .basket .pcard-name b { font-size: 20px; }
 .basket .pcard-top b { font-size: 26px; }
 .basket .pcard-top { padding: 6px 14px 6px 9px; }
-@media (max-width: 1080px) { .trade { grid-template-columns: repeat(2, minmax(0, 1fr)); } .trade-table { position: static; grid-column: 1 / -1; order: -1; } .picks { max-height: none; } }
+@media (max-width: 1200px) { .trade { grid-template-columns: repeat(2, minmax(0, 1fr)); } .trade-table { position: static; grid-column: 1 / -1; order: -1; grid-template-columns: repeat(2, minmax(0, 1fr)); } .trade-table > .card { grid-column: 1 / -1; } .picks { max-height: none; } }
 @media (max-width: 640px) { .trade { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- scouting, training, staff, club and league tabs ----------------------- */
@@ -771,3 +778,6 @@ button.person small { font-weight: 400; }
 .fired { display: grid; gap: 10px; padding: 26px 24px; background: linear-gradient(100deg, #7c1420, #2c0a10); }
 .fired h2 { font: italic 800 42px/1 var(--display); }
 @media (max-width: 760px) { .talks { grid-template-columns: minmax(0, 1fr); } .talks .pcard { width: 200px; } .answers button { grid-template-columns: minmax(0, 1fr); } .versus-cards { grid-template-columns: repeat(3, minmax(0, 118px)); } }
+
+/* The matchup bar takes two lines in small windows, so the poster ends higher. */
+@media (max-width: 1270px) { .mu { min-height: 430px; } .mu-side { bottom: 138px; } }

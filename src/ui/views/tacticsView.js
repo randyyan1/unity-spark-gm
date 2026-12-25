@@ -35,7 +35,7 @@
     const spots = SHAPES[team.tactics[side]] || SHAPES['5-Out Pace'];
     const five = [...starters].sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos));
     return `<div class="board">${floor()}${five.map((p, i) => `
-      <button class="token" style="left:${spots[i][0]}%;top:${spots[i][1]}%" onclick="GM.actions.openPlayerModal('${p.id}')">
+      <button class="token" style="left:clamp(66px, ${spots[i][0]}%, calc(100% - 66px));top:${spots[i][1]}%" onclick="GM.actions.openPlayerModal('${p.id}')">
         <span class="token-face">${portrait(p)}</span><span class="token-name">${p.name.split(' ').slice(1).join(' ') || p.name} <small>${GM.core.formatHeight(p.heightCm).split(' ')[0]}</small> ${ovr(p.overall)}</span>
       </button>`).join('')}</div>`;
   }

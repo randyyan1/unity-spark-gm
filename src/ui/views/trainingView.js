@@ -36,7 +36,7 @@
     return `
       ${card('Weekly Training & Coachable 2K Badges', table(['Rating', 'Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training rating', 'Season gains'], roster.map(p => [
         ovr(p.overall),
-        playerCell(p, `${p.pos}, ${p.league}`),
+        playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'G League'}`),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
         select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
         `<div class="badge-strip" data-sort="${(p.badges || []).reduce((n, b) => n + b.tier, 0)}">${(p.badges || []).map(GM.ui.badge).join('') || '<span class="text-slate-400">None</span>'}</div>`,

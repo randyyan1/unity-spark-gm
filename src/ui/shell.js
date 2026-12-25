@@ -57,7 +57,7 @@
         <button class="club-mark" onclick="GM.actions.openTeamPage('${team.id}')" aria-label="Open ${team.name}">${team.short}</button>
         <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">Season ${state.season}, day ${state.dayOfYear}</span></div>
         <select class="club-pick" aria-label="Your club" onchange="GM.actions.setUserTeam(this.value)">
-          ${state.teams.map(t => `<option value="${t.id}" ${t.id === team.id ? 'selected' : ''}>${t.name} (${t.w}-${t.l})</option>`).join('')}
+          ${state.teams.map(t => (t.id === team.id ? `<option value="${t.id}" selected>${t.name}</option>` : `<option value="${t.id}">${t.name} (${t.w}-${t.l})</option>`)).join('')}
         </select>
       `;
     }
