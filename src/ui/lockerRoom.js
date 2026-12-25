@@ -13,6 +13,11 @@
   const ARC = 2.55; // radians the stalls cover
   const CEILING = 3.9;
 
+  // How sharp the room is drawn, in pixels for each point of the window. A graphics chip that cannot keep up steps down.
+  const SHARP = [1.5, 1.15, 0.85, 0.65];
+  const SLOW = 24; // milliseconds between frames
+  const SAMPLE = 40; // frames before judging
+
   let room = null;
 
   const el = () => document.getElementById('locker');
@@ -479,7 +484,7 @@
     // A ball resting on the crest.
     const ballTex = keep(ball());
     const b = new T.Mesh(keep(new T.SphereGeometry(0.12, 32, 16)), std({ map: ballTex, roughness: 0.75 }));
-    b.position.set(0.9, 0.12, -1.2);
+    b.position.set(1.75, 0.12, -1.9);
     b.rotation.set(0.4, 0.9, 0.2);
     scene.add(b);
 
@@ -523,7 +528,7 @@
     const p = mix(DOOR.pos, MENU.pos);
     const l = mix(DOOR.look, MENU.look);
     // On the menu the camera breathes a little from side to side.
-    const t = (now - r.began) / 1000;
+    const t = r.clock;
     const sway = r.calm ? 0 : walk;
     cam.position.set(p[0] + Math.sin(t * 0.13) * 0.25 * sway, p[1] + Math.sin(t * 0.21) * 0.03 * sway, p[2]);
     r.target.set(l[0] + Math.sin(t * 0.09) * 0.4 * sway, l[1], l[2]);
@@ -535,18 +540,46 @@
     void T;
   }
 
+  /** Counts how long the menu's frames take, and draws the room less sharp when they come too slowly. At the last step it stops drifting. */
+  function judge(r, now) {
+    const gap = now - (r.lastFrame || now);
+    r.lastFrame = now;
+    // Loading holds up the page by itself, and so does a window that was hidden.
+    if (r.still || r.phase !== 'menu' || gap <= 0 || gap > 400) return;
+    r.gaps.push(gap);
+    if (r.gaps.length < SAMPLE) return;
+    const middle = [...r.gaps].sort((a, b) => a - b)[SAMPLE / 2];
+    r.gaps = [];
+    if (middle < SLOW) return;
+    if (r.sharp + 1 < SHARP.length) {
+      r.sharp += 1;
+      setSharp(r);
+    } else r.calm = true;
+  }
+
+  const setSharp = r => r.renderer.setPixelRatio(r.still ? 0.75 : Math.min(window.devicePixelRatio || 1, SHARP[r.sharp]));
+
   function frame(now) {
     const r = room;
     if (!r) return;
     r.raf = 0;
+    judge(r, now);
+    // The drift on the menu is slow, so every other frame is enough and leaves the graphics chip for the coach.
+    r.odd = !r.odd;
+    if (r.odd && !r.still && r.phase === 'menu' && r.progress - r.shown < 0.02) {
+      r.raf = requestAnimationFrame(frame);
+      return;
+    }
     const dt = Math.min(0.5, (now - (r.tick || now)) / 1000);
     r.tick = now;
+    r.clock += dt; // stands still while the room does, so the camera never jumps
     r.shown += (r.progress - r.shown) * Math.min(1, dt * 2.2);
     pose(r, now);
     r.renderer.render(r.scene, r.camera);
     // A computer with no graphics card draws every frame on the processor, so it gets a still picture.
-    const moving = Math.abs(r.progress - r.shown) > 0.002 || (r.phase === 'load' ? now - r.began < 6000 : !r.calm);
-    if (!moving && r.still) return;
+    const moving = Math.abs(r.progress - r.shown) > 0.002 || (r.phase === 'load' ? now - r.began < 6000 : r.phase === 'menu' && !r.calm);
+    // Behind a page it is blurred, and blurring a moving picture is heavy, so there it stands still.
+    if (!moving && (r.still || r.phase !== 'load')) return;
     // Without a graphics card, a few pictures a second are enough and leave the processor for the game.
     r.raf = r.still ? setTimeout(() => frame(performance.now()), 250) : requestAnimationFrame(frame);
     r.timer = r.still;
@@ -555,6 +588,8 @@
   function wake() {
     if (room && !room.raf) {
       room.timer = false;
+      room.lastFrame = 0;
+      room.odd = true;
       room.raf = requestAnimationFrame(frame);
     }
   }
@@ -579,7 +614,7 @@
 
   // ---- what the menu calls ----------------------------------------------------
 
-  /** Puts the room up in a club's colours, or changes club. `phase` is 'load' or 'menu'. Returns false without 3D. */
+  /** Puts the room up in a club's colours, or changes club. `phase` is 'load', 'menu' or 'page'. Returns false without 3D. */
   function open(teamId, phase = 'menu') {
     const T = window.THREE;
     if (!T || !teamId) return false;
@@ -589,15 +624,14 @@
         const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.outputColorSpace = T.SRGBColorSpace;
         renderer.toneMapping = T.ACESFilmicToneMapping;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         const camera = new T.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
         host.innerHTML = '';
         host.appendChild(renderer.domElement);
         const about = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
         const card = about ? renderer.getContext().getParameter(about.UNMASKED_RENDERER_WEBGL) : '';
         const still = /swiftshader|llvmpipe|basic render|software/i.test(card);
-        if (still) renderer.setPixelRatio(0.75);
-        room = { renderer, camera, target: new T.Vector3(), teamId: null, phase, progress: phase === 'load' ? 0 : 1, shown: 0, began: performance.now(), raf: 0, still, calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
+        room = { renderer, camera, target: new T.Vector3(), teamId: null, phase, progress: phase === 'load' ? 0 : 1, shown: 0, began: performance.now(), clock: 0, raf: 0, still, sharp: 0, gaps: [], calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
+        setSharp(room);
         window.addEventListener('resize', resize);
         resize();
       }
@@ -613,8 +647,8 @@
         if (phase === 'load') {
           room.progress = 0;
           room.shown = 0;
+          room.began = performance.now();
         } else room.progress = 1;
-        room.began = performance.now();
       }
       // The names on the shirts need the game's fonts. If they were not in yet, paint the room again once they are.
       if (!room.fonts) {
@@ -662,5 +696,5 @@
     open(id, room.phase);
   }
 
-  GM.locker = { open, progress, close, refresh, isOpen: () => !!room };
+  GM.locker = { open, progress, close, refresh, isOpen: () => !!room, sharpness: () => (room ? { step: room.sharp, still: room.still, calm: room.calm, drawing: !!room.raf } : null) };
 })(window.GM = window.GM || {});

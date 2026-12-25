@@ -69,7 +69,7 @@ body:not(.in-front) #front { display: none; }
 }
 .front-tile::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); opacity: 0.85; }
 button.front-tile:hover, button.front-tile:focus-visible { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 2px var(--accent), 0 18px 48px rgba(0, 0, 0, 0.45); outline: none; }
-.front-continue > small, .front-tip > small { font: 600 12px/1.2 var(--copy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.front-continue > small, .front-tip > small { font: 600 13px/1.2 var(--copy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 
 /* The bar across the top, as FM has it: the name, the sections, the club and the way out. */
 .front-bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 clamp(20px, 3vw, 44px); background: linear-gradient(180deg, rgba(6, 6, 8, 0.82), rgba(6, 6, 8, 0.55)); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07); backdrop-filter: blur(12px); }
@@ -109,7 +109,7 @@ button.front-tile:hover, button.front-tile:focus-visible { transform: translateY
 .front-continue > b { margin: 2px 0 4px; font: italic 800 clamp(34px, 5vh, 48px)/0.94 var(--display); letter-spacing: -0.005em; text-wrap: balance; }
 .front-continue-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 .front-continue-rows span { display: grid; gap: 2px; min-width: 0; font-size: 14.5px; font-weight: 600; }
-.front-continue-rows em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+.front-continue-rows em { font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
 .front-continue > i { margin-top: 6px; font-style: normal; font-size: 13px; color: rgba(255, 255, 255, 0.62); }
 .front-items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 auto; }
 .front-item { min-height: 112px; gap: 3px; padding: 18px; }
@@ -128,7 +128,7 @@ button.front-tile:hover, button.front-tile:focus-visible { transform: translateY
 /* The coach is lit in his own studio, so the carpet gets a soft shadow under his feet by hand. */
 .has-locker .front-coach::before { content: ''; position: absolute; left: 50%; bottom: 14px; width: min(300px, 46%); height: 46px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0)); pointer-events: none; }
 .nameplate { position: absolute; left: 28px; bottom: clamp(18px, 3.4vh, 32px); display: grid; gap: 3px; pointer-events: none; }
-.nameplate small { font: 600 12px/1.2 var(--copy); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.nameplate small { font: 600 13px/1.2 var(--copy); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
 .nameplate b { font: italic 800 clamp(30px, 4.6vh, 44px)/0.95 var(--display); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
 .nameplate span { font-size: 14.5px; font-weight: 500; color: rgba(255, 255, 255, 0.86); }
 

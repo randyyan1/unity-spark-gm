@@ -34,7 +34,7 @@
   function dress(teamId, kind = root().dataset.page) {
     root().style.cssText = teamId ? GM.ui.clubVars(teamId) : '';
     if (kind === 'ident') return;
-    if (GM.locker) GM.locker.open(teamId || roomClub(), kind === 'load' ? 'load' : 'menu');
+    if (GM.locker) GM.locker.open(teamId || roomClub(), ['load', 'menu'].includes(kind) ? kind : 'page');
   }
 
   /** The club whose room it is: the career's, or the club of the day. */
