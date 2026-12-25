@@ -66,6 +66,7 @@ body:not(.in-front) #front { display: none; }
 .front-item:hover, .front-item:focus-visible { background: rgba(0, 0, 0, 0.26); }
 .front-foot { display: flex; gap: 14px; margin-top: 16px; padding-left: 24px; font-size: 13px; color: rgba(255, 255, 255, 0.74); }
 .front-foot b { color: #fff; font-weight: 600; }
+.front-coach .nameplate { max-width: calc(100% - 56px); }
 .front-coach { position: relative; min-width: 0; min-height: 0; }
 
 .coach-stage { height: 100%; }
@@ -126,7 +127,7 @@ body:not(.in-front) #front { display: none; }
 .maker-part header span { font-size: 13.5px; color: var(--soft); }
 .maker-part .note, #maker-body > .note { margin: 0; }
 .maker-stage { position: relative; min-width: 0; min-height: 0; }
-.maker-stage .nameplate { left: 32px; }
+.maker-stage .nameplate { left: 32px; max-width: calc(100% - 260px); }
 .maker-stage .figure-views { position: absolute; right: clamp(20px, 3vw, 44px); bottom: 26px; }
 
 .slides { display: grid; gap: 4px; }
@@ -169,6 +170,8 @@ body:not(.in-front) #front { display: none; }
   .career { grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) 200px; }
   .career-when { display: none; }
   .front-head .btn-big { padding: 8px 16px; min-height: 42px; }
+  #maker-tabs .tabs { gap: 3px; }
+  #maker-tabs .tab { padding: 6px 8.5px; font-size: 13px; }
 }
 
 /* ---- inside a career ------------------------------------------------------ */
@@ -178,7 +181,7 @@ body:not(.in-front) #front { display: none; }
 .me { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 22px; padding-right: 22px; border-radius: 18px; overflow: hidden; background: linear-gradient(100deg, var(--club), var(--club-deep) 70%); }
 .me-face { align-self: end; height: 132px; overflow: hidden; }
 .me-face img { width: 100%; }
-.me h3 { margin: 0; font: italic 800 38px/1 var(--display); letter-spacing: 0; }
+.me h3 { margin: 0; font: italic 800 clamp(26px, 2.9vw, 38px)/1 var(--display); letter-spacing: 0; }
 .me p { margin: 4px 0 0; color: rgba(255, 255, 255, 0.86); }
 #sidebar-foot { gap: 6px; }
 #sidebar-coach { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 11px; padding: 7px 10px; background: none; text-align: left; }
