@@ -15,7 +15,9 @@ on:
 jobs:
   build-macos:
     if: github.event_name == 'push' || inputs.platform != 'windows'
-    runs-on: macos-latest
+    # The last Intel Mac machine GitHub has, so the check below runs on the kind of Mac the file is for.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,7 +32,49 @@ jobs:
         run: npm ci
 
       - name: Build macOS DMG
-        run: npm run dist:mac
+        run: npm run dist:mac -- --x64
+
+      - name: Check the signature
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac/Unity Spark GM.app"
+
+      - name: Keep the unchecked file (temporary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unchecked-macos
+          path: dist/*.dmg
+          retention-days: 2
+
+      - name: See what macOS says about a downloaded copy (temporary)
+        continue-on-error: true
+        run: |
+          mkdir -p dist/check
+          spctl --status || true
+          sudo spctl --global-enable || true
+          spctl --status || true
+          mark="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
+          cp dist/*.dmg ~/Downloads/game.dmg
+          xattr -w com.apple.quarantine "$mark" ~/Downloads/game.dmg
+          open ~/Downloads/game.dmg; sleep 25
+          ls -la /Volumes
+          screencapture -x dist/check/0-disk-image.png
+          ditto "/Volumes/Unity Spark GM"*/"Unity Spark GM.app" "/Applications/Unity Spark GM.app"
+          xattr -r -w com.apple.quarantine "$mark" "/Applications/Unity Spark GM.app"
+          spctl --assess --type execute -vv "/Applications/Unity Spark GM.app" || true
+          open "/Applications/Unity Spark GM.app" || true; sleep 25
+          screencapture -x dist/check/0-first-open.png
+          pgrep -fl "Unity Spark GM" || true
+
+      - name: Play it on this Mac
+        run: |
+          npm install --no-save playwright-core@1.66.1
+          node scripts/check-desktop.js "dist/mac/Unity Spark GM.app/Contents/MacOS/Unity Spark GM" dist/check
+
+      - name: Keep the pictures from the check
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-check
+          path: dist/check/**/*.png
 
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
