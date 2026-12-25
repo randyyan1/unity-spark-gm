@@ -1126,3 +1126,6 @@ button.person small { font-weight: 400; }
   .pot-know p, .pot-know .tools { grid-column: 1 / -1; }
   .pros-cons { grid-template-columns: minmax(0, 1fr); }
 }
+.plan-worth { font: 700 26px/1.2 var(--copy); }
+.plan-worth.good { color: #4ade80; }
+.plan-worth.bad { color: #f87171; }

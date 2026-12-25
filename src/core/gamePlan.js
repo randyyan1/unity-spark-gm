@@ -10,7 +10,7 @@
    */
 
   const NEEDS = { offense: () => GM.data.OFFENSE_NEEDS, defense: () => GM.data.DEFENSE_NEEDS };
-  const POINTS_PER_EDGE = 4.6;
+  const POINTS_PER_EDGE = 6.5;
   const FIT_SCALE = 3;
 
   function raw(needs, five) {

@@ -59,6 +59,17 @@
     return `<div class="choice"><span>${label}</span><div>${options.map(o => `<button class="${o === current ? 'on' : ''}" aria-pressed="${o === current}" onclick="${call(o)}">${o}</button>`).join('')}</div></div>`;
   }
 
+  /** What the plan is worth on the scoreboard against the next opponent, in points. */
+  function worthCard(team, rival) {
+    if (!rival) return '';
+    const [ours, theirs] = GM.core.planPoints(team, rival);
+    const total = Math.round((ours - theirs) * 10) / 10;
+    const how = v => (Math.abs(v) < 0.75 ? 'about even' : `${Math.abs(v).toFixed(1)} points ${v > 0 ? 'to you' : 'to them'}`);
+    return GM.ui.card('What your plan is worth', `
+      <p class="plan-worth ${total >= 0.75 ? 'good' : total <= -0.75 ? 'bad' : ''}">${total >= 0.75 ? `${total.toFixed(1)} points better` : total <= -0.75 ? `${Math.abs(total).toFixed(1)} points worse` : 'Even'}</p>
+      <p class="note">With the ball: ${how(ours)}. Without it: ${how(-theirs)}. It grows with sets that fit your players, sets that beat theirs, and a squad that knows what you want.</p>`, `Against ${rival.name}`);
+  }
+
   function planTab(state, team) {
     const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, MINUTE_ROLES } = GM.data;
     const { card, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
@@ -84,6 +95,7 @@
           <div class="card-body"><p class="note">${heightLine(state, starters)}</p>${board(team, starters, side)}</div>
         </section>
         <div class="stack">
+          ${worthCard(team, rival)}
           ${card('Philosophy', `<p class="note">One press sets everything on this screen. Change any part of it afterwards.</p>${GM.ui.planStyles(chosen, id => `onclick="GM.actions.setPhilosophy('${id}')"`)}`)}
           ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
           ${card('Match Plan', `

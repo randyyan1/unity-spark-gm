@@ -509,7 +509,7 @@
       p += (offSide.chemistry - defSide.chemistry) * 0.0025;
       p += clamp(offSide.momentum - defSide.momentum, -100, 100) * 0.0002;
       p += (sides[0] === offSide ? 0.009 : -0.009);
-      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense)) - planWorth(defSide, 'defense', 0)) * 0.024;
+      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense)) - planWorth(defSide, 'defense', 0)) * 0.034;
       p += briefed(shooter, zone) - (['clamp', 'anchor'].includes(defender.brief.kind) ? (defender.brief.fits ? 0.02 : 0.005) : 0);
       p += (effort(offSide).effort - effort(defSide).effort) * 0.012;
       if (transition) p += zone === 'rim' ? 0.1 : 0.02;

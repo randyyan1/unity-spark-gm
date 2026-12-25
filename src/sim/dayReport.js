@@ -110,8 +110,9 @@
   /** The user's games in order, played ones and those on the book, with the next playoff game at the end. */
   function userGames(state) {
     const season = GM.sim.ensureSchedule(state).flatMap(r => r.games.filter(g => mine(state, g)).map(g => ({ ...g, no: r.round })));
-    if (state.phaseIndex < 5 || !state.playoffs) return season;
+    // A play-in game can come up before the playoff rounds exist, and it belongs on the list too.
     const next = GM.sim.nextUserMatch(state);
+    if ((state.phaseIndex < 5 || !state.playoffs) && !next?.series) return season;
     return [...season, ...GM.sim.userPlayoffGames(state), ...(next?.series ? [{ ...next, no: next.series.aw + next.series.bw + 1 }] : [])];
   }
 

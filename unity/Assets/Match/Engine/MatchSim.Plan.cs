@@ -8,7 +8,7 @@ namespace Bm.Match
     // everybody knows it. The same sum as src/core/gamePlan.js, from the tables the front office sends.
     public sealed partial class MatchSim
     {
-        const float ChancePerEdge = 0.024f, FitScale = 3;
+        const float ChancePerEdge = 0.034f, FitScale = 3;
         readonly float[] attack = new float[2], guard = new float[2];
         float planAt = -1;
 
