@@ -80,6 +80,9 @@
     if (GM.neural && typeof GM.neural.shapePlayer === 'function') {
       GM.neural.shapePlayer(player, { baseOvr });
     }
+    if (isProspect && GM.newgen) {
+      GM.newgen.shapeProspect(player, { baseOvr, state: GM.core.peekState ? GM.core.peekState() : null });
+    }
     return player;
   }
 

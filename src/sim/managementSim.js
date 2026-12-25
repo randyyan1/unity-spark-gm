@@ -117,6 +117,9 @@
       const delta = userResult.won ? 1 : -1;
       const blowout = Math.abs(userResult.hScore - userResult.aScore) >= 16 && !userResult.won ? -1 : 0;
       ut.ownerPatience = clamp((ut.ownerPatience || 70) + delta + blowout, 1, 99);
+      GM.interviews.noteResult(state, userResult);
+    } else {
+      GM.interviews.maybeInvite(state);
     }
 
     const chem = computeTeamChemistry(ut, getTeamPlayers(ut.id, 'NBA')).chemistry;
