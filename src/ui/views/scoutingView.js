@@ -3,6 +3,37 @@
 
   GM.views = GM.views || {};
 
+  function linkCard() {
+    const link = GM.bridge.status();
+    const human = GM.bridge.humanModel();
+    const when = link.exportedAt ? new Date(link.exportedAt).toLocaleDateString() : '';
+    const line = link.origin === 'live' ? `Connected. Study Forge last shared data on ${when}.`
+      : link.origin === 'imported' ? `Using the file you loaded from ${when}.`
+        : 'Not connected yet. Open Study Forge on this computer, or load its link file.';
+    return `
+        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-lexend font-bold text-sm text-white">Study Forge link</h3>
+            <div class="text-xs text-slate-300 mt-1">${line}</div>
+            <div class="text-xs text-slate-400 mt-1">Shaping prospects from ${human.playSamples} of your decisions here and ${human.studySamples} study reviews.</div>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs font-semibold">
+            <button onclick="GM.actions.exportLinkFile()" class="px-3 py-2 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-white">Save file for Study Forge</button>
+            <label class="px-3 py-2 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-white cursor-pointer">Load Study Forge file<input type="file" accept="application/json,.json" class="hidden" onchange="GM.actions.importLinkFile(this)" /></label>
+          </div>
+        </div>`;
+  }
+
+  function classCard(state) {
+    const preview = GM.newgen.classPreview(state);
+    if (!preview) return '';
+    return `
+        <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
+          <h3 class="font-lexend font-bold text-sm text-white">${preview.grade}</h3>
+          <div class="text-xs text-slate-300 mt-1">${preview.scout} rates ${preview.standout.name} highest and sees the most depth at ${preview.deep}. ${GM.newgen.interviewBudget(state)} prospect interview questions left this season.</div>
+        </div>`;
+  }
+
   function viewScouting() {
     const { getState, formatHeight } = GM.core;
     const { chipPlayer } = GM.ui;
@@ -33,11 +64,15 @@
           `;
           }).join('')}
         </div>
+        ${classCard(state)}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${state.draftClass.map(p => `
             <div class="p-3.5 rounded-2xl bg-obs-panel border border-obs-border flex items-center justify-between text-xs">
               <div>${chipPlayer(p)} <span class="text-slate-400 ml-1">${formatHeight(p.heightCm)} • Age ${p.age}</span></div>
-              <span class="font-bold text-sky-300">${label(p)}</span>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sky-300">${label(p)}</span>
+                <button onclick="GM.actions.openProspectInterview('${p.id}')" class="px-2.5 py-1 rounded-lg bg-obs-card hover:bg-obs-border border border-obs-border text-white font-semibold">Interview</button>
+              </div>
             </div>
           `).join('')}
         </div>
@@ -56,6 +91,7 @@
             <div class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs text-slate-300">${r.notes}</div>
           `).join('') || '<div class="text-xs text-slate-400">No reports yet. Assign a scout and advance the clock.</div>'}
         </div>
+        ${linkCard()}
       </div>
     `;
   }

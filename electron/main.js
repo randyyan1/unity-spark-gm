@@ -1,54 +1,38 @@
 'use strict';
 
 const path = require('path');
-const fs = require('fs');
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { readSignalFile, writeSignalFile } = require('./signalFiles');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
 
 let mainWindow = null;
 
-function bmExportDir() {
-  return path.join(app.getPath('userData'), 'exports');
-}
-
+// Study Forge reads this file. The game never writes anywhere else on its behalf.
 function bmExportPath() {
-  return path.join(bmExportDir(), 'bm-signals.json');
+  return path.join(app.getPath('userData'), 'exports', 'bm-signals.json');
 }
 
-function readOptionalStudyForgeSignals() {
-  const candidates = [
-    path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'),
-    path.join(__dirname, '..', 'data', 'study-forge-signals.json')
-  ];
-  for (const file of candidates) {
-    try {
-      if (fs.existsSync(file)) {
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
-      }
-    } catch (err) {
-      /* optional import: ignore unreadable files */
-    }
-  }
-  return null;
+function studyForgeExportPath() {
+  return path.join(app.getPath('appData'), 'StudyForge', 'exports', 'study-forge-signals.json');
 }
 
 function registerBridgeIpc() {
   ipcMain.on('bm-read-sf-signals', (event) => {
-    event.returnValue = readOptionalStudyForgeSignals();
+    event.returnValue = readSignalFile(studyForgeExportPath());
   });
   ipcMain.on('bm-write-signals', (event, payload) => {
+    if (isSmokeTest) {
+      event.returnValue = { ok: true, path: '' };
+      return;
+    }
     try {
-      fs.mkdirSync(bmExportDir(), { recursive: true });
-      fs.writeFileSync(bmExportPath(), JSON.stringify(payload, null, 2));
+      writeSignalFile(bmExportPath(), payload);
       event.returnValue = { ok: true, path: bmExportPath() };
     } catch (err) {
       event.returnValue = { ok: false, error: String(err) };
     }
-  });
-  ipcMain.on('bm-signal-export-path', (event) => {
-    event.returnValue = bmExportPath();
   });
 }
 
@@ -179,7 +163,7 @@ function createWindow() {
               var navCount = document.querySelectorAll('#nav-container button').length;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
-              var interview = window.GM && GM.neural ? GM.neural.interviewChoices().length : 0;
+              var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;
               var fan = window.GM && GM.neural ? GM.neural.composeSocial('fan', { star: GM.core.getState().players[0] }) : '';
               var bridge = window.GM && GM.bridge ? GM.bridge.status() : null;
               if (window.GM && GM.actions) {
@@ -219,7 +203,7 @@ function createWindow() {
                 fan: fan,
                 bridge: bridge,
                 match: match,
-                exportAvg: exportPayload && exportPayload.roster
+                exportSchema: exportPayload && exportPayload.schema
               };
             })();
           `);
@@ -235,6 +219,7 @@ function createWindow() {
             !!payload.fan &&
             payload.bridge && payload.bridge.present === true &&
             payload.match && payload.match.onCourt >= 10 && payload.match.played === 1 &&
+            payload.exportSchema === 'bm-signals/2' &&
             payload.errors.length === 0;
 
           console.log(`SMOKE_RESULT:${JSON.stringify(payload)}`);

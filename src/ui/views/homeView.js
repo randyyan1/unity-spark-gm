@@ -56,7 +56,7 @@
           <div class="flex flex-wrap gap-2">
             <button onclick="GM.actions.openMatch()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Coach Next Match</button>
             <button onclick="GM.actions.advanceDay()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Advance 1 Day</button>
-            <button onclick="GM.actions.openPressConference()" class="px-3.5 py-2 rounded-xl bg-obs-bg hover:bg-obs-border border border-obs-border text-white font-semibold text-xs">Press Conference (Matrix)</button>
+            <button onclick="GM.actions.openPressConference()" class="px-3.5 py-2 rounded-xl bg-obs-bg hover:bg-obs-border border border-obs-border text-white font-semibold text-xs">${state.press && state.press.pending ? 'Press Room (media waiting)' : 'Press Room'}</button>
           </div>
         </div>
 

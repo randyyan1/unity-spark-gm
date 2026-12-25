@@ -12,6 +12,8 @@ module.exports = function loadGame() {
   const context = {
     console,
     addEventListener() {},
+    setTimeout,
+    clearTimeout,
     localStorage: {
       getItem: k => (k in store ? store[k] : null),
       setItem: (k, v) => { store[k] = v; },

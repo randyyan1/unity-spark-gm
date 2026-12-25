@@ -214,8 +214,8 @@
     try {
       if (currentState) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState));
-        if (GM.bridge && typeof GM.bridge.exportSignals === 'function') {
-          GM.bridge.exportSignals(currentState);
+        if (GM.bridge && typeof GM.bridge.scheduleExport === 'function') {
+          GM.bridge.scheduleExport();
         }
       }
     } catch (err) {
@@ -230,7 +230,7 @@
   function getState() {
     if (!currentState) {
       currentState = loadState();
-      if (typeof migrateState === 'function') migrateState(currentState);
+      GM.core.migrateState(currentState);
     }
     return currentState;
   }
@@ -248,7 +248,7 @@
     }
     const prev = getState();
     currentState = createInitialState(prev.userTeamId, prev.difficulty, prev.fogMode, prev.maxSeasons);
-    if (typeof migrateState === 'function') migrateState(currentState);
+    GM.core.migrateState(currentState);
     saveState();
     return currentState;
   }

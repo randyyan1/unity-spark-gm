@@ -96,7 +96,9 @@
     if (!state.ui.foTab) state.ui.foTab = 'trade';
     if (!state.ui.calendarSpan) state.ui.calendarSpan = 14;
     if (GM.neural && typeof GM.neural.ensureNet === 'function') GM.neural.ensureNet(state);
-    if (GM.bridge && typeof GM.bridge.applySignalsToNet === 'function') GM.bridge.applySignalsToNet(state);
+    if (GM.newgen) GM.newgen.ensureProspects(state);
+    if (GM.interviews) GM.interviews.ensurePress(state);
+    delete state.bridgeExport;
 
     (state.scouts || []).forEach(sc => {
       if (sc.targetId === undefined) sc.targetId = null;

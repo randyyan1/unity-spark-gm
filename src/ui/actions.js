@@ -212,39 +212,32 @@
 
   function executeTrade() {
     const result = GM.sim.executeTrade();
-    if (!result.ok) {
-      GM.ui.showToast(result.message);
-      return;
-    }
-    GM.ui.renderAll();
+    if (result.ok) GM.ui.renderAll();
     GM.ui.showToast(result.message);
+    return result;
   }
 
-  function answerPress(tone) {
-    const { getState, getUserTeam, clamp, pushSocial, saveState } = GM.core;
-    const state = getState();
-    if (tone === 'passionate') {
-      state.fanApproval = clamp(state.fanApproval + 4, 1, 99);
-      state.mediaRep = clamp(state.mediaRep + 1, 1, 99);
-    } else if (tone === 'accountable' || tone === 'future') {
-      state.mediaRep = clamp(state.mediaRep + 3, 1, 99);
-      getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 2, 1, 99);
-    } else {
-      state.mediaRep = clamp(state.mediaRep + 4, 1, 99);
-      getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 3, 1, 99);
+  function exportLinkFile() {
+    const blob = new Blob([JSON.stringify(GM.bridge.collectExport())], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'bm-signals.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function importLinkFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 256 * 1024) {
+      GM.ui.showToast('That is not a Study Forge link file.');
+      return;
     }
-    state.lastInterview = { tone, day: state.dayOfYear, fanApproval: state.fanApproval, mediaRep: state.mediaRep };
-    pushSocial({
-      type: 'mail',
-      author: 'Press Pool',
-      tag: 'QUOTED',
-      title: `GM ${tone === 'passionate' ? 'Challenges Rivals' : 'Stays Composed'}`,
-      body: 'Media reaction posted after podium remarks.'
+    file.text().then(text => {
+      const result = GM.bridge.importText(text);
+      GM.ui.renderAll();
+      GM.ui.showToast(result.message);
     });
-    saveState();
-    GM.ui.closeModal();
-    GM.ui.renderAll();
-    GM.ui.showToast('Press conference logged.');
   }
 
   function openMatch() {
@@ -277,6 +270,7 @@
     const result = GM.sim.respondToOffer(offerId, accept === true || accept === 'true');
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
+    return result;
   }
 
   function setMatchPlan(field, value) {
@@ -351,9 +345,10 @@
     setTradePartner,
     toggleTradePick,
     executeTrade,
-    answerPress,
     openMatch,
     finishCoachedMatch,
+    exportLinkFile,
+    importLinkFile,
     setInboxFilter,
     markAllInboxRead,
     respondToOffer,
@@ -369,6 +364,13 @@
     openPlayerModal: GM.ui.openPlayerModal,
     openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,
+    startPress: GM.ui.startPress,
+    answerPress: GM.ui.answerPress,
+    delegatePress: GM.ui.delegatePress,
+    skipPress: GM.ui.skipPress,
+    openProspectInterview: GM.ui.openProspectInterview,
+    askProspect: GM.ui.askProspect,
     openQuickSimModal: GM.ui.openQuickSimModal
   });
+  GM.playLog.instrument(GM.actions);
 })(window.GM = window.GM || {});

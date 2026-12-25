@@ -156,32 +156,86 @@
     }
   }
 
-  function pickInterview(candidates) {
+  // Orders press questions: editorial weight first, nudged by the matrix so careers do not all sound alike.
+  function rankQuestions(candidates) {
+    let probs = [];
     try {
-      const fw = runNet({ channel: 'interview' });
-      const ranked = candidates
-        .map((c, idx) => ({ c, score: (c.weight || 50) + (fw.probs[idx % OUT_DIM] || 0) * 40 + (fw.gmGated[1] || 0) * 8 }))
-        .sort((a, b) => b.score - a.score);
-      return ranked[0].c;
+      probs = runNet({ channel: 'interview' }).probs;
     } catch (err) {
-      return [...candidates].sort((a, b) => (b.weight || 0) - (a.weight || 0))[0];
+      /* editorial weight alone */
     }
+    return candidates
+      .map((c, idx) => ({ c, score: c.weight + (probs[idx % OUT_DIM] || 0) * 40 }))
+      .sort((a, b) => b.score - a.score)
+      .map(x => x.c);
   }
 
-  function interviewChoices() {
-    const fallback = [
-      { id: 'passionate', label: '[Passionate]', text: 'We are building a powerhouse from top to bottom!' },
-      { id: 'calm', label: '[Calm]', text: 'Steady development, strong coaching trust, and smart cap management.' }
-    ];
-    try {
-      const fw = runNet({ channel: 'interview' });
-      const extra = fw.gmGated[2] > 0
-        ? { id: 'accountable', label: '[Accountable]', text: 'That result is on the staff and me. We will fix the rotation and the habits.' }
-        : { id: 'future', label: '[Long View]', text: 'The standard is the same in October and April: develop people and protect the budget.' };
-      return fw.pick % 2 === 0 ? [fallback[0], fallback[1], extra] : [fallback[1], extra, fallback[0]];
-    } catch (err) {
-      return fallback;
+  // The answer head learns which kind of answer this person gives to which kind of question.
+  // It is the only part of the net that trains, and it is used only once it beats a plain frequency count.
+  const HEAD_LR = 0.12;
+  const HEAD_L2 = 0.0005;
+  const HEAD_MIN = 12;
+
+  function ensureAnswerHead(net, answers, inputDim) {
+    const h = net.answerHead;
+    const valid = h && Array.isArray(h.W) && h.W.length === answers.length && h.W.every(r => Array.isArray(r) && r.length === inputDim && r.every(Number.isFinite));
+    if (!valid) {
+      net.answerHead = {
+        W: answers.map(() => new Array(inputDim).fill(0)),
+        b: answers.map(() => 0),
+        counts: answers.map(() => 0),
+        n: 0,
+        hit: 0.25,
+        baseHit: 0.25
+      };
     }
+    return net.answerHead;
+  }
+
+  function answerInput(topicIdx, topicCount, mood) {
+    const fw = runNet({ channel: 'interview' });
+    const topic = new Array(topicCount).fill(0);
+    topic[topicIdx] = 1;
+    return fw.gmGated.concat(fw.h2.map(v => clamp(v, -1, 1)), topic, [clamp(mood, -1, 1)]);
+  }
+
+  function headProbs(head, x) {
+    const logits = head.W.map((row, k) => head.b[k] + row.reduce((s, w, i) => s + w * x[i], 0));
+    const top = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - top));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    return exps.map(v => v / sum);
+  }
+
+  const argmax = list => list.indexOf(Math.max(...list));
+
+  function predictAnswer(answers, topicIdx, topicCount, mood) {
+    const net = ensureNet();
+    const x = answerInput(topicIdx, topicCount, mood);
+    const head = ensureAnswerHead(net, answers, x.length);
+    const trusted = head.n >= HEAD_MIN && head.hit > head.baseHit;
+    const total = head.counts.reduce((a, b) => a + b, 0);
+    const base = head.counts.map(c => (c + 1) / (total + answers.length));
+    const probs = trusted ? headProbs(head, x) : base;
+    const idx = argmax(probs);
+    return { answer: answers[idx], confidence: total >= 4 ? probs[idx] : 0, trusted, samples: head.n };
+  }
+
+  function learnAnswer(answers, topicIdx, topicCount, mood, chosen) {
+    const target = answers.indexOf(chosen);
+    if (target < 0) return;
+    const x = answerInput(topicIdx, topicCount, mood);
+    const head = ensureAnswerHead(ensureNet(), answers, x.length);
+    const probs = headProbs(head, x);
+    head.hit = head.hit * 0.92 + (argmax(probs) === target ? 0.08 : 0);
+    head.baseHit = head.baseHit * 0.92 + (argmax(head.counts) === target ? 0.08 : 0);
+    head.W.forEach((row, k) => {
+      const err = (k === target ? 1 : 0) - probs[k];
+      for (let i = 0; i < row.length; i++) row[i] = clamp(row[i] + HEAD_LR * (err * x[i] - HEAD_L2 * row[i]), -4, 4);
+      head.b[k] = clamp(head.b[k] + HEAD_LR * err, -4, 4);
+    });
+    head.counts[target] += 1;
+    head.n += 1;
   }
 
   function composeSocial(kind, ctx = {}) {
@@ -240,8 +294,9 @@
     forward,
     runNet,
     shapePlayer,
-    pickInterview,
-    interviewChoices,
+    rankQuestions,
+    predictAnswer,
+    learnAnswer,
     composeSocial,
     scoutJudgment,
     contractLean

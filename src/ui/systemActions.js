@@ -175,6 +175,7 @@
     if (result.ok) GM.ui.closeModal();
     report(result);
     if (!result.ok && GM.core.findPlayerById(id)?.talkRounds > 0) GM.ui.openContractTalks(id);
+    return result;
   }
 
   // Club
@@ -273,4 +274,5 @@
     resign,
     advanceUntil
   });
+  GM.playLog.instrument(GM.actions);
 })(window.GM = window.GM || {});

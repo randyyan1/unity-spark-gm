@@ -42,9 +42,11 @@
     const coach = team.staff?.[COACH_FOR[bucket]]?.rating || team.staff?.headCoach?.rating || 76;
     const facility = 1 + ((p.league === 'GLEAGUE' ? team.facilities?.youth : team.facilities?.training) || 5) * 0.03 - 0.15;
     const manager = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.development || 10) - 10) * 0.015 : 1;
-    const curve = clamp(p.newgen?.growth == null ? 1 : p.newgen.growth, 0.6, 1.5);
-    const attitude = 0.6 + GM.core.ensurePersonality(p).professionalism * 0.04;
-    return ageFactor(p.age) * (0.75 + (coach - 65) * 0.012) * facility * manager * curve * attitude;
+    // A generated prospect's growth value already includes their work habits.
+    const attitude = p.newgen?.growth == null
+      ? 0.6 + GM.core.ensurePersonality(p).professionalism * 0.04
+      : clamp(p.newgen.growth, 0.6, 1.5);
+    return ageFactor(p.age) * (0.75 + (coach - 65) * 0.012) * facility * manager * attitude;
   }
 
   function develop(p, bucket, amount) {

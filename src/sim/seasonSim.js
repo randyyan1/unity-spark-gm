@@ -44,10 +44,10 @@
       p.fitness = 92;
       p.form = 74;
       if (p.age < p.peakAge && p.overall < p.pa) {
-        const delta = Math.random() < 0.65 ? 1 : 0;
+        const delta = GM.newgen.yearlyGrowth(p);
         if (delta > 0) {
           bucketKeys.forEach(k => {
-            p.buckets[k] = clamp((p.buckets[k] || 70) + 1, 40, 99);
+            p.buckets[k] = clamp((p.buckets[k] || 70) + delta, 40, 99);
           });
           p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, p.pa);
         }

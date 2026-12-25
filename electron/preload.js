@@ -10,6 +10,5 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     chrome: process.versions.chrome
   },
   readStudyForgeSignals: () => ipcRenderer.sendSync('bm-read-sf-signals'),
-  writeBmSignals: (payload) => ipcRenderer.sendSync('bm-write-signals', payload),
-  bmSignalExportPath: () => ipcRenderer.sendSync('bm-signal-export-path')
+  writeBmSignals: (payload) => ipcRenderer.sendSync('bm-write-signals', payload)
 });

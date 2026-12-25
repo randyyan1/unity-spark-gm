@@ -70,67 +70,6 @@
     `);
   }
 
-  function buildConferenceMatrix() {
-    const { getState, getUserTeam, getTeamPlayers, computeTeamChemistry } = GM.core;
-    const state = getState();
-    const ut = getUserTeam();
-    const chem = computeTeamChemistry(ut, getTeamPlayers(ut.id));
-    const injCount = getTeamPlayers(ut.id).filter(p => p.injury).length;
-    const activePr = state.promises.filter(p => p.status === 'Active').length;
-    const candidates = [];
-
-    if (injCount > 0) {
-      candidates.push({
-        weight: 90 + injCount * 5,
-        reporter: 'Medical Desk',
-        q: `${injCount} player(s) are currently on the injury report. Are you adjusting workload or leaning on ${ut.gName}?`
-      });
-    }
-    if (activePr > 0) {
-      candidates.push({
-        weight: 82,
-        reporter: 'Board Beat',
-        q: `You still have ${activePr} active promise(s) open. Will you deliver on schedule?`
-      });
-    }
-    candidates.push({
-      weight: 75,
-      reporter: 'Tactics Desk',
-      q: `Sitting at ${ut.w}-${ut.l} with ${chem.chemistry}% chemistry in ${ut.tactics.offense}, how is the locker room responding?`
-    });
-    if (GM.neural && typeof GM.neural.pickInterview === 'function') {
-      return GM.neural.pickInterview(candidates);
-    }
-    return candidates.sort((a, b) => b.weight - a.weight)[0];
-  }
-
-  function openPressConference() {
-    const ut = GM.core.getUserTeam();
-    const item = buildConferenceMatrix();
-
-    showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-sky-400 font-semibold">Data-Driven Conference Matrix • ${item.reporter}</div>
-          <h3 class="text-xl font-lexend font-bold text-white">${ut.name} Press Conference</h3>
-        </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
-      </div>
-      <p class="p-4 rounded-xl bg-obs-card border border-obs-border text-slate-100 italic">"${item.q}"</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        ${(GM.neural && GM.neural.interviewChoices ? GM.neural.interviewChoices() : [
-          { id: 'passionate', label: '[Passionate]', text: 'We are building a powerhouse from top to bottom!' },
-          { id: 'calm', label: '[Calm]', text: 'Steady development, strong coaching trust, and smart cap management.' }
-        ]).map(choice => `
-          <button onclick="GM.actions.answerPress('${choice.id}')" class="p-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-left transition">
-            <div class="text-xs font-bold text-emerald-300">${choice.label}</div>
-            <div class="text-sm text-white mt-1">${choice.text}</div>
-          </button>
-        `).join('')}
-      </div>
-    `);
-  }
-
   function openQuickSimModal() {
     showModal(`
       <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
@@ -227,7 +166,6 @@
     closeModal,
     handleModalBackdropClick,
     openTeamPage,
-    openPressConference,
     openQuickSimModal,
     openFibaResultsModal,
     openContractTalks

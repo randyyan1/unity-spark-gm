@@ -1,20 +1,22 @@
 'use strict';
 
 // Plays full seasons without a window and checks that the management systems stay in range.
-// Usage: npm test [-- seasons]
 
+const test = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const SEASONS = Number(process.argv[2]) || 3;
+const SEASONS = 3;
 
 function loadGame(store) {
   const sandbox = {
     console,
+    addEventListener() {},
     setTimeout,
+    clearTimeout,
     localStorage: {
       getItem: key => (key in store ? store[key] : null),
       setItem: (key, value) => { store[key] = value; },
@@ -24,7 +26,8 @@ function loadGame(store) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  [...html.matchAll(/src="(src\/(?:data|core|bridge|sim)\/[^"]+)"/g)].forEach(([, file]) => {
+  [...html.matchAll(/src="(src\/(?:data|core|bridge|sim|match)\/[^"]+)"/g)].forEach(([, file]) => {
+    if (file.includes('/court')) return;
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), sandbox, { filename: file });
   });
   return sandbox.GM;
@@ -148,7 +151,4 @@ function testContracts() {
   assert(state.players.includes(overseas) && !state.worldProPlayers.includes(overseas), 'overseas signing did not join the roster');
 }
 
-[testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(test => {
-  test();
-  console.log(`ok ${test.name}`);
-});
+[testTrades, testPromises, testContracts, testOldSave, testSeasons].forEach(run => test(run.name, run));
