@@ -156,6 +156,9 @@ namespace Bm.Match
                     }
                 }
             }
+            // Shoes flex far less than bare toes.
+            Pose.Local[footL + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footL + 1], 0.35f);
+            Pose.Local[footR + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footR + 1], 0.35f);
             Settle(dt);
             Yaw += spin;
             Pose.Solve(body, rest);
@@ -259,7 +262,7 @@ namespace Bm.Match
             if (dt > 0) { oldFootL = Vector3.Lerp(oldFootL, (l - lastL) / dt, 0.5f); oldFootR = Vector3.Lerp(oldFootR, (r - lastR) / dt, 0.5f); }
             lastL = l;
             lastR = r;
-            bool ground = act < 0.5f && tumble < 0.05f && Lift < 0.02f;
+            bool ground = tumble < 0.05f && Lift < 0.02f;
             Hold(footL, ground && (Pose.Contact & 1) != 0, ref lockL, ref holdL, dt);
             Hold(footR, ground && (Pose.Contact & 2) != 0, ref lockR, ref holdR, dt);
             float floor = rest[footL].Y;
@@ -267,9 +270,25 @@ namespace Bm.Match
             {
                 int f = k == 0 ? footL : footR;
                 if (tumble < 0.05f && Pose.Pos[f].Y < floor - 0.004f) Pose.Reach(body, rest, f - 2, new Vector3(Pose.Pos[f].X, floor, Pose.Pos[f].Z), 1);
+                Flatten(f, k == 0 ? holdL : holdR, floor);
             }
         }
         Vector3 lastL, lastR;
+
+        /// <summary>Sets a planted sole flat, unless the heel is already on its way up.</summary>
+        void Flatten(int f, float hold, float floor)
+        {
+            Vector3 toe = Pose.Pos[f + 1] - Pose.Pos[f], still = rest[f + 1] - rest[f];
+            bool toesUp = toe.Y > still.Y;
+            float low = 1 - Math.Max(0, Math.Min(1, (Pose.Pos[f].Y - floor - 0.02f) / 0.05f));
+            float w = tumble > 0.05f ? 0 : hold * (toesUp ? 1 : low);
+            if (w <= 0) return;
+            float flat = MathF.Sqrt(toe.X * toe.X + toe.Z * toe.Z), want = MathF.Sqrt(still.X * still.X + still.Z * still.Z);
+            if (flat < 1e-4f) return;
+            Vector3 to = new Vector3(toe.X * want / flat, still.Y, toe.Z * want / flat);
+            Pose.World[f] = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, Bm.Match.Pose.Between(toe, to), w) * Pose.World[f]);
+            Pose.Refresh(body, rest, f);
+        }
 
         void Hold(int foot, bool planted, ref Vector3 at, ref float hold, float dt)
         {
