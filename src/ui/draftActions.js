@@ -166,17 +166,17 @@
 
   function askRelease(id) {
     const p = GM.core.findPlayerById(id);
-    GM.ui.showModal(`
-      ${GM.ui.modalHead(`Release ${p.name}?`, `Any club can sign a released player. You could lose ${p.name} for good.`)}
-      <div class="modal-foot confirm">
-        ${GM.ui.button('Keep', 'GM.actions.closeModal()')}
-        ${GM.ui.button('Release', `GM.actions.releaseYoungster('${id}')`, 'danger')}
-      </div>
-    `);
+    GM.ui.confirm({
+      title: `Release ${p.name}?`,
+      note: 'Any club can sign a released player. You could lose them for good.',
+      yes: 'Release',
+      no: 'Keep',
+      tone: 'danger',
+      onYes: () => releaseYoungster(id)
+    });
   }
 
   function releaseYoungster(id) {
-    GM.ui.closeModal();
     return report(GM.sim.releaseYoungster(id));
   }
 

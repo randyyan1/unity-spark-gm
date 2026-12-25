@@ -208,7 +208,7 @@
     GM.ui.showModal(`
       ${GM.ui.modalHead('Choose your club', 'You take over the club you pick straight away, with its squad, money and results so far.')}
       <div class="clubs">${state.teams.map(t => `
-        <button class="club-tile" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.closeModal(); GM.actions.setUserTeam('${t.id}')" ${t.id === state.userTeamId ? 'disabled' : ''}>
+        <button class="club-tile" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.setUserTeam('${t.id}')" ${t.id === state.userTeamId ? 'disabled' : ''}>
           <b>${t.short}</b><span>${t.name}</span><small>${t.id === state.userTeamId ? 'Your club now' : `${t.w}-${t.l}`}</small>
         </button>`).join('')}</div>
     `);

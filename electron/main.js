@@ -179,7 +179,7 @@ function createWindow() {
                 GM.actions.setNav('tactics');
                 GM.actions.openPressConference();
                 GM.actions.closeModal();
-                GM.actions.advanceDay();
+                GM.actions.advanceDay.now();
               }
               var dayAfterAdvance = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var exportPayload = window.GM && GM.bridge ? GM.bridge.exportSignals() : null;
