@@ -47,7 +47,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm run prepare:app
-          npx electron-builder --mac dir --x64 -c.mac.identity=null
+          npx electron-builder --mac dir --x64 -c.mac.identity=null --publish never
 
       - name: Sign it for this computer only and pack a disk image
         run: |
@@ -90,7 +90,7 @@ jobs:
       - name: Build
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run dist:win
+        run: npm run dist:win -- --publish never
 
       - name: Name the files
         shell: pwsh
