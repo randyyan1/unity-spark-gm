@@ -27,6 +27,7 @@
         n: p.n,
         uv: read(Float32Array, p.uv),
         tris: read(Uint16Array, p.tris),
+        shown: p.shown, // the scalp and chin have finer skin of their own, so the coarse skin under them is not drawn
         bones: read(Uint8Array, p.bones),
         weights: read(Uint8Array, p.weights),
         point: p.point ? read(Uint16Array, p.point) : null,
@@ -201,7 +202,7 @@
         weights[i * 4 + k] = share;
       });
     }
-    return { name: part.name, n, uv: grow(part.uv, 2), tris, bones, weights, ends: Uint16Array.from(ends), extra: Object.fromEntries(Object.entries(part.extra).map(([k, v]) => [k, grow(v, 1)])) };
+    return { name: part.name, n, shown: part.shown * 4, uv: grow(part.uv, 2), tris, bones, weights, ends: Uint16Array.from(ends), extra: Object.fromEntries(Object.entries(part.extra).map(([k, v]) => [k, grow(v, 1)])) };
   }
 
   /** Points and normals for a part made by finer(). A new point leans out by how far its edge bends. */
