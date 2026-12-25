@@ -25,7 +25,8 @@ async function open() {
   await page.waitForSelector('.page-head h2', { timeout: 120000 });
   await page.evaluate(() => document.fonts.ready);
   const since = () => (Date.now() - began) / 1000;
-  return { app, page, since, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`) }) };
+  // A picture waits for the next drawn frame, and the first one of a match is slow without a graphics card.
+  return { app, page, since, shot: name => page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 180000 }) };
 }
 
 const progress = page => page.evaluate(() => {

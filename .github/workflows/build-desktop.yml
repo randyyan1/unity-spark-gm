@@ -59,6 +59,13 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run dist:win
 
+      - name: Keep the unchecked files (temporary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unchecked-windows
+          path: dist/*.exe
+          retention-days: 2
+
       - name: Install it and play it on this Windows machine
         shell: pwsh
         run: |
@@ -77,6 +84,16 @@ jobs:
           # This machine has no graphics card. Most PCs draw through Direct3D, so play once more that way.
           node scripts/check-desktop.js $game dist/check/direct3d --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Measure the match (temporary)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $game = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\Unity Spark GM.lnk").TargetPath
+          node scripts/tmp/measure-match.js $game direct3d auto --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
+          node scripts/tmp/measure-match.js $game direct3d-again low --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
+          node scripts/tmp/measure-match.js $game software auto
 
       - name: Start the single-file version
         shell: pwsh
