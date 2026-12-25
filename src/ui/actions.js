@@ -38,17 +38,13 @@
 
   function setUserTeam(teamId) {
     const state = GM.core.getState();
-    state.userTeamId = teamId;
-    state.ui.selectedTeamId = teamId;
-    GM.sim.adoptClub(state, GM.core.getTeam(teamId));
-    if (state.trade.partnerId === teamId) {
-      const nextPartner = state.teams.find(t => t.id !== teamId);
-      state.trade.partnerId = nextPartner ? nextPartner.id : teamId;
-      state.trade.outIds = [];
-      state.trade.inIds = [];
-    }
+    const freshCareer = state.season === 1 && state.gamesPlayed === 0;
+    const result = GM.sim.takeNewJob(teamId);
+    // Choosing a club before the first game is not a mid-season rescue job, so the board judges you as normal.
+    if (result.ok && freshCareer) state.job.hiredSeason = null;
     GM.core.saveState();
     GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function advanceDay() {

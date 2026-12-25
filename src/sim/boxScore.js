@@ -40,10 +40,20 @@
     return out;
   }
 
+  /** Even on a poor team the ball has to be shared, so past 1.6 times the average a scorer's extra load counts for less. */
+  function capLoad(usage, mins) {
+    const mean = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) / (mins.reduce((a, b) => a + b, 0) || 1) || 1;
+    usage.forEach(u => {
+      const load = u.pts / mean;
+      u.pts = load <= 1.6 ? load : 1.6 + (load - 1.6) * 0.35;
+    });
+  }
+
   /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
   function simBoxScore({ players, minutesById }, score) {
     const mins = players.map(p => minutesById[p.id] || 12);
     const usage = players.map(usageOf);
+    capLoad(usage, mins);
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
     const pts = share('pts', score, 0.3);

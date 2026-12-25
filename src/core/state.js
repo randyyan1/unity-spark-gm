@@ -24,7 +24,7 @@
       ptsFor: 0,
       ptsAgainst: 0,
       ownerPatience: clamp(72 + (OWNER_ARCHETYPES[seed.ownerType]?.patienceBonus || 0), 30, 95),
-      windowState: seed.ownerType === 'win_now' ? 'Contending' : seed.ownerType === 'rebuild' ? 'Rebuilding' : 'Balanced',
+      windowState: 'Balanced',
       gm: { name: randName(), competency: clamp(74 + idx * 2, 65, 95) },
       staff: {
         headCoach: { name: randName(), rating: clamp(76 + (idx % 5) * 3, 70, 95), specialty: 'Player Dev' },

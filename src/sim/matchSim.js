@@ -88,13 +88,18 @@
     return avgRating + chem.courtOvrBonus + planBonus;
   }
 
-  function applyBoxScore(players, lines) {
+  /** Playoff numbers are kept apart, so they never change a player's season averages. */
+  function applyBoxScore(players, lines, isPlayoff) {
     players.forEach(p => {
       const line = lines[p.id];
       if (!line) return;
-      p.pts += line.pts;
-      p.reb += line.reb;
-      p.ast += line.ast;
+      if (isPlayoff) {
+        p.post = p.post || { gp: 0, min: 0, pts: 0, reb: 0, ast: 0 };
+        p.post.gp += 1;
+        p.post.min += line.min;
+      }
+      const totals = isPlayoff ? p.post : p;
+      ['pts', 'reb', 'ast'].forEach(key => { totals[key] += line[key]; });
     });
   }
 
@@ -221,8 +226,8 @@
 
     const hLines = live ? GM.sim.liveBoxScore(hRot, hScore, live.box) : GM.sim.simBoxScore(hRot, hScore);
     const aLines = live ? GM.sim.liveBoxScore(aRot, aScore, live.box) : GM.sim.simBoxScore(aRot, aScore);
-    applyBoxScore(hRot.players, hLines);
-    applyBoxScore(aRot.players, aLines);
+    applyBoxScore(hRot.players, hLines, isPlayoff);
+    applyBoxScore(aRot.players, aLines, isPlayoff);
 
     if (GM.sim.applyPostGameCondition) {
       GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hLines);

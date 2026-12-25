@@ -82,7 +82,7 @@
         s => !s.winner && (s.a === state.userTeamId || s.b === state.userTeamId)
       );
       return series
-        ? { homeId: series.a, awayId: series.b, isPlayoff: true, label: `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
+        ? { ...GM.sim.seriesFixture(series), isPlayoff: true, label: `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
         : null;
     }
     if (state.phaseIndex > 3 || state.gamesPlayed >= ROUNDS) return null;

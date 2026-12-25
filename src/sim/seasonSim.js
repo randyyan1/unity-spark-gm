@@ -15,6 +15,8 @@
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
     if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
 
+    GM.sim.healOverSummer(state);
+
     state.season += 1;
     state.year += 1;
     state.dayOfYear = 1;
@@ -26,6 +28,7 @@
     state.tradeOffers = [];
 
     state.teams.forEach(t => {
+      t.lastWins = t.w;
       t.w = 0;
       t.l = 0;
       t.gw = 0;
@@ -45,6 +48,8 @@
       p.pts = 0;
       p.reb = 0;
       p.ast = 0;
+      p.farm = null;
+      p.post = null;
       p.fitness = 92;
       p.form = 74;
       if (p.age < p.peakAge && p.overall < p.pa) {
@@ -111,6 +116,7 @@
         if (g.played) return;
         results.push(playGame(g.homeId, g.awayId, { liveMatch }));
       });
+      GM.sim.playGLeagueRound(state, roundNumber, round.games);
       GM.sim.markRoundPlayed(state, roundNumber, results);
     } else {
       const shuffled = [...state.teams].sort(() => Math.random() - 0.5);
@@ -122,14 +128,12 @@
   }
 
   function advanceDay({ liveMatch = null } = {}) {
-    const { CBA, PHASES, INJURY_TYPES } = GM.data;
+    const { CBA, PHASES } = GM.data;
     const {
       getState,
       getUserTeam,
       getTeamPlayers,
-      computeOverall,
       computeTeamChemistry,
-      clamp,
       formatHeight,
       pushSocial,
       pushInbox,
@@ -153,67 +157,7 @@
     if (GM.sim.applyTrainingTick) GM.sim.applyTrainingTick(state);
     if (GM.sim.expireTradeOffers) GM.sim.expireTradeOffers(state);
 
-    state.players.forEach(p => {
-      if (!p.teamId) {
-        // Free agents heal too. Otherwise an injured star could never be signed again.
-        if (p.injury && --p.injury.daysLeft <= 0) p.injury = null;
-        return;
-      }
-      if (p.injury) {
-        p.injury.daysLeft -= 1;
-        if (p.injury.daysLeft <= 0) {
-          pushSocial({
-            type: 'mail',
-            author: 'Medical Staff',
-            tag: 'CLEARED',
-            title: `${p.name} Cleared to Return`,
-            body: `${p.name} (${formatHeight(p.heightCm)}) has recovered from ${p.injury.name}.`,
-            entityType: 'player',
-            entityId: p.id
-          });
-          if (p.teamId === state.userTeamId && pushInbox) {
-            pushInbox({
-              category: 'injury',
-              title: `${p.name} cleared`,
-              body: `${p.name} is available again after ${p.injury.name}.`,
-              entityType: 'player',
-              entityId: p.id
-            });
-          }
-          p.injury = null;
-          p.fitness = clamp((p.fitness || 70) + 8, 40, 100);
-        }
-      } else {
-        const fitnessRisk = GM.sim.injuryRisk(p).value;
-        const intensity = 1;
-        if (Math.random() < 0.0022 * fitnessRisk * intensity) {
-          const inj = INJURY_TYPES[Math.floor(Math.random() * INJURY_TYPES.length)];
-          p.injury = { name: inj.name, daysLeft: inj.days, capHit: inj.physCapHit };
-          p.buckets.physical = clamp(p.buckets.physical - inj.physCapHit);
-          p.overall = computeOverall(p.buckets, p.archetype);
-          if (p.teamId === state.userTeamId) {
-            pushSocial({
-              type: 'mail',
-              author: 'Medical Staff',
-              tag: 'INJURY',
-              title: `${p.name} Injured (${inj.name})`,
-              body: `Expected out ${inj.days} days.`,
-              entityType: 'player',
-              entityId: p.id
-            });
-            if (pushInbox) {
-              pushInbox({
-                category: 'injury',
-                title: `${p.name} injured`,
-                body: `${inj.name}. Expected out ${inj.days} days.`,
-                entityType: 'player',
-                entityId: p.id
-              });
-            }
-          }
-        }
-      }
-    });
+    GM.sim.runInjuryDay(state);
 
     const ut = getUserTeam();
     if (state.phaseIndex >= 1 && state.phaseIndex <= 3 && state.gamesPlayed < CBA.REG_GAMES) {
@@ -273,10 +217,8 @@
             body: `${ut.name} finished the regular season ${ut.w}-${ut.l}.`
           });
         }
-      } else if (state.gamesPlayed >= 58 && state.phaseIndex < 3) {
-        state.phaseIndex = 3;
-      } else if (state.gamesPlayed >= 52 && state.phaseIndex < 2) {
-        state.phaseIndex = 2;
+      } else {
+        state.phaseIndex = state.gamesPlayed >= 58 ? 3 : state.gamesPlayed >= 28 ? 2 : 1;
       }
     } else if (state.phaseIndex === 5 && state.playoffs) {
       GM.sim.advancePlayoffsDay(liveMatch);

@@ -98,13 +98,17 @@
     return added;
   }
 
+  /** Players stop when nobody wants them any more or when their game has gone, and at 39 at the latest. */
+  function callsItADay(p) {
+    if (p.age >= RETIRE_AGE) return true;
+    if (p.age < 34) return false;
+    const pull = (p.teamId ? 0 : 0.45) + Math.max(0, 78 - p.overall) * 0.05 + (p.age - 34) * 0.05;
+    return Math.random() < pull;
+  }
+
   function retireAndTrim(state) {
-    const retiring = state.players.filter(p => p.age >= RETIRE_AGE);
-    retiring.filter(p => p.teamId === state.userTeamId).forEach(p => GM.core.pushInbox({
-      category: 'contract',
-      title: `${p.name} retired`,
-      body: `${p.name} retired at ${Math.floor(p.age)}.`
-    }));
+    const retiring = state.players.filter(callsItADay);
+    retiring.forEach(p => GM.sim.recordRetirement(state, p));
     const gone = new Set(retiring.map(p => p.id));
     state.players
       .filter(p => !p.teamId && !gone.has(p.id) && p.leftTeamId !== state.userTeamId)

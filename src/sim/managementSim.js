@@ -3,6 +3,8 @@
 
   GM.sim = GM.sim || {};
 
+  const AI_CASH_FLOOR = 10;
+
   function marketSalary(player) {
     const ovr = player?.overall || 70;
     return Number(Math.max(2, (ovr - 62) * 1.15 + 2).toFixed(1));
@@ -39,6 +41,8 @@
     team.finances.cash = Number((team.finances.cash + homeIncome + sponsors - wageShare - tax).toFixed(2));
     team.finances.incomeYtd = Number((team.finances.incomeYtd + homeIncome + sponsors).toFixed(2));
     team.finances.expenseYtd = Number((team.finances.expenseYtd + wageShare + tax).toFixed(2));
+    // Rival owners cover losses as they come, so no club is broke when you take it over.
+    if (team.id !== state.userTeamId) team.finances.cash = Math.max(AI_CASH_FLOOR, team.finances.cash);
     if (team.id === state.userTeamId) {
       pushLedger(team, info.home ? `Home gate (${gate.crowd.toLocaleString('en-US')}) and local TV` : 'Road share', homeIncome);
       if (sponsors) pushLedger(team, 'Sponsors', sponsors);

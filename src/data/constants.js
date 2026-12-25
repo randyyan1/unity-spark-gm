@@ -11,11 +11,19 @@
     C: [208, 224]
   };
 
+  // `days` is the shortest and longest layoff, `share` how often it happens compared with the others.
   const INJURY_TYPES = [
-    { name: 'Ankle Sprain', days: 10, physCapHit: 0, risk: 'Low' },
-    { name: 'Hamstring Strain', days: 18, physCapHit: 1, risk: 'Med' },
-    { name: 'Knee Tendinitis', days: 24, physCapHit: 1, risk: 'Med' },
-    { name: 'Achilles / ACL Tear', days: 90, physCapHit: 4, risk: 'Severe' }
+    { name: 'Ankle Sprain', days: [3, 9], share: 26, physCapHit: 0 },
+    { name: 'Sore Knee', days: [2, 6], share: 16, physCapHit: 0 },
+    { name: 'Back Spasms', days: [2, 5], share: 12, physCapHit: 0 },
+    { name: 'Hamstring Strain', days: [6, 14], share: 13, physCapHit: 0 },
+    { name: 'Groin Strain', days: [5, 11], share: 9, physCapHit: 0 },
+    { name: 'Calf Strain', days: [5, 12], share: 9, physCapHit: 0 },
+    { name: 'Broken Finger', days: [12, 20], share: 6, physCapHit: 0 },
+    { name: 'Stress Fracture', days: [22, 34], share: 4, physCapHit: 1 },
+    { name: 'Torn Meniscus', days: [26, 42], share: 3, physCapHit: 2 },
+    { name: 'ACL Tear', days: [80, 120], share: 1, physCapHit: 4 },
+    { name: 'Achilles Tear', days: [90, 130], share: 1, physCapHit: 5 }
   ];
 
   const CBA = {

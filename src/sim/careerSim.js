@@ -53,10 +53,19 @@
     state.records = state.records || {};
   }
 
-  function perGame(p) {
-    const gp = Math.max(1, p.gp || 0);
-    return { gp: p.gp || 0, pts: (p.pts || 0) / gp, reb: (p.reb || 0) / gp, ast: (p.ast || 0) / gp, min: (p.minTotal || 0) / gp };
+  function averages({ gp = 0, min = 0, pts = 0, reb = 0, ast = 0 }) {
+    const n = Math.max(1, gp);
+    return { gp, pts: pts / n, reb: reb / n, ast: ast / n, min: min / n };
   }
+
+  /** Season averages in the league the player is in now. NBA and G League numbers are kept apart. */
+  function perGame(p) {
+    if (p.league === 'GLEAGUE') return averages(p.farm || {});
+    return averages({ gp: p.gp, min: p.minTotal, pts: p.pts, reb: p.reb, ast: p.ast });
+  }
+
+  /** Averages in this year's playoffs, which do not count towards the season. */
+  const playoffAverages = p => averages(p.post || {});
 
   function awardScore(state, p) {
     const s = perGame(p);
@@ -119,8 +128,9 @@
       const best = top(pool.filter(p => p.pos === pos), score);
       if (best) giveAward(state, `All-League First Team (${pos})`, best);
     });
-    const plan = team => (team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41);
-    const boss = [...state.teams].sort((a, b) => (b.w - plan(b)) - (a.w - plan(a)))[0];
+    // Voters like a good record, and love one that is better than last year's.
+    const before = team => (team.lastWins == null ? (team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41) : team.lastWins);
+    const boss = [...state.teams].sort((a, b) => (b.w * 1.6 - before(b)) - (a.w * 1.6 - before(a)))[0];
     const isUser = boss.id === state.userTeamId;
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label: 'Executive of the Year', name: isUser ? state.manager.name : boss.gm.name, playerId: null, team: boss.short, detail: `${boss.w}-${boss.l}` });
     if (isUser) {
@@ -153,12 +163,20 @@
     });
   }
 
+  function postScore(p) {
+    const s = playoffAverages(p);
+    return s.pts + s.reb * 0.8 + s.ast * 1.1;
+  }
+
   function crownFinalsMvp(state) {
     const champ = state.playoffs?.champion;
     if (!champ || state.finalsSeason === state.season) return;
     state.finalsSeason = state.season;
-    const best = state.players.filter(p => p.teamId === champ && p.league === 'NBA').sort((a, b) => awardScore(state, b) - awardScore(state, a))[0];
-    if (best) giveAward(state, 'Finals MVP', best);
+    const best = state.players.filter(p => p.teamId === champ && p.league === 'NBA').sort((a, b) => postScore(b) - postScore(a))[0];
+    if (best) {
+      const s = playoffAverages(best);
+      giveAward(state, 'Finals MVP', best, `${s.pts.toFixed(1)} points, ${s.reb.toFixed(1)} rebounds and ${s.ast.toFixed(1)} assists a game in the playoffs.`);
+    }
     if (champ === state.userTeamId) {
       state.manager.record.titles += 1;
       state.manager.reputation = GM.core.clamp(state.manager.reputation + 12, 1, 99);
@@ -172,7 +190,7 @@
       m.courseDays -= 1;
       if (m.courseDays === 0) {
         m.points += 2;
-        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them on the Career screen.' });
+        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them in Club & Career, under GM Profile.' });
       }
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
@@ -194,6 +212,30 @@
       state.gmCarouselLog.unshift({ year: state.year, text: `${team.name} dismissed GM ${team.gm.name}.` });
       GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'GM MARKET', title: `${team.short} are looking for a GM`, body: `${team.name} parted ways with ${team.gm.name} at ${team.w}-${team.l}.`, entityType: 'team', entityId: team.id });
     });
+  }
+
+  // What each honour adds to a Hall of Fame case. 12 points, or a peak that few players ever reach, gets a player in.
+  const HALL_POINTS = { 'Most Valuable Player': 5, 'Finals MVP': 4, 'Defensive Player of the Year': 2, 'All-League': 2, 'All-Star': 1, 'Player of the Month': 0.5 };
+  const HALL_LINE = 12;
+  const HALL_PEAK = 95;
+
+  function hallCase(p) {
+    return (p.honours || []).reduce((sum, text) => {
+      const key = Object.keys(HALL_POINTS).find(k => text.startsWith(k));
+      return sum + (key ? HALL_POINTS[key] : 0);
+    }, 0);
+  }
+
+  /** Great careers go into the Hall of Fame when they end, not while the player is still active. */
+  function recordRetirement(state, p) {
+    const peak = Math.max(p.peakOverall || 0, p.overall || 0, ...(p.history || []).map(h => h.ovr || 0));
+    const inducted = hallCase(p) >= HALL_LINE || peak >= HALL_PEAK;
+    const club = state.teams.find(t => t.id === p.teamId)?.name || (p.history || [])[0]?.team || 'Free agent';
+    if (inducted) state.hallOfFame.unshift({ id: p.id, name: p.name, team: club, season: state.season });
+    if (inducted || (p.honours || []).length) GM.sim.leagueNews(state, `${p.name} retired at ${Math.floor(p.age)}${inducted ? ' and goes into the Hall of Fame' : ''}.`);
+    if (p.teamId === state.userTeamId) {
+      GM.core.pushInbox({ category: 'contract', title: `${p.name} retired`, body: `${p.name} retired at ${Math.floor(p.age)}.${inducted ? ' The Hall of Fame has already called.' : ''}` });
+    }
   }
 
   function fillOpenings(state) {
@@ -354,6 +396,8 @@
     JOB_QUESTIONS,
     ensureCareer,
     perGame,
+    playoffAverages,
+    recordRetirement,
     runCareerDay,
     interviewForJob,
     takeNewJob,
