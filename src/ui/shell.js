@@ -202,7 +202,7 @@
     `);
   }
 
-  /** Choosing a club here is the confirmation, so a stray click on the side menu never changes your job. */
+  /** Every club you could run. Picking one asks first (see asks.js). */
   function openClubPicker() {
     const state = GM.core.getState();
     GM.ui.showModal(`

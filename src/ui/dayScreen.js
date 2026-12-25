@@ -53,7 +53,7 @@
     const { timers, done, stop } = live;
     timers.forEach(clearTimeout);
     live = null;
-    root().classList.add('hidden');
+    root().className = 'hidden';
     root().innerHTML = '';
     if (stop) stop();
     if (done) done();
@@ -61,29 +61,30 @@
 
   // ---- parts ----------------------------------------------------------------
 
-  /** Your games as a strip that moves on by one, with today's in the middle of it. */
+  /** Your games as a strip that moves on by one. Early in the season it starts at the first game and the mark moves instead. */
   function strip(state, moved) {
     const games = GM.sim.userGames(state);
     if (!games.length) return '';
     const next = games.findIndex(g => !g.played);
     const today = next < 0 ? games.length - 1 : moved ? Math.max(0, next - 1) : next;
-    const tiles = Array.from({ length: BEFORE + AFTER + 1 }, (_, i) => games[today - BEFORE + i]).map((g, i) => {
-      if (!g) return '<li class="none"></li>';
+    const first = Math.max(0, today - BEFORE);
+    const tiles = games.slice(first, first + BEFORE + AFTER + 1).map((g, i) => {
       const home = g.homeId === state.userTeamId;
       const opp = GM.core.getTeam(home ? g.awayId : g.homeId);
       const [us, them] = home ? [g.hScore, g.aScore] : [g.aScore, g.hScore];
       const mark = g.played ? `${us > them ? 'Won' : 'Lost'} ${us}-${them}` : home ? 'Home' : 'Away';
-      return `<li class="${i === BEFORE ? 'today' : ''} ${g.played ? (us > them ? 'won' : 'lost') : ''}" style="${GM.ui.clubVars(opp.id)}"><small>Game ${g.no}</small><b>${home ? 'vs' : 'at'} ${opp.short}</b><span>${mark}</span></li>`;
+      return `<li class="${first + i === today ? 'today' : ''} ${g.played ? (us > them ? 'won' : 'lost') : ''}" style="${GM.ui.clubVars(opp.id)}"><small>Game ${g.no}</small><b>${home ? 'vs' : 'at'} ${opp.short}</b><span>${mark}</span></li>`;
     }).join('');
-    return `<ol class="day-strip ${moved ? 'moved' : ''}" style="--tile:${TILE}px">${tiles}</ol>`;
+    return `<ol class="day-strip ${first ? 'rolling' : ''} ${first && moved ? 'moved' : ''}" style="--tile:${TILE}px">${tiles}</ol>`;
   }
 
-  function side(state, teamId, score, lead, cls) {
+  function side(state, teamId, score, ahead, cls) {
     const team = GM.core.getTeam(teamId);
-    const record = state.phaseIndex >= 5 ? '' : `${team.w}-${team.l}`;
-    return `<div class="duel-side ${cls} ${lead ? 'lead' : ''}" style="${GM.ui.clubVars(teamId)}">
+    const star = GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
+    return `<div class="duel-side ${cls} ${ahead ? 'ahead' : ''}" style="${GM.ui.clubVars(teamId)}">
       <span class="duel-ghost" aria-hidden="true">${team.short}</span>
-      <div><h3>${team.name.split(' ').pop()}</h3><small>${team.name.split(' ').slice(0, -1).join(' ')}${record ? `, ${record}` : ''}</small></div>
+      ${star ? `<span class="duel-star">${GM.ui.portrait(star)}</span>` : ''}
+      <div><h3>${team.name.split(' ').pop()}</h3><small>${team.name.split(' ').slice(0, -1).join(' ')}</small></div>
       <b class="duel-score">${score}</b>
     </div>`;
   }
@@ -138,7 +139,8 @@
       if (then) then();
     });
     const lines = el.querySelectorAll('.day-lines > div');
-    el.querySelector('.duel').classList.add(match ? 'waiting' : 'ready');
+    // Nothing on the screen gives the score away before the games are played.
+    if (match) el.classList.add('waiting');
 
     if (newSeason) {
       reveal(lines, 350, 330);
@@ -154,8 +156,7 @@
     step(600, 'Scouts are sending in their notes', 36);
     step(1000, match || results.length ? 'Games are being played' : 'A quiet day around the league', 64);
     step(1500, 'Results are coming in', 82, () => {
-      el.querySelector('.duel').classList.replace('waiting', 'ready');
-      el.querySelector('.day-note')?.classList.add('in');
+      el.classList.remove('waiting');
     });
     reveal(el.querySelectorAll('.day-scores li'), 1620, results.length > 7 ? 45 : 110);
     reveal([...lines].slice(3), 2050, 180);
