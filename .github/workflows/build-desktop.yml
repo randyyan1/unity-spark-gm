@@ -15,7 +15,7 @@ on:
 jobs:
   build-macos:
     if: github.event_name == 'push' || inputs.platform != 'windows'
-    # The last Intel Mac machine GitHub has, so the check below runs on the kind of Mac the file is for.
+    # Intel, because an Intel build can only be played properly on an Intel Mac.
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
