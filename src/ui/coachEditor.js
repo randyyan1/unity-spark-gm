@@ -145,8 +145,8 @@
       const { STYLES, HAIR, BEARDS } = GM.data.COACH;
       const now = GM.core.coachLook(d.look, d.age);
       return part('Cut', chips(STYLES, d.look.hairstyle, 'look.hairstyle'))
-        + part('Colour', swatches(HAIR.map(([label, hex]) => [label, hex, hex]), d.look.hair, 'look.hair')
-          + slider('Grey', 'look.grey', now.grey, 0, 1)
+        + part('Color', swatches(HAIR.map(([label, hex]) => [label, hex, hex]), d.look.hair, 'look.hair')
+          + slider('Gray', 'look.grey', now.grey, 0, 1)
           + (d.look.hairstyle === 'bald' ? '' : slider('Hairline', 'look.hairline', now.hairline, 0, 1)))
         + part('Beard', chips(BEARDS, d.look.beard, 'look.beard'))
         + part('Eyebrows', chips([0, 1, 2, 3, 4, 5].map(i => [String(i), `Shape ${i + 1}`]), String(d.look.brows), 'look.brows'));
@@ -168,7 +168,7 @@
         + (c.type !== 'suit' ? part('Trousers', swatches(dyes(CLOTH.slice(0, -1)), c.trousers, 'look.clothes.trousers')) : '')
         + (c.type !== 'zip' ? part('Shoes', swatches(dyes(SHOES), c.shoes, 'look.clothes.shoes')) : '')
         + part('Glasses', chips(GLASSES, c.glasses, 'look.clothes.glasses'))
-        + '<p class="note">Club colours change with you when you take another job.</p>';
+        + '<p class="note">Club colors change with you when you take another job.</p>';
     },
     coaching(d) {
       const { MANAGER_ATTRS, MANAGER_BACKGROUNDS, OFFENSE_SETS, DEF_SHELLS } = GM.data;
@@ -184,8 +184,8 @@
             <button class="step" onclick="GM.coachEditor.spend('${key}', 1)" aria-label="Raise ${a.label}" ${d.points && d.attrs[key] < 20 ? '' : 'disabled'}>+</button>
           </div>`).join(''), `<span>${d.points} point${d.points === 1 ? '' : 's'} left</span>`)
         + part('How your teams play', `
-          ${GM.ui.field('Offence', GM.ui.select(OFFENSE_SETS.map(v => [esc(v), esc(v)]), esc(d.style.offense), "GM.coachEditor.set('style.offense', this.value)"))}
-          ${GM.ui.field('Defence', GM.ui.select(DEF_SHELLS.map(v => [esc(v), esc(v)]), esc(d.style.defense), "GM.coachEditor.set('style.defense', this.value)"))}
+          ${GM.ui.field('Offense', GM.ui.select(OFFENSE_SETS.map(v => [esc(v), esc(v)]), esc(d.style.offense), "GM.coachEditor.set('style.offense', this.value)"))}
+          ${GM.ui.field('Defense', GM.ui.select(DEF_SHELLS.map(v => [esc(v), esc(v)]), esc(d.style.defense), "GM.coachEditor.set('style.defense', this.value)"))}
           <p class="note">${job.mode === 'career' ? 'You bring this to your next club. For the team you have now, use Tactics.' : 'Your new team starts out this way. You can change it in Tactics.'}</p>`);
     }
   };

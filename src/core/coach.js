@@ -13,7 +13,7 @@
   const HAIR = [['Black', '#14100e'], ['Dark brown', '#2a1b12'], ['Brown', '#4a2f1b'], ['Light brown', '#6b4a2c'], ['Dark blond', '#8f6a3f'], ['Blond', '#b08d57'], ['Auburn', '#7a3f1f'], ['Red', '#94431c']];
   const STYLES = [['bald', 'Shaved'], ['buzz', 'Buzz cut'], ['crop', 'Crop'], ['fade', 'Fade'], ['quiff', 'Quiff'], ['slick', 'Slicked back'], ['swept', 'Side part'], ['curls', 'Curls'], ['hightop', 'High top'], ['afro', 'Afro'], ['braids', 'Cornrows'], ['dreads', 'Locs']];
   const BEARDS = [['none', 'Clean shaven'], ['stubble', 'Stubble'], ['goatee', 'Goatee'], ['short', 'Short beard'], ['full', 'Full beard']];
-  const IRIS = [['brown', 'Brown'], ['lightbrown', 'Hazel'], ['blue', 'Blue'], ['green', 'Green'], ['grey', 'Grey']];
+  const IRIS = [['brown', 'Brown'], ['lightbrown', 'Hazel'], ['blue', 'Blue'], ['green', 'Green'], ['grey', 'Gray']];
 
   // Groups for the sliders. Each name is one of the face shapes in data/players.
   const FACE = [
@@ -27,9 +27,9 @@
   ];
 
   const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Club quarter-zip']];
-  const CLOTH = [['Charcoal', '#474a53'], ['Navy', '#25345a'], ['Black', '#1e1f24'], ['Mid grey', '#6f737d'], ['Light grey', '#a0a3ab'], ['Brown', '#544639'], ['Tan', '#ad9778'], ['Royal blue', '#2a4a8c'], ['Burgundy', '#542431'], ['Forest', '#2a463b'], ['Club colour', 'club']];
-  const SHIRTS = [['White', '#eceef2'], ['Sky', '#a9c1de'], ['Pink', '#e2bcc0'], ['Grey', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club colour', 'club']];
-  const TIES = [['Club colour', 'club'], ['Second club colour', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Red', '#8c1f27'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
+  const CLOTH = [['Charcoal', '#474a53'], ['Navy', '#25345a'], ['Black', '#1e1f24'], ['Mid gray', '#6f737d'], ['Light gray', '#a0a3ab'], ['Brown', '#544639'], ['Tan', '#ad9778'], ['Royal blue', '#2a4a8c'], ['Burgundy', '#542431'], ['Forest', '#2a463b'], ['Club color', 'club']];
+  const SHIRTS = [['White', '#eceef2'], ['Sky', '#a9c1de'], ['Pink', '#e2bcc0'], ['Gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
+  const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Red', '#8c1f27'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
   const SHOES = [['Black', '#121214'], ['Dark brown', '#2e1c12'], ['Tan', '#6e4526']];
   const GLASSES = [['none', 'None'], ['round', 'Round'], ['square', 'Square']];
 

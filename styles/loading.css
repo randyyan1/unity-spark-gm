@@ -32,3 +32,123 @@
 .confirm-box dt { flex: none; color: var(--dim); }
 .confirm-box dd { margin: 0; font-weight: 600; text-align: right; }
 .confirm-box footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+
+/* ---- the day being processed ---------------------------------------------- */
+
+#day-screen { position: fixed; inset: 0; z-index: 70; overflow: hidden; background: var(--sky); cursor: default; }
+.day-in { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 28px; height: 100%; padding: 40px 52px 34px; }
+.day-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 48px; }
+.day-title { min-width: 210px; }
+.day-title h2 { font: 600 54px/1 var(--copy); letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.day-title p { margin-top: 10px; font-size: 15px; color: var(--soft); }
+
+/* The strip shows ten games and slides on by one tile, so the day visibly moves. */
+.day-strip-box { min-width: 0; }
+.day-strip { display: flex; gap: 8px; margin: 0; padding: 4px 0; list-style: none; overflow: hidden; --from: #000; -webkit-mask-image: linear-gradient(90deg, var(--from), #000 90px, #000 78%, transparent); mask-image: linear-gradient(90deg, var(--from), #000 90px, #000 78%, transparent); }
+.day-strip.rolling { --from: transparent; }
+.day-strip li { flex: none; display: grid; gap: 2px; width: var(--tile); padding: 10px 12px 11px; border-radius: var(--r-md); background: rgba(0, 0, 0, 0.26); color: var(--soft); }
+.day-strip.moved li { animation: day-slide var(--slide, 480ms) var(--ease); }
+@keyframes day-slide { from { transform: translateX(calc(var(--tile) + 8px)); } }
+.day-strip li.today { background: rgba(255, 255, 255, 0.95); color: #15151a; }
+.day-strip small { font-size: 13px; }
+.day-strip b { font: 600 16px/1.3 var(--copy); color: #fff; }
+.day-strip .today b { color: #15151a; }
+.day-strip span { font-size: 13px; white-space: nowrap; }
+.day-strip .won span { color: #8cf0aa; }
+.day-strip .lost span { color: #ffb0b0; }
+.day-strip .today.won span { color: #157a3a; font-weight: 600; }
+.day-strip .today.lost span { color: #b3242f; font-weight: 600; }
+
+.day-body { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; align-content: start; gap: 26px 52px; min-height: 0; }
+.day-body h4 { margin-bottom: 12px; font: 600 16px/1.3 var(--copy); }
+.day-left { display: grid; gap: 22px; align-content: start; min-width: 0; }
+.day-league { grid-column: 1 / -1; min-width: 0; }
+
+.duel { position: relative; height: clamp(210px, 36vh, 360px); overflow: hidden; border-radius: 22px; background: #08080a; }
+.duel-side { position: absolute; top: 0; bottom: 0; width: 56%; display: flex; flex-direction: column; justify-content: space-between; padding: 22px 26px 24px; overflow: hidden; color: #fff; background: linear-gradient(168deg, color-mix(in oklab, var(--hue-a), var(--club) 35%) 0%, var(--club) 38%, color-mix(in oklab, var(--club), black 56%) 100%); }
+.duel-side.left { left: 0; clip-path: polygon(0 0, 100% 0, 79% 100%, 0 100%); }
+.duel-side.right { right: 0; clip-path: polygon(22.4% 0, 100% 0, 100% 100%, 1.4% 100%); text-align: right; }
+.duel-ghost { position: absolute; top: -26px; font: italic 800 240px/1 var(--display); letter-spacing: -0.05em; opacity: 0.09; }
+.left .duel-ghost { left: -8px; }
+.right .duel-ghost { right: 0; }
+.duel-star { position: absolute; bottom: -10px; width: 250px; }
+.left .duel-star { right: 13%; }
+.right .duel-star { left: 13%; }
+.duel-side > div { position: relative; }
+.duel h3 { font: italic 800 38px/0.95 var(--display); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
+.duel small { font-size: 14px; font-weight: 500; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.duel-score { position: relative; font: italic 800 112px/0.78 var(--display); font-variant-numeric: tabular-nums; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5); transition: opacity 0.3s var(--ease), transform 0.3s var(--ease); }
+.duel-side:not(.ahead) .duel-score { color: color-mix(in oklab, #fff, var(--club) 32%); }
+.waiting .duel-score { opacity: 0; transform: translateY(18px); }
+.waiting .day-strip .today span { opacity: 0; }
+.duel.idle { display: grid; align-content: end; gap: 8px; height: 236px; padding: 26px; background: radial-gradient(70% 120% at 100% 0%, var(--hue-a), transparent 72%), linear-gradient(120deg, var(--club), var(--club-deep) 80%); }
+.duel.idle h3 { font: 600 28px/1.15 var(--copy); }
+.duel.idle p { color: #fff; }
+
+.day-note { max-width: 74ch; color: var(--text); font-size: 15px; transition: opacity 0.3s var(--ease); }
+.waiting .day-note { opacity: 0; }
+
+.day-scores { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.day-scores li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: var(--r-md); background: rgba(0, 0, 0, 0.28); }
+.day-scores span { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); }
+.day-scores b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.day-scores .crest b { font: italic 800 17px/1 var(--display); color: #fff; }
+.day-scores .won { color: #fff; }
+.day-scores .won > b { font-weight: 700; }
+.day-scores i { font-style: normal; font-size: 13px; color: var(--dim); }
+.day-scores.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; }
+.day-scores.many li { justify-content: space-between; gap: 6px; padding: 6px 10px; }
+.day-scores.many .crest { min-width: 38px; height: 23px; padding: 0 6px; }
+.day-scores.many .crest b { font-size: 15px; }
+.day-scores.many span { gap: 6px; }
+
+.day-lines { display: grid; margin: 0; }
+.day-lines > div { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 4px 18px; padding: 15px 0; border-top: 1px solid var(--line); }
+.day-lines > div:first-child { border-top: 0; padding-top: 4px; }
+.day-lines dt { color: var(--dim); }
+.day-lines dd { margin: 0; font-weight: 500; }
+.day-lines > div, .day-scores li { opacity: 0; transform: translateY(8px); transition: opacity 0.28s var(--ease), transform 0.28s var(--ease); }
+.day-lines > div.in, .day-scores li.in { opacity: 1; transform: none; }
+
+.day-pips { display: flex; flex-wrap: wrap; gap: 6px; }
+.day-form h4 { margin-bottom: 12px; }
+.day-pips i { width: 14px; height: 14px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
+.day-pips .won { background: var(--good); }
+.day-pips .lost { background: var(--bad); }
+.day-news { display: grid; margin: 0; padding: 0; list-style: none; }
+.day-news li { display: grid; gap: 1px; padding: 9px 0; border-top: 1px solid var(--line); }
+.day-news li:first-child { border-top: 0; }
+.day-news small { font-size: 13px; color: var(--dim); }
+.day-news span { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 1240px), (max-height: 760px) {
+  .day-in { gap: 20px; padding: 26px 30px 22px; }
+  .day-head { gap: 30px; }
+  .day-title { min-width: 168px; }
+  .day-title h2 { font-size: 42px; }
+  .day-body { gap: 18px 34px; }
+  .day-left { gap: 16px; }
+  .duel { height: 220px; }
+  .duel-side { padding: 16px 20px 18px; }
+  .duel h3 { font-size: 30px; }
+  .duel-score { font-size: 82px; }
+  .duel-ghost { font-size: 170px; }
+  .duel-star { width: 176px; }
+  .day-in:has(.many) .duel { height: 176px; }
+  .day-in:has(.many) .duel-star { width: 150px; }
+  .day-scores.many { gap: 6px; }
+  .day-lines > div { grid-template-columns: 92px minmax(0, 1fr); padding: 11px 0; }
+  .day-news li { padding: 6px 0; }
+}
+
+/* ---- changes waiting to be confirmed -------------------------------------- */
+
+#change-bar { position: absolute; right: 24px; bottom: 18px; left: 24px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 14px 12px 20px; border-radius: var(--r-lg); background: linear-gradient(100deg, var(--club), var(--club-deep) 78%); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6); color: #fff; animation: confirm-in 0.16s var(--ease); }
+#change-bar > div:first-child { flex: 1 1 240px; min-width: 0; }
+#change-bar b { display: block; font-weight: 600; }
+#change-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#change-bar div > span { display: block; font-size: 13.5px; color: rgba(255, 255, 255, 0.86); }
+#change-bar .btn-plain { background: rgba(0, 0, 0, 0.34); }
+#change-bar .btn-primary { background: #fff; color: #15151a; }
+.has-changes .page-body { padding-bottom: 104px; }
+#app-shell:has(.has-changes) ~ #toast-container { bottom: 96px; }

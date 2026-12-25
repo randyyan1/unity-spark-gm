@@ -85,5 +85,24 @@
     }
   }, true);
 
-  Object.assign(GM.ui, { confirm, answerConfirm: answer, confirmOpen: () => !!open, putBack });
+  // ---- how often to ask -----------------------------------------------------
+
+  /** 'all' asks on every button that changes something, 'big' only on what cannot be undone. */
+  const confirmLevel = () => (GM.core.getState().ui.confirmLevel === 'big' ? 'big' : 'all');
+
+  function setConfirmLevel(level) {
+    if (level === 'big') GM.ui.keepChanges(true);
+    GM.core.getState().ui.confirmLevel = level;
+    GM.core.saveState();
+    const card = document.getElementById('confirm-setting');
+    if (card) card.outerHTML = confirmSetting();
+  }
+
+  /** The setting as a card, for the settings page. */
+  function confirmSetting() {
+    const choices = GM.ui.tabBar(confirmLevel(), [['all', 'Every button'], ['big', 'Big decisions only']], id => `GM.ui.setConfirmLevel('${id}')`);
+    return `<div id="confirm-setting">${GM.ui.card('Ask me to confirm', `${choices}<p class="note">Big decisions are trades, contracts, draft picks, hiring, sponsors and changing job.</p>`)}</div>`;
+  }
+
+  Object.assign(GM.ui, { confirmLevel, setConfirmLevel, confirmSetting, confirm, answerConfirm: answer, confirmOpen: () => !!open, putBack });
 })(window.GM = window.GM || {});

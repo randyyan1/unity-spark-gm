@@ -289,7 +289,7 @@
     return `
       ${GM.ui.card('Text font', GM.ui.tabBar(font, FONTS, id => `GM.front.setFont('${id}'); ${again}`))}
       ${GM.ui.card('Screen', GM.ui.tabBar(full ? 'full' : 'window', [['window', 'Window'], ['full', 'Full screen']], id => `GM.front.setScreen('${id}').then(() => { ${again} })`))}
-      ${GM.ui.confirmSetting ? GM.ui.confirmSetting(again) : ''}`;
+      ${GM.ui.confirmSetting ? GM.ui.confirmSetting() : ''}`;
   }
 
   function setFont(id) {
