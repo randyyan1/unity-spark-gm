@@ -3,14 +3,14 @@
 
   GM.figure = GM.figure || {};
 
-  // The moving 3D model in a player's profile: it breathes, turns when dragged, and can be shown at any age.
-  // One at a time, drawn by the same studio as the pictures and copied into its own canvas.
+  // The moving 3D models on Home and in a player's profile: they breathe, turn when dragged, and the profile can show
+  // any age. They are drawn by the same studio as the pictures and copied into their own canvas.
 
   const YOUNGEST = 18;
   const OLDEST = 40;
-  let live = null;
+  const live = new Set();
 
-  /** Markup for the model and its controls. Give `stage` a fixed size; the picture fills in until the model is ready. */
+  /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
   function stage(p) {
     return `<div class="figure-stage" data-figure="${p.id}">${GM.ui.portrait(p)}<canvas tabindex="0" role="img" aria-label="3D model of ${GM.core.escapeHtml(p.name)}. Drag or use the arrow keys to turn it."></canvas></div>`;
   }
@@ -99,6 +99,7 @@
     tick(time) {
       if (!this.canvas.isConnected || !this.canvas.offsetParent) return this.stop();
       this.frame = requestAnimationFrame(t => this.tick(t));
+      if (this.covered()) return undefined;
       const goal = this.view === 'full' ? 1 : 0;
       const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
       // Breathing does not need every frame; a hand on the model does.
@@ -122,6 +123,15 @@
       this.draw(time / 1000);
       this.pace(gap, moving);
       return undefined;
+    }
+
+    /** Whether a pop-up or the match is in front of him. */
+    covered() {
+      if (this.box.closest('#generic-modal')) return false;
+      return ['generic-modal-backdrop', 'match-view'].some(id => {
+        const cover = document.getElementById(id);
+        return cover && !cover.classList.contains('hidden');
+      });
     }
 
     draw(seconds) {
@@ -157,10 +167,7 @@
     stop() {
       cancelAnimationFrame(this.frame);
       this.figure.dispose();
-      if (live === this) {
-        live = null;
-        GM.figure.live = null;
-      }
+      live.delete(this);
     }
   }
 
@@ -172,20 +179,18 @@
       box.closest('.hero')?.querySelector('.figure-tools')?.remove();
       return;
     }
-    if (live) live.stop();
-    live = new Live(box, p, model);
-    GM.figure.live = live;
+    live.add(new Live(box, p, model));
   }
 
   /** Brings every stage that appears on the page to life. */
   function watchStages() {
     const look = node => {
       if (node.nodeType !== 1) return;
-      const box = node.matches('[data-figure]') ? node : node.querySelector('[data-figure]');
-      if (box) mount(box).catch(err => console.warn('3D model failed:', err));
+      const boxes = node.matches('[data-figure]') ? [node] : node.querySelectorAll('[data-figure]');
+      boxes.forEach(box => mount(box).catch(err => console.warn('3D model failed:', err)));
     };
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, live: null });
+  Object.assign(GM.figure, { stage, controls, watchStages, live });
 })(window.GM = window.GM || {});

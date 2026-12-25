@@ -320,7 +320,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .attr-1 { color: #ff7373; }
 
 .face { position: relative; display: inline-block; flex: none; width: 34px; height: 34px; overflow: hidden; vertical-align: middle; background: color-mix(in oklab, var(--club), black 25%); border-radius: 10px; }
-.face .portrait { position: absolute; left: -34%; top: -13%; width: 168%; }
+.face .portrait { position: absolute; left: -34%; top: -8%; width: 168%; }
+.face.blank .portrait { left: -14%; top: -6%; width: 128%; }
 .face.lg { width: 64px; height: 64px; border-radius: 14px; }
 .portrait { display: block; width: 100%; }
 
@@ -352,9 +353,12 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .pcard:focus-visible { outline: 0; box-shadow: inset 0 0 0 4px #fff; }
 .pcard-top { position: absolute; top: 0; left: 0; z-index: 1; display: grid; justify-items: center; padding: 7px 13px 8px 12px; background: linear-gradient(160deg, var(--g1), var(--g2)); color: var(--g-ink); border-radius: 16px 0 14px 0; }
 .pcard-top b { font: italic 800 33px/0.9 var(--display); white-space: nowrap; }
-.pcard.gem-unknown .pcard-top b { font-size: 23px; line-height: 1.05; }
+.pcard.gem-unknown .pcard-top { display: flex; align-items: baseline; gap: 7px; padding: 6px 11px 6px 10px; }
+.pcard.gem-unknown .pcard-top b { font-size: 23px; line-height: 1; }
+.pcard.gem-unknown .pcard-face { margin-top: 26px; }
 .pcard-top i { font: 700 15px/1 var(--display); }
-.pcard-face { display: block; margin: 8px 0 -6px; }
+.pcard-face { display: block; aspect-ratio: 1 / 0.9; margin: 8px 0 -4px; overflow: hidden; }
+.pcard-face .portrait { width: 118%; margin-left: -9%; }
 .pcard-name { position: relative; display: grid; padding: 9px 8px 0; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.55) 30%); margin-top: -22px; }
 .pcard-name small { font-size: 13px; line-height: 1.1; color: rgba(255, 255, 255, 0.88); }
 .pcard-name b { font: italic 800 25px/1 var(--display); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

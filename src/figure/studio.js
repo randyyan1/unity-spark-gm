@@ -90,12 +90,13 @@
     key.shadow.camera.updateProjectionMatrix();
     scene.add(figure.root);
     renderer.render(scene, camera);
+    scene.remove(figure.root); // the next man has the studio to himself
     return { canvas, top: canvas.height - height };
   }
 
   /** Gives back the memory of the big canvas while nothing is being drawn. */
   function rest() {
-    if (studio && !GM.figure.live) studio.renderer.setSize(16, 16, false);
+    if (studio && !GM.figure.live.size) studio.renderer.setSize(16, 16, false);
   }
 
   /** The two framings used in the app: head and shoulders, and head to toe. */
