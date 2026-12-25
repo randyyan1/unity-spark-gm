@@ -43,7 +43,14 @@
     return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
-  function teamSpec(teamId) {
+  /** What the coach and the plan are worth against tonight's opponent, scaled to the chemistry the engines read. */
+  function planEdge(team, opponentId) {
+    const opp = opponentId && GM.core.getTeam(opponentId);
+    if (!GM.sim.tacticalEdge || !opp) return 0;
+    return Math.round(GM.sim.tacticalEdge(team, opp).total * 1.6 * 10) / 10;
+  }
+
+  function teamSpec(teamId, opponentId) {
     const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
     const team = getTeam(teamId);
     const squad = getTeamPlayers(teamId, 'NBA');
@@ -64,7 +71,8 @@
       primary,
       secondary,
       coach: team.staff?.headCoach?.rating || 78,
-      chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
+      // The live engines read this as a shooting edge, so the coach and the plan count in coached games too.
+      chemistry: (computeTeamChemistry(team, squad).courtOvrBonus || 0) + planEdge(team, opponentId),
       tactics: {
         offense: team.tactics.offense,
         defense: team.tactics.defense,
@@ -104,7 +112,7 @@
       userSide: homeId === userTeamId ? 0 : awayId === userTeamId ? 1 : -1,
       autoSubs: true,
       label,
-      teams: [teamSpec(homeId), teamSpec(awayId)]
+      teams: [teamSpec(homeId, awayId), teamSpec(awayId, homeId)]
     };
   }
 

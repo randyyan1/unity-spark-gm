@@ -59,6 +59,35 @@
     return `<div class="choice"><span>${label}</span><div>${options.map(o => `<button class="${o === current ? 'on' : ''}" aria-pressed="${o === current}" onclick="${call(o)}">${o}</button>`).join('')}</div></div>`;
   }
 
+  // Roles in place of a minutes slider. Each carries the minutes the old slider set.
+  const ROLES = [['Star', 36], ['Starter', 32], ['Sixth man', 26], ['Rotation', 20], ['Spot minutes', 12], ['Garbage time', 4], ['Out', 0]];
+
+  function roleSelect(p, minutes) {
+    const known = ROLES.some(([, m]) => m === minutes);
+    const options = (known ? [] : [[`Your minutes (${minutes})`, minutes]]).concat(ROLES);
+    return `<select class="control" aria-label="Role for ${p.name}" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)">${options.map(([label, m]) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${label}${m ? `, ${m} min` : ''}</option>`).join('')}</select>`;
+  }
+
+  /** Tempo as five choices, each with a line on what it does. */
+  function tempoChoice(team) {
+    const now = GM.sim.tempoOf(team.tactics.pace || 101);
+    return `<div class="choice tempo"><span id="tactics-pace-label">Tempo (${now.label})</span><div>${GM.sim.TEMPOS.map(t => `<button class="${t.id === now.id ? 'on' : ''}" aria-pressed="${t.id === now.id}" title="${t.hint}" onclick="GM.actions.setPace(${t.pace}, true)">${t.label}</button>`).join('')}</div><small class="note">${now.hint}</small></div>`;
+  }
+
+  /** What the coach and the plan are worth against the next opponent, and why. */
+  function edgeCard(state, team) {
+    const next = GM.sim.nextUserMatch(state);
+    const opp = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    const edge = GM.sim.tacticalEdge(team, opp || null);
+    const sign = v => (v > 0 ? `+${v}` : `${v}`);
+    const tone = edge.total >= 2 ? 'text-emerald-300' : edge.total <= -1 ? 'text-amber-300' : '';
+    return GM.ui.card('Coach & plan edge', `
+      <p class="note">Tactics decide games. A well-coached team whose players fit the system, counter the opponent and know it inside out can beat better rosters, and the edge grows in the playoffs.</p>
+      <ul class="edge-list">${edge.reasons.map(r => `<li class="${r.good ? 'good' : 'bad'}">${r.text}</li>`).join('')}</ul>
+      <p class="note">Coach ${sign(edge.parts.coach)}, fit ${sign(edge.parts.fit)}, matchup ${sign(edge.parts.matchup)}, knowledge ${sign(edge.parts.known)} rating points.</p>`,
+      `<b class="${tone}">${sign(edge.total)}${opp ? ` vs ${opp.short || opp.name}` : ''}</b>`);
+  }
+
   function planTab(state, team) {
     const { OFFENSE_SETS, DEF_SHELLS, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
     const { card, field, select, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
@@ -86,7 +115,8 @@
           ${card('Setup', `
             ${setOf('offense', OFFENSE_SETS, 'Freelance / Offense')}
             ${setOf('defense', DEF_SHELLS, 'Defensive Shell')}
-            <label class="field"><span id="tactics-pace-label">Tempo / Pace (${team.tactics.pace})</span><input type="range" min="90" max="112" value="${team.tactics.pace}" oninput="GM.actions.setPace(this.value, false)" onchange="GM.actions.setPace(this.value, true)" /></label>`)}
+            ${tempoChoice(team)}`)}
+          ${edgeCard(state, team)}
           ${card('Match Plan', `
             ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
             ${planChoice('Three-Point Volume', 'threeVolume', THREE_VOLUME)}
@@ -95,9 +125,9 @@
         </div>
       </div>
       <div class="split wide-left top">
-        ${card('Rotation Minutes', `
-          <p class="empty">Team strength and box scores follow these minutes. Injured players sit out automatically.</p>
-          ${table(['Rating', 'Player', 'Height', 'Fitness', 'Form', 'Minutes'], roster.map(p => {
+        ${card('Rotation Roles', `
+          <p class="empty">Give each player a role. Team strength and box scores follow the minutes each role carries. Injured players sit out automatically.</p>
+          ${table(['Rating', 'Player', 'Height', 'Fitness', 'Form', 'Role'], roster.map(p => {
             const minutes = (rotation.find(r => r.playerId === p.id) || { minutes: 0 }).minutes || 0;
             return [
               ovr(p.overall),
@@ -105,7 +135,7 @@
               `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
               attr(Math.round(p.fitness || 90)),
               attr(Math.round(p.form || 74)),
-              `<div class="minutes" data-sort="${minutes}"><input type="range" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" oninput="this.nextElementSibling.value = this.value" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /><input type="number" class="control" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /></div>`
+              `<div class="minutes" data-sort="${minutes}">${roleSelect(p, minutes)}</div>`
             ];
           }))}`, `<b class="${total === 240 ? 'text-emerald-300' : 'text-amber-300'}">${total} of 240 minutes</b>`)}
         ${card('Badges in this rotation', `

@@ -124,8 +124,11 @@
     const ut = GM.core.getUserTeam();
     ut.tactics.pace = Number(value);
     const labelEl = document.getElementById('tactics-pace-label');
-    if (labelEl) labelEl.textContent = `Tempo / Pace (${ut.tactics.pace})`;
-    if (shouldSave) GM.core.saveState();
+    if (labelEl) labelEl.textContent = `Tempo (${GM.sim.tempoOf(ut.tactics.pace).label})`;
+    if (shouldSave) {
+      GM.core.saveState();
+      GM.ui.renderAll();
+    }
   }
 
   function setTrainingFocus(id, focus) {

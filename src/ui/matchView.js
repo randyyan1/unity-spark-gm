@@ -569,7 +569,6 @@
   }
 
   function onInput(e) {
-    if (e.target.dataset.set === 'pace') el('mv-pace').textContent = e.target.value;
   }
 
   function onKey(e) {
@@ -751,7 +750,7 @@
     return `
       ${pickOne('Offense', 'offense', OFFENSE_SETS)}
       ${pickOne('Defense', 'defense', DEF_SHELLS)}
-      <label>Tempo <b id="mv-pace">${t.pace}</b><input type="range" min="90" max="112" value="${t.pace}" data-set="pace"></label>
+      <div class="mv-field"><span>Tempo</span><div class="mv-seg wide">${GM.sim.TEMPOS.map(o => `<button data-do="tactic:pace:${o.pace}" title="${o.hint}" class="${GM.sim.tempoOf(t.pace).id === o.id ? 'on' : ''}">${o.label}</button>`).join('')}</div></div>
       ${choose('Three-point volume', 'threeVolume', THREE_VOLUME)}
       ${choose('Defensive intensity', 'defIntensity', DEF_INTENSITY)}
       ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}

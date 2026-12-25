@@ -970,3 +970,11 @@ button.person small { font-weight: 400; }
   .class-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .swap { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tempo choices carry one line on what they do; the coach & plan card lists its reasons. */
+
+.choice.tempo > small { margin-top: 2px; }
+.edge-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.edge-list li { padding-left: 18px; position: relative; font-size: 13px; line-height: 1.35; }
+.edge-list li::before { content: ''; position: absolute; left: 2px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #34d399; }
+.edge-list li.bad::before { background: #fbbf24; }

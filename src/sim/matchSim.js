@@ -185,8 +185,12 @@
     const at = getTeam(awayId);
     const hRot = selectRotation(ht);
     const aRot = selectRotation(at);
-    const hStrength = teamStrength(ht, hRot) + 2.5;
-    const aStrength = teamStrength(at, aRot);
+    const hBase = teamStrength(ht, hRot) + 2.5;
+    const aBase = teamStrength(at, aRot);
+    // The coach and the plan: who fits their system, who counters whom, and how well it is learned.
+    const planEdge = (team, opp, rot, oppRot, gap) => GM.sim.tacticalEdge ? GM.sim.tacticalEdge(team, opp, { isPlayoff, rotation: rot, oppRotation: oppRot, talentGap: gap }).total : 0;
+    const hStrength = hBase + planEdge(ht, at, hRot, aRot, hBase - aBase);
+    const aStrength = aBase + planEdge(at, ht, aRot, hRot, aBase - hBase);
 
     const paceFactor = ((ht.tactics?.pace || 100) + (at.tactics?.pace || 100)) / 200;
     // A night's shooting moves a score by about nine points either way, more when teams live on threes.
@@ -205,6 +209,7 @@
 
   /** Writes one finished game to standings, stats, condition, money, inbox and board. */
   function commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff = false, logPlay = false, live = null }) {
+    if (GM.sim.learnFromGame) { GM.sim.learnFromGame(ht); GM.sim.learnFromGame(at); }
     const { getState } = GM.core;
     const homeId = ht.id;
     const awayId = at.id;

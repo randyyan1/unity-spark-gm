@@ -96,7 +96,7 @@
       return items[items.length - 1];
     };
 
-    function buildSide(teamId) {
+    function buildSide(teamId, opponentId) {
       const team = getTeam(teamId);
       const { players: rotation, minutesById } = GM.sim.selectRotation(team);
       const available = getTeamPlayers(teamId, 'NBA').filter(p => !p.injury);
@@ -131,7 +131,8 @@
         short: team.short,
         ai: teamId !== userTeamId,
         coach: team.staff?.headCoach?.rating || 78,
-        chemistry: chem.courtOvrBonus,
+        // Coach and plan against this opponent count as a shooting edge, as in the Unity engine.
+        chemistry: chem.courtOvrBonus + (GM.sim.tacticalEdge ? Math.round(GM.sim.tacticalEdge(team, getTeam(opponentId)).total * 16) / 10 : 0),
         tactics: {
           offense: team.tactics.offense,
           defense: team.tactics.defense,
@@ -170,7 +171,7 @@
         .map(p => p.id);
     }
 
-    const sides = [buildSide(homeId), buildSide(awayId)];
+    const sides = [buildSide(homeId, awayId), buildSide(awayId, homeId)];
     const userSide = sides.findIndex(s => s.id === userTeamId);
     const box = {};
     sides.forEach(side => Object.values(side.players).forEach(p => {
