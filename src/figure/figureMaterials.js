@@ -258,6 +258,58 @@
     });
   }
 
+  /** A coach's clothes. The picture holds light and shade in red, the tie or zip in green, and the shirt or collar strip in blue. */
+  function tailored(T, u, bumps) {
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.35, sheenRoughness: 0.6, specularIntensity: 0.5, side: T.DoubleSide });
+    if (bumps) {
+      m.normalMap = bumps;
+      m.normalScale.set(0.8, -0.8);
+    }
+    return patch(m, `coach-cloth${bumps ? '-bumps' : ''}`, u, {
+      vertexHead: 'attribute vec3 aRest; attribute float aRegion; varying vec2 vSheet; varying vec3 vRest; varying float vRegion;',
+      vertexMain: 'vSheet = uv; vRest = aRest; vRegion = aRegion;',
+      head: `varying vec2 vSheet; varying vec3 vRest; varying float vRegion;
+        uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen; float silk;`,
+      map: `
+        vec3 sheet = texture2D(uSheet, vSheet).rgb;
+        // Worn patches in the photographed cloth would show up as pale bands.
+        sheet.r = mix(min(sheet.r, 0.53), sheet.r, max(1.0 - uWool, min(1.0, 2.0 * max(sheet.g, sheet.b))));
+        // With no tie, the shirt buttons up where the tie would be.
+        float bare = sheet.g * uOpen;
+        float placket = 1.0 - 0.22 * (1.0 - smoothstep(0.0006, 0.0018, abs(vRest.x - 0.013)));
+        vec2 button = vec2(vRest.x, mod(vRest.y - 0.02, 0.085) - 0.0425);
+        placket *= 1.0 - 0.3 * (1.0 - smoothstep(0.0042, 0.0055, length(button))) * smoothstep(0.0018, 0.0034, length(button));
+        sheet = mix(sheet, vec3(0.5 * placket, 0.0, 1.0), step(0.5, bare));
+        vec3 base = mix(uMain, uLower, step(0.5, vRegion));
+        base = mix(base, uShirt, sheet.b);
+        base = mix(base, uTie, sheet.g);
+        silk = sheet.g;
+        // The badge sits on his left chest.
+        vec2 spot = (vRest.xy - vec2(0.055, 0.905)) / vec2(0.07, 0.035);
+        vec4 sewn = texture2D(uBadge, vec2(spot.x, 1.0 - spot.y));
+        vec2 inside = step(vec2(0.0), spot) * step(spot, vec2(1.0));
+        base = mix(base, sewn.rgb, sewn.a * inside.x * inside.y * uBadgeOn * step(0.0, vRest.z));
+        // A little life in the weave, so dark cloth does not look like plastic.
+        float weave = noise3(vRest * vec3(900.0, 260.0, 900.0)) * 0.5 + noise3(vRest * vec3(260.0, 900.0, 260.0)) * 0.5;
+        diffuseColor.rgb = base * pow(max(sheet.r * 2.0, 0.02), 1.5) * (1.0 + (weave - 0.5) * 0.22 * uWool * (1.0 - max(sheet.g, sheet.b)));
+        if (!gl_FrontFacing) diffuseColor.rgb *= 0.4;`,
+      rough: 'roughnessFactor = mix(roughnessFactor, 0.5, silk);',
+      normal: `
+        float folds = noise3(vRest * vec3(26.0, 11.0, 26.0) + 5.0) * 0.7 + noise3(vRest * vec3(60.0, 26.0, 60.0)) * 0.3;
+        normal = bumped(normal, -vViewPosition, folds * 0.0022, 1.0);`
+    });
+  }
+
+  function leather(T, u) {
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.34, specularIntensity: 0.8, clearcoat: 0.25, clearcoatRoughness: 0.3, side: T.DoubleSide });
+    return patch(m, 'coach-leather', u, {
+      vertexHead: 'varying vec2 vSheet;',
+      vertexMain: 'vSheet = uv;',
+      head: 'varying vec2 vSheet; uniform sampler2D uSheet; uniform vec3 uMain;',
+      map: 'diffuseColor.rgb = uMain * pow(texture2D(uSheet, vSheet).r * 2.0, 1.5);'
+    });
+  }
+
   /** Whites are not white: they sit in the shade of the lid, and darken into the corners. */
   function eye(T, u) {
     const m = new T.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
@@ -275,5 +327,5 @@
     });
   }
 
-  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, shoe, eye } });
+  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, tailored, leather, shoe, eye } });
 })(window.GM = window.GM || {});

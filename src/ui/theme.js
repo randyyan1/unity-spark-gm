@@ -91,5 +91,18 @@
     });
   }
 
-  Object.assign(GM.ui, { clubColors, clubVars, applyTheme });
+  /** The text font. The menu needs it before there is a career, so it is kept beside the save as well. */
+  function fontNow() {
+    const state = GM.core.peekState();
+    if (state) return state.ui.font;
+    try {
+      return localStorage.getItem('bm_font') || 'lexend';
+    } catch {
+      return 'lexend';
+    }
+  }
+
+  const applyFont = font => ['inter', 'barlow'].forEach(f => document.body.classList.toggle(`font-${f}`, font === f));
+
+  Object.assign(GM.ui, { clubColors, clubVars, applyTheme, fontNow, applyFont });
 })(window.GM = window.GM || {});

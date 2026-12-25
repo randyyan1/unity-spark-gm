@@ -191,14 +191,18 @@
 
   // ---- game menu ------------------------------------------------------------
 
-  const FONTS = [['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
-
   function openGameMenu() {
-    const font = GM.core.getState().ui.font;
-    GM.ui.showModal(`
-      ${GM.ui.modalHead('Game menu')}
-      ${GM.ui.card('Text font', GM.ui.tabBar(font, FONTS, id => `GM.actions.setFontPref('${id}'); GM.ui.openGameMenu()`))}
-      ${GM.ui.card('Career', `<p class="text-sm text-slate-300">Starting over erases your current save.</p>${GM.ui.button('New Career', 'GM.actions.resetCareerConfirm()', 'danger')}`)}
+    const { button, card, showModal, modalHead } = GM.ui;
+    showModal(`
+      ${modalHead('Game menu', 'Your career saves itself after everything you do.')}
+      <div class="game-menu">
+        ${button('Main menu', 'GM.front.openMenu()', 'primary')}
+        ${button('Your coach', 'GM.front.openCoach(true)')}
+        ${button('Load career', 'GM.front.openCareers()')}
+        ${button('New career', 'GM.front.openNew()')}
+        ${window.desktopAPI?.quit ? button('Exit game', 'GM.front.exit()') : ''}
+      </div>
+      ${GM.front.settingCards('GM.ui.openGameMenu()')}
     `);
   }
 

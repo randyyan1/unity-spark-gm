@@ -8,7 +8,7 @@
   // Finished pictures are kept on disk, so a player is only drawn again when his look, club or number changes.
 
   // Raise this when the models or the lighting change, so old pictures are not reused.
-  const EDITION = 4;
+  const EDITION = 5;
   const SIZES = [160, 360, 720];
   const DRAWN_AT = { 160: 480, 360: 900, 720: 1440 };
   const KEEP = 1400;
@@ -67,7 +67,7 @@
   // ---- the pictures themselves
 
   function photoFor(p, age) {
-    const look = GM.core.lookOf(p, age);
+    const look = GM.core.appearanceOf(p, age);
     const key = `${look.key}|${p.teamId || ''}`;
     let photo = photos.get(key);
     if (!photo) {
@@ -111,7 +111,7 @@
     let blob = await fromShelf(key);
     if (!blob) {
       const model = await GM.figure.load();
-      if (!model) return giveUp();
+      if (!model || (photo.kit.outfit && !(await GM.figure.openWardrobe(model)))) return giveUp();
       const figure = GM.figure.create(model, photo.look, photo.kit);
       await GM.figure.ready(figure);
       // Drawn large and scaled down for clean edges, unless this computer struggles with it.

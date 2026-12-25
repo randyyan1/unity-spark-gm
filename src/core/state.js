@@ -205,6 +205,7 @@
   function saveState() {
     try {
       if (currentState) {
+        currentState.savedAt = Date.now();
         GM.core.ensureNumbers(currentState);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState));
         if (GM.bridge && typeof GM.bridge.scheduleExport === 'function') {
@@ -234,6 +235,16 @@
   function setState(nextState) {
     currentState = nextState;
     return currentState;
+  }
+
+  /** Forgets the career being played, in memory and on disk. */
+  function dropState() {
+    currentState = null;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (err) {
+      console.warn('Storage clear skipped:', err);
+    }
   }
 
   function resetState() {
@@ -287,6 +298,8 @@
     loadState,
     saveState,
     peekState,
+    hasSave,
+    dropState,
     getState,
     setState,
     resetState,

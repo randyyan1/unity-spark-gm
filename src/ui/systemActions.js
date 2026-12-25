@@ -181,11 +181,6 @@
   };
 
   // Career
-  function saveManager() {
-    GM.sim.setupManager(value('manager-name'), value('manager-bg'));
-    report({ message: 'Profile saved.' });
-  }
-
   const spendManagerPoint = key => report(GM.sim.spendPoint(key));
   const startManagerCourse = () => report(GM.sim.startManagerCourse());
 
@@ -253,7 +248,6 @@
     setTicketPrice,
     applyOpponentPlan,
     makeTeamPromise,
-    saveManager,
     spendManagerPoint,
     startManagerCourse,
     openJobInterview,

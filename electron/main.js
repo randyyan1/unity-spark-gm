@@ -20,6 +20,7 @@ function studyForgeExportPath() {
 }
 
 function registerBridgeIpc() {
+  ipcMain.on('bm-quit', () => app.quit());
   ipcMain.on('bm-unity-match-url', (event) => {
     // The smoke test plays a whole game in one go, which only the built-in engine can do.
     event.returnValue = isSmokeTest ? null : unityMatch.url();
@@ -251,7 +252,8 @@ function createWindow() {
     mainWindow = null;
   });
 
-  win.loadFile(path.join(__dirname, '..', 'index.html'));
+  // The smoke test skips the load-up screen and the main menu.
+  win.loadFile(path.join(__dirname, '..', 'index.html'), isSmokeTest ? { hash: 'play' } : {});
 }
 
 unityMatch.registerScheme();

@@ -10,7 +10,7 @@
       if (!state.ui.look || state.ui.font === 'barlow') state.ui.font = 'lexend';
       state.ui.look = 2;
     }
-    ['inter', 'barlow'].forEach(f => document.body.classList.toggle(`font-${f}`, state.ui.font === f));
+    GM.ui.applyFont(state.ui.font);
 
     const main = document.getElementById('main-content');
     if (!main) return;

@@ -47,6 +47,8 @@
 
   function ensureCareer(state) {
     if (!state.manager) state.manager = createManager('You', 'former_pro');
+    const m = state.manager;
+    if (!m.look) Object.assign(m, { look: GM.core.defaultLook(), age: m.age || 44, nationality: m.nationality || 'USA' });
     ['concerns', 'requirements', 'shortlist', 'leagueNews', 'decisionLog', 'openings', 'awards', 'seasonHistory'].forEach(key => {
       if (!Array.isArray(state[key])) state[key] = [];
     });
@@ -190,7 +192,7 @@
       m.courseDays -= 1;
       if (m.courseDays === 0) {
         m.points += 2;
-        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them in Club & Career, under GM Profile.' });
+        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them in Club & Career, under Your Coach.' });
       }
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
@@ -304,6 +306,7 @@
     state.vision = GM.sim.buildVision(team, state);
     state.sponsorOffers = GM.sim.buildSponsorOffers(state);
     team.tactics.rotation = [];
+    playMyWay(state, team);
     state.players.filter(p => p.teamId === team.id).forEach(p => {
       p.scouted = true;
       p.scoutKnowledge = 100;
@@ -343,17 +346,51 @@
     return { ok: true, message: 'The club is paying for a 40-day executive course.' };
   }
 
+  const underWay = state => state.manager.record.seasons > 0 || state.gamesPlayed > 0;
+
+  /** The coach made in the editor walks into a new career. */
+  function hireCoach(state, coach) {
+    state.manager = { ...createManager(coach.name, coach.background), attrs: { ...coach.attrs }, points: coach.points };
+    Object.assign(state.manager, { look: coach.look, age: coach.age, nationality: coach.nationality, style: coach.style });
+    playMyWay(state, state.teams.find(t => t.id === state.userTeamId));
+  }
+
+  /** His own offence and defence, at any club he takes over. */
+  function playMyWay(state, team) {
+    const { offense, defense } = state.manager.style || {};
+    if (GM.data.OFFENSE_SETS.includes(offense)) team.tactics.offense = offense;
+    if (GM.data.DEF_SHELLS.includes(defense)) team.tactics.defense = defense;
+  }
+
+  /** Changes from the coach editor. After the first game the background is fixed, and points can only be spent, not moved. */
+  function updateCoach(coach) {
+    const state = GM.core.getState();
+    const m = state.manager;
+    if (!underWay(state)) hireCoach(state, coach);
+    else {
+      const spent = Object.keys(m.attrs).reduce((sum, key) => sum + Math.max(0, coach.attrs[key] - m.attrs[key]), 0);
+      Object.assign(m, { name: String(coach.name || m.name).slice(0, 40), look: coach.look, age: coach.age, nationality: coach.nationality, style: coach.style });
+      if (spent && spent <= m.points) {
+        Object.keys(m.attrs).forEach(key => { m.attrs[key] = Math.min(20, Math.max(m.attrs[key], coach.attrs[key])); });
+        m.points -= spent;
+      }
+    }
+    GM.core.saveState();
+    return { ok: true, message: `${m.name === 'You' ? 'Your coach' : state.manager.name} is saved.` };
+  }
+
   function setupManager(name, backgroundId) {
     const state = GM.core.getState();
     const next = createManager(name, backgroundId);
     const keep = state.manager;
-    state.manager = { ...next, record: keep.record, honours: keep.honours };
+    state.manager = { ...keep, ...next, record: keep.record, honours: keep.honours };
     GM.core.saveState();
   }
 
   function closeCareerYear(state) {
     const team = GM.core.getUserTeam();
     const m = state.manager;
+    m.age += 1;
     if (team.w + team.l > 0 && state.job?.status !== 'fired') {
       m.record.w += team.w;
       m.record.l += team.l;
@@ -407,6 +444,9 @@
     spendPoint,
     startManagerCourse,
     setupManager,
+    hireCoach,
+    updateCoach,
+    coachUnderWay: underWay,
     closeCareerYear,
     openCareerYear
   });

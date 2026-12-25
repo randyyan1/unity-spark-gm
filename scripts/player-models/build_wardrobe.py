@@ -217,7 +217,7 @@ def save(name, shade, first=None, second=None):
     none = np.zeros_like(shade)
     soft = lambda m: ndimage.gaussian_filter(m.astype(float), 1.2) if m is not None else none
     im = np.stack([np.clip(shade * .5, 0, 1), soft(first), soft(second)], -1)
-    Image.fromarray(np.round(im * 255).astype('u1')).resize((SIZE, SIZE), Image.LANCZOS).save(TEX / f'wear_{name}.webp', quality=92, method=6, exact=True)
+    Image.fromarray(np.round(im * 255).astype('u1')).resize((SIZE, SIZE), Image.LANCZOS).save(TEX / f'wear_{name}.webp', quality=98, method=6, exact=True)
 
 
 def save_normal(name, source):

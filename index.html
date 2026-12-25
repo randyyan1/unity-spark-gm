@@ -12,8 +12,9 @@
   <link rel="stylesheet" href="styles/match.css" />
   <link rel="stylesheet" href="styles/match-theme.css" />
   <link rel="stylesheet" href="styles/loading.css" />
+  <link rel="stylesheet" href="styles/front.css" />
 </head>
-<body>
+<body class="in-front">
   <!-- App Shell -->
   <div id="app-shell">
     <div id="sidebar-backdrop" class="hidden" onclick="GM.actions.toggleSidebar(false)"></div>
@@ -40,6 +41,9 @@
   <!-- Coached match, full screen -->
   <div id="match-view" class="hidden"></div>
 
+  <!-- Load-up screen, main menu and the pages behind it -->
+  <div id="front"></div>
+
   <!-- Toast Container -->
   <div id="toast-container" aria-live="polite"></div>
 
@@ -61,6 +65,7 @@
   <script defer src="src/core/playerFactory.js"></script>
   <script defer src="src/core/profile.js"></script>
   <script defer src="src/core/appearance.js"></script>
+  <script defer src="src/core/coach.js"></script>
   <script defer src="src/core/badges.js"></script>
   <script defer src="src/core/chemistry.js"></script>
   <script defer src="src/core/inbox.js"></script>
@@ -71,6 +76,7 @@
   <script defer src="src/core/interviews.js"></script>
   <script defer src="src/core/state.js"></script>
   <script defer src="src/core/migrate.js"></script>
+  <script defer src="src/core/careers.js"></script>
   <script defer src="src/bridge/studyForgeBridge.js"></script>
 
   <!-- Simulation -->
@@ -111,6 +117,7 @@
   <!-- 3D players -->
   <script defer src="src/figure/figureData.js"></script>
   <script defer src="src/figure/figureMaterials.js"></script>
+  <script defer src="src/figure/wardrobe.js"></script>
   <script defer src="src/figure/figure.js"></script>
   <script defer src="src/figure/studio.js"></script>
   <script defer src="src/figure/photos.js"></script>
@@ -153,6 +160,9 @@
   <script defer src="src/ui/actions.js"></script>
   <script defer src="src/ui/systemActions.js"></script>
   <script defer src="src/ui/draftActions.js"></script>
+  <script defer src="src/ui/front.js"></script>
+  <script defer src="src/ui/coachEditor.js"></script>
+  <script defer src="src/ui/newCareer.js"></script>
 
   <!-- Bootstrap -->
   <script defer src="src/main.js"></script>

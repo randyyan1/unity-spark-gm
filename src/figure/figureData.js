@@ -259,5 +259,5 @@
     return loading;
   }
 
-  Object.assign(GM.figure, { load, bodyFor, place, normalsOf, skinNormals, rounded, jointsOf });
+  Object.assign(GM.figure, { load, bodyFor, place, weld, normalsOf, skinNormals, rounded, jointsOf });
 })(window.GM = window.GM || {});
