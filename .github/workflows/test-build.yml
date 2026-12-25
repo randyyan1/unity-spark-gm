@@ -4,6 +4,8 @@ name: Test Build
 # Run it from Actions > Test Build > Run workflow. "Game branch" picks which version of the game to build.
 
 on:
+  push:  # TEMP: one build of main before this workflow is on main
+    branches: [claude/ci-test-build-rybwfn]
   workflow_dispatch:
     inputs:
       ref:
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 env:
-  GAME_REF: ${{ inputs.ref }}
+  GAME_REF: ${{ inputs.ref || 'main' }}
 
 concurrency:
   group: test-build
