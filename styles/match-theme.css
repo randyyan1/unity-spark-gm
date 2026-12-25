@@ -3,21 +3,23 @@
   --bg: #08080a;
   --panel: color-mix(in oklab, var(--club) 12%, rgba(14, 14, 18, 0.93));
   --card: var(--raised);
-  --line: #3a3a42;
+  --line: rgba(255, 255, 255, 0.12);
   --text: #f4f4f2;
   --dim: #b4b4b6;
   --go: var(--accent);
-  font-family: 'Barlow', system-ui, sans-serif;
-  font-size: 13.5px;
+  font-family: var(--copy);
+  font-size: 13px;
 }
 
-/* Square corners and 2K type everywhere on the match screen. */
-#match-view :is(.mv-btn, .mv-seg, .mv-panel, .mv-card, .mv-bug, .mv-sheet, .mv-timeout, #mv-bottom, #mv-banner, select),
-#match-view :is(.mv-plays, .mv-note, .mv-row, .mv-opp, .mv-pick, .mv-talks) button { border-radius: 2px; }
-#match-view :is(.mv-btn, .mv-seg button, .mv-tabs button, .mv-plays button, .mv-timeout) { font-family: var(--display); font-size: 16px; font-weight: 700; }
+/* The app's soft corners and type, with 2K numbers on the scoreboard. */
+#match-view :is(.mv-panel, .mv-card, .mv-sheet, #mv-bottom, #mv-banner) { border-radius: var(--r-lg); }
+#match-view :is(.mv-btn, .mv-seg, .mv-timeout, select),
+#match-view :is(.mv-plays, .mv-note, .mv-row, .mv-opp, .mv-pick, .mv-talks) button { border-radius: var(--r-sm); }
+#match-view .mv-bug { border-radius: var(--r-md); }
+#match-view :is(.mv-btn, .mv-seg button, .mv-tabs button, .mv-plays button, .mv-timeout) { font-family: inherit; font-size: 13.5px; font-weight: 500; }
 #match-view .mv-btn.go, #match-view .mv-plays button.on { color: var(--accent-ink) !important; }
-#match-view :is(h4, .mv-panel header h3) { font: italic 700 18px/1.1 var(--display); }
-#match-view h4 small { font: 500 13px 'Barlow', sans-serif; }
+#match-view :is(h4, .mv-panel header h3) { font: 600 14.5px/1.3 var(--copy); }
+#match-view h4 small { font: 500 13px var(--copy); }
 #match-view :is(.num, .rate) { font: italic 800 19px/1 var(--display); }
 #match-view :is(.mv-note, .mv-row, .mv-opp, .mv-pick) button { background: var(--raised); }
 #match-view :is(.mv-note, .mv-row, .mv-opp, .mv-pick) button:hover:enabled, #match-view .mv-plays button:hover:not(.on) { background: #fff; color: #111; }
@@ -30,7 +32,7 @@
 #match-view .mv-team { background: linear-gradient(180deg, color-mix(in oklab, var(--kit), transparent 45%), color-mix(in oklab, var(--kit), black 60%)); }
 #match-view .mv-team b { font: italic 800 23px/1 var(--display); }
 #match-view .mv-team span { font: italic 800 34px/1 var(--display); }
-#match-view .mv-team small { font: 500 13px 'Barlow', sans-serif; color: #e2e2e0; }
+#match-view .mv-team small { font: 500 13px var(--copy); color: #e2e2e0; }
 #match-view .mv-clock { background: #08080a; }
 #match-view .mv-clock b { font-size: 13px; }
 #match-view .mv-clock span { font: 700 22px/1.1 var(--display); }
@@ -38,5 +40,5 @@
 #match-view .mv-mom { background: #2a2a30; }
 
 #match-view .mv-sheet { background: color-mix(in oklab, var(--club) 9%, rgba(12, 12, 15, 0.97)); }
-#match-view .mv-sheet h2, #match-view #mv-banner { font: italic 800 30px/1.05 var(--display); }
+#match-view .mv-sheet h2, #match-view #mv-banner { font: 600 24px/1.2 var(--copy); }
 #match-view .mv-table td, #match-view .mv-table th, #match-view .mv-event { border-color: var(--line); }

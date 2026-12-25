@@ -18,7 +18,13 @@
   const trail = [];
   let at = -1;
 
+  // The screen last open in each side menu group, so the menu brings you back to it.
+  const lastIn = {};
+
+  const groupOf = view => GM.data.NAV_GROUPS.find(g => g.screens.includes(view)) || GM.data.NAV_GROUPS[0];
+
   function trackView(view) {
+    lastIn[groupOf(view).id] = view;
     if (trail[at] === view) return;
     trail.length = at + 1;
     trail.push(view);
@@ -33,10 +39,18 @@
     GM.actions.setNav(trail[at]);
   }
 
+  /** Opens a side menu group where you left it. Choosing the group you are in goes to its first screen. */
+  function openGroup(id) {
+    const group = GM.data.NAV_GROUPS.find(g => g.id === id);
+    const here = group.screens.includes(GM.core.getState().ui.view);
+    GM.actions.setNav(here ? group.screens[0] : lastIn[id] || group.screens[0]);
+  }
+
   // ---- sidebar --------------------------------------------------------------
 
   function badgeCounts(state) {
     return {
+      draft: state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : 0,
       unread: state.socials.filter(s => s.unread).length,
       inbox: (state.inbox || []).filter(s => s.unread).length,
       promises: state.promises.filter(p => p.status === 'Active').length,
@@ -44,8 +58,27 @@
     };
   }
 
+  const count = value => (value ? `<em class="count">${value}</em>` : '');
+
+  /** One mark for a whole group: a word such as "Open" wins over the number of things waiting. */
+  function groupCount(group, counts) {
+    const values = GM.data.NAV_ITEMS.filter(n => n.badge && group.screens.includes(n.id)).map(n => counts[n.badge] || 0);
+    return values.find(v => typeof v === 'string') || values.reduce((s, v) => s + v, 0);
+  }
+
+  /** The page title. Where a group has several screens, the others sit beside it. */
+  function screenSwitch(title) {
+    const state = GM.core.getState();
+    const group = groupOf(state.ui.view);
+    if (group.screens.length < 2) return `<h2>${title}</h2>`;
+    const counts = badgeCounts(state);
+    return `<nav class="screens" aria-label="${group.label} screens">${group.screens.map(id => {
+      const item = GM.data.NAV_ITEMS.find(n => n.id === id);
+      return id === state.ui.view ? `<h2>${item.label}</h2>` : `<button onclick="GM.actions.setNav('${id}')">${item.label}${count(counts[item.badge])}</button>`;
+    }).join('')}</nav>`;
+  }
+
   function renderSidebar() {
-    const { NAV_ITEMS } = GM.data;
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     trackView(state.ui.view);
@@ -65,11 +98,9 @@
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
     const counts = badgeCounts(state);
-    navEl.innerHTML = NAV_ITEMS.map(item => {
-      const active = state.ui.view === item.id;
-      const count = item.badge === 'draft' ? (state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : '') : counts[item.badge] || 0;
-      return `<button onclick="GM.actions.setNav('${item.id}')" class="nav-item ${active ? 'on' : ''}" ${active ? 'aria-current="page"' : ''}>${item.icon}<span>${item.label}</span>${count ? `<em>${count}</em>` : ''}</button>`;
-    }).join('');
+    const here = groupOf(state.ui.view);
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => `
+      <button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
@@ -159,7 +190,7 @@
 
   // ---- game menu ------------------------------------------------------------
 
-  const FONTS = [['barlow', 'Barlow'], ['inter', 'Inter'], ['lexend', 'Lexend']];
+  const FONTS = [['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
 
   function openGameMenu() {
     const font = GM.core.getState().ui.font;
@@ -173,6 +204,8 @@
   Object.assign(GM.ui, {
     toggleSidebar,
     renderSidebar,
+    openGroup,
+    screenSwitch,
     renderTopHeader,
     goBack: () => step(-1),
     goForward: () => step(1),

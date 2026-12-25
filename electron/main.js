@@ -161,7 +161,7 @@ function createWindow() {
               var desktopApi = !!(window.desktopAPI && window.desktopAPI.isDesktop);
               var titleRendered = !!(main && main.innerText.includes('Front Office'));
               var navCount = document.querySelectorAll('#nav-container button').length;
-              var navExpected = window.GM && GM.data ? GM.data.NAV_ITEMS.length : null;
+              var navExpected = window.GM && GM.data ? GM.data.NAV_GROUPS.length : null;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
               var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;

@@ -40,10 +40,11 @@
     return tabBar(current, items, id => `GM.actions.setTab('${key}', '${id}')`);
   }
 
+  /** `title` shows only where the screen has no neighbours in its side menu group. */
   function page(title, note, tools, body) {
     return `
       <header class="page-head">
-        <div class="page-title"><h2>${title}</h2>${note ? `<p>${note}</p>` : ''}</div>
+        <div class="page-title">${GM.ui.screenSwitch(title)}${note ? `<p>${note}</p>` : ''}</div>
         ${tools || ''}
       </header>
       <div class="page-body">${body}</div>

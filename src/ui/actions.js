@@ -59,12 +59,6 @@
     if (res && res.message) GM.ui.showToast(res.message);
   }
 
-  function setHomeSub(sub) {
-    const state = GM.core.getState();
-    state.ui.homeSub = sub;
-    GM.ui.renderAll();
-  }
-
   function setSocialFilter(filter) {
     const state = GM.core.getState();
     state.ui.socialFilter = filter;
@@ -340,7 +334,6 @@
     resetCareer,
     setUserTeam,
     advanceDay,
-    setHomeSub,
     setSocialFilter,
     markAllSocialsRead,
     setSquadTab,
