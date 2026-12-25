@@ -41,7 +41,7 @@
   function classStrength(state) {
     if (!state || !state.teams) return 0;
     const salt = state.teams.map(t => (t.gm && t.gm.name) || '').join('|');
-    const year = state.year || 2026;
+    const year = state.year || GM.data.FIRST_YEAR;
     return (hash01(`${salt}:${year}`) + hash01(`${year}:${salt}`) - 1) * 2;
   }
 

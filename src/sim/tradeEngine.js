@@ -23,7 +23,7 @@
     const state = GM.core.getState();
     const picks = ids.filter(id => GM.sim.findPick(state, id)).length;
     const players = ids.length - picks;
-    return [players ? `${players} player(s)` : '', picks ? `${picks} draft pick(s)` : ''].filter(Boolean).join(' and ');
+    return [players ? GM.core.plural(players, 'player') : '', picks ? GM.core.plural(picks, 'draft pick') : ''].filter(Boolean).join(' and ');
   }
 
   /** Names of players and picks in a deal, such as "No. 6 (2026)". */

@@ -158,12 +158,14 @@
     const listed = rosterOf(state, state.userTeamId).filter(p => p.tradeListed);
     const every = listed.length ? 4 : 11;
     if (state.gamesPlayed % every !== 0) return;
-    if ((state.tradeOffers || []).some(o => o.status === 'open')) return;
+    state.tradeOffers = state.tradeOffers || [];
+    if (state.tradeOffers.some(o => o.status === 'open')) return;
     const user = GM.core.getUserTeam();
     const partners = state.teams.filter(t => t.id !== user.id).sort(() => Math.random() - 0.5);
     for (const partner of partners) {
       const swap = findSwap(state, user, partner, p => !listed.length || p.tradeListed);
-      if (swap) {
+      // A club that was turned down does not come back with the same deal.
+      if (swap && !state.tradeOffers.some(o => o.outIds.includes(swap.x.id) && o.inIds.includes(swap.y.id))) {
         pushOffer(state, partner, swap.x, swap.y, `${partner.short} want ${swap.x.name}`,
           `${partner.name} offer ${swap.y.name} (${swap.y.pos}, ${swap.y.overall}, $${swap.y.salary}M) for ${swap.x.name} (${swap.x.pos}, ${swap.x.overall}, $${swap.x.salary}M).`);
         return;
@@ -401,8 +403,8 @@
       saveState();
       const gap = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank
         ? `wants to be a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}`
-        : `is looking for about $${ask.salary}M over ${ask.years} year(s)`;
-      return { ok: false, message: `${p.name} ${gap}. ${p.talkRounds} round(s) of talks left.` };
+        : `is looking for about $${ask.salary}M over ${GM.core.plural(ask.years, 'year')}`;
+      return { ok: false, message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
     }
 
     // An extension starts after the current deal, so the summer rollover should not use up its first year.
@@ -440,7 +442,7 @@
       entityId: p.id
     });
     saveState();
-    return { ok: true, message: `${p.name} agreed to ${offer.years} year(s) at $${offer.salary}M.` };
+    return { ok: true, message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
   }
 
   /** Runs before contracts tick down. An exercised option adds the year that is about to be used up. */

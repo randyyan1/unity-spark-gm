@@ -114,7 +114,7 @@
         </div>
         <div class="stack">
           ${card('Board and promises', `
-            ${objectives.map(o => row(o.title, tag(`Target ${o.target}`))).join('')}
+            ${objectives.map(GM.ui.objectiveRow).join('')}
             ${state.promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} of ${pr.target}</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
           ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span><div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}

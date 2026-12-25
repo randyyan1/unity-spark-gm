@@ -23,6 +23,8 @@
   function showToast(msg) {
     const box = document.getElementById('toast-container');
     if (!box) return;
+    // Only the newest two stay, so clicking through a week never buries the page.
+    while (box.children.length > 1) box.firstChild.remove();
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = msg;

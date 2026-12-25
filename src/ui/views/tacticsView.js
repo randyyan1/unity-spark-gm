@@ -71,7 +71,8 @@
       : roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
     const total = rotation.reduce((sum, r) => sum + (Number(r.minutes) || 0), 0);
     const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
-    const known = s => Math.round(team.tactics.familiarity[s][team.tactics[s]]);
+    // A set the squad has never run starts at 25%, the same as in training.
+    const known = s => Math.round(team.tactics.familiarity?.[s]?.[team.tactics[s]] ?? 25);
     const setOf = (s, options, label) => `<div class="stack-s">${field(label, select(options.map(o => [o, o]), team.tactics[s], `GM.actions.setTactic('${s}', this.value)`))}<small>Squad knows it ${known(s)}%</small>${meter(known(s))}</div>`;
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 

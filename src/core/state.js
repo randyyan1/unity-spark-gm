@@ -94,7 +94,7 @@
 
     const initialState = {
       season: 1,
-      year: 2026,
+      year: GM.data.FIRST_YEAR,
       dayOfYear: 1,
       phaseIndex: 0,
       gamesPlayed: 0,
@@ -116,8 +116,8 @@
       meetingCooldown: 0,
       pressPending: false,
       promises: [
-        { id: nextId(), title: 'Reach 42 Playoffs Wins Pace', target: 42, current: 0, status: 'Active' },
-        { id: nextId(), title: 'Maintain 78+ Team Chemistry', target: 78, current: 74, status: 'Active' }
+        { id: nextId(), title: 'Win 42 games', kind: 'wins', target: 42, lift: 3, current: 0, status: 'Active' },
+        { id: nextId(), title: 'End the season with chemistry at 78 or better', kind: 'chemistry', target: 78, lift: 3, current: 74, status: 'Active' }
       ],
       socials: [
         {
@@ -126,7 +126,7 @@
           author: 'Owner Office',
           tag: 'BOARD',
           title: 'Welcome to the Front Office',
-          body: `We expect disciplined roster management, G League call-ups, and strong chemistry for ${ut.name}.`,
+          body: `The ${ut.name} are yours to run. Look after the locker room, use the G League to bring players through, and keep an eye on the board targets on your Home screen.`,
           unread: true,
           entityType: 'team',
           entityId: ut.id
@@ -134,15 +134,14 @@
         {
           id: nextId(),
           type: 'fan',
-          author: `${ut.short} Hoops Pod`,
-          handle: `@${ut.short.toLowerCase()}Pod`,
+          author: `${ut.city || ut.name.split(' ').slice(0, -1).join(' ')} Hoops Pod`,
+          handle: `@${ut.short.toLowerCase()}HoopsPod`,
           tag: 'BUZZ',
-          body: 'Opening night is here. Excited to see how the new rotations look on the match court.',
-          unread: true,
-          canReply: true
+          body: 'Opening night is here. New front office, same seats. Show us something.',
+          unread: true
         }
       ],
-      gmCarouselLog: [{ year: 2026, text: `${ut.name} hired you as General Manager (${OWNER_ARCHETYPES[ut.ownerType].label}).` }],
+      gmCarouselLog: [{ year: GM.data.FIRST_YEAR, text: `${ut.name} hired you as General Manager (${OWNER_ARCHETYPES[ut.ownerType].label}).` }],
       hallOfFame: [],
       seasonLedger: [],
       playoffs: null,
@@ -172,7 +171,7 @@
       unread: true,
       day: 1,
       season: 1,
-      year: 2026,
+      year: GM.data.FIRST_YEAR,
       category: 'board',
       title: 'Board expectations posted',
       body: `${ut.name} wants a professional operation: wage discipline, chemistry, and a competitive record.`

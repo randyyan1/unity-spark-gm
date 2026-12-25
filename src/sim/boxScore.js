@@ -77,7 +77,11 @@
   }
 
   function lineText(line) {
-    return `${line.pts} points, ${line.reb} rebounds and ${line.ast} assists`;
+    const { plural } = GM.core;
+    const parts = [['pts', 'point'], ['reb', 'rebound'], ['ast', 'assist']]
+      .filter(([key]) => key === 'pts' || line[key])
+      .map(([key, word]) => plural(line[key], word));
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   }
 
   /** The best line in a team's box score as [playerId, line]. */

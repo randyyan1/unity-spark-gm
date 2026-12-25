@@ -239,6 +239,8 @@
     }
 
     const result = {
+      season: getState().season,
+      day: getState().dayOfYear,
       homeId,
       awayId,
       hScore,
@@ -264,8 +266,8 @@
           category: 'result',
           title: `${won ? 'Win' : 'Loss'}: ${ht.short} ${hScore} – ${aScore} ${at.short}`,
           body: live ? live.summary : [
-            best && `${GM.core.findPlayerById(bestId).name} led the way with ${GM.sim.lineText(best)}.`,
-            rival && `${GM.core.findPlayerById(rivalId).name} had ${rival.pts} for ${userHome ? at.name : ht.name}.`,
+            best && `${GM.core.findPlayerById(bestId).name} ${won ? 'led the way with' : 'had'} ${GM.sim.lineText(best)}${won ? '' : ', and it was not enough'}.`,
+            rival && `${GM.core.findPlayerById(rivalId).name} had ${rival.pts} for the ${userHome ? at.name : ht.name}.`,
             feel
           ].filter(Boolean).join(' '),
           entityType: 'team',

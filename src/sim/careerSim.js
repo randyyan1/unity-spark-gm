@@ -396,6 +396,7 @@
     JOB_QUESTIONS,
     ensureCareer,
     perGame,
+    awardScore,
     playoffAverages,
     recordRetirement,
     runCareerDay,

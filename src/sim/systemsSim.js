@@ -39,12 +39,7 @@
     GM.sim.closeDraftYear(state);
     GM.sim.closeCareerYear(state);
     GM.sim.settleOptions(state);
-    state.promises.filter(pr => !pr.playerId && pr.status === 'Active').forEach(pr => {
-      const team = GM.core.getUserTeam();
-      if (pr.title.startsWith('Win ')) pr.current = team.w;
-      pr.status = pr.current >= pr.target ? 'Fulfilled' : 'Broken';
-      team.ownerPatience = GM.core.clamp(team.ownerPatience + (pr.status === 'Fulfilled' ? 3 : -4), 2, 99);
-    });
+    GM.sim.closeTeamPromises(state);
   }
 
   function runSeasonStart(state) {
@@ -102,7 +97,7 @@
       GM.core.saveState();
     }
     if (!days) return { message: 'Already there.' };
-    return { message: `${days} day(s) played. ${reason || `Reached: ${stop.label.toLowerCase()}.`}` };
+    return { message: `${GM.core.plural(days, 'day')} played. ${reason || `Reached: ${stop.label.toLowerCase()}.`}` };
   }
 
   Object.assign(GM.sim, { ensureSystems, runDailySystems, runSeasonEnd, runSeasonStart, STOPS, advanceUntil });

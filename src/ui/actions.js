@@ -50,9 +50,25 @@
   function advanceDay() {
     const state = GM.core.getState();
     if (state.phaseIndex === 6 && state.draft.stage !== 'done' && state.job?.status !== 'fired') return GM.actions.stepDraft();
-    const res = GM.sim.advanceDay();
+    if (state.phaseIndex === 6 && state.job?.status !== 'fired' && GM.ui.openExpiringReminder()) return;
+    runDay();
+  }
+
+  /** Plays one day, then opens the season review if that day ended the season. */
+  function runDay(options) {
+    const state = GM.core.getState();
+    const before = state.phaseIndex;
+    const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
-    if (res && res.message) GM.ui.showToast(res.message);
+    if (before === 5 && state.phaseIndex === 6) GM.ui.openSeasonReview();
+    else if (res && res.message) GM.ui.showToast(res.message);
+    return res;
+  }
+
+  /** The reminder's own button: the user has seen who leaves and goes ahead. */
+  function startNextSeason() {
+    GM.ui.closeModal();
+    runDay();
   }
 
   function setSocialFilter(filter) {
@@ -81,7 +97,7 @@
     p.league = p.league === 'NBA' ? 'GLEAGUE' : 'NBA';
     GM.core.saveState();
     GM.ui.renderAll();
-    GM.ui.showToast(`${p.name} moved to ${p.league}.`);
+    GM.ui.showToast(p.league === 'NBA' ? `${p.name} is back with the first team.` : `${p.name} joins ${GM.core.getUserTeam().gName}.`);
   }
 
   function setTactic(field, value) {
@@ -105,7 +121,7 @@
     if (p) {
       p.trainingFocus = focus;
       GM.core.saveState();
-      GM.ui.showToast(`${p.name} focus: ${focus}`);
+      GM.ui.showToast(`${p.name} will work on ${focus.toLowerCase()} in training.`);
     }
   }
 
@@ -122,20 +138,7 @@
   }
 
   function addPromise() {
-    const state = GM.core.getState();
-    if (state.promises.some(pr => pr.title === 'Win 50 Games' && pr.status === 'Active')) {
-      GM.ui.showToast('You already promised the board 50 wins.');
-      return;
-    }
-    state.promises.push({
-      id: GM.core.nextId(),
-      title: 'Win 50 Games',
-      target: 50,
-      current: GM.core.getUserTeam().w,
-      status: 'Active'
-    });
-    GM.core.saveState();
-    GM.ui.renderAll();
+    GM.ui.openPromisePicker();
   }
 
   function openCompTab(tab) {
@@ -156,7 +159,11 @@
   function simulateFIBA(tourneyId) {
     const result = GM.sim.simulateFIBATournament(tourneyId);
     if (result.status === 'already_completed') {
-      GM.ui.showToast(`${result.tournament.name} has already been completed this season.`);
+      GM.ui.showToast(`${result.tournament.name} has already been played this summer.`);
+      return;
+    }
+    if (result.status === 'not_open') {
+      GM.ui.showToast(`${result.tournament.title} is played in the summer, after the NBA season.`);
       return;
     }
     GM.ui.renderAll();
@@ -226,10 +233,7 @@
 
   /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
   function finishCoachedMatch(live) {
-    const { getTeam } = GM.core;
-    GM.sim.advanceDay({ liveMatch: live });
-    GM.ui.renderAll();
-    GM.ui.showToast(`Final: ${getTeam(live.homeId).short} ${live.hScore} – ${live.aScore} ${getTeam(live.awayId).short}`);
+    runDay({ liveMatch: live });
   }
 
   function setInboxFilter(filter) {
@@ -316,6 +320,7 @@
     resetCareer,
     setUserTeam,
     advanceDay,
+    startNextSeason,
     setSocialFilter,
     markAllSocialsRead,
     setSquadTab,

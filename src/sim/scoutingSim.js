@@ -45,7 +45,7 @@
       paLow,
       paHigh,
       exact: !fog || (player.scoutKnowledge || 0) >= 92,
-      notes: `${GM.neural && GM.neural.scoutJudgment ? GM.neural.scoutJudgment(player, scout) : `${scout.name} filed on ${player.name}.`} ${player.archetype}, ${player.pos}, look ${ovrLow}-${ovrHigh} OVR.`,
+      notes: `${GM.neural && GM.neural.scoutJudgment ? GM.neural.scoutJudgment(player, scout) : `${scout.name} filed on ${player.name}.`} ${player.archetype}, ${player.pos}, rated ${ovrLow} to ${ovrHigh}.`,
       ...(player.league === 'DRAFT' ? prospectReport(state, scout, player) : {})
     };
     state.scoutReports = state.scoutReports || [];
@@ -79,7 +79,7 @@
   function nextTarget(state, targets) {
     const watched = new Set(state.scouts.map(s => s.targetId));
     const wanted = [...(state.draft?.board || []), ...(state.shortlist || [])];
-    const open = targets.filter(p => !p.scouted && (p.scoutKnowledge || 0) < 100 && !watched.has(p.id));
+    const open = targets.filter(p => (p.scoutKnowledge || 0) < 100 && !watched.has(p.id));
     return open.find(p => wanted.includes(p.id)) || open[0];
   }
 
@@ -104,14 +104,15 @@
       const pace = player.league === 'DRAFT' ? PROSPECT_PACE : 1;
       player.scoutKnowledge = Math.min(100, Math.round((player.scoutKnowledge || 0) + gain * pace));
       sc.assignmentProgress = player.scoutKnowledge;
-      if (player.scoutKnowledge >= 70 && !player.scouted) {
-        player.scouted = player.scoutKnowledge >= 88;
-        fileReport(state, sc, player);
-      } else if (player.scoutKnowledge >= 100) {
-        player.scouted = true;
+      if (player.scoutKnowledge >= 88) player.scouted = true;
+      // Two reports per player: a first read, and a final one when there is nothing left to learn.
+      if (player.scoutKnowledge >= 100) {
         fileReport(state, sc, player);
         sc.targetId = null;
         sc.assignmentProgress = 100;
+      } else if (player.scoutKnowledge >= 70 && !player.firstRead) {
+        player.firstRead = true;
+        fileReport(state, sc, player);
       }
     });
   }

@@ -181,7 +181,7 @@
     if (!req || req.blocked) return { ok: false, message: 'The board is not considering that.' };
     const now = GM.sim.clock(state);
     const wait = REQUEST_COOLDOWN - (now - (state.lastRequestAt || 0));
-    if (wait > 0) return { ok: false, message: `The board wants ${GM.sim.dayText(wait)} more before another request.` };
+    if (wait > 0) return { ok: false, message: `The board wants ${GM.core.plural(wait, 'more day')} before another request.` };
     if (req.cost && team.finances.cash - req.cost < 8) return { ok: false, message: `That costs $${req.cost}M and the club must keep $8M in reserve.` };
     state.lastRequestAt = now;
 

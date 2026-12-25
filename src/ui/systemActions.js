@@ -172,6 +172,14 @@
     GM.ui.renderAll();
   }
 
+  // Next opponent
+  const applyOpponentPlan = () => report(GM.sim.applyOpponentPlan());
+
+  const makeTeamPromise = id => {
+    GM.ui.closeModal();
+    return report(GM.sim.makeTeamPromise(id));
+  };
+
   // Career
   function saveManager() {
     GM.sim.setupManager(value('manager-name'), value('manager-bg'));
@@ -243,6 +251,8 @@
     makeBoardRequest,
     signSponsor,
     setTicketPrice,
+    applyOpponentPlan,
+    makeTeamPromise,
     saveManager,
     spendManagerPoint,
     startManagerCourse,

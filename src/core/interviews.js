@@ -69,7 +69,8 @@
     const day = state.dayOfYear || 1;
     if (press.pending) {
       const stale = press.pending.season !== state.season || day - press.pending.day > 3;
-      if (stale) skip(state, true);
+      // Nobody answered in time, so the head coach goes. Only turning the media away costs you.
+      if (stale) delegate();
       return;
     }
     const games = state.gamesPlayed || 0;
@@ -269,13 +270,13 @@
     return conf;
   }
 
-  function skip(state = GM.core.getState(), ignored = false) {
+  function skip(state = GM.core.getState()) {
     const press = ensurePress(state);
     if (!press.pending) return false;
     press.pending = null;
     state.mediaRep = clamp(state.mediaRep - 3, 1, 99);
     press.journalists.forEach(j => { j.relation = clamp(j.relation - 3, 0, 100); });
-    if (!ignored) GM.core.saveState();
+    GM.core.saveState();
     return true;
   }
 

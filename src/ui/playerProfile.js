@@ -76,6 +76,7 @@
     const seen = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40;
     const rating = knownRating(p);
     const s = GM.sim.perGame(p);
+    const post = GM.sim.playoffAverages(p);
     const onRoster = state.players.includes(p);
     const [first, ...rest] = p.name.split(' ');
 
@@ -112,11 +113,12 @@
         [s.gp ? s.min.toFixed(0) : '0', s.gp ? `Minutes, ${s.gp} games` : 'Minutes, no games yet'],
         [`$${p.salary}M`, `${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}${p.option ? `, ${p.option} option` : ''}${p.noTrade ? ', no-trade' : ''}`]
       ])}
+      ${post.gp ? `<p class="note">In these playoffs: ${post.pts.toFixed(1)} points, ${post.reb.toFixed(1)} rebounds and ${post.ast.toFixed(1)} assists over ${GM.core.plural(post.gp, 'game')}.</p>` : ''}
       ${mine ? statBand([['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => [l === 'Training' ? (v / 10).toFixed(1) : Math.round(v), l, '', meter(v)])) : ''}
       ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Assign a scout to learn about this player.'))}
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
-        ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${p.badgeTokens} token(s) to spend in Training` : '')}
+        ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
       </div>
       ${prospect ? '' : GM.ui.draftFile(p)}
       ${mine ? talkPanel(p) : ''}

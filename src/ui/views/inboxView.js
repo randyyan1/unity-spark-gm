@@ -38,6 +38,8 @@
     const filter = state.ui.inboxFilter || 'all';
     const items = (state.inbox || []).filter(item => filter === 'all' || item.category === filter);
     const open = items.find(m => m.id === state.ui.inboxOpen) || items[0];
+    // The message on screen has been read, whether you clicked it or it opened by itself.
+    if (open) open.unread = false;
     const unread = (state.inbox || []).filter(m => m.unread).length;
     return page('Front Office Inbox', unread ? `${unread} unread` : 'All read',
       button('Mark All Read', 'GM.actions.markAllInboxRead()') + tabBar(filter, FILTERS, id => `GM.actions.setInboxFilter('${id}')`), `

@@ -50,6 +50,11 @@
     return name;
   }
 
+  /** "1 day", "3 days". */
+  function plural(n, word) {
+    return `${n} ${word}${n === 1 ? '' : 's'}`;
+  }
+
   function sampleHeightCm(pos) {
     const { POS_HEIGHT_RANGES } = GM.data;
     const [lo, hi] = POS_HEIGHT_RANGES[pos] || [198, 208];
@@ -70,6 +75,7 @@
     avg,
     randNation,
     randName,
+    plural,
     sampleHeightCm,
     formatHeight
   });

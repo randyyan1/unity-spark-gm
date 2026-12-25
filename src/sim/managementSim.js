@@ -199,6 +199,13 @@
     return result;
   }
 
+  /** Players of yours whose deal runs out before the next season, best first. An option may still keep some of them. */
+  function expiringPlayers(state) {
+    return state.players
+      .filter(p => p.teamId === state.userTeamId && !p.reSignedThisOffseason && (p.contractYears || 0) <= 1 && !p.option)
+      .sort((a, b) => b.overall - a.overall);
+  }
+
   function processContractExpiry(state) {
     const { pushInbox } = GM.core;
     state.players.forEach(p => {
@@ -236,7 +243,7 @@
           pushInbox({
             category: 'contract',
             title: `${name} hit free agency`,
-            body: `${name} left after the deal expired. Re-sign from Front Office if the wage budget allows.`,
+            body: `${name} left after the deal expired. You can still make an offer in Front Office, under Contracts.`,
             entityType: 'player',
             entityId: p.id
           });
@@ -253,6 +260,7 @@
     reviewBoard,
     expireTradeOffers,
     respondToOffer,
+    expiringPlayers,
     processContractExpiry
   });
 })(window.GM = window.GM || {});

@@ -110,7 +110,7 @@
     p.peakOverall = p.overall;
     p.salary = 0;
     p.draft = {
-      year: state.year || 2026,
+      year: state.year || GM.data.FIRST_YEAR,
       slot,
       seenOvr,
       stock: Number(gradeOf(seenOvr, p.pa).toFixed(2)),
@@ -218,18 +218,26 @@
     return list.map(p => ({ p, at: place(p), grade: read(state, p).grade })).sort((a, b) => a.at - b.at || b.grade - a.grade).map(x => x.p);
   }
 
+  // How a scout says a rating in a sentence, where the label alone sounds odd.
+  const SPOKEN = {
+    layup: 'finishing at the rim', dunk: 'dunking on the drive', standDunk: 'dunking in traffic', three: 'three-point shooting', mid: 'mid-range shooting',
+    ft: 'free-throw shooting', shotIq: 'shot selection', pass: 'passing', vision: 'court vision', handle: 'ball handling', speedBall: 'speed with the ball',
+    steal: 'quick hands', block: 'shot blocking', orb: 'offensive rebounding', drb: 'defensive rebounding'
+  };
+
   function strengths(p) {
     const attrs = Object.entries(GM.core.attributesFor(p)).sort((a, b) => b[1] - a[1]);
     const label = key => GM.data.ATTRIBUTES[key].label;
-    return { best: attrs.slice(0, 3).map(([k]) => label(k)), worst: attrs.slice(-3).reverse().map(([k]) => label(k)) };
+    const spoken = key => SPOKEN[key] || label(key).toLowerCase();
+    return { best: attrs.slice(0, 3).map(([k]) => label(k)), worst: attrs.slice(-3).reverse().map(([k]) => label(k)), spoken: attrs.slice(0, 2).map(([k]) => spoken(k)), weakest: spoken(attrs[attrs.length - 1][0]) };
   }
 
   /** One plain-language paragraph per prospect, written from what your scouts know. */
   function scoutTake(state, p) {
     const r = read(state, p);
     if (r.known < 0.4) return `Our scouts have not seen enough of ${p.name} yet. The media have ${p.name} at ${p.draft.rank}.`;
-    const { best, worst } = strengths(p);
-    const body = `Stands out for ${best.slice(0, 2).join(' and ').toLowerCase()}. ${worst[0]} needs work.`;
+    const { spoken, weakest } = strengths(p);
+    const body = `Stands out for ${spoken.join(' and ')}. Weakest at ${weakest}.`;
     if (r.verdict === 'gem') return `${body} We think the media are too low on this one.`;
     if (r.verdict === 'risk') return `${body} We don't see the upside others do.`;
     if (r.verdict === 'fair') return `${body} The media ranking looks about right.`;

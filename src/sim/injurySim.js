@@ -16,10 +16,6 @@
     return { name: type.name, daysLeft: lo + Math.floor(Math.random() * (hi - lo + 1)), capHit: type.physCapHit };
   }
 
-  function dayText(n) {
-    return n === 1 ? '1 day' : `${n} days`;
-  }
-
   function tellUser(p, news, tag) {
     const about = { body: news.body, entityType: 'player', entityId: p.id };
     GM.core.pushSocial({ type: 'mail', author: 'Medical Staff', tag, title: news.title, ...about });
@@ -31,7 +27,7 @@
     p.buckets.physical = GM.core.clamp(p.buckets.physical - p.injury.capHit);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
     if (p.teamId === state.userTeamId) {
-      tellUser(p, { title: `${p.name} is injured`, body: `${p.injury.name}. Expected out for ${dayText(p.injury.daysLeft)}.` }, 'INJURY');
+      tellUser(p, { title: `${p.name} is injured`, body: `${p.injury.name}. Expected out for ${GM.core.plural(p.injury.daysLeft, 'day')}.` }, 'INJURY');
     }
   }
 
@@ -63,5 +59,5 @@
     });
   }
 
-  Object.assign(GM.sim, { runInjuryDay, healOverSummer, dayText });
+  Object.assign(GM.sim, { runInjuryDay, healOverSummer });
 })(window.GM = window.GM || {});

@@ -86,13 +86,13 @@
     const { chipPlayer, card, row, button } = GM.ui;
     const step = (kind, team, note) => `<div class="medal ${kind}"><span>${team.flag}</span><b>${team.name}</b><small>${note}</small></div>`;
     showModal(`
-      ${modalHead(tournament.name, `${isU19 ? 'U19' : 'Senior'} bracket, ${tournament.host}`)}
+      ${modalHead(tournament.title, isU19 ? 'Players aged 19 or younger' : 'Senior national teams')}
       <div class="podium">
-        ${step('silver', silver, 'Silver, +1 rating')}
-        ${step('gold', gold, 'Gold, +2 rating')}
-        ${step('bronze', bronze, 'Bronze')}
+        ${step('silver', silver, 'Silver medal')}
+        ${step('gold', gold, 'Gold medal')}
+        ${step('bronze', bronze, 'Bronze medal')}
       </div>
-      ${card('', row(`Tournament MVP (${isU19 ? '19 or younger' : 'senior'})`, mvp ? chipPlayer(mvp) : 'National Star'))}
+      ${card('', row(`Tournament MVP (${isU19 ? '19 or younger' : 'senior'})`, mvp ? chipPlayer(mvp) : 'A player outside the NBA'))}
       <div class="modal-foot">${button('Close Results', 'GM.actions.closeModal()', 'primary')}</div>
     `);
   }
@@ -104,6 +104,10 @@
     const { field, input, select, button, playerCard, statBand, knownRating } = GM.ui;
     const ask = GM.sim.contractDemand(p);
     const rounds = p.talkRounds == null ? 3 : p.talkRounds;
+    // A new deal replaces the current wage, so that money counts as room too.
+    const { userTeamId } = GM.core.getState();
+    const extending = p.teamId === userTeamId && p.league === 'NBA';
+    const room = GM.sim.getWageRoom(userTeamId) + (extending ? p.salary || 0 : 0);
     const extras = [ask.playerOption ? 'would like a player option' : '', ask.noTrade ? 'wants a no-trade clause' : ''].filter(Boolean).join(' and ');
     showModal(`
       ${modalHead(`Contract Talks: ${p.name}`, `${GM.core.personalityLabel(p)}. ${rounds} round${rounds === 1 ? '' : 's'} of talks left.`)}
@@ -111,9 +115,9 @@
         ${playerCard(p, { rating: knownRating(p), line: `${p.archetype}, age ${Math.floor(p.age)}` })}
         <div class="stack">
           ${statBand([
-            [`$${ask.salary}M`, `Asking price, ${ask.years} year${ask.years === 1 ? '' : 's'}`],
+            [`$${ask.salary}M`, `Asking price, ${GM.core.plural(ask.years, 'year')}`],
             [`$${GM.sim.marketSalary(p)}M`, 'Market value'],
-            [`$${GM.sim.getWageRoom(GM.core.getState().userTeamId)}M`, 'Your wage room']
+            [`$${Math.max(0, room).toFixed(1)}M`, extending ? `Most you can offer. The current $${p.salary}M wage frees up` : 'Your wage room']
           ])}
           <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.</p>
           <div class="fields">

@@ -642,6 +642,33 @@ button.person small { font-weight: 400; }
 .cup .card-body { justify-items: start; gap: 10px; padding: 18px; }
 .cup h3 { font: 600 20px/1.2 var(--copy); }
 .cup p { color: var(--soft); }
+/* Playoff bracket: one column per round, each series centred on the two it came from. */
+.bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.8fr); gap: 0 22px; overflow-x: auto; }
+.bracket section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-width: 168px; }
+.bracket h4 { font-weight: 600; color: var(--soft); }
+.bracket section > div { display: flex; flex-direction: column; justify-content: space-around; gap: 14px; }
+.series { display: grid; gap: 1px; overflow: hidden; border-radius: var(--r-md); background: var(--line); }
+.series button { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px 13px; background: var(--solid); color: #fff; text-align: left; font-weight: 500; }
+.series button:hover { filter: brightness(1.2); }
+.series button.mine { background: color-mix(in oklab, var(--club) 62%, #16161a); }
+.series button.out { color: var(--dim); }
+.series button.out .crest { filter: grayscale(1) brightness(0.75); }
+.series i { font-style: normal; font-size: 13px; color: var(--dim); }
+.series span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series button > b { font: 700 21px/1 var(--display); }
+.series.wait, .champion.wait { padding: 26px 13px; background: var(--raised); color: var(--dim); text-align: center; }
+.champion { display: grid; justify-items: center; gap: 12px; width: 100%; padding: 22px 12px; border-radius: var(--r-lg); background: linear-gradient(150deg, var(--club), var(--club-deep)); color: #fff; }
+.champion b { font: 600 17px/1.25 var(--copy); text-align: center; }
+.champion .trophy { width: 74px; }
+.champion.wait .trophy { filter: grayscale(1); opacity: 0.35; }
+
+/* Season review, in the champions' colours. */
+.review-hero { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 30px; margin: 0 -22px; padding: 30px 60px 26px 36px; color: #fff; background: radial-gradient(60% 130% at 12% 0%, color-mix(in oklab, var(--hue-a), transparent 20%), transparent 75%), linear-gradient(110deg, var(--club), var(--club-deep) 80%); }
+.review-hero .trophy { width: 112px; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.5)); }
+.review-hero h3 { font: italic 800 58px/0.95 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+.review-hero p { margin-top: 12px; max-width: 58ch; font-size: 16px; color: rgba(255, 255, 255, 0.9); }
+.review-hero .close { position: absolute; top: 14px; right: 16px; }
+
 .promise { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
 .promise:first-child { padding-top: 0; border-top: 0; }
 .promise > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

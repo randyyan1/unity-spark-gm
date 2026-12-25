@@ -143,7 +143,7 @@
     GM.core.pushInbox({
       category: 'squad',
       title: `${p.name} wants to talk`,
-      body: `${bodies[kind]} Answer from the Dynamics screen before it spreads.`,
+      body: `${bodies[kind]} Answer in Staff & Chemistry, under Dressing Room, before it spreads.`,
       entityType: 'player',
       entityId: p.id
     });

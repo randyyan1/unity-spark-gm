@@ -26,6 +26,9 @@
     { name: 'Achilles Tear', days: [90, 130], share: 1, physCapHit: 5 }
   ];
 
+  // Seasons are named after the year they end in: 2026-27 is 2027.
+  const FIRST_YEAR = 2027;
+
   const CBA = {
     REG_GAMES: 82,
     SOFT_CAP: 141,
@@ -60,6 +63,7 @@
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,
     INJURY_TYPES,
+    FIRST_YEAR,
     CBA,
     PHASES,
     OWNER_ARCHETYPES,

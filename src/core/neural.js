@@ -124,13 +124,6 @@
     return fw;
   }
 
-  function fallbackPick(list, seedText) {
-    if (!list.length) return null;
-    let h = 0;
-    String(seedText || '').split('').forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
-    return list[h % list.length];
-  }
-
   function shapePlayer(player, opts = {}) {
     try {
       const fw = runNet({
@@ -238,31 +231,49 @@
     head.n += 1;
   }
 
-  function composeSocial(kind, ctx = {}) {
-    const state = (GM.core.peekState && GM.core.peekState()) || { fanApproval: 65, dayOfYear: 1, userTeamId: null, teams: [] };
-    const ut = (state.teams || []).find(t => t.id === state.userTeamId) || { short: 'BM', city: 'Home', w: 0, l: 0 };
-    const star = ctx.star;
-    const templates = kind === 'fan'
-      ? [
-          `${ut.short} fans want cleaner late-game offense after a ${ut.w}-${ut.l} start.`,
-          `${star ? star.name : 'The core'} is the timeline topic tonight. Fitness and minutes are the argument.`,
-          `Road chatter: can ${ut.city} keep the wage bill calm and still contend?`,
-          `Supporters liked the last rotation tweak. They want the bench to keep crashing the glass.`,
-          `A skeptical fan wants a clearer board update before the next homestand.`
-        ]
-      : [
-          `Board desk: keep chemistry honest and the cash line above the floor.`,
-          `Medical note copied to the GM inbox after the latest workload check.`,
-          `Cap office reminder: extensions still have to fit the wage budget.`
-        ];
+  /** Words for the brackets in a fan post. Anything unknown stays out, so posts that need it are skipped. */
+  function fanWords(state, team) {
+    const roster = state.players.filter(p => p.teamId === team.id && p.league === 'NBA').sort((a, b) => b.overall - a.overall);
+    const last = (GM.sim.userResults ? GM.sim.userResults(state) : []).slice(-1)[0];
+    const run = Math.max(roster[0]?.hotStreak || 0, roster[0]?.coldStreak || 0);
+    const games = team.w + team.l;
+    const winPct = games ? team.w / games : 0.5;
+    return {
+      mood: winPct >= 0.62 ? 'flying' : winPct <= 0.4 ? 'falling' : 'steady',
+      vars: {
+        city: team.city,
+        short: team.short,
+        nick: team.name.split(' ').pop(),
+        record: games ? `${team.w}-${team.l}` : null,
+        streak: run >= 3 && (roster[0].hotStreak >= 3) === (winPct >= 0.5) ? run : null,
+        star: roster[0]?.name,
+        second: roster[1]?.name,
+        kid: roster.find(p => p.age <= 22)?.name,
+        opp: last ? GM.core.getTeam(last.oppId).name.split(' ').pop() : null
+      }
+    };
+  }
+
+  const fillBlanks = (text, vars) => text.replace(/\{(\w+)\}/g, (m, key) => (vars[key] == null ? m : String(vars[key])));
+
+  /** One fan post: who wrote it and what they said. The network leans towards a post, and nothing repeats until ten others have run. */
+  function composeSocial(state) {
+    const team = state.teams.find(t => t.id === state.userTeamId) || state.teams[0];
+    const { mood, vars } = fanWords(state, team);
+    const recent = state.fanPostsUsed || [];
+    const ready = GM.data.FAN_POSTS[mood].filter(text => !/\{/.test(fillBlanks(text, vars)));
+    const fresh = ready.filter(text => !recent.includes(text));
+    const pool = fresh.length ? fresh : ready;
+    let lean = 0;
     try {
-      const fw = runNet({ channel: 'social', star, ovr: star?.overall, morale: star?.morale });
-      const idx = Math.abs(fw.pick) % templates.length;
-      const heat = fw.gmGated[2] > 0.15 ? ' The replies are loud.' : ' The room is measured.';
-      return templates[idx] + heat;
+      lean = Math.abs(runNet({ channel: 'social', ovr: team.prestige, morale: state.fanApproval }).pick);
     } catch (err) {
-      return fallbackPick(templates, `${state.dayOfYear}-${kind}`) || templates[0];
+      lean = 0;
     }
+    const text = pool[(lean + (state.dayOfYear || 0)) % pool.length];
+    state.fanPostsUsed = [text, ...recent].slice(0, 10);
+    const account = GM.data.FAN_ACCOUNTS[(state.dayOfYear || 0) % GM.data.FAN_ACCOUNTS.length];
+    return { author: fillBlanks(account.author, vars), handle: fillBlanks(account.handle, vars).toLowerCase(), body: fillBlanks(text, vars) };
   }
 
   function scoutJudgment(player, scout) {
