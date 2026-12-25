@@ -243,6 +243,16 @@ namespace Bm.Match
                 case Act.Reach:
                     p.Reach(true, Ball, w * 0.9f);
                     break;
+                case Act.Catch:
+                    // Both hands go out to meet the pass before it arrives, instead of the ball finding them.
+                    if (f.Holder == i && f.Ball == BallState.Held) break;
+                    Vector3 meet = p.Chest + p.Forward * (0.45f * p.Scale) - new Vector3(0, 0.1f * p.Scale, 0);
+                    float near = Vector3.Distance(Ball, p.Chest);
+                    if (near < 1.8f) meet = Vector3.Lerp(meet, Ball, 0.75f * Math.Max(0, Math.Min(1, (1.8f - near) / 0.8f)));
+                    Vector3 across = new Vector3(p.Forward.Z, 0, -p.Forward.X) * 0.13f;
+                    p.Reach(!p.Lefty, meet + across, w);
+                    p.Reach(p.Lefty, meet - across, w);
+                    break;
             }
         }
 
@@ -274,9 +284,11 @@ namespace Bm.Match
                 }
                 if (!shooting && !f.Dribbling)
                 {
-                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f;
-                    h.Reach(!h.Lefty, want + side, 0.95f);
-                    h.Reach(h.Lefty, want - side, 0.95f);
+                    // The hands go where the ball really is, which is still on its way in for a moment after a
+                    // catch, so the ball does not float into empty hands.
+                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset : Vector3.Zero);
+                    h.Reach(!h.Lefty, there + side, 0.95f);
+                    h.Reach(h.Lefty, there - side, 0.95f);
                 }
             }
             else if (f.Phase == Phase.FreeThrows && f.Ball == BallState.Dead || f.Phase == Phase.Dead)
@@ -439,7 +451,7 @@ namespace Bm.Match
             // Which way he is going across his own body, in metres a second, smoothed so one stray frame does not count.
             if (speed < 14) lean += (Vector3.Dot(moved, side) - lean) * Math.Min(1, dt * 6);
             // Only switch hands as the ball hits the floor, and only for a real cut, so it does not flicker.
-            if (floor && MathF.Abs(lean) > 1.6f && MathF.Sign(lean) != hand) hand = MathF.Sign(lean);
+            if (floor && MathF.Abs(lean) > 1.15f && MathF.Sign(lean) != hand) hand = MathF.Sign(lean);
             // The ball travels across while it is low, never through his legs at hip height.
             float low = 1 - Math.Max(0, Math.Min(1, (y - 0.15f) / 0.5f));
             handNow += (hand - handNow) * Math.Min(1, dt * 16 * low);

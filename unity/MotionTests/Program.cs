@@ -23,9 +23,9 @@ static class Program
         float dt = 1f / 60, play = tape.Start + 0.05f;
         // Plays the sample match through the bodies with no Unity and counts what would look wrong on screen.
         // Usage: dotnet run -c Release --project unity/MotionTests -- [seconds of tape]
-        int crosses = 0, lastSide = 0, lastHolderP = -1, dribFrames = 0; int frames = 0, close = 0, overlap = 0, nan = 0;
+        int slips = 0; double palmGap = 0; int palmN = 0, palmFar = 0; int crosses = 0, lastSide = 0, lastHolderP = -1, dribFrames = 0; int frames = 0, close = 0, overlap = 0, nan = 0;
         double minGap = 9, slide = 0; int slideN = 0;
-        var lastFoot = new Vector3[10, 2];
+        var lastFoot = new Vector3[10, 2]; var wasDown = new bool[10, 2]; var lastWorld = new Vector3[10]; var bSlide = new double[6]; var bN = new int[6];
         while (play < tape.End - 0.5f)
         {
             stage.Update(tape, play, dt);
@@ -38,6 +38,13 @@ static class Program
                 if (fr.Holder == lastHolderP && sg != 0 && lastSide != 0 && sg != lastSide) crosses++;
                 if (sg != 0) lastSide = sg; lastHolderP = fr.Holder;
                 dribFrames++;
+            }
+            if (fr.Holder >= 0 && fr.Ball == BallState.Held && !fr.Dribbling && !(fr.Agents[fr.Holder].Act >= Act.JumpShot && fr.Agents[fr.Holder].Act <= Act.FreeThrow))
+            {
+                var h = stage.OnFloor[fr.Holder];
+                float g = Math.Min(Vector3.Distance(stage.Ball, h.Palm(true)), Vector3.Distance(stage.Ball, h.Palm(false)));
+                palmGap += g; palmN++;
+                if (g > 0.25f) palmFar++;
             }
             for (int i = 0; i < 10; i++)
             {
@@ -52,20 +59,32 @@ static class Program
                     if (c < 0.5f) close++;
                     if (c < 0.36f) { overlap++; if (args.Length > 1 && overlap % 6 == 0) Console.WriteLine($"  t={play:0.0} slot {i}-{j} chest {c:0.00} world {g:0.00} acts {tape[tape.IndexAt(play)].Agents[i].Act}/{tape[tape.IndexAt(play)].Agents[j].Act}"); }
                 }
+                if (frames > 1 && i == 9) { }
                 for (int k = 0; k < p.Pose.Pos.Length; k++) if (float.IsNaN(p.Joint(k).X)) { nan++; break; }
                 // Foot slide while low on the floor.
                 for (int s = 0; s < 2; s++)
                 {
                     var f = p.Joint(bodies.Skeleton.Find(s == 0 ? "FootL" : "FootR"));
-                    if (frames > 1 && f.Y < 0.13f && lastFoot[i, s].Y < 0.13f) { slide += Vector2.Distance(new Vector2(f.X, f.Z), new Vector2(lastFoot[i, s].X, lastFoot[i, s].Z)); slideN++; }
+                    bool down = (p.Pose.Contact & (1 << s)) != 0 && f.Y < 0.13f;
+                    if (frames > 1 && down && wasDown[i, s])
+                    {
+                        float m = Vector2.Distance(new Vector2(f.X, f.Z), new Vector2(lastFoot[i, s].X, lastFoot[i, s].Z));
+                        slide += m; slideN++;
+                        int bk = Math.Min(5, (int)(Vector3.Distance(p.World, lastWorld[i]) * 60 / 1.5f)); bSlide[bk] += m; bN[bk]++;
+                        if (m > 0.012f) slips++;
+                    }
                     lastFoot[i, s] = f;
+                    wasDown[i, s] = down;
                 }
+                lastWorld[i] = p.World;
             }
         }
+        if (args.Length > 1) for (int b = 0; b < 6; b++) Console.WriteLine($"  speed {b * 1.5f:0.0}-{b * 1.5f + 1.5f:0.0} m/s: planted foot {bSlide[b] / Math.Max(1, bN[b]) * 1000:0.0} mm a frame over {bN[b]} frames");
         Console.WriteLine($"frames {frames} ({frames / 60f:0}s)  NaN {nan}");
         Console.WriteLine($"chest pairs under 0.50 m: {close}   under 0.36 m (bodies inside each other): {overlap}   closest {minGap:0.000} m");
         Console.WriteLine($"dribbling {dribFrames / 60f:0}s, ball crossed sides {crosses} times");
-        Console.WriteLine($"low foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm");
+        Console.WriteLine($"planted foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm, slips over 12 mm: {slips} of {slideN}");
+        Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
         return nan > 0 ? 1 : 0;
     }
 }
