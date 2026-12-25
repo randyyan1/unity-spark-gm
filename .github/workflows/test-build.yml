@@ -1,0 +1,245 @@
+name: Test Build
+
+# Builds the game for Mac (Intel), Windows, and iPhone and iPad, and keeps the files in a GitHub Release.
+# Run it from Actions > Test Build > Run workflow. "Game branch" picks which version of the game to build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Game branch, tag or commit to build
+        default: main
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  GAME_REF: ${{ inputs.ref || 'main' }}
+
+concurrency:
+  group: test-build
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    name: Mac (Intel)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Get the game
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAME_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the app for Intel Macs
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm run prepare:app
+          npx electron-builder --mac dir --x64 -c.mac.identity=null --publish never
+
+      - name: Sign it for this computer only and pack a disk image
+        run: |
+          app="$(find dist -maxdepth 2 -name '*.app' -type d | head -1)"
+          echo "Built: $app"
+          file "$app/Contents/MacOS/"* | tee /dev/stderr | grep -q x86_64
+          # No Apple Developer ID, so the app gets an ad-hoc signature. macOS then lets it open after
+          # "Open Anyway" in System Settings, instead of calling it damaged.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          mkdir -p staging out
+          cp -R "$app" staging/
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "Unity Spark GM" -srcfolder staging -ov -format UDZO "out/Unity-Spark-GM-Mac-Intel.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: out/*.dmg
+          retention-days: 7
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Get the game
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAME_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish never
+
+      - name: Name the files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          $exes = Get-ChildItem dist -Filter *.exe
+          $exes | ForEach-Object { $_.Name }
+          $setup = $exes | Where-Object Name -like '*Setup*' | Select-Object -First 1
+          $single = $exes | Where-Object Name -notlike '*Setup*' | Select-Object -First 1
+          if ($setup) { Copy-Item $setup.FullName out/Unity-Spark-GM-Windows-Setup.exe }
+          if ($single) { Copy-Item $single.FullName out/Unity-Spark-GM-Windows-NoInstall.exe }
+          if (-not $setup -and -not $single) { throw 'No Windows program was built' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.exe
+          retention-days: 7
+
+  ios:
+    name: iPhone and iPad
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Get the build tools from this workflow's branch
+        uses: actions/checkout@v4
+        with:
+          path: ci
+
+      - name: Get the game
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAME_REF }}
+          path: game
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+
+      - name: Gather the game for the phone app
+        working-directory: game
+        run: |
+          npm ci
+          npm run prepare:app
+          node ../ci/scripts/build-mobile-web.js www
+          cp ../ci/mobile/capacitor.config.json .
+
+      - name: Make the Xcode project (Capacitor)
+        working-directory: game
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7
+          pod --version
+          npx cap add ios
+          # One app for both iPhone and iPad.
+          sed -i '' 's/TARGETED_DEVICE_FAMILY = [^;]*;/TARGETED_DEVICE_FAMILY = "1,2";/' ios/App/App.xcodeproj/project.pbxproj
+          grep -c 'TARGETED_DEVICE_FAMILY = "1,2"' ios/App/App.xcodeproj/project.pbxproj
+          # The game's own icon in place of Capacitor's.
+          icon="$(ls ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png | head -1)"
+          if [ -n "$icon" ]; then sips -s format png -z 1024 1024 build/icon.png --out "$icon"; fi
+
+      - name: Build the app (not signed)
+        working-directory: game
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          app=build-ios/Build/Products/Release-iphoneos/App.app
+          test -d "$app"
+          mkdir -p Payload ../out
+          cp -R "$app" Payload/
+          zip -qry ../out/Unity-Spark-GM-iPhone-iPad-unsigned.ipa Payload
+          ls -lh ../out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out/*.ipa
+          retention-days: 7
+
+      - name: Open it on an iPhone and an iPad simulator and take pictures
+        working-directory: game
+        continue-on-error: true
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO build | tail -5
+          app=build-sim/Build/Products/Debug-iphonesimulator/App.app
+          mkdir -p ../shots
+          devices="$(xcrun simctl list devices available -j)"
+          for kind in iPhone iPad; do
+            id="$(echo "$devices" | jq -r --arg k "$kind" '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith($k))] | last | .udid')"
+            name="$(echo "$devices" | jq -r --arg id "$id" '[.devices[][] | select(.udid == $id)][0].name')"
+            echo "$kind: $name"
+            xcrun simctl boot "$id"
+            xcrun simctl bootstatus "$id" -b
+            open -a Simulator --args -CurrentDeviceUDID "$id"
+            sleep 10
+            xcrun simctl install "$id" "$app"
+            for turn in portrait landscape; do
+              xcrun simctl launch "$id" com.unityspark.gm
+              sleep 45
+              xcrun simctl io "$id" screenshot "../shots/$kind-$turn.png"
+              xcrun simctl terminate "$id" com.unityspark.gm || true
+              # Turn the device for the second picture (Cmd+Right in the Simulator app).
+              osascript -e 'tell application "Simulator" to activate' -e 'tell application "System Events" to key code 124 using command down' || true
+              sleep 3
+            done
+            xcrun simctl shutdown "$id"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-pictures
+          path: shots/*.png
+          retention-days: 30
+
+  release:
+    name: Keep the files in a GitHub Release
+    needs: [mac, windows, ios]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC: ${{ needs.mac.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          IOS: ${{ needs.ios.result }}
+        run: |
+          shopt -s nullglob
+          rm -f files/*.png
+          files=(files/*)
+          if [ ${#files[@]} -eq 0 ]; then echo "Nothing was built"; exit 1; fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GAME_REF" --jq .sha)"
+          tag="test-build-$GITHUB_RUN_NUMBER"
+          cat > notes.md <<NOTES
+          Test build of \`$GAME_REF\` (commit ${sha:0:7}).
+
+          - **Mac (Intel):** Unity-Spark-GM-Mac-Intel.dmg ($MAC)
+          - **Windows:** Unity-Spark-GM-Windows-Setup.exe installs the game, Unity-Spark-GM-Windows-NoInstall.exe opens it without installing ($WINDOWS)
+          - **iPhone and iPad:** Unity-Spark-GM-iPhone-iPad-unsigned.ipa, one app for both. It has to be signed with your Apple ID before it installs ($IOS)
+
+          None of these are signed by Apple or Microsoft, so the first open asks for an extra confirmation.
+          NOTES
+          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$sha" \
+            --title "Test build $GITHUB_RUN_NUMBER ($GAME_REF)" --notes-file notes.md --latest
