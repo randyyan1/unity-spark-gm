@@ -37,7 +37,8 @@ function boot({ seed = 7, storage = {}, live = null } = {}) {
   ctx.window = ctx;
   vm.createContext(ctx);
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  [...html.matchAll(/<script defer src="([^"]+)"/g)].map(m => m[1]).filter(f => f !== 'src/main.js')
+  // vendor/ is built by prepare:app and only draws the 3D court, which these tests do not open.
+  [...html.matchAll(/<script defer src="([^"]+)"/g)].map(m => m[1]).filter(f => f !== 'src/main.js' && !f.startsWith('vendor/'))
     .forEach(f => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
   return { GM: ctx.GM, store, written, ctx };
 }
