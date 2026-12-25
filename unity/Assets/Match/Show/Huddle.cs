@@ -194,8 +194,8 @@ namespace Bm.Match
             BoardFace = Vector3.Normalize(new Vector3(0, 1, 0) + f * 0.6f);
             BoardUp = Vector3.Normalize(Vector3.Cross(Vector3.Cross(BoardFace, f), BoardFace));
             BoardAt = coach.Body.Left + f * 0.12f + r * 0.06f + new Vector3(0, 0.05f, 0);
-            // From the coach's own eyes there is no coach in the way.
-            if (shot != 1 || beat == Beat.Break) into.Add(coach);
+            // The main shot looks over the coach's shoulder, so the coach is in every shot.
+            into.Add(coach);
             Frame(dt, eye, middle);
         }
 
@@ -225,10 +225,12 @@ namespace Bm.Match
             if (shot != lastShot) { cut = true; lastShot = shot; }
             if (shot == 1)
             {
-                // Inside the ring. Eyes drift from face to face and settle on whoever is being spoken to.
+                // Behind the coach, over the shoulder nearer the court: his back fills one side of the frame and
+                // the eyes drift from face to face, settling on whoever is being spoken to.
                 float pan = MathF.Sin(held * 0.33f) * 0.55f;
                 Vector3 look = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.38f, 0) : mid + new Vector3(MathF.Sin(pan) * 2, 0.02f, MathF.Cos(pan) * 2);
-                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look - new Vector3(0, 0.2f, 0), 58, 2.2f, dt, cut);
+                Vector3 back = coach.Body.World;
+                eye.Ease(new Vector3(back.X + s * 0.42f + 0.04f * MathF.Sin(held * 0.9f), 1.74f + 0.02f * MathF.Sin(held * 1.3f), back.Z - 1.45f), look - new Vector3(0, 0.3f, 0), 50, 2.2f, dt, cut);
             }
             else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, -0.16f, 1.2f), 47, cut);
             else if (shot == 3)
