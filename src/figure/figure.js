@@ -335,7 +335,7 @@
     root.position.y = -floor * scale;
     byName.Head.scale.setScalar(Math.pow(200 / look.heightCm, 0.35));
 
-    const figure = { root, bones: byName, at, scale, look, dispose() { made.forEach(x => x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
+    const figure = { root, bones: byName, at, scale, look, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
     F.stand(figure);
     return figure;
   }
