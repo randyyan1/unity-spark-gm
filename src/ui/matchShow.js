@@ -157,7 +157,7 @@
     const pts = (box && box.pts) || 0;
     const pool = [`${last} IS THE BEST`, `${last} > EVERYONE`, `WE LOVE #${p.number}`, `${String(city).toUpperCase()} ❤ ${last}`];
     if ((r.age || 26) <= 21) pool.push('BEST ROOKIE!', `ROOKIE OF THE YEAR ${last}`);
-    if ((p.overall || 70) >= 84) pool.push('NEXT MJ', 'M-V-P! M-V-P!');
+    if ((p.overall || 70) >= 84) pool.push('NEXT MJ', 'MVP! MVP!');
     if (pts >= 18) pool.push(`${last} IS ON FIRE`, `${pts} AND COUNTING`);
     const text = pool[seed % pool.length];
     return { text, withFace: seed % 3 !== 1 };
