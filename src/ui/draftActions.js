@@ -43,7 +43,7 @@
     GM.ui.renderAll();
   }
 
-  const scoutProspect = id => onProspect(id, GM.sim.scoutProspect);
+  const scoutProspect = id => onProspect(id, GM.sim.sendScoutTo);
   const workOut = id => onProspect(id, GM.sim.workOut);
   const askToGoUndrafted = id => onProspect(id, GM.sim.askToGoUndrafted);
 

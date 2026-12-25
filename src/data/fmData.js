@@ -3,60 +3,72 @@
 
   GM.data = GM.data || {};
 
-  // Detailed 1-20 attributes. Each belongs to one of the four rating buckets.
-  // `bias` tilts the attribute towards guards (negative) or bigs (positive).
-  const ATTRIBUTES = {
-    close: { label: 'Close Shot', bucket: 'shooting', bias: 0.9 },
-    mid: { label: 'Mid-Range', bucket: 'shooting', bias: -0.2 },
-    three: { label: 'Three-Point', bucket: 'shooting', bias: -0.8 },
-    ft: { label: 'Free Throw', bucket: 'shooting', bias: -0.4 },
-    offball: { label: 'Off-Ball Movement', bucket: 'shooting', bias: 0 },
-    handle: { label: 'Ball Handling', bucket: 'technical', bias: -1.4 },
-    pass: { label: 'Passing', bucket: 'technical', bias: -1.1 },
-    post: { label: 'Post Moves', bucket: 'technical', bias: 1.3 },
-    finish: { label: 'Finishing', bucket: 'technical', bias: 0.2 },
-    screen: { label: 'Screening', bucket: 'technical', bias: 1.2 },
-    vision: { label: 'Vision', bucket: 'iq', bias: -1.0 },
-    decisions: { label: 'Decisions', bucket: 'iq', bias: -0.3 },
-    perimD: { label: 'Perimeter Defense', bucket: 'iq', bias: -0.9 },
-    interiorD: { label: 'Interior Defense', bucket: 'iq', bias: 1.4 },
-    help: { label: 'Help Defense', bucket: 'iq', bias: 0.4 },
-    speed: { label: 'Speed', bucket: 'physical', bias: -1.1 },
-    vertical: { label: 'Vertical', bucket: 'physical', bias: 0.1 },
-    strength: { label: 'Strength', bucket: 'physical', bias: 1.1 },
-    stamina: { label: 'Stamina', bucket: 'physical', bias: -0.3 },
-    rebound: { label: 'Rebounding', bucket: 'physical', bias: 1.3 }
+  // 2K-style ratings from 25 to 99. `mix` says which of the four core buckets feed the rating,
+  // `tilt` is how many points it gains per step from guard to center.
+  const ATTRIBUTE_GROUPS = {
+    inside: 'Inside Scoring',
+    outside: 'Outside Scoring',
+    playmaking: 'Playmaking',
+    defense: 'Defense',
+    rebounding: 'Rebounding',
+    athletic: 'Athleticism'
   };
 
-  const BUCKET_LABELS = { shooting: 'Shooting', technical: 'Playmaking', iq: 'Defense & IQ', physical: 'Physical' };
+  const ATTRIBUTES = {
+    close: { label: 'Close Shot', group: 'inside', mix: { shooting: 0.6, technical: 0.4 }, tilt: 3 },
+    layup: { label: 'Driving Layup', group: 'inside', mix: { technical: 0.6, physical: 0.4 }, tilt: -3 },
+    dunk: { label: 'Driving Dunk', group: 'inside', mix: { physical: 0.8, technical: 0.2 }, tilt: 1 },
+    standDunk: { label: 'Standing Dunk', group: 'inside', mix: { physical: 1 }, tilt: 8 },
+    post: { label: 'Post Control', group: 'inside', mix: { technical: 0.6, shooting: 0.4 }, tilt: 8 },
+    mid: { label: 'Mid-Range', group: 'outside', mix: { shooting: 1 }, tilt: -2 },
+    three: { label: 'Three-Point', group: 'outside', mix: { shooting: 1 }, tilt: -5 },
+    ft: { label: 'Free Throw', group: 'outside', mix: { shooting: 0.9, iq: 0.1 }, tilt: -3 },
+    shotIq: { label: 'Shot IQ', group: 'outside', mix: { iq: 0.6, shooting: 0.4 }, tilt: 0 },
+    offball: { label: 'Off-Ball Movement', group: 'outside', mix: { shooting: 0.5, iq: 0.5 }, tilt: -2 },
+    pass: { label: 'Pass Accuracy', group: 'playmaking', mix: { technical: 0.8, iq: 0.2 }, tilt: -5 },
+    handle: { label: 'Ball Handle', group: 'playmaking', mix: { technical: 1 }, tilt: -8 },
+    speedBall: { label: 'Speed With Ball', group: 'playmaking', mix: { technical: 0.5, physical: 0.5 }, tilt: -8 },
+    vision: { label: 'Pass Vision', group: 'playmaking', mix: { iq: 0.6, technical: 0.4 }, tilt: -5 },
+    interiorD: { label: 'Interior Defense', group: 'defense', mix: { iq: 0.6, physical: 0.4 }, tilt: 8 },
+    perimD: { label: 'Perimeter Defense', group: 'defense', mix: { iq: 0.7, physical: 0.3 }, tilt: -5 },
+    steal: { label: 'Steal', group: 'defense', mix: { iq: 0.5, technical: 0.5 }, tilt: -6 },
+    block: { label: 'Block', group: 'defense', mix: { physical: 0.7, iq: 0.3 }, tilt: 7 },
+    help: { label: 'Help Defense', group: 'defense', mix: { iq: 1 }, tilt: 2 },
+    orb: { label: 'Offensive Rebound', group: 'rebounding', mix: { physical: 0.9, iq: 0.1 }, tilt: 8 },
+    drb: { label: 'Defensive Rebound', group: 'rebounding', mix: { physical: 0.7, iq: 0.3 }, tilt: 9 },
+    speed: { label: 'Speed', group: 'athletic', mix: { physical: 1 }, tilt: -6 },
+    agility: { label: 'Agility', group: 'athletic', mix: { physical: 0.9, technical: 0.1 }, tilt: -6 },
+    strength: { label: 'Strength', group: 'athletic', mix: { physical: 1 }, tilt: 7 },
+    vertical: { label: 'Vertical', group: 'athletic', mix: { physical: 1 }, tilt: 0 },
+    stamina: { label: 'Stamina', group: 'athletic', mix: { physical: 0.8, iq: 0.2 }, tilt: -1 }
+  };
+
+  // Each archetype has things it does better and worse than its core ratings suggest.
+  const ARCHETYPE_SHAPE = {
+    'Shot Creator': { mid: 7, three: 4, handle: 5, layup: 3, help: -5, interiorD: -6, orb: -5 },
+    '3&D Wing': { three: 7, perimD: 7, steal: 4, offball: 4, handle: -6, post: -7, vision: -4 },
+    'Rim Runner': { dunk: 9, standDunk: 7, vertical: 6, orb: 5, block: 4, three: -14, mid: -10, ft: -9, pass: -6 },
+    'Floor General': { pass: 8, vision: 8, handle: 5, shotIq: 4, dunk: -7, block: -6, strength: -4 },
+    'Two-Way Anchor': { interiorD: 8, block: 7, drb: 5, strength: 5, help: 5, three: -10, speedBall: -7, handle: -6 }
+  };
+
+  // What a player's takeover is called, by the group they are best at.
+  const TAKEOVERS = {
+    inside: 'Bully Ball',
+    outside: 'Heat Check',
+    playmaking: 'Puppet Master',
+    defense: 'No-Fly Zone',
+    rebounding: 'Glass Eater',
+    athletic: 'Jet Fuel'
+  };
+
+  const INTANGIBLES = {
+    clutch: { label: 'Clutch', note: 'Makes a takeover stronger' },
+    swagger: { label: 'Swagger', note: 'At 85 or more, takeover needs two straight wins instead of three' },
+    motor: { label: 'Motor', note: 'Recovers fitness faster between games' }
+  };
 
   const PERSONALITY_KEYS = ['professionalism', 'ambition', 'loyalty', 'temperament', 'determination', 'leadership', 'consistency'];
-
-  // Roles are split by phase, like FM26's in-possession and out-of-possession roles.
-  const ROLES_ON = {
-    primary_creator: { label: 'Primary Creator', pos: ['PG', 'SG', 'SF'], attrs: { handle: 3, vision: 2, pass: 2, decisions: 2, mid: 1 } },
-    pick_roll_handler: { label: 'Pick & Roll Handler', pos: ['PG', 'SG'], attrs: { handle: 3, pass: 3, speed: 2, finish: 1 } },
-    shot_creator: { label: 'Isolation Scorer', pos: ['SG', 'SF', 'PG'], attrs: { mid: 3, handle: 2, three: 2, finish: 2 } },
-    movement_shooter: { label: 'Movement Shooter', pos: ['SG', 'SF', 'PG'], attrs: { three: 4, offball: 3, stamina: 1 } },
-    spot_up: { label: 'Spot-Up Shooter', pos: ['SF', 'SG', 'PF'], attrs: { three: 4, offball: 1, decisions: 1 } },
-    slasher: { label: 'Slasher', pos: ['SF', 'SG', 'PG'], attrs: { finish: 3, speed: 3, vertical: 2 } },
-    connector: { label: 'Connector', pos: ['SF', 'PF', 'SG'], attrs: { pass: 2, decisions: 3, offball: 2, three: 1 } },
-    stretch_big: { label: 'Stretch Big', pos: ['PF', 'C'], attrs: { three: 4, screen: 2, offball: 1 } },
-    post_scorer: { label: 'Post Scorer', pos: ['C', 'PF'], attrs: { post: 4, close: 2, strength: 2 } },
-    roll_man: { label: 'Roll Man', pos: ['C', 'PF'], attrs: { screen: 3, finish: 3, vertical: 2, close: 1 } },
-    hub_big: { label: 'Playmaking Hub', pos: ['C', 'PF'], attrs: { pass: 3, vision: 3, screen: 1, post: 1 } }
-  };
-
-  const ROLES_OFF = {
-    point_of_attack: { label: 'Point-of-Attack Stopper', pos: ['PG', 'SG'], attrs: { perimD: 4, speed: 2, stamina: 2 } },
-    chaser: { label: 'Chaser', pos: ['SG', 'PG', 'SF'], attrs: { perimD: 2, speed: 2, stamina: 3 } },
-    wing_stopper: { label: 'Wing Stopper', pos: ['SF', 'SG', 'PF'], attrs: { perimD: 4, strength: 2, help: 1 } },
-    helper: { label: 'Low Man Helper', pos: ['PF', 'SF', 'C'], attrs: { help: 4, vertical: 1, decisions: 2 } },
-    switch_defender: { label: 'Switch Defender', pos: ['PF', 'SF', 'SG'], attrs: { perimD: 2, interiorD: 2, speed: 1, strength: 1 } },
-    drop_big: { label: 'Drop Big', pos: ['C', 'PF'], attrs: { interiorD: 4, rebound: 2, help: 2 } },
-    rim_protector: { label: 'Rim Protector', pos: ['C', 'PF'], attrs: { interiorD: 4, vertical: 3 } },
-    glass_cleaner: { label: 'Glass Cleaner', pos: ['C', 'PF'], attrs: { rebound: 4, strength: 2 } }
-  };
 
   const SQUAD_ROLES = {
     star: { label: 'Star Player', minutes: 32, rank: 5 },
@@ -159,10 +171,11 @@
 
   Object.assign(GM.data, {
     ATTRIBUTES,
-    BUCKET_LABELS,
+    ATTRIBUTE_GROUPS,
+    ARCHETYPE_SHAPE,
+    TAKEOVERS,
+    INTANGIBLES,
     PERSONALITY_KEYS,
-    ROLES_ON,
-    ROLES_OFF,
     SQUAD_ROLES,
     TRAINING_SESSIONS,
     TRAINING_TEMPLATES,

@@ -10,7 +10,7 @@
     const state = getState();
     const ut = getUserTeam();
     const tab = state.ui.squadTab || 'nba';
-    const roster = getTeamPlayers(ut.id, tab === 'nba' ? 'NBA' : 'GLEAGUE').sort((a, b) => b.overall - a.overall);
+    const roster = getTeamPlayers(ut.id, tab === 'gleague' ? 'GLEAGUE' : 'NBA').sort((a, b) => b.overall - a.overall);
 
     return `
       <div class="space-y-4">
@@ -19,18 +19,15 @@
             <h2 class="text-xl font-lexend font-bold text-white">Squad & G League</h2>
             <p class="text-xs text-slate-400">${ut.name} • Affiliate: ${chipGLeague(ut)}</p>
           </div>
-          <div class="flex gap-2">
-            <button onclick="GM.actions.setSquadTab('nba')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${tab === 'nba' ? 'bg-emerald-500 text-slate-950' : 'bg-obs-panel border border-obs-border text-slate-300'}">NBA Roster</button>
-            <button onclick="GM.actions.setSquadTab('gleague')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${tab === 'gleague' ? 'bg-emerald-500 text-slate-950' : 'bg-obs-panel border border-obs-border text-slate-300'}">G League (${ut.gw}-${ut.gl})</button>
-          </div>
+          ${GM.ui.tabs('squadTab', tab, [['nba', 'NBA Roster'], ['gleague', `G League (${ut.gw}-${ut.gl})`], ['planner', 'Squad Planner'], ['happiness', 'Happiness']])}
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        ${tab === 'planner' ? GM.tabs.squadPlanner(state) : tab === 'happiness' ? GM.tabs.happiness(state, ut) : `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${roster.map(p => `
             <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex items-center justify-between gap-3">
               <div class="space-y-1">
                 <div class="flex items-center gap-2">${chipPlayer(p)} <span class="text-xs text-slate-400">${formatHeight(p.heightCm)}</span></div>
-                <div class="text-[11px] text-slate-400">Age ${Math.floor(p.age)} • ${p.archetype} • $${p.salary}M • ${p.contractYears || 0}y • ${GM.sim.perGame(p).pts.toFixed(1)} pts, ${GM.sim.perGame(p).reb.toFixed(1)} reb, ${GM.sim.perGame(p).ast.toFixed(1)} ast</div>
-                <div class="flex flex-wrap gap-1.5">${p.squadRole ? GM.ui.tag(GM.data.SQUAD_ROLES[p.squadRole].label) : ''}${GM.ui.moodTag(p)}${p.tradeListed ? GM.ui.tag('Trade block', 'warn') : ''}</div>
+                <div class="text-[11px] text-slate-400">Age ${Math.floor(p.age)} • ${p.archetype} • $${p.salary}M • ${p.contractYears || 0}y • Stats: ${GM.sim.perGame(p).pts.toFixed(1)}p/${GM.sim.perGame(p).reb.toFixed(1)}r/${GM.sim.perGame(p).ast.toFixed(1)}a</div>
+                <div class="flex flex-wrap gap-1.5">${p.squadRole ? GM.ui.tag(GM.data.SQUAD_ROLES[p.squadRole].label) : ''}${GM.ui.moodTag(p)}${GM.core.takeoverOf(p).active ? GM.ui.tag(`Takeover: ${GM.core.takeoverOf(p).name}`, 'warn') : ''}${p.tradeListed ? GM.ui.tag('Trade block', 'warn') : ''}</div>
                 <div class="text-[11px] text-slate-400">Morale ${Math.round(p.morale || 75)} • Form ${Math.round(p.form || 74)} • Fitness ${Math.round(p.fitness || 90)}</div>
                 ${p.injury ? `<div class="text-[11px] text-rose-400 font-semibold">Injured: ${p.injury.name} (${p.injury.daysLeft}d)</div>` : ''}
               </div>
@@ -42,7 +39,7 @@
               </div>
             </div>
           `).join('')}
-        </div>
+        </div>`}
       </div>
     `;
   }

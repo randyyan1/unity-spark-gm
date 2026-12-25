@@ -35,22 +35,6 @@
   const setCaptain = id => report(GM.sim.setCaptain(id));
   const setSquadRole = (id, role) => reopenProfile(id, GM.sim.setSquadRole(id, role));
 
-  // Roles
-  function setPlayerRole(id, phase, roleId) {
-    const team = GM.core.getUserTeam();
-    const p = GM.core.findPlayerById(id);
-    team.tactics.roles = team.tactics.roles || {};
-    team.tactics.roles[id] = { ...GM.core.roleOf(team, p), [phase]: roleId };
-    GM.core.saveState();
-    report({ message: `${p.name}'s role updated.` });
-  }
-
-  function resetRoles() {
-    GM.core.getUserTeam().tactics.roles = {};
-    GM.core.saveState();
-    report({ message: 'Everyone is back in their best role.' });
-  }
-
   // Training
   function setTrainingSlot(day, slot, id) {
     GM.sim.setTrainingSlot(day, slot, id);
@@ -90,7 +74,8 @@
     GM.core.getState().ui.search = {
       text: value('search-text'),
       pos: value('search-pos'),
-      role: value('search-role'),
+      style: value('search-style'),
+      skill: value('search-skill'),
       status: value('search-status'),
       minOvr: value('search-ovr'),
       maxAge: value('search-age'),
@@ -106,7 +91,7 @@
   }
 
   const addRequirement = () => report(GM.sim.addRequirement({
-    pos: value('req-pos'), roleOn: value('req-role'), minOvr: value('req-ovr'), maxAge: value('req-age'), maxSalary: value('req-salary')
+    pos: value('req-pos'), style: value('req-style'), minOvr: value('req-ovr'), maxAge: value('req-age'), maxSalary: value('req-salary')
   }));
 
   function removeRequirement(id) {
@@ -241,8 +226,6 @@
     holdTeamMeeting,
     setCaptain,
     setSquadRole,
-    setPlayerRole,
-    resetRoles,
     setTrainingSlot,
     applyTrainingTemplate,
     setMentor,

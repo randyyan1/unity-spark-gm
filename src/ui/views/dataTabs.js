@@ -1,7 +1,8 @@
 (function (GM) {
   'use strict';
 
-  GM.views = GM.views || {};
+  // Tab bodies used by the main screens.
+  GM.tabs = GM.tabs || {};
 
   const WIN = '#3987e5';
   const LOSS = '#e66767';
@@ -139,9 +140,9 @@
           ${button('Use this plan', 'GM.actions.applyOpponentPlan()', 'primary')}
         `)}
       </div>
-      ${card('Key players', table(['Player', 'Pos', 'Points', 'Rebounds', 'Assists', 'Role with the ball'], rep.keyMen.map(p => {
+      ${card('Key players', table(['Player', 'Pos', 'Points', 'Rebounds', 'Assists', 'Play style'], rep.keyMen.map(p => {
         const s = GM.sim.perGame(p);
-        return [chipPlayer(p), p.pos, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), GM.data.ROLES_ON[GM.core.roleOf(t, p).on].label];
+        return [chipPlayer(p), p.pos, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), p.archetype];
       })))}
     `;
   }
@@ -157,9 +158,5 @@
     </div>`;
   }
 
-  GM.views.datahub = function viewDataHub() {
-    const state = GM.core.getState();
-    const tab = state.ui.hubTab || 'team';
-    return GM.ui.page('Data Hub', `Prepared by ${GM.core.getUserTeam().staff.analyst.name}, data analyst.`, GM.ui.tabs('hubTab', tab, [['team', 'Team'], ['opponent', 'Next Opponent'], ['leaders', 'League Leaders']]), tab === 'opponent' ? opponentTab(state) : tab === 'leaders' ? leadersTab(state) : teamTab(state));
-  };
+  Object.assign(GM.tabs, { teamData: teamTab, nextOpponent: opponentTab, leagueLeaders: leadersTab });
 })(window.GM = window.GM || {});

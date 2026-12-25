@@ -83,15 +83,6 @@
     return open.find(p => wanted.includes(p.id)) || open[0];
   }
 
-  /** Puts the least busy scout on a prospect: an idle one first, otherwise the one with the least work to lose. */
-  function scoutProspect(playerId) {
-    const state = GM.core.getState();
-    const known = s => findTarget(state, s.targetId)?.scoutKnowledge || 0;
-    const scout = state.scouts.find(s => s.targetId === playerId) || state.scouts.find(s => !s.targetId) || [...state.scouts].sort((a, b) => known(a) - known(b))[0];
-    if (!scout) return { ok: false, message: 'You have no scouts.' };
-    return assignScout(scout.id, playerId);
-  }
-
   function advanceScouting() {
     const state = GM.core.getState();
     const targets = scoutTargets(state);
@@ -125,6 +116,28 @@
     });
   }
 
+  /** One extra scouting run per game day, on top of the daily one. */
+  function scoutTickUsed(state) {
+    return state.scoutTickAt === `${state.season}:${state.dayOfYear}`;
+  }
+
+  function runScoutTick() {
+    const state = GM.core.getState();
+    if (scoutTickUsed(state)) return { ok: false, message: 'Your scouts already did an extra run today.' };
+    state.scoutTickAt = `${state.season}:${state.dayOfYear}`;
+    advanceScouting();
+    GM.core.saveState();
+    return { ok: true, message: 'Your scouts filed an extra day of work.' };
+  }
+
+  /** Sends whoever is free, or the scout who has learned least about their current target. */
+  function sendScoutTo(playerId) {
+    const state = GM.core.getState();
+    const known = s => (s.targetId ? (findTarget(state, s.targetId)?.scoutKnowledge || 0) : -1);
+    const scout = [...state.scouts].sort((a, b) => known(a) - known(b))[0];
+    return scout ? assignScout(scout.id, playerId) : { ok: false, message: 'You have no scouts.' };
+  }
+
   function scoutingViewLabel(player) {
     const state = GM.core.getState();
     if (!player) return '';
@@ -148,8 +161,10 @@
   Object.assign(GM.sim, {
     advanceScouting,
     assignScout,
-    scoutProspect,
     scoutingViewLabel,
-    scoutTargets
+    scoutTargets,
+    scoutTickUsed,
+    runScoutTick,
+    sendScoutTo
   });
 })(window.GM = window.GM || {});

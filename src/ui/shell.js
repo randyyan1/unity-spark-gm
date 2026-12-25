@@ -34,7 +34,7 @@
     if (!navEl) return;
 
     const openConcerns = (state.concerns || []).filter(c => c.status === 'open').length;
-    navEl.innerHTML = NAV_ITEMS.map((item, i) => {
+    navEl.innerHTML = NAV_ITEMS.map(item => {
       const active = state.ui.view === item.id;
       let badgeHtml = '';
       if (item.badge === 'unread' && unreadCount > 0) {
@@ -52,11 +52,8 @@
       if (item.badge === 'concerns' && openConcerns > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-rose-400 text-slate-950 text-[10px] font-extrabold">${openConcerns}</span>`;
       }
-      const heading = i === 0 || NAV_ITEMS[i - 1].group !== item.group
-        ? `<div class="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider font-bold text-slate-500">${item.group}</div>`
-        : '';
       return `
-        ${heading}<button onclick="GM.actions.setNav('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:bg-obs-card border border-transparent'}">
+        <button onclick="GM.actions.setNav('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:bg-obs-card border border-transparent'}">
           <span class="flex items-center gap-2.5">${item.icon}<span>${item.label}</span></span>
           ${badgeHtml}
         </button>

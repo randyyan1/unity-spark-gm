@@ -44,7 +44,7 @@
               </div>
               <p class="text-xs text-slate-300">${item.body || ''}</p>
               <div class="text-[11px] text-slate-500">Season ${item.season || state.season} • Day ${item.day || state.dayOfYear}${item.status ? ` • ${item.status}` : ''}</div>
-              ${item.category === 'squad' ? `<button onclick="GM.actions.setNav('dynamics')" class="px-3 py-1.5 rounded-xl bg-obs-card border border-obs-border text-xs font-semibold text-slate-200">Open Dynamics</button>` : ''}
+              ${item.category === 'squad' ? `<button onclick="GM.actions.setTab('staffTab', 'room', 'staff')" class="px-3 py-1.5 rounded-xl bg-obs-card border border-obs-border text-xs font-semibold text-slate-200">Open Dressing Room</button>` : ''}
               ${item.category === 'offer' && item.status === 'open' && item.offerId ? `
                 <div class="flex gap-2">
                   <button onclick="GM.actions.respondToOffer('${item.offerId}', true)" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Accept Offer</button>

@@ -1,7 +1,8 @@
 (function (GM) {
   'use strict';
 
-  GM.views = GM.views || {};
+  // Tab bodies used by the main screens.
+  GM.tabs = GM.tabs || {};
 
   const KIND = { minutes: 'Playing time', contract: 'Contract', winning: 'Team ambition', treatment: 'Treatment' };
 
@@ -38,10 +39,6 @@
           </div>
         `)}
       </div>
-      ${card('Promises to players', state.promises.filter(pr => pr.playerId).slice(0, 8).map(pr => row(
-        `<span class="font-semibold text-white">${pr.title}</span> <span class="text-slate-400">${pr.current} of ${pr.target}</span>`,
-        tag(pr.status, pr.status === 'Fulfilled' ? 'good' : pr.status === 'Broken' ? 'bad' : 'info')
-      )).join('') || empty('You have not promised any player anything.'))}
     `;
   }
 
@@ -55,7 +52,7 @@
         tag(r.tier, r.tier === 'Team Leaders' ? 'warn' : r.tier === 'Highly Influential' ? 'info' : 'slate'),
         chipPlayer(p),
         GM.core.personalityLabel(p),
-        p.personality.leadership,
+        GM.core.traitRating(p.personality.leadership),
         Math.max(0, state.season - (p.joinedSeason || state.season)),
         moodTag(p),
         team.captainId === p.id ? tag('Captain', 'good') : button('Make captain', `GM.actions.setCaptain('${p.id}')`)
@@ -72,17 +69,11 @@
     const { card, table, chipPlayer, moodTag } = GM.ui;
     const cell = v => `<span class="${v > 0 ? 'text-emerald-300' : v < 0 ? 'text-rose-300' : 'text-slate-400'} font-bold">${v > 0 ? '+' : ''}${v}</span>`;
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => a.morale - b.morale);
-    return card('What drives each player', table(['Player', 'Squad role', 'Mood', 'Minutes', 'Winning', 'Contract', 'Training', 'Treatment'], roster.map(p => {
+    return card('What drives each player', table(['Player', 'Expected playing time', 'Mood', 'Minutes', 'Winning', 'Contract', 'Training', 'Treatment'], roster.map(p => {
       const f = GM.sim.happinessFactors(state, p, team);
-      return [chipPlayer(p), `${GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].label} (${Math.round(p.avgMin || 0)} min)`, moodTag(p), cell(f.minutes), cell(f.winning), cell(f.contract), cell(f.training), cell(f.treatment)];
+      return [chipPlayer(p), `${GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].label} (plays ${Math.round(p.avgMin || 0)} min)`, moodTag(p), cell(f.minutes), cell(f.winning), cell(f.contract), cell(f.training), cell(f.treatment)];
     })));
   }
 
-  GM.views.dynamics = function viewDynamics() {
-    const state = GM.core.getState();
-    const team = GM.core.getUserTeam();
-    const tab = state.ui.dynTab || 'overview';
-    const body = tab === 'hierarchy' ? hierarchy(team) : tab === 'groups' ? groups(team) : tab === 'happiness' ? happiness(state, team) : overview(state, team);
-    return GM.ui.page('Squad Dynamics', 'Who leads the room, who is happy, and who wants a word.', GM.ui.tabs('dynTab', tab, [['overview', 'Overview'], ['hierarchy', 'Hierarchy'], ['groups', 'Social Groups'], ['happiness', 'Happiness']]), body);
-  };
+  Object.assign(GM.tabs, { dressingRoom: overview, hierarchy, socialGroups: groups, happiness });
 })(window.GM = window.GM || {});

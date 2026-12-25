@@ -44,7 +44,7 @@
         last10: record(res.slice(-10)),
         rating: GM.core.avg(eight.map(p => p.overall)),
         age: GM.core.avg(roster.map(p => p.age)),
-        profile: { three: mean('three'), post: mean('post'), rebound: mean('rebound'), perimD: mean('perimD'), interiorD: mean('interiorD'), speed: mean('speed'), pass: mean('pass') }
+        profile: { three: mean('three'), post: mean('post'), rebound: mean('drb'), perimD: mean('perimD'), interiorD: mean('interiorD'), speed: mean('speed'), pass: mean('pass') }
       };
     });
     return rows;

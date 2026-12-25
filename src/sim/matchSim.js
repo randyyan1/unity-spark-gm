@@ -55,7 +55,8 @@
     const fit = (p.fitness == null ? 90 : p.fitness) / 100;
     const formAdj = ((p.form == null ? 74 : p.form) - 74) * 0.12;
     const moraleAdj = ((p.morale == null ? 76 : p.morale) - 76) * 0.06;
-    const streak = (p.hotStreak || 0) >= 3 ? 1.1 : (p.coldStreak || 0) >= 3 ? -1.1 : 0;
+    const takeover = GM.core.takeoverOf(p);
+    const streak = takeover.active ? takeover.boost : (p.coldStreak || 0) >= 3 ? -1.1 : 0;
     const weight = Math.max(8, minutes || p.targetMpg || 18);
     return {
       rating: ((p.overall || 70) + formAdj + moraleAdj + streak) * (0.8 + 0.2 * fit),

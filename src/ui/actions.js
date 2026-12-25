@@ -192,10 +192,15 @@
   }
 
   function runScoutTick() {
-    GM.sim.advanceScouting();
-    GM.core.saveState();
+    const result = GM.sim.runScoutTick();
     GM.ui.renderAll();
-    GM.ui.showToast('Scouts filed new reports.');
+    GM.ui.showToast(result.message);
+  }
+
+  function sendScoutTo(playerId) {
+    const result = GM.sim.sendScoutTo(playerId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function setTradePartner(partnerId) {
@@ -344,6 +349,7 @@
     setCompTab,
     simulateFIBA,
     runScoutTick,
+    sendScoutTo,
     setTradePartner,
     toggleTradePick,
     executeTrade,
