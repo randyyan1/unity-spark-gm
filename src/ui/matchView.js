@@ -6,6 +6,7 @@
   const SPEEDS = [1, 2, 4, 8];
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
+  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
   const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
@@ -60,6 +61,7 @@
       replay: null,
       badgeCount: {},
       sound: true,
+      quality: 'auto',
       drawTimer: 0
     };
     Object.assign(s, readPrefs());
@@ -128,14 +130,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound };
+      const { camera = 'broadcast', sound = true, quality = 'auto' } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, quality };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -168,6 +170,7 @@
             s.unity.send('camera', s.camera);
             s.unity.send('speed', s.speed);
             s.unity.send('volume', s.sound ? 0.7 : 0);
+            s.unity.send('quality', s.quality);
             refresh();
           }
           drawScore(hud);
@@ -421,6 +424,11 @@
       savePrefs();
       s.unity.send('volume', s.sound ? 0.7 : 0);
     },
+    quality(v) {
+      s.quality = v;
+      savePrefs();
+      s.unity.send('quality', v);
+    },
     skipreplay() { s.unity.send('skipreplay'); },
     render(v) {
       s.want3d = v === '3d';
@@ -498,7 +506,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -523,8 +531,9 @@
   }
 
   function onChange(e) {
-    const { set, matchup, camera } = e.target.dataset;
+    const { set, matchup, camera, quality } = e.target.dataset;
     if (camera) commands.camera(e.target.value);
+    if (quality) commands.quality(e.target.value);
     if (set) s.match.setTactic(set, e.target.value);
     if (matchup) s.match.setMatchup(matchup, e.target.value || null);
     e.target.blur();
@@ -619,6 +628,7 @@
       <div class="mv-tools">
         <button class="mv-btn" data-do="leave">${s.stage === 'pre' ? 'Back' : 'Leave'}</button>
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
       </div>
       <div class="mv-bug">

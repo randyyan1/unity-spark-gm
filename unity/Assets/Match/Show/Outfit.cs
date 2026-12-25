@@ -177,7 +177,7 @@ namespace Bm.Match
             {
                 // The braids came with a fringe over the eyes and one long tail in front. Keep what lies on the head.
                 Vector3 mid = (p.Position[build][p.Triangles[i]] + p.Position[build][p.Triangles[i + 1]] + p.Position[build][p.Triangles[i + 2]]) / 3 - head;
-                if (p.Name == "Hair_braid01" && (mid.Z > 0.03f && mid.Y < 0.105f || mid.Y < -0.045f)) continue;
+                if (p.Name == "Hair_braid01" && (mid.Z > 0.03f && mid.Y < 0.115f || mid.Y < 0.04f)) continue;
                 for (int k = 0; k < 3; k++) m.T.Add(first + p.Triangles[i + k]);
             }
         }

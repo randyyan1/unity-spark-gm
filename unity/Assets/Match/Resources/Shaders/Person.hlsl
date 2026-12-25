@@ -64,6 +64,19 @@ PersonOut PersonVert(PersonIn i)
     return o;
 }
 
+// Where a beard grows, from the face's own measures: along the jaw from the ears, round the mouth, never on the lips.
+float Beard(float3 rest)
+{
+    float3 h = rest - float3(0, 2.037, 0.04);
+    float x = abs(h.x);
+    float top = lerp(0.012, -0.047, smoothstep(0.015, 0.095, h.z));
+    float jaw = smoothstep(top + 0.006, top - 0.008, h.y) * smoothstep(-0.112, -0.09, h.y) * smoothstep(-0.004, 0.012, h.z);
+    float around = length(float2(x / 0.041, (h.y + 0.040) / 0.027));
+    float mouth = smoothstep(1.06, 0.88, around) * smoothstep(0.07, 0.09, h.z);
+    float lips = smoothstep(0.92, 1.12, length(float2(x / 0.031, (h.y + 0.0385) / 0.0125)));
+    return max(jaw, mouth) * lips;
+}
+
 float4 PersonFrag(PersonOut i) : SV_Target
 {
     int part = (int)(i.part.x + 0.5);
@@ -80,7 +93,8 @@ float4 PersonFrag(PersonOut i) : SV_Target
         c = skin * _SkinTint.rgb;
         // Stubble and beards from the face's own shape, a sleeve on the shooting arm.
         float grain = frac(sin(dot(floor(i.uv * 900), float2(12.9898, 78.233))) * 43758.5453);
-        c = lerp(c, _HairTint.rgb * 0.75, saturate(i.part.y * 1.4 - 0.12 + (grain - 0.5) * 0.35) * _Look.x * step(0.02, i.part.y));
+float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
+        c = lerp(c, c * 0.12 + _HairTint.rgb * 0.6, saturate(beard * 1.25 - 0.12 + (grain - 0.5) * 0.5 * step(0.01, beard)) * _Look.x * 0.94);
         c = lerp(c, _HairTint.rgb * 0.9, saturate(-i.part.y * 1.3 - 0.1 + (grain - 0.5) * 0.3) * _Look.z * step(i.part.y, -0.02));
         float sleeve = step(0.5, i.part.z) * _Look.y;
         c = lerp(c, _Trim.rgb * 0.8, sleeve);

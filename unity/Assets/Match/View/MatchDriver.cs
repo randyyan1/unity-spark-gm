@@ -78,7 +78,7 @@ namespace Bm.Match.View
             if (show == null) return;
             var o = JsonUtility.FromJson<Order>(json);
             if (o.name == "volume") { volume = Mathf.Clamp01(float.Parse(o.a, System.Globalization.CultureInfo.InvariantCulture)); return; }
-            if (o.name == "quality") { painter.Quality = int.Parse(o.a); settle = float.MaxValue; return; }
+            if (o.name == "quality") { SetQuality(o.a); return; }
             show.Command(o.id, o.name, o.a, o.b, o.c);
         }
 
@@ -114,9 +114,10 @@ namespace Bm.Match.View
         // Each step down gives up the least noticeable thing left: fine pixels, half the crowd, reflections, then more pixels.
         static readonly (int quality, float sharp)[] steps = { (2, 1.25f), (2, 1), (1, 1), (0, 1), (0, 0.8f), (0, 0.65f) };
         int step, counted;
+        bool chosen;
         float spent;
 
-        /// <summary>Drops detail when the machine cannot hold thirty frames a second, and never flickers back.</summary>
+        /// <summary>Drops detail when the machine cannot hold about forty frames a second, and never flickers back.</summary>
         void Adapt(float dt)
         {
             counted++;
@@ -127,13 +128,23 @@ namespace Bm.Match.View
                 spent = counted = 0;
             }
             settle -= dt;
-            if (settle > 0 || step == steps.Length - 1) return;
+            if (settle > 0 || chosen || step == steps.Length - 1) return;
             slow += (dt - slow) * 0.03f;
-            if (slow < 0.036f) return;
+            if (slow < 0.0255f) return;
             step++;
             Detail();
             slow = 0;
             settle = 3;
+        }
+
+        /// <summary>High, medium and low stay put. Auto starts high and finds its own level.</summary>
+        void SetQuality(string level)
+        {
+            chosen = level != "auto";
+            step = level == "low" ? 4 : level == "medium" ? 2 : 0;
+            slow = 0;
+            settle = 3;
+            Detail();
         }
 
         void Detail()
