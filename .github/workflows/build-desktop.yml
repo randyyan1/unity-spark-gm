@@ -6,15 +6,19 @@ on:
       platform:
         description: Which version to build
         type: choice
-        options: [windows, mac, both]
+        options: [windows, mac, both, measure]
         default: both
   push:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   build-macos:
-    if: github.event_name == 'push' || inputs.platform != 'windows'
+    if: github.event_name == 'push' || (inputs.platform != 'windows' && inputs.platform != 'measure')
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -39,7 +43,7 @@ jobs:
           path: dist/*.dmg
 
   build-windows:
-    if: github.event_name == 'push' || inputs.platform != 'mac'
+    if: github.event_name == 'push' || (inputs.platform != 'mac' && inputs.platform != 'measure')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -59,13 +63,6 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run dist:win
 
-      - name: Keep the unchecked files (temporary)
-        uses: actions/upload-artifact@v4
-        with:
-          name: unchecked-windows
-          path: dist/*.exe
-          retention-days: 2
-
       - name: Install it and play it on this Windows machine
         shell: pwsh
         run: |
@@ -84,16 +81,6 @@ jobs:
           # This machine has no graphics card. Most PCs draw through Direct3D, so play once more that way.
           node scripts/check-desktop.js $game dist/check/direct3d --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
           if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Measure the match (temporary)
-        if: always()
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $game = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\Unity Spark GM.lnk").TargetPath
-          node scripts/tmp/measure-match.js $game direct3d auto --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
-          node scripts/tmp/measure-match.js $game direct3d-again low --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
-          node scripts/tmp/measure-match.js $game software auto
 
       - name: Start the single-file version
         shell: pwsh
@@ -131,3 +118,29 @@ jobs:
         with:
           name: unity-spark-gm-windows
           path: dist/*.exe
+
+  measure-match: # temporary
+    if: inputs.platform == 'measure'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['plain plain cleared-plain', 'timed cleared-timed cleared-plain']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/tmp
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51793051817 -n unity-spark-gm-windows -D files
+          npm install --no-save --no-package-lock --prefix . playwright-core@1.66.1
+          Start-Process 'files/Unity Spark GM Setup.exe' -ArgumentList '/S', '/currentuser' -Wait
+          $game = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\Unity Spark GM.lnk").TargetPath
+          foreach ($one in '${{ matrix.order }}'.Split(' ')) {
+            if ($one.StartsWith('cleared-')) {
+              Get-ChildItem "$env:APPDATA\unity-spark-gm" -Directory | Where-Object Name -in GPUCache, DawnWebGPUCache, DawnGraphiteCache | Remove-Item -Recurse -Force
+            }
+            node scripts/tmp/measure-match.js $game $one ($one -replace 'cleared-', '') --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
+          }
