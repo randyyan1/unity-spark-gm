@@ -3,93 +3,182 @@
 
   GM.ui = GM.ui || {};
 
+  const ARROW = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="${d}"/></svg>`;
+
   function toggleSidebar(open) {
     const sb = document.getElementById('sidebar');
     const bd = document.getElementById('sidebar-backdrop');
     if (!sb || !bd) return;
+    sb.classList.toggle('open', !!open);
+    bd.classList.toggle('hidden', !open);
+  }
 
-    if (open) {
-      sb.classList.remove('-translate-x-full');
-      bd.classList.remove('hidden');
-    } else {
-      sb.classList.add('-translate-x-full');
-      bd.classList.add('hidden');
-    }
+  // ---- back and forward -----------------------------------------------------
+
+  const trail = [];
+  let at = -1;
+
+  function trackView(view) {
+    if (trail[at] === view) return;
+    trail.length = at + 1;
+    trail.push(view);
+    if (trail.length > 50) trail.shift();
+    at = trail.length - 1;
+  }
+
+  function step(by) {
+    const next = at + by;
+    if (next < 0 || next >= trail.length) return;
+    at = next;
+    GM.actions.setNav(trail[at]);
+  }
+
+  // ---- sidebar --------------------------------------------------------------
+
+  function badgeCounts(state) {
+    return {
+      unread: state.socials.filter(s => s.unread).length,
+      inbox: (state.inbox || []).filter(s => s.unread).length,
+      promises: state.promises.filter(p => p.status === 'Active').length,
+      concerns: (state.concerns || []).filter(c => c.status === 'open').length
+    };
   }
 
   function renderSidebar() {
     const { NAV_ITEMS } = GM.data;
     const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    trackView(state.ui.view);
 
-    const seasonLabel = document.getElementById('sidebar-season-label');
-    if (seasonLabel) {
-      seasonLabel.textContent = `Season ${state.season} • Day ${state.dayOfYear}`;
+    const club = document.getElementById('sidebar-club');
+    if (club) {
+      club.innerHTML = `
+        <span class="club-ghost" aria-hidden="true">${team.short}</span>
+        <button class="club-mark" onclick="GM.actions.openTeamPage('${team.id}')" aria-label="Open ${team.name}">${team.short}</button>
+        <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">Season ${state.season}, day ${state.dayOfYear}</span></div>
+        <select class="club-pick" aria-label="Your club" onchange="GM.actions.setUserTeam(this.value)">
+          ${state.teams.map(t => `<option value="${t.id}" ${t.id === team.id ? 'selected' : ''}>${t.name} (${t.w}-${t.l})</option>`).join('')}
+        </select>
+      `;
     }
-
-    const unreadCount = state.socials.filter(s => s.unread).length;
-    const unreadInbox = (state.inbox || []).filter(s => s.unread).length;
-    const activePromises = state.promises.filter(p => p.status === 'Active').length;
 
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
-
-    const openConcerns = (state.concerns || []).filter(c => c.status === 'open').length;
-    navEl.innerHTML = NAV_ITEMS.map((item, i) => {
+    const counts = badgeCounts(state);
+    navEl.innerHTML = NAV_ITEMS.map(item => {
       const active = state.ui.view === item.id;
-      let badgeHtml = '';
-      if (item.badge === 'unread' && unreadCount > 0) {
-        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">${unreadCount}</span>`;
-      }
-      if (item.badge === 'inbox' && unreadInbox > 0) {
-        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">${unreadInbox}</span>`;
-      }
-      if (item.badge === 'promises' && activePromises > 0) {
-        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">${activePromises}</span>`;
-      }
-      if (item.badge === 'concerns' && openConcerns > 0) {
-        badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-rose-400 text-slate-950 text-[10px] font-extrabold">${openConcerns}</span>`;
-      }
-      const heading = i === 0 || NAV_ITEMS[i - 1].group !== item.group
-        ? `<div class="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider font-bold text-slate-500">${item.group}</div>`
-        : '';
-      return `
-        ${heading}<button onclick="GM.actions.setNav('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-300 hover:bg-obs-card border border-transparent'}">
-          <span class="flex items-center gap-2.5">${item.icon}<span>${item.label}</span></span>
-          ${badgeHtml}
-        </button>
-      `;
+      const count = counts[item.badge] || 0;
+      return `<button onclick="GM.actions.setNav('${item.id}')" class="nav-item ${active ? 'on' : ''}" ${active ? 'aria-current="page"' : ''}>${item.icon}<span>${item.label}</span>${count ? `<em>${count}</em>` : ''}</button>`;
     }).join('');
+  }
+
+  // ---- top bar --------------------------------------------------------------
+
+  function nextGame(state) {
+    const next = GM.sim.nextUserMatch ? GM.sim.nextUserMatch(state) : null;
+    if (!next || !next.homeId) return '';
+    const home = next.homeId === state.userTeamId;
+    return `<button class="next-game" onclick="GM.actions.setNav('calendar')"><small>Next game</small><span>${home ? 'vs' : 'at'} ${GM.core.getTeam(home ? next.awayId : next.homeId).name}</span></button>`;
   }
 
   function renderTopHeader() {
     const { PHASES, CBA } = GM.data;
-    const { getState, getUserTeam } = GM.core;
-    const state = getState();
-    const ut = getUserTeam();
+    const state = GM.core.getState();
     const header = document.getElementById('top-header');
     if (!header) return;
 
     header.innerHTML = `
-      <div class="flex items-center gap-3">
-        <button class="lg:hidden p-2 rounded-xl bg-obs-card border border-obs-border text-slate-200" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">☰</button>
-        <select onchange="GM.actions.setUserTeam(this.value)" class="px-3 py-1.5 rounded-xl bg-obs-card border border-obs-border text-xs font-bold text-white">
-          ${state.teams.map(t => `<option value="${t.id}" ${t.id === ut.id ? 'selected' : ''}>${t.name} (${t.w}-${t.l})</option>`).join('')}
-        </select>
-        <span class="hidden sm:inline text-xs text-slate-400">${PHASES[state.phaseIndex]} • Gm ${state.gamesPlayed}/${CBA.REG_GAMES}</span>
+      <button class="icon-btn menu-btn" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">${ARROW('M4 7h16M4 12h16M4 17h16')}</button>
+      <div class="history">
+        <button class="icon-btn" onclick="GM.ui.goBack()" ${at <= 0 ? 'disabled' : ''} aria-label="Back">${ARROW('m15 5-7 7 7 7')}</button>
+        <button class="icon-btn" onclick="GM.ui.goForward()" ${at >= trail.length - 1 ? 'disabled' : ''} aria-label="Forward">${ARROW('m9 5 7 7-7 7')}</button>
       </div>
-      <div class="flex items-center gap-2">
-        <button onclick="GM.actions.openMatch()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300">Coach Match</button>
-        <button onclick="GM.actions.openQuickSimModal()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-slate-200">Continue to...</button>
-        <button onclick="GM.actions.advanceDay()" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
-          ${state.phaseIndex === 6 ? 'Next Season →' : 'Next Day →'}
-        </button>
+      <div class="finder">
+        <input id="finder-input" type="search" autocomplete="off" placeholder="Find a player, club or screen" aria-label="Find a player, club or screen" oninput="GM.ui.find(this.value)" onkeydown="GM.ui.findKey(event)" onblur="GM.ui.findClose()" />
+        <div id="finder-results" class="finder-results hidden"></div>
+      </div>
+      <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>Game ${state.gamesPlayed} of ${CBA.REG_GAMES}</span></div>
+      ${nextGame(state)}
+      <div class="go">
+        <button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>
+        <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
+        <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? 'Next Season' : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
     `;
+  }
+
+  // ---- finder ---------------------------------------------------------------
+
+  function matches(query) {
+    const state = GM.core.getState();
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const hit = text => text.toLowerCase().includes(q);
+    const screens = GM.data.NAV_ITEMS.filter(n => hit(n.label)).map(n => ({ label: n.label, note: 'Screen', call: `GM.actions.setNav('${n.id}')` }));
+    const clubs = state.teams.filter(t => hit(t.name) || hit(t.short)).map(t => ({ label: t.name, note: `${t.w}-${t.l}`, call: `GM.actions.openTeamPage('${t.id}')` }));
+    const players = [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].filter(p => hit(p.name)).map(p => ({
+      label: p.name,
+      note: `${p.pos}, ${p.teamId ? GM.core.getTeam(p.teamId).short : p.league === 'FA' ? 'free agent' : p.league === 'DRAFT' ? 'draft prospect' : p.league}`,
+      call: `GM.actions.openPlayerModal('${p.id}')`
+    }));
+    return [...screens, ...clubs, ...players].slice(0, 9);
+  }
+
+  function find(query) {
+    const box = document.getElementById('finder-results');
+    if (!box) return;
+    const found = matches(query);
+    box.classList.toggle('hidden', query.trim().length < 2);
+    // mousedown runs before the field loses focus and closes the list.
+    box.innerHTML = found.map((f, i) => `<button class="${i ? '' : 'on'}" onmousedown="event.preventDefault(); GM.ui.findClose(true); ${f.call}"><span>${GM.core.escapeHtml(f.label)}</span><small>${f.note}</small></button>`).join('') || '<p class="empty">Nothing matches that.</p>';
+  }
+
+  function findKey(event) {
+    const box = document.getElementById('finder-results');
+    const items = [...box.querySelectorAll('button')];
+    const now = items.findIndex(b => b.classList.contains('on'));
+    if (event.key === 'Escape') findClose(true);
+    if (!items.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = (now + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle('on', i === next));
+    }
+    if (event.key === 'Enter') items[Math.max(0, now)].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  }
+
+  function findClose(clear) {
+    const box = document.getElementById('finder-results');
+    const field = document.getElementById('finder-input');
+    if (box) box.classList.add('hidden');
+    if (clear && field) {
+      field.value = '';
+      field.blur();
+    }
+  }
+
+  // ---- game menu ------------------------------------------------------------
+
+  const FONTS = [['barlow', 'Barlow'], ['inter', 'Inter'], ['lexend', 'Lexend']];
+
+  function openGameMenu() {
+    const font = GM.core.getState().ui.font;
+    GM.ui.showModal(`
+      ${GM.ui.modalHead('Game menu')}
+      ${GM.ui.card('Text font', GM.ui.tabBar(font, FONTS, id => `GM.actions.setFontPref('${id}'); GM.ui.openGameMenu()`))}
+      ${GM.ui.card('Career', `<p class="text-sm text-slate-300">Starting over erases your current save.</p>${GM.ui.button('New Career', 'GM.actions.resetCareerConfirm()', 'danger')}`)}
+    `);
   }
 
   Object.assign(GM.ui, {
     toggleSidebar,
     renderSidebar,
-    renderTopHeader
+    renderTopHeader,
+    goBack: () => step(-1),
+    goForward: () => step(1),
+    find,
+    findKey,
+    findClose,
+    openGameMenu
   });
 })(window.GM = window.GM || {});

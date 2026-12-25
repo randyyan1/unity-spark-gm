@@ -11,6 +11,11 @@
     backdrop.classList.remove('hidden');
   }
 
+  /** Title strip every pop-up opens with. */
+  function modalHead(title, note = '') {
+    return `<header class="modal-head"><div><h3>${title}</h3>${note ? `<p>${note}</p>` : ''}</div><button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button></header>`;
+  }
+
   function closeModal() {
     const backdrop = document.getElementById('generic-modal-backdrop');
     if (backdrop) backdrop.classList.add('hidden');
@@ -163,6 +168,7 @@
 
   Object.assign(GM.ui, {
     showModal,
+    modalHead,
     closeModal,
     handleModalBackdropClick,
     openTeamPage,

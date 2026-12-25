@@ -8,6 +8,8 @@ const FONTS_OUT_DIR = path.join(ROOT, 'styles', 'fonts');
 const FONTS_CSS_OUT = path.join(ROOT, 'styles', 'fonts.css');
 
 const PACKAGES = [
+  { name: '@fontsource/barlow', weights: [400, 500, 600, 700] },
+  { name: '@fontsource/barlow-condensed', weights: [500, 600, 700, 800, '600-italic', '700-italic', '800-italic'] },
   { name: '@fontsource/inter', weights: [400, 500, 600, 700, 800] },
   { name: '@fontsource/lexend', weights: [400, 500, 600, 700, 800] }
 ];

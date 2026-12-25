@@ -1,0 +1,12 @@
+/* The coached match in the app's look. Loaded after match.css, which owns layout and behaviour. */
+#match-view {
+  --bg: #08080a;
+  --panel: color-mix(in oklab, var(--club) 12%, rgba(14, 14, 18, 0.93));
+  --card: var(--raised);
+  --line: #3a3a42;
+  --text: #f4f4f2;
+  --dim: #b4b4b6;
+  --go: var(--accent);
+  font-family: 'Barlow', system-ui, sans-serif;
+  font-size: 13.5px;
+}

@@ -5,7 +5,13 @@
 
   function renderAll() {
     const state = GM.core.getState();
-    document.body.classList.toggle('font-lexend', state.ui.font === 'lexend');
+    if (!state.ui.look) {
+      // Careers saved before the redesign all carry the old default font.
+      state.ui.look = 1;
+      state.ui.font = 'barlow';
+    }
+    document.body.dataset.font = state.ui.font;
+    GM.ui.applyTheme();
 
     GM.ui.renderSidebar();
     GM.ui.renderTopHeader();
@@ -14,6 +20,9 @@
     if (!main) return;
 
     const viewFn = GM.views[state.ui.view] || GM.views.home;
+    const moved = main.dataset.view !== state.ui.view;
+    const top = main.scrollTop;
+    main.dataset.view = state.ui.view;
     main.innerHTML = viewFn ? viewFn() : '';
 
     if (state.job?.status === 'fired') {
@@ -29,6 +38,8 @@
         </div>
       ` + main.innerHTML;
     }
+    GM.ui.restoreSorts(main);
+    main.scrollTop = moved ? 0 : top;
   }
 
   GM.ui.renderAll = renderAll;
