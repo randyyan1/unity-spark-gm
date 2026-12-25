@@ -34,12 +34,12 @@
     const roster = GM.core.getTeamPlayers(team.id);
     const injured = roster.filter(p => p.injury);
     return `
-      ${card('Weekly Training & Coachable 2K Badges', table(['Rating', 'Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training rating', 'Season gains'], roster.map(p => [
+      ${card('Weekly Training & Badges', table(['Rating', 'Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training rating', 'Season gains'], roster.map(p => [
         ovr(p.overall),
         playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'G League'}`),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
         select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
-        `<div class="badge-strip" data-sort="${(p.badges || []).reduce((n, b) => n + b.tier, 0)}">${(p.badges || []).map(GM.ui.badge).join('') || '<span class="text-slate-400">None</span>'}</div>`,
+        `<div data-sort="${p.badges.reduce((n, b) => n + b.tier, 0)}">${GM.ui.badgeStrip(p, true)}</div>`,
         `<span data-sort="${p.badgeTokens || 0}">${button(`Upgrade (${p.badgeTokens || 0})`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0))}</span>`,
         `<b class="${p.trainRating >= 7 ? 'text-emerald-300' : p.trainRating < 6 ? 'text-rose-300' : ''}">${(p.trainRating || 6.6).toFixed(1)}</b>`,
         `<span data-sort="${p.seasonGain || 0}">${p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : '<span class="text-slate-400">None</span>'}</span>`
@@ -74,7 +74,7 @@
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const tab = state.ui.trainTab || 'players';
-    const body = tab === 'schedule' ? scheduleTab(state, team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : playersTab(team);
-    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training & Badges'], ['schedule', 'Weekly Schedule'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), body);
+    const body = tab === 'badges' ? GM.tabs.badges(team) : tab === 'schedule' ? scheduleTab(state, team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : playersTab(team);
+    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training'], ['badges', 'Badges'], ['schedule', 'Weekly Schedule'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), body);
   };
 })(window.GM = window.GM || {});

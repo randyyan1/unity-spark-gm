@@ -59,7 +59,7 @@
     const streak = takeover.active ? takeover.boost : (p.coldStreak || 0) >= 3 ? -1.1 : 0;
     const weight = Math.max(8, minutes || p.targetMpg || 18);
     return {
-      rating: ((p.overall || 70) + formAdj + moraleAdj + streak) * (0.8 + 0.2 * fit),
+      rating: ((p.overall || 70) + formAdj + moraleAdj + streak + GM.core.badgeImpact(p)) * (0.8 + 0.2 * fit),
       weight
     };
   }

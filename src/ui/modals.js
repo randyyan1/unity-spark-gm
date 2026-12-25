@@ -71,9 +71,9 @@
   function openQuickSimModal() {
     const { card, button } = GM.ui;
     showModal(`
-      ${modalHead('Day-by-Day Clock', 'Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.')}
+      ${modalHead('Continue to...', 'Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.')}
       <div class="tools">
-        ${button('Coach Next Match', 'GM.actions.closeModal(); GM.actions.openMatch()', 'primary btn-big')}
+        ${GM.sim.nextUserMatch(GM.core.getState()) ? button('Coach Next Match', 'GM.actions.closeModal(); GM.actions.openMatch()', 'primary btn-big') : ''}
         ${button('Advance 1 Day', 'GM.actions.closeModal(); GM.actions.advanceDay()', 'plain btn-big')}
       </div>
       <div class="split">

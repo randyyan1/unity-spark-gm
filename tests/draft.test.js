@@ -50,6 +50,7 @@ test('scouting finds hidden gems the media missed', () => {
   let gems = 0;
   let real = 0;
   for (let i = 0; i < 40; i++) {
+    state.year += 1; // each year has its own class strength
     state.draftClass = GM.draftClass.buildClass(state);
     state.draftClass.filter(p => p.draft.rank > 16).forEach(p => {
       p.scoutKnowledge = 100;

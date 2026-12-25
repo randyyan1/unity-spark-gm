@@ -153,7 +153,6 @@
       trade: { partnerId: partner.id, outIds: [], inIds: [] },
       ui: {
         view: 'home',
-        homeSub: 'overview',
         compTab: 'nba',
         squadTab: 'nba',
         socialFilter: 'all',

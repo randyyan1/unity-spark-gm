@@ -85,19 +85,10 @@
     const { chipGLeague, chipPromise, card, row, tag, button, meter, statBand, empty } = GM.ui;
 
     const state = getState();
-    const sub = state.ui.homeSub || 'overview';
     const ut = getUserTeam();
     const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
     const press = state.press && state.press.pending;
-    const tools = `
-      ${button(press ? 'Press Room (media waiting)' : 'Press Room', 'GM.actions.openPressConference()', press ? 'primary' : 'plain')}
-      ${GM.ui.tabBar(sub, [['overview', 'Overview'], ['mail', 'Mail'], ['socials', 'Socials']], id => `GM.actions.setHomeSub('${id}')`)}`;
-    const head = body => GM.ui.page(`${ut.name} Front Office`, `${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, body);
-
-    if (sub === 'mail' || sub === 'socials') {
-      state.ui.socialFilter = sub === 'mail' ? 'mail' : 'fan';
-      return head(GM.ui.socialFeed(state));
-    }
+    const tools = button(press ? 'Press Room (media waiting)' : 'Press Room', 'GM.actions.openPressConference()', press ? 'primary' : 'plain');
 
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
@@ -105,7 +96,7 @@
     const cash = ut.finances?.cash;
     const objectives = state.board?.objectives || [];
 
-    return head(`
+    return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
       <div class="split wide-left">${matchup(state, ut)}${news(state)}</div>
       ${statBand([
         [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Effective overall (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus} from chemistry)`],

@@ -137,7 +137,7 @@
         const plus = GM.sim.assetNames(state, o.give.filter(id => id !== p.id));
         return [crest(o.teamId), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), `$${p.salary}M`, Math.round(o.value), accept(o)];
       }), 'Nobody has a player who fits your wage budget for this one.'))}
-      <div class="modal-foot confirm">
+      <div class="modal-foot">
         ${button('Keep the pick', 'GM.actions.closeModal()')}
         ${button('Build your own deal', `GM.actions.buildPickDeal('${pickId}')`)}
       </div>

@@ -64,6 +64,6 @@
       duties: () => dutiesTab(state, team)
     };
     const tab = bodies[state.ui.staffTab] ? state.ui.staffTab : 'staff';
-    return GM.ui.page(`Staff & Chemistry (${chem.chemistry}%)`, '', GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
+    return GM.ui.page('Staff & Chemistry', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
   };
 })(window.GM = window.GM || {});

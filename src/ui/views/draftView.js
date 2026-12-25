@@ -90,7 +90,7 @@
           <p>${preview.scout} rates ${preview.standout.name} highest and sees the most depth at ${preview.deep}. You know ${plural(full, 'prospect')} well out of ${ours.length}. Your scouts can't watch everyone, so choose who is worth the time.</p>
           <p>The rating is what a prospect can do now. The ceiling is a guess, and it stays a guess after draft night. Late picks do become starters.</p>
         </div>
-        <div class="class-cards">${ours.slice(0, 5).map((p, i) => prospectCard(p, seen.get(p.id), `Our No. ${i + 1}, media ${p.draft.rank}`)).join('')}</div>
+        <div class="class-cards">${ours.slice(0, 5).map((p, i) => prospectCard(p, seen.get(p.id), `Media No. ${p.draft.rank}`)).join('')}</div>
       </section>
       ${card('Big board', table(['Us', 'Media', 'Prospect', 'Age', 'Rating', 'Ceiling', 'Scouted', 'Our view', 'My board'], list.map(p => {
         const s = seen.get(p.id);

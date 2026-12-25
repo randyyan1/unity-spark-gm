@@ -62,10 +62,14 @@
     const [primary, secondary] = GM.data.TEAM_COLORS[teamId] || FALLBACK;
     const accent = toHsl(secondary)[1] > 0.6 && secondary !== primary ? readable(secondary) : readable(primary);
     const field = contrast(primary, '#ffffff') < 4.5 ? mix(primary, '#000000', 0.28) : primary;
+    const [h, s, l] = toHsl(field);
     cache[teamId] = {
       primary: field,
       secondary,
       deep: mix(field, '#000000', 0.55),
+      // Neighbours on the colour wheel, for the gradients.
+      warm: fromHsl((h + 34) % 360, s * 0.86, Math.min(0.42, l * 1.12)),
+      cool: fromHsl((h + 326) % 360, s * 0.9, Math.min(0.36, l * 0.95)),
       accent,
       ink: contrast(accent, '#0d0d10') > contrast(accent, '#ffffff') ? '#0d0d10' : '#ffffff'
     };
@@ -75,7 +79,7 @@
   /** Inline custom properties that put one element in another club's colours. */
   function clubVars(teamId) {
     const c = clubColors(teamId);
-    return `--club:${c.primary};--club-2:${c.secondary};--club-deep:${c.deep};--accent:${c.accent};--accent-ink:${c.ink}`;
+    return `--club:${c.primary};--club-2:${c.secondary};--club-deep:${c.deep};--hue-a:${c.warm};--hue-b:${c.cool};--accent:${c.accent};--accent-ink:${c.ink}`;
   }
 
   /** The whole interface wears the user's club. */

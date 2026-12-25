@@ -18,7 +18,13 @@
   const trail = [];
   let at = -1;
 
+  // The screen last open in each side menu group, so the menu brings you back to it.
+  const lastIn = {};
+
+  const groupOf = view => GM.data.NAV_GROUPS.find(g => g.screens.includes(view)) || GM.data.NAV_GROUPS[0];
+
   function trackView(view) {
+    lastIn[groupOf(view).id] = view;
     if (trail[at] === view) return;
     trail.length = at + 1;
     trail.push(view);
@@ -33,10 +39,18 @@
     GM.actions.setNav(trail[at]);
   }
 
+  /** Opens a side menu group where you left it. Choosing the group you are in goes to its first screen. */
+  function openGroup(id) {
+    const group = GM.data.NAV_GROUPS.find(g => g.id === id);
+    const here = group.screens.includes(GM.core.getState().ui.view);
+    GM.actions.setNav(here ? group.screens[0] : lastIn[id] || group.screens[0]);
+  }
+
   // ---- sidebar --------------------------------------------------------------
 
   function badgeCounts(state) {
     return {
+      draft: state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : 0,
       unread: state.socials.filter(s => s.unread).length,
       inbox: (state.inbox || []).filter(s => s.unread).length,
       promises: state.promises.filter(p => p.status === 'Active').length,
@@ -44,8 +58,27 @@
     };
   }
 
+  const count = value => (value ? `<em class="count">${value}</em>` : '');
+
+  /** One mark for a whole group: a word such as "Open" wins over the number of things waiting. */
+  function groupCount(group, counts) {
+    const values = GM.data.NAV_ITEMS.filter(n => n.badge && group.screens.includes(n.id)).map(n => counts[n.badge] || 0);
+    return values.find(v => typeof v === 'string') || values.reduce((s, v) => s + v, 0);
+  }
+
+  /** The page title. Where a group has several screens, the others sit beside it. */
+  function screenSwitch(title) {
+    const state = GM.core.getState();
+    const group = groupOf(state.ui.view);
+    if (group.screens.length < 2) return `<h2>${title}</h2>`;
+    const counts = badgeCounts(state);
+    return `<nav class="screens" aria-label="${group.label} screens">${group.screens.map(id => {
+      const item = GM.data.NAV_ITEMS.find(n => n.id === id);
+      return id === state.ui.view ? `<h2>${item.label}</h2>` : `<button onclick="GM.actions.setNav('${id}')">${item.label}${count(counts[item.badge])}</button>`;
+    }).join('')}</nav>`;
+  }
+
   function renderSidebar() {
-    const { NAV_ITEMS } = GM.data;
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     trackView(state.ui.view);
@@ -56,27 +89,22 @@
         <span class="club-ghost" aria-hidden="true">${team.short}</span>
         <button class="club-mark" onclick="GM.actions.openTeamPage('${team.id}')" aria-label="Open ${team.name}">${team.short}</button>
         <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">Season ${state.season}, day ${state.dayOfYear}</span></div>
-        <select class="club-pick" aria-label="Your club" onchange="GM.actions.setUserTeam(this.value)">
-          ${state.teams.map(t => (t.id === team.id ? `<option value="${t.id}" selected>${t.name}</option>` : `<option value="${t.id}">${t.name} (${t.w}-${t.l})</option>`)).join('')}
-        </select>
+        <button class="club-pick" onclick="GM.ui.openClubPicker()" aria-label="${team.name}, change club">${team.name}${ARROW('m8 10 4 4 4-4')}</button>
       `;
     }
 
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
     const counts = badgeCounts(state);
-    navEl.innerHTML = NAV_ITEMS.map(item => {
-      const active = state.ui.view === item.id;
-      const count = item.badge === 'draft' ? (state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : '') : counts[item.badge] || 0;
-      return `<button onclick="GM.actions.setNav('${item.id}')" class="nav-item ${active ? 'on' : ''}" ${active ? 'aria-current="page"' : ''}>${item.icon}<span>${item.label}</span>${count ? `<em>${count}</em>` : ''}</button>`;
-    }).join('');
+    const here = groupOf(state.ui.view);
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => `
+      <button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
 
-  function nextGame(state) {
-    const next = GM.sim.nextUserMatch ? GM.sim.nextUserMatch(state) : null;
-    if (!next || !next.homeId) return '';
+  function nextGame(state, next) {
+    if (!next) return '';
     const home = next.homeId === state.userTeamId;
     return `<button class="next-game" onclick="GM.actions.setNav('calendar')"><small>Next game</small><span>${home ? 'vs' : 'at'} ${GM.core.getTeam(home ? next.awayId : next.homeId).name}</span></button>`;
   }
@@ -86,6 +114,10 @@
     const state = GM.core.getState();
     const header = document.getElementById('top-header');
     if (!header) return;
+    const next = GM.sim.nextUserMatch(state);
+    const games = state.phaseIndex === 6 ? `Season ${state.season} is over`
+      : state.phaseIndex === 5 && state.playoffs ? (next ? next.label : state.playoffs.name)
+        : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 
     header.innerHTML = `
       <button class="icon-btn menu-btn" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">${ARROW('M4 7h16M4 12h16M4 17h16')}</button>
@@ -97,10 +129,10 @@
         <input id="finder-input" type="search" autocomplete="off" placeholder="Find a player, club or screen" aria-label="Find a player, club or screen" oninput="GM.ui.find(this.value)" onkeydown="GM.ui.findKey(event)" onblur="GM.ui.findClose()" />
         <div id="finder-results" class="finder-results hidden"></div>
       </div>
-      <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>Game ${state.gamesPlayed} of ${CBA.REG_GAMES}</span></div>
-      ${nextGame(state)}
+      <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>${games}</span></div>
+      ${nextGame(state, next)}
       <div class="go">
-        <button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>
+        ${next ? '<button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>' : ''}
         <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
         <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
@@ -159,7 +191,7 @@
 
   // ---- game menu ------------------------------------------------------------
 
-  const FONTS = [['barlow', 'Barlow'], ['inter', 'Inter'], ['lexend', 'Lexend']];
+  const FONTS = [['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
 
   function openGameMenu() {
     const font = GM.core.getState().ui.font;
@@ -170,9 +202,24 @@
     `);
   }
 
+  /** Choosing a club here is the confirmation, so a stray click on the side menu never changes your job. */
+  function openClubPicker() {
+    const state = GM.core.getState();
+    GM.ui.showModal(`
+      ${GM.ui.modalHead('Choose your club', 'You take over the club you pick straight away, with its squad, money and results so far.')}
+      <div class="clubs">${state.teams.map(t => `
+        <button class="club-tile" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.closeModal(); GM.actions.setUserTeam('${t.id}')" ${t.id === state.userTeamId ? 'disabled' : ''}>
+          <b>${t.short}</b><span>${t.name}</span><small>${t.id === state.userTeamId ? 'Your club now' : `${t.w}-${t.l}`}</small>
+        </button>`).join('')}</div>
+    `);
+  }
+
   Object.assign(GM.ui, {
+    openClubPicker,
     toggleSidebar,
     renderSidebar,
+    openGroup,
+    screenSwitch,
     renderTopHeader,
     goBack: () => step(-1),
     goForward: () => step(1),

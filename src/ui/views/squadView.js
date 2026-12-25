@@ -32,10 +32,11 @@
       const s = GM.sim.perGame(p);
       const note = p.injury ? `<em class="bad">Out ${p.injury.daysLeft} days</em>`
         : p.tradeListed ? '<em class="warn">Trade block</em>'
-          : GM.core.takeoverOf(p).active ? '<em class="hot">Takeover</em>' : '';
+          : '';
+      const heat = GM.core.takeoverOf(p);
       return [
         ovr(p.overall),
-        `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button><small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
+        `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${heat.active ? `<svg class="flame" viewBox="0 0 20 24" role="img" aria-label="Takeover"><title>Takeover: ${heat.name}</title><path d="M11 1 C18 8 20 12 18 17 C16 22.500 5 23 2 17 C.4 13 3 10 5 8 C5.500 11 8 11.500 8.500 9 C9 6 8 4 11 1 Z"/></svg>` : ''}<small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
         p.pos,
         Math.floor(p.age),
         `<span data-sort="${p.heightCm}" class="nowrap">${GM.core.formatHeight(p.heightCm).split(' (')[0]}</span>`,

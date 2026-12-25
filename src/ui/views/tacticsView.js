@@ -60,8 +60,8 @@
   }
 
   function planTab(state, team) {
-    const { OFFENSE_SETS, DEF_SHELLS, BADGE_CATALOG, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
-    const { card, field, select, meter, tabBar, table, ovr, attr, playerCell, badge } = GM.ui;
+    const { OFFENSE_SETS, DEF_SHELLS, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
+    const { card, field, select, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
     const { formatHeight } = GM.core;
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const starters = startersOf(team);
@@ -107,9 +107,9 @@
               `<div class="minutes" data-sort="${minutes}"><input type="range" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" oninput="this.nextElementSibling.value = this.value" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /><input type="number" class="control" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /></div>`
             ];
           }))}`, `<b class="${total === 240 ? 'text-emerald-300' : 'text-amber-300'}">${total} of 240 minutes</b>`)}
-        ${card('2K Badge Coachability Rules', `
-          <p class="empty">Badges unlock and upgrade from attribute thresholds, height, and Badge Tokens earned in training and games.</p>
-          <div class="badges one">${BADGE_CATALOG.map(b => `<div class="badge-rule">${badge({ id: b.id, tier: 3 }).replace(/<small>.*?<\/small>/, `<small>${b.cat}, rated ${b.minAttr}+</small>`)}<span>${b.minHeightCm ? `${formatHeight(b.minHeightCm)} or taller` : b.maxHeightCm < 999 ? `${formatHeight(b.maxHeightCm)} or shorter` : 'Any height'}</span></div>`).join('')}</div>`)}
+        ${card('Badges in this rotation', `
+          <p class="note">Badges change how each player plays. Train them in Training, under Badges.</p>
+          ${table(['Player', 'Badges'], rotation.filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8).map(r => roster.find(p => p.id === r.playerId)).filter(Boolean).map(p => [playerCell(p), GM.ui.badgeStrip(p, true)]))}`, '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>')}
       </div>
     `;
   }
