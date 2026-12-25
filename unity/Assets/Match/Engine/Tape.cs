@@ -22,7 +22,8 @@ namespace Bm.Match
         public BallState Ball;
         public int Holder = -1, Target = -1, Rejected = -1, Rejector = -1;
         public bool Dribbling, Dead;
-        public string Highlight = "";
+        public string Moment = "";
+        public int Moments;
         public Agent Hero;
     }
 
@@ -71,7 +72,8 @@ namespace Bm.Match
             f.BallZ = sim.Ball.Z;
             f.Dribbling = sim.Dribbling;
             f.Dead = sim.Phase != Phase.Live;
-            f.Highlight = sim.Highlight;
+            f.Moment = sim.Moment;
+            f.Moments = sim.Moments;
             f.Hero = sim.LastShooter;
             frames.Add(f);
         }
