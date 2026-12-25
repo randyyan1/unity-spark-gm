@@ -278,10 +278,18 @@
         });
       }
       if (GM.sim.reviewBoard) {
+        const userHome = homeId === state.userTeamId;
         GM.sim.reviewBoard(state, {
-          won: homeId === state.userTeamId ? hScore > aScore : aScore > hScore,
+          won: userHome ? hScore > aScore : aScore > hScore,
           hScore,
-          aScore
+          aScore,
+          // What the press room needs to ask about this game, not a template.
+          userHome,
+          oppId: userHome ? awayId : homeId,
+          isPlayoff,
+          coached: !!live,
+          lines: userHome ? hLines : aLines,
+          oppLines: userHome ? aLines : hLines
         });
       }
     }

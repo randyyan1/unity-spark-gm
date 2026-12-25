@@ -75,8 +75,8 @@
     cold_player: {
       family: 'star_slump',
       q: {
-        soft: ['{player} went {fg} from the field. Is something bothering them?'],
-        sharp: ['{player} went {fg} tonight and is in a cold run. Is the starting spot safe?']
+        soft: ['{player} finished with {fg}. Is something bothering them?'],
+        sharp: ['{player} finished with {fg} tonight. Is the starting spot safe?']
       },
       a: {
         confident: 'I would not swap {player} for anyone. The shots will fall.',
@@ -230,7 +230,7 @@
       }
     },
     p_bad_night: {
-      q: ['{player}, {fg} from the field. What happened?', '{player}, you looked frustrated out there. Fair?'],
+      q: ['{player}, you finished with {fg}. What happened?', '{player}, you looked frustrated out there. Fair?'],
       a: {
         confident: ['Next game I hit those. Shooters shoot.', 'I am not worried. I will be fine.'],
         calm: ['Some nights it does not fall. I will get my work in tomorrow.', 'Just one of those games. I will watch the film.'],
