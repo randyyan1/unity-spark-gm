@@ -32,3 +32,4 @@ jobs:
           dotnet-version: 8.0.x
       - run: node scripts/export-match-specs.js specs.json
       - run: dotnet run -c Release --project unity/EngineTests -- specs.json check 80
+      - run: dotnet run -c Release --project unity/ShowTests

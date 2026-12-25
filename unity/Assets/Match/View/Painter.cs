@@ -31,8 +31,8 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[69];
         readonly Vector4[] matrix = new Vector4[69];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, deck, paint, sign, label, ink, card;
-        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, deckMesh, ballMesh, boardMesh;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, sign, label, ink, card;
+        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         Mesh netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
@@ -56,7 +56,7 @@ namespace Bm.Match.View
             hair = Make("Hair", 2010);
             set = Make("Set", 2020);
             crowd = Make("Crowd", 2030);
-            deck = Make("Deck", 2031);
+            towel = Make("Towel", 2031);
             card = Make("Card", 2035);
             ink = Make("Sign", 2955);
             floor = Make("Floor", 2900);
@@ -75,11 +75,8 @@ namespace Bm.Match.View
             ink.SetVector(signMode, new Vector4(1, 1, 1, 0));
             sign.SetVector(signMode, new Vector4(1.1f, 0, 1, 0));
             label.SetVector(signMode, new Vector4(1, 0, 1, 0));
-            foreach (var m in new[] { crowd, deck })
-            {
-                m.SetTexture("_CrowdTex", Picture("crowd"));
-                m.SetTexture("_CrowdMask", Picture("crowd_mask"));
-            }
+            crowd.SetTexture("_CrowdTex", Picture("crowd"));
+            crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
@@ -94,7 +91,10 @@ namespace Bm.Match.View
             courtMesh = Keep(Convert.Fill(null, a.Court));
             paintMesh = Keep(Convert.Fill(null, a.Paint));
             crowdMesh = Keep(Convert.Crowd(a.Fans));
-            deckMesh = Keep(Convert.Decks(a.Decks));
+            towelMesh = Keep(Convert.Towels(a.Fans));
+            bannerMesh = Keep(Convert.Fill(null, a.Banners));
+            Shader.SetGlobalVector("_BmGiveaway", Convert.V4(show.Crowd.Shirt));
+            Shader.SetGlobalVector("_BmTowel", Convert.V4(show.Crowd.Towel));
             ballMesh = Keep(Ball());
             scratch.Clear();
             scratch.Box(N.Vector3.Zero, new N.Vector3(0.24f, 0.012f, 0.34f), new N.Vector3(0.75f, 0.52f, 0.3f), 0.35f);
@@ -255,7 +255,11 @@ namespace Bm.Match.View
             var gap = show.Stands.Gap;
             Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
             Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
-            Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
+            var mood = show.Crowd.Now;
+            Shader.SetGlobalVector("_BmHouse", new Vector4(mood.Lights, -show.Fade * 0.92f, show.Excitement, show.Clock));
+            Shader.SetGlobalVector("_BmCrowd", new Vector4(mood.Stand, mood.Towels, mood.Spin, show.Crowd.Uniform));
+            Shader.SetGlobalVector("_BmCrowd2", new Vector4(mood.Empty, mood.Phones, mood.Chant, mood.Spots));
+            Shader.SetGlobalVector("_BmCrowd3", new Vector4(mood.Distract, mood.Boo, 0, 0));
 
             tailored = false;
             GeometryUtility.CalculateFrustumPlanes(camera, sight);
@@ -273,10 +277,14 @@ namespace Bm.Match.View
             Draw(setMesh, set);
             if (!Overhead) Draw(rigMesh, set);
             Draw(crowdMesh, crowd, null, 0);
-            Draw(deckMesh, deck, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
-            if (Quality >= 1) Draw(deckMesh, deck, null, 1);
             Faces();
+            if (show.Crowd.Now.Towels > 0.01f || show.Crowd.Now.Distract != 0)
+            {
+                Draw(towelMesh, towel, null, 0);
+                if (Quality == 2) Draw(towelMesh, towel, null, 1);
+            }
+            if (!Overhead) Draw(bannerMesh, label);
             Draw(courtMesh, floor);
             Draw(paintMesh, paint);
             Draw(glassMesh, glass);

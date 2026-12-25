@@ -130,9 +130,12 @@
     };
   }
 
-  function createSpec({ homeId, awayId, userTeamId, label = '', seed = null }) {
+  function createSpec(fixture) {
+    const { homeId, awayId, userTeamId, label = '', seed = null } = fixture;
     return {
       seed: seed == null ? Math.floor(Math.random() * 0x7fffffff) : seed,
+      // What kind of night it is, for the crowd: playoffs, opening night, a rivalry.
+      occasion: GM.match.occasionFor ? GM.match.occasionFor(fixture) : undefined,
       userSide: homeId === userTeamId ? 0 : awayId === userTeamId ? 1 : -1,
       autoSubs: true,
       label,

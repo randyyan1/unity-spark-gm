@@ -14,7 +14,7 @@ namespace Bm.Match
     /// </summary>
     public sealed class Intro
     {
-        sealed class Scene { public float Length; public Action Begin; public Action<float, float, List<Actor>, Eye> Play; }
+        sealed class Scene { public string Step; public float Length; public Action Begin; public Action<float, float, List<Actor>, Eye> Play; }
         sealed class Puff { public Vector3 At, Speed; public float Born, Size; }
 
         readonly Show show;
@@ -68,6 +68,7 @@ namespace Bm.Match
             chalk.Clear();
             Beam = 0;
             scenes[at].Begin();
+            show.Crowd.Pregame(scenes[at].Step);
             show.Dip();
         }
 
@@ -134,6 +135,7 @@ namespace Bm.Match
             var lines = new List<Actor>();
             scenes.Add(new Scene
             {
+                Step = "welcome",
                 Length = 7.5f,
                 Begin = () =>
                 {
@@ -160,7 +162,7 @@ namespace Bm.Match
                             lines.Add(a);
                         }
                     }
-                    Say("title", $"{away.Spec.name} at {home.Spec.name}", $"Attendance {show.Arena.Crowd:N0}", $"Good evening, and welcome to tonight's game. The {away.Spec.name} visit the {home.Spec.name}.");
+                    Say("title", $"{away.Spec.name} at {home.Spec.name}", $"Attendance {show.Arena.Fans.Count:N0}", $"Good evening, and welcome to tonight's game. The {away.Spec.name} visit the {home.Spec.name}.");
                 },
                 Play = (t, dt, into, eye) =>
                 {
@@ -180,6 +182,7 @@ namespace Bm.Match
             Vector3 flag = new Vector3(0, 6.6f, 9.2f);
             scenes.Add(new Scene
             {
+                Step = "anthem",
                 Length = 17,
                 Begin = () =>
                 {
@@ -293,6 +296,7 @@ namespace Bm.Match
             var five = away.Five.Select(show.ActorOf).ToList();
             scenes.Add(new Scene
             {
+                Step = "visitors",
                 Length = 5.2f,
                 Begin = () =>
                 {
@@ -335,6 +339,7 @@ namespace Bm.Match
             float length = 4.1f;
             scenes.Add(new Scene
             {
+                Step = "starter",
                 Length = length,
                 Begin = () =>
                 {
@@ -405,6 +410,7 @@ namespace Bm.Match
             const float leap = 0.9f;
             scenes.Add(new Scene
             {
+                Step = "starter",
                 Length = 7.6f,
                 Begin = () =>
                 {
@@ -470,6 +476,7 @@ namespace Bm.Match
             var ring = new List<Actor>();
             scenes.Add(new Scene
             {
+                Step = "tip",
                 Length = 5,
                 Begin = () =>
                 {
