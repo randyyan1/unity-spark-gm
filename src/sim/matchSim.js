@@ -176,7 +176,7 @@
   }
 
   function simGamePair(homeId, awayId, options = {}) {
-    const { isPlayoff = false, logPlay = false } = options;
+    const { isPlayoff = false, playIn = false, logPlay = false } = options;
     const { getTeam } = GM.core;
 
     const ht = getTeam(homeId);
@@ -200,11 +200,11 @@
     hScore = Math.max(80, hScore);
     aScore = Math.max(80, aScore);
 
-    return commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff, logPlay });
+    return commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff, playIn, logPlay });
   }
 
   /** Writes one finished game to standings, stats, condition, money, inbox and board. */
-  function commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff = false, logPlay = false, live = null }) {
+  function commitGame({ ht, at, hRot, aRot, hScore, aScore, isPlayoff = false, playIn = false, logPlay = false, live = null }) {
     const { getState } = GM.core;
     const homeId = ht.id;
     const awayId = at.id;
@@ -226,8 +226,11 @@
 
     const hLines = live ? GM.sim.liveBoxScore(hRot, hScore, live.box) : GM.sim.simBoxScore(hRot, hScore);
     const aLines = live ? GM.sim.liveBoxScore(aRot, aScore, live.box) : GM.sim.simBoxScore(aRot, aScore);
-    applyBoxScore(hRot.players, hLines, isPlayoff);
-    applyBoxScore(aRot.players, aLines, isPlayoff);
+    // The play-in belongs to neither the season nor the playoffs, so it counts towards no averages.
+    if (!playIn) {
+      applyBoxScore(hRot.players, hLines, isPlayoff);
+      applyBoxScore(aRot.players, aLines, isPlayoff);
+    }
 
     GM.core.gameTeaches(hRot);
     GM.core.gameTeaches(aRot);
@@ -289,7 +292,7 @@
   }
 
   /** Records a game the user coached. Minutes, points and morale come from what happened on the floor. */
-  function commitLiveGame(live, { isPlayoff = false } = {}) {
+  function commitLiveGame(live, { isPlayoff = false, playIn = false } = {}) {
     const { getTeam, findPlayerById, clamp } = GM.core;
     const rotationFor = teamId => {
       const players = Object.keys(live.box)
@@ -308,6 +311,7 @@
       hScore: live.hScore,
       aScore: live.aScore,
       isPlayoff,
+      playIn,
       live
     });
     Object.entries(live.moraleDelta || {}).forEach(([id, delta]) => {

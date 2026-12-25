@@ -20,6 +20,7 @@ function studyForgeExportPath() {
 }
 
 function registerBridgeIpc() {
+  ipcMain.on('bm-quit', () => app.quit());
   ipcMain.on('bm-unity-match-url', (event) => {
     // The smoke test plays a whole game in one go, which only the built-in engine can do.
     event.returnValue = isSmokeTest ? null : unityMatch.url();
@@ -171,7 +172,7 @@ function createWindow() {
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
               var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;
-              var fan = window.GM && GM.neural ? GM.neural.composeSocial('fan', { star: GM.core.getState().players[0] }) : '';
+              var fan = window.GM && GM.neural ? GM.neural.composeSocial(GM.core.getState()).body : '';
               var bridge = window.GM && GM.bridge ? GM.bridge.status() : null;
               if (window.GM && GM.actions) {
                 GM.actions.setNav('inbox');
@@ -179,7 +180,7 @@ function createWindow() {
                 GM.actions.setNav('tactics');
                 GM.actions.openPressConference();
                 GM.actions.closeModal();
-                GM.actions.advanceDay();
+                GM.actions.advanceDay.now();
               }
               var dayAfterAdvance = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var exportPayload = window.GM && GM.bridge ? GM.bridge.exportSignals() : null;
@@ -251,7 +252,8 @@ function createWindow() {
     mainWindow = null;
   });
 
-  win.loadFile(path.join(__dirname, '..', 'index.html'));
+  // The smoke test skips the load-up screen and the main menu.
+  win.loadFile(path.join(__dirname, '..', 'index.html'), isSmokeTest ? { hash: 'play' } : {});
 }
 
 unityMatch.registerScheme();

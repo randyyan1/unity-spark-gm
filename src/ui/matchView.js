@@ -596,7 +596,28 @@
       if (a.type === 'play') s.match.callPlay(a.play, a.playerId, false);
       s.snap.advice = s.snap.advice.filter(n => n !== note);
     },
-    skip(target) { skipTo(target); },
+    /** Coaching calls act at once, because the clock is running. Skipping a quarter gives it away, so it asks first. */
+    skip(target) {
+      if (target === 'end' || GM.ui.confirmLevel() !== 'all') return skipTo(target);
+      const running = s.stage === 'live' && !s.paused && !s.overlay;
+      if (running) commands.pause();
+      const atBreak = s.stage === 'break';
+      GM.ui.confirm({
+        title: atBreak ? 'Skip the next quarter?' : 'Skip the rest of this quarter?',
+        note: 'Your assistant coaches until the next break.',
+        yes: 'Skip it',
+        no: 'Keep coaching',
+        onYes: () => {
+          if (!s) return;
+          skipTo(target);
+          refresh();
+        },
+        onNo: () => {
+          if (s && running && s.paused) commands.pause();
+          if (s) refresh();
+        }
+      });
+    },
     leave() {
       if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();

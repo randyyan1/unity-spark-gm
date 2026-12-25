@@ -29,6 +29,7 @@
     GM.sim.runAiTrades(state);
     GM.sim.runMarketDay(state);
     GM.sim.runGrowthDay(state);
+    GM.sim.studyOwnPlayers(state);
     GM.sim.runDraftDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
   }
@@ -62,44 +63,73 @@
     week: { label: 'One week', done: (s, start) => s.dayOfYear - start.day >= 7 },
     month: { label: 'One month', done: (s, start) => s.dayOfYear - start.day >= 28 },
     deadline: { label: 'Trade deadline', done: s => s.gamesPlayed >= GM.sim.DEADLINE_GAME - 1 },
-    playoffs: { label: 'Playoffs', done: s => s.phaseIndex >= 5 },
+    playoffs: { label: 'Playoffs', done: s => s.phaseIndex >= 4 },
     offseason: { label: 'Offseason', done: s => s.phaseIndex === 6 }
   };
 
   /**
-   * Advances until the target. "Continue" stops when something needs you; a holiday hands every duty to staff.
+   * A run of days towards a target. "Continue" stops when something needs you; a holiday hands every duty to staff.
+   * Play it with `advanceStep` until `done` is set.
    */
-  function advanceUntil(target, holiday) {
+  function startAdvance(target, holiday) {
     const state = GM.core.getState();
     const stop = STOPS[target];
-    if (!stop) return { message: 'Unknown date.' };
-    const start = { day: state.dayOfYear, season: state.season };
-    const seen = new Set([...state.concerns.map(c => c.id), ...(state.tradeOffers || []).map(o => o.id)]);
-    let days = 0;
-    let reason = '';
-    state.onHoliday = !!holiday;
+    const run = { stop, holiday: !!holiday, start: { day: state.dayOfYear, season: state.season }, days: 0, reason: '' };
+    run.seen = new Set([...state.concerns.map(c => c.id), ...(state.tradeOffers || []).map(o => o.id)]);
+    run.done = !stop || stop.done(state, run.start) || state.phaseIndex === 6 || state.job?.status === 'fired';
+    return run;
+  }
+
+  /** What came up today that you should see before the next day starts. */
+  function whyStop(state, run) {
+    if (state.job?.status === 'fired') return 'The board dismissed you.';
+    if (run.holiday) return '';
+    if (state.concerns.some(c => c.status === 'open' && !run.seen.has(c.id))) return 'A player wants to talk.';
+    if ((state.tradeOffers || []).some(o => o.status === 'open' && !run.seen.has(o.id))) return 'A trade offer arrived.';
+    return '';
+  }
+
+  /** Plays the next day of a run. The holiday flag is only up during the day, so it is never left behind in a save. */
+  function advanceStep(run) {
+    const state = GM.core.getState();
+    state.onHoliday = run.holiday;
     try {
-      while (days < 130 && !stop.done(state, start) && state.phaseIndex !== 6) {
-        GM.sim.advanceDay();
-        days += 1;
-        if (state.job?.status === 'fired') {
-          reason = 'The board dismissed you.';
-          break;
-        }
-        if (holiday) continue;
-        const concern = state.concerns.find(c => c.status === 'open' && !seen.has(c.id));
-        const offer = (state.tradeOffers || []).find(o => o.status === 'open' && !seen.has(o.id));
-        if (concern) reason = 'A player wants to talk.';
-        else if (offer) reason = 'A trade offer arrived.';
-        if (reason) break;
-      }
+      GM.sim.advanceDay();
     } finally {
       state.onHoliday = false;
       GM.core.saveState();
     }
-    if (!days) return { message: 'Already there.' };
-    return { message: `${GM.core.plural(days, 'day')} played. ${reason || `Reached: ${stop.label.toLowerCase()}.`}` };
+    run.days += 1;
+    run.reason = whyStop(state, run);
+    run.done = !!run.reason || run.days >= 130 || state.phaseIndex === 6 || run.stop.done(state, run.start);
   }
 
-  Object.assign(GM.sim, { ensureSystems, runDailySystems, runSeasonEnd, runSeasonStart, STOPS, advanceUntil });
+  function advanceNote(run) {
+    if (!run.stop) return 'Unknown date.';
+    if (!run.days) return 'Already there.';
+    const reason = run.reason || (run.done ? `Reached: ${run.stop.label.toLowerCase()}.` : 'You stopped here.');
+    return `${GM.core.plural(run.days, 'day')} played. ${reason}`;
+  }
+
+  function advanceUntil(target, holiday) {
+    const run = startAdvance(target, holiday);
+    while (!run.done) advanceStep(run);
+    return { message: advanceNote(run) };
+  }
+
+  /** Roughly how many days a run takes, for the loading bar. */
+  function daysUntil(target) {
+    const state = GM.core.getState();
+    const left = game => Math.max(1, game - state.gamesPlayed);
+    const season = GM.data.CBA.REG_GAMES;
+    return {
+      week: 7,
+      month: 28,
+      deadline: left(GM.sim.DEADLINE_GAME - 1),
+      playoffs: left(season),
+      offseason: state.phaseIndex >= 4 ? 16 : left(season) + 20
+    }[target] || 28;
+  }
+
+  Object.assign(GM.sim, { ensureSystems, runDailySystems, runSeasonEnd, runSeasonStart, STOPS, startAdvance, advanceStep, advanceNote, advanceUntil, daysUntil });
 })(window.GM = window.GM || {});

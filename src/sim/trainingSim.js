@@ -54,7 +54,7 @@
     p.dev[bucket] = (p.dev[bucket] || 0) + amount;
     if (p.dev[bucket] < 1) return;
     p.dev[bucket] -= 1;
-    if (p.overall >= p.pa) return;
+    if (p.overall >= GM.potential.trainingCap(p)) return;
     p.buckets[bucket] = GM.core.clamp((p.buckets[bucket] || 70) + 1, 40, 99);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
     p.seasonGain = (p.seasonGain || 0) + 1;

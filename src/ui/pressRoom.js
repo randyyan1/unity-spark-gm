@@ -64,6 +64,9 @@
     renderQuestion();
   }
 
+  /** The full words of an answer to the question on screen. */
+  const pressAnswer = id => (conference && !conference.done ? conference.questions[conference.index].answers.find(a => a.id === id)?.text : '') || '';
+
   function answerPress(answerId) {
     if (!conference || conference.done) return;
     GM.interviews.answerQuestion(conference, answerId);
@@ -124,6 +127,7 @@
   Object.assign(GM.ui, {
     openPressConference: lobby,
     startPress,
+    pressAnswer,
     answerPress,
     delegatePress,
     skipPress,

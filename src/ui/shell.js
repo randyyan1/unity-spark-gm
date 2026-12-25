@@ -93,6 +93,12 @@
       `;
     }
 
+    const mine = document.getElementById('sidebar-coach');
+    if (mine) {
+      const me = GM.core.coachPerson(state);
+      mine.innerHTML = `${GM.ui.face(me)}<span><b>${me.name === 'You' ? 'Your coach' : GM.core.escapeHtml(me.name)}</b><small>${me.teamId ? 'Your coach' : 'Between jobs'}</small></span>`;
+    }
+
     const navEl = document.getElementById('nav-container');
     if (!navEl) return;
     const counts = badgeCounts(state);
@@ -116,7 +122,7 @@
     if (!header) return;
     const next = GM.sim.nextUserMatch(state);
     const games = state.phaseIndex === 6 ? `${GM.core.seasonName()} is over`
-      : state.phaseIndex === 5 && state.playoffs ? (next ? next.label : state.playoffs.name)
+      : state.phaseIndex >= 4 && state.playoffs ? (next ? next.label : state.playoffs.name)
         : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 
     header.innerHTML = `
@@ -191,30 +197,46 @@
 
   // ---- game menu ------------------------------------------------------------
 
-  const FONTS = [['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
-
   function openGameMenu() {
-    const font = GM.core.getState().ui.font;
-    GM.ui.showModal(`
-      ${GM.ui.modalHead('Game menu')}
-      ${GM.ui.card('Text font', GM.ui.tabBar(font, FONTS, id => `GM.actions.setFontPref('${id}'); GM.ui.openGameMenu()`))}
-      ${GM.ui.card('Career', `<p class="text-sm text-slate-300">Starting over erases your current save.</p>${GM.ui.button('New Career', 'GM.actions.resetCareerConfirm()', 'danger')}`)}
+    const { button, card, showModal, modalHead } = GM.ui;
+    showModal(`
+      ${modalHead('Game menu', 'Your career saves itself after everything you do.')}
+      <div class="game-menu">
+        ${button('Main menu', 'GM.front.openMenu()', 'primary')}
+        ${button('Your coach', 'GM.front.openCoach(true)')}
+        ${button('Load career', 'GM.front.openCareers()')}
+        ${button('New career', 'GM.front.openNew()')}
+        ${window.desktopAPI?.quit ? button('Exit game', 'GM.front.exit()') : ''}
+      </div>
+      ${GM.front.settingCards('GM.ui.openGameMenu()')}
     `);
   }
 
-  /** Choosing a club here is the confirmation, so a stray click on the side menu never changes your job. */
+  /**
+   * Every club as a tile, by conference and division. Also used to pick a club for a new career, so the clubs may be plain seeds without results.
+   * `callFor(id)` returns the onclick, `note(team)` the small line, and `current` is a club that cannot be picked.
+   */
+  function clubGrid(teams, callFor, { note = t => t.city, current = null } = {}) {
+    const tile = t => `
+      <button class="club-tile" style="${GM.ui.clubVars(t.id, t.colors)}" onclick="${callFor(t.id)}" ${t.id === current ? 'disabled' : ''} title="${t.name}">
+        <b>${t.short}</b><span>${GM.core.nickname(t)}</span><small>${note(t)}</small>
+      </button>`;
+    if (teams.some(t => !t.div)) return `<div class="clubs">${teams.map(tile).join('')}</div>`;
+    return `<div class="club-grid">${GM.core.CONFERENCES.map(conf => `
+      <section><h4>${conf}</h4>${GM.data.DIVISIONS[conf].map(div => `<div class="club-row"><small>${div}</small><div>${teams.filter(t => t.conf === conf && t.div === div).map(tile).join('')}</div></div>`).join('')}</section>`).join('')}</div>`;
+  }
+
+  /** Every club you could run. Picking one asks first (see asks.js). */
   function openClubPicker() {
     const state = GM.core.getState();
     GM.ui.showModal(`
       ${GM.ui.modalHead('Choose your club', 'You take over the club you pick straight away, with its squad, money and results so far.')}
-      <div class="clubs">${state.teams.map(t => `
-        <button class="club-tile" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.closeModal(); GM.actions.setUserTeam('${t.id}')" ${t.id === state.userTeamId ? 'disabled' : ''}>
-          <b>${t.short}</b><span>${t.name}</span><small>${t.id === state.userTeamId ? 'Your club now' : `${t.w}-${t.l}`}</small>
-        </button>`).join('')}</div>
+      ${clubGrid(GM.core.hasConferences(state) ? state.teams : state.teams.map(t => ({ ...t, div: '' })), id => `GM.actions.setUserTeam('${id}')`, { note: t => (t.id === state.userTeamId ? 'Your club now' : `${t.w}-${t.l}`), current: state.userTeamId })}
     `);
   }
 
   Object.assign(GM.ui, {
+    clubGrid,
     openClubPicker,
     toggleSidebar,
     renderSidebar,

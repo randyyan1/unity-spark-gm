@@ -16,12 +16,12 @@ test('jobs always share out exactly 240 minutes', () => {
   }
 });
 
-test('a philosophy sets the whole plan', () => {
-  const GM = loadGame();
-  GM.data.PHILOSOPHIES.forEach(p => {
-    GM.actions.setPhilosophy(p.id);
-    const { tactics } = GM.core.getUserTeam();
-    assert.deepEqual([tactics.offense, tactics.defense, tactics.pace, tactics.matchPlan.crashBoards], [p.offense, p.defense, p.pace, p.crashBoards]);
+test('every philosophy is made of real choices', () => {
+  const { data } = loadGame();
+  data.PHILOSOPHIES.forEach(p => {
+    assert.ok(data.OFFENSE_NEEDS[p.offense] && data.DEFENSE_NEEDS[p.defense], p.label);
+    assert.ok(data.TEMPOS.some(t => t.pace === p.pace), p.label);
+    assert.ok(data.THREE_VOLUME.includes(p.threeVolume) && data.DEF_INTENSITY.includes(p.defIntensity) && data.CRASH_BOARDS.includes(p.crashBoards), p.label);
   });
 });
 

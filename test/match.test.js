@@ -103,9 +103,10 @@ test('a coached result replaces the scheduled game and the rest of the round is 
 test('a coached playoff game counts in the series', () => {
   const GM = loadGame();
   const state = GM.core.getState();
+  GM.core.getUserTeam().w = 82; // the best record skips the play-in
   state.gamesPlayed = 82;
-  state.phaseIndex = 5;
   GM.sim.setupPlayoffs();
+  while (state.phaseIndex === 4) GM.sim.advanceDay();
   const fixture = GM.sim.nextUserMatch(state);
   assert.equal(fixture.isPlayoff, true);
   const m = GM.match.createMatch({ ...fixture, userTeamId: state.userTeamId, seed: 6 });
