@@ -120,10 +120,12 @@ test('a pick from a draft held in this career belongs to one player only', () =>
   const GM = loadGame();
   const state = playTo(GM, 6);
   GM.sim.advanceDay();
-  const spare = GM.core.createPlayer({ teamId: null, league: 'FA', age: 21, baseOvr: 74 });
-  state.players.push(spare);
+  const spares = Array.from({ length: 12 }, () => GM.core.createPlayer({ teamId: null, league: 'FA', age: 21, baseOvr: 74 }));
+  state.players.push(...spares);
   GM.sim.ensureOrigins(state);
-  assert.equal(spare.draft.no, null);
+  const held = state.draftHistory.map(c => c.year);
+  assert.ok(held.length);
+  assert.ok(spares.every(p => !held.includes(p.draft.year) || p.draft.no === null));
   assert.ok(state.players.filter(p => p.draft.year === state.year - 1 && p.draft.no).length <= 24);
 });
 
@@ -135,7 +137,7 @@ test('players who start the game were each drafted with their own pick, before t
   assert.ok(state.players.every(p => p.joinedSeason == null || state.year - state.season + p.joinedSeason > p.draft.year));
 });
 
-test('the best rating of a coached game usually goes to a winner', () => {
+test('the player of a coached game did a lot, and usually won', () => {
   const GM = loadGame();
   const state = GM.core.getState();
   GM.sim.fillRosters(state, { includeUser: true });
@@ -144,7 +146,9 @@ test('the best rating of a coached game usually goes to a winner', () => {
   for (let i = 0; i < 20; i++) {
     const m = GM.match.createMatch({ homeId: home.id, awayId: away.id, userTeamId: null });
     m.simToEnd();
-    const best = Object.keys(m.box).reduce((a, b) => ((m.rating(b) || 0) > (m.rating(a) || 0) ? b : a));
+    const best = m.playerOfTheGame();
+    assert.ok(m.box[best].min >= 15, `only ${m.box[best].min} minutes`);
+    assert.ok(m.toResult().summary.includes(m.sideOf(best).players[best].name));
     if (m.margin(m.sides.indexOf(m.sideOf(best))) > 0) winners += 1;
   }
   assert.ok(winners >= 11, `${winners} of 20`);
