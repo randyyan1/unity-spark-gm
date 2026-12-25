@@ -20,4 +20,6 @@ Windows.
 - `Assets/Match/View`: draws the show and talks to the app. Needs Unity.
 - `EngineTests`: checks that tactics, ratings and badges do what they say. Runs without Unity:
   `node scripts/export-match-specs.js specs.json && dotnet run -c Release --project unity/EngineTests -- specs.json check 80`
+- `MotionTests`: plays the sample match through the bodies without Unity and counts bodies inside each other, crossover
+  dribbles and broken joints: `dotnet run -c Release --project unity/MotionTests -- 240`
 - `Tools`: how the bodies, movement and pictures were made.
