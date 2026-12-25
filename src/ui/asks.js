@@ -260,6 +260,10 @@
     },
     offerTwoWay: id => ({ title: `Offer ${name(id)} a two-way deal?`, note: 'If they like another club better, they sign there instead. Rivals sign two more players after your offer.', yes: 'Make the offer' }),
 
+    toggleProtected: id => (GM.sim.protectedIds(S()).includes(id)
+      ? { title: `Stop protecting ${name(id)}?`, note: 'A new club can pick this player in the expansion draft.', yes: 'Stop protecting' }
+      : { title: `Protect ${name(id)}?`, note: 'No new club can pick this player in the expansion draft.', yes: 'Protect' }),
+
     makeBoardRequest: askBoard,
     signSponsor: id => ({ ...askSponsor(id), big: true }),
     makeTeamPromise: id => {

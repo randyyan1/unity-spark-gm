@@ -8,11 +8,6 @@
   const LOSS = '#e66767';
   const MUTED = '#a6a6a8';
 
-  function ordinal(n) {
-    const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
-    return `${n}${tail}`;
-  }
-
   function marginChart(state) {
     const rows = GM.sim.userResults(state).slice(-24);
     if (!rows.length) return GM.ui.empty('Play some games to see your results here.');
@@ -46,7 +41,7 @@
   function scatter(rows, userId) {
     if (!rows.some(r => r.games)) return GM.ui.empty('The league map fills in after the first games.');
     const W = 640;
-    const H = 330;
+    const H = rows.length > 12 ? 440 : 330;
     const pad = 46;
     const span = values => {
       const lo = Math.min(...values);
@@ -94,7 +89,7 @@
     const { card, table, statBand, clubCell, ovr } = GM.ui;
     const rows = GM.sim.teamAnalytics(state);
     const me = rows.find(r => r.team.id === state.userTeamId);
-    const rank = (fn, low) => ordinal(GM.sim.rankOf(rows, state.userTeamId, fn, low));
+    const rank = (fn, low) => GM.core.ordinal(GM.sim.rankOf(rows, state.userTeamId, fn, low));
     const played = me.games > 0;
     const ranked = [...rows].sort((a, b) => b.net - a.net);
     return `

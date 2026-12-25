@@ -56,14 +56,15 @@
 
   const cache = {};
 
-  /** Every colour the interface needs from one club, worked out from its two kit colours. */
-  function clubColors(teamId) {
-    if (cache[teamId]) return cache[teamId];
-    const [primary, secondary] = GM.data.TEAM_COLORS[teamId] || FALLBACK;
+  /** Every colour the interface needs from one club, worked out from its two kit colours. `pair` is for clubs that are not in the league yet. */
+  function clubColors(teamId, pair = GM.data.TEAM_COLORS[teamId] || FALLBACK) {
+    const known = cache[teamId];
+    if (known && known.pair === pair.join()) return known.colors;
+    const [primary, secondary] = pair;
     const accent = toHsl(secondary)[1] > 0.6 && secondary !== primary ? readable(secondary) : readable(primary);
     const field = contrast(primary, '#ffffff') < 4.5 ? mix(primary, '#000000', 0.28) : primary;
     const [h, s, l] = toHsl(field);
-    cache[teamId] = {
+    const colors = {
       primary: field,
       secondary,
       deep: mix(field, '#000000', 0.55),
@@ -73,12 +74,13 @@
       accent,
       ink: contrast(accent, '#0d0d10') > contrast(accent, '#ffffff') ? '#0d0d10' : '#ffffff'
     };
-    return cache[teamId];
+    cache[teamId] = { pair: pair.join(), colors };
+    return colors;
   }
 
   /** Inline custom properties that put one element in another club's colours. */
-  function clubVars(teamId) {
-    const c = clubColors(teamId);
+  function clubVars(teamId, pair) {
+    const c = clubColors(teamId, pair);
     return `--club:${c.primary};--club-2:${c.secondary};--club-deep:${c.deep};--hue-a:${c.warm};--hue-b:${c.cool};--accent:${c.accent};--accent-ink:${c.ink}`;
   }
 

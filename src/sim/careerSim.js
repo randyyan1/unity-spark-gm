@@ -83,7 +83,7 @@
   function giveAward(state, label, p, detail) {
     const team = state.teams.find(t => t.id === p.teamId);
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label, name: p.name, playerId: p.id, team: team?.short || '', detail: detail || '' });
-    if (state.awards.length > 120) state.awards.length = 120;
+    if (state.awards.length > 240) state.awards.length = 240;
     p.honours = p.honours || [];
     p.honours.unshift(`${label}, ${GM.core.seasonName()}`);
     p.morale = GM.core.clamp((p.morale || 75) + 3, 1, 100);
@@ -131,7 +131,7 @@
       if (best) giveAward(state, `All-League First Team (${pos})`, best);
     });
     // Voters like a good record, and love one that is better than last year's.
-    const before = team => (team.lastWins == null ? (team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41) : team.lastWins);
+    const before = team => (team.lastWins == null ? GM.sim.expectedWins(state, team) : team.lastWins);
     const boss = [...state.teams].sort((a, b) => (b.w * 1.6 - before(b)) - (a.w * 1.6 - before(a)))[0];
     const isUser = boss.id === state.userTeamId;
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label: 'Executive of the Year', name: isUser ? state.manager.name : boss.gm.name, playerId: null, team: boss.short, detail: `${boss.w}-${boss.l}` });
@@ -156,12 +156,14 @@
     state.teams.forEach(t => check('wins', 'Team wins in a season', t.w, t.name));
   }
 
+  const ALL_STARS = 12;
+
   function runAllStar(state) {
     if (state.gamesPlayed !== 41 || state.allStarSeason === state.season) return;
     state.allStarSeason = state.season;
-    ['East', 'West'].forEach(conf => {
+    GM.core.CONFERENCES.forEach(conf => {
       const ids = state.teams.filter(t => t.conf === conf).map(t => t.id);
-      eligible(state, 20).filter(p => ids.includes(p.teamId)).sort((a, b) => awardScore(state, b) - awardScore(state, a)).slice(0, 5).forEach(p => giveAward(state, `All-Star (${conf})`, p));
+      eligible(state, 20).filter(p => ids.includes(p.teamId)).sort((a, b) => awardScore(state, b) - awardScore(state, a)).slice(0, ALL_STARS).forEach(p => giveAward(state, `All-Star (${conf})`, p));
     });
   }
 
@@ -197,7 +199,7 @@
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
     runAllStar(state);
-    if (state.phaseIndex >= 5 && state.awardedSeason !== state.season) {
+    if (state.phaseIndex >= 4 && state.awardedSeason !== state.season) {
       seasonAwards(state);
       refreshOpenings(state);
     }
@@ -208,7 +210,8 @@
   /** Struggling clubs change GM. The vacancy stays open for you until it is filled the next season. */
   function refreshOpenings(state, midseason) {
     const ranked = state.teams.filter(t => t.id !== state.userTeamId).sort((a, b) => a.w - b.w);
-    ranked.slice(0, midseason ? 1 : 2).forEach(team => {
+    const shaky = Math.max(1, Math.round(state.teams.length / (midseason ? 15 : 6)));
+    ranked.slice(0, shaky).forEach(team => {
       if (state.openings.some(o => o.teamId === team.id) || Math.random() > (midseason ? 0.4 : 0.7)) return;
       state.openings.push({ teamId: team.id, formerGm: team.gm.name, status: 'open' });
       state.gmCarouselLog.unshift({ year: state.year, text: `${team.name} dismissed GM ${team.gm.name}.` });

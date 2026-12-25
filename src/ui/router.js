@@ -39,6 +39,7 @@
       ` + main.innerHTML;
     }
     GM.ui.restoreSorts(main);
+    GM.ui.linkPlayers(main);
     main.scrollTop = moved ? 0 : top;
   }
 

@@ -188,7 +188,8 @@
 
   /** Face, name and a small note: the first cell of any list of players. */
   function playerCell(p, note = p.pos) {
-    return `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
+    const open = `event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')`;
+    return `<div class="person opens" onclick="${open}">${face(p)}<div><button class="chip" onclick="${open}">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
   }
 
   /** Club mark, name and a small note, opening the club's page. */

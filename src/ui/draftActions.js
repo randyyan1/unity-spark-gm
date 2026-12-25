@@ -132,10 +132,10 @@
       ${card('For picks', table(['Club', 'They send', 'Value', ''], picksOnly.map(o => [
         clubCell(GM.core.getTeam(o.teamId)), GM.sim.assetNames(state, o.give).join('<br>'), Math.round(o.value), accept(o)
       ]), 'Nobody will send picks for this one.'))}
-      ${card('For a player', table(['Club', 'They send', 'Rating', 'Salary', 'Value', ''], players.map(o => {
+      ${card('For a player', table(['Club', 'They send', 'Rating', 'Potential', 'Salary', 'Value', ''], players.map(o => {
         const p = playerIn(o);
         const plus = GM.sim.assetNames(state, o.give.filter(id => id !== p.id));
-        return [crest(o.teamId), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), `$${p.salary}M`, Math.round(o.value), accept(o)];
+        return [crest(o.teamId), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), GM.ui.potential(p), `$${p.salary}M`, Math.round(o.value), accept(o)];
       }), 'Nobody has a player who fits your wage budget for this one.'))}
       <div class="modal-foot">
         ${button('Keep the pick', 'GM.actions.closeModal()')}
