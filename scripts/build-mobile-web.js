@@ -16,12 +16,12 @@ const root = process.cwd();
 const mine = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(root, 'www'));
 
-// The same files the desktop app ships (package.json "build.files"), minus Electron itself.
-const FILES = [
-  'src', 'data', 'vendor', 'match-web', 'styles/fonts',
-  'styles/app.css', 'styles/figure.css', 'styles/match.css', 'styles/match-theme.css',
-  'styles/tailwind.css', 'styles/fonts.css', 'build/icon.png'
-];
+// The same files the desktop app ships (package.json "build.files"), minus Electron itself, so a new
+// style sheet or folder reaches the phone app too.
+const listed = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).build.files;
+const FILES = listed
+  .map(item => item.replace(/\/\*\*\/\*$/, ''))
+  .filter(item => !['index.html', 'electron', 'package.json'].includes(item));
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
