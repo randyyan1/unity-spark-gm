@@ -151,7 +151,7 @@
           author: `${ut.short} Hoops Pod`,
           handle: `@${ut.short.toLowerCase()}Pod`,
           tag: 'BUZZ',
-          body: 'Opening night is here. Excited to see how the new rotations look in the Live 2D Match court.',
+          body: 'Opening night is here. Excited to see how the new rotations look on the match court.',
           unread: true,
           canReply: true
         }

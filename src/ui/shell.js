@@ -71,7 +71,7 @@
         <span class="hidden sm:inline text-xs text-slate-400">${PHASES[state.phaseIndex]} • Gm ${state.gamesPlayed}/${CBA.REG_GAMES}</span>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="GM.actions.openLiveMatchModal()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300">Live 2D</button>
+        <button onclick="GM.actions.openMatch()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300">Coach Match</button>
         <button onclick="GM.actions.advanceDay()" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
           ${state.phaseIndex === 6 ? 'Next Season →' : 'Next Day →'}
         </button>

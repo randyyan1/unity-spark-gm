@@ -72,4 +72,20 @@ function collectFontCss() {
   console.log(`Bundled ${copiedCount} font files into styles/fonts/ and wrote styles/fonts.css (${chunks.length} @font-face rules).`);
 }
 
+/** The app loads plain scripts from file://, where ES modules are blocked, so three.js ships as one global. */
+function bundleThree() {
+  const outfile = path.join(ROOT, 'vendor', 'three.js');
+  require('esbuild').buildSync({
+    entryPoints: [path.join(__dirname, 'three-entry.js')],
+    outfile,
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    globalName: 'THREE',
+    legalComments: 'inline'
+  });
+  console.log(`Bundled three.js into vendor/three.js (${Math.round(fs.statSync(outfile).size / 1024)} KB).`);
+}
+
 collectFontCss();
+bundleThree();

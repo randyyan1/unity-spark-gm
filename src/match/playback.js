@@ -153,6 +153,7 @@
         }
       });
 
+      if (rec.periodEnd) clockMap[clockMap.length - 1].c1 = 0;
       const last = rec.segments[rec.segments.length - 1].end;
       const scored = last.made || (last.fts && last.fts.length && last.fts[last.fts.length - 1]);
       const at = T;
@@ -383,7 +384,7 @@
         const i = others.indexOf(a.id);
         if (!offence && i < 2) return flip(...LANE[i]);
         if (offence && i >= 2) return flip(...LANE[i]);
-        return flip(20, (i - 1.5) * 9 + (offence ? 3 : -3));
+        return flip(18, offence ? [-15, -5][i] : [5, 15][i - 2]);
       }
       if (phase.mode === 'board') {
         if (a.id === phase.rebounder) return { ...caromSpot(), by: Math.max(0.1, phase.t0 + 0.55 - t) };

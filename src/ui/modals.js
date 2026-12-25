@@ -12,7 +12,6 @@
   }
 
   function closeModal() {
-    GM.match.stopMatchLoop();
     const backdrop = document.getElementById('generic-modal-backdrop');
     if (backdrop) backdrop.classList.add('hidden');
   }
@@ -178,8 +177,8 @@
       </div>
       <p class="text-sm text-slate-300">Every button press advances exactly 1 day. Rivals simulate in the background alongside injury healing and scouting.</p>
       <div class="flex flex-wrap gap-3">
-        <button onclick="GM.actions.closeModal(); GM.actions.openLiveMatchModal();" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">Play Live 2D Match</button>
-        <button onclick="GM.actions.closeModal(); GM.actions.advanceDay();" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Advance 1 Day (Rivals Sim Insidiously)</button>
+        <button onclick="GM.actions.closeModal(); GM.actions.openMatch();" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">Coach Next Match</button>
+        <button onclick="GM.actions.closeModal(); GM.actions.advanceDay();" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Advance 1 Day</button>
       </div>
     `);
   }
@@ -244,43 +243,6 @@
     `);
   }
 
-  function openLiveMatchModal() {
-    const { getState, getUserTeam } = GM.core;
-    const state = getState();
-    const ut = getUserTeam();
-    const fixture = GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
-    const oppId = fixture ? (fixture.homeId === ut.id ? fixture.awayId : fixture.homeId) : null;
-    const opp = state.teams.find(t => t.id === oppId) || state.teams.find(t => t.id !== ut.id) || state.teams[1];
-    const homeId = fixture ? fixture.homeId : ut.id;
-    const awayId = fixture ? fixture.awayId : opp.id;
-
-    showModal(`
-      <div class="flex items-start justify-between gap-4 border-b border-obs-border pb-3">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Live 2D Court Simulation</div>
-          <h3 class="text-xl font-lexend font-bold text-white">${GM.core.getTeam(homeId).name} vs ${GM.core.getTeam(awayId).name}</h3>
-        </div>
-        <button onclick="GM.actions.closeModal()" class="p-2 rounded-lg bg-obs-card hover:bg-obs-border text-slate-300">✕</button>
-      </div>
-      <div class="flex items-center justify-between px-4 py-2 rounded-xl bg-obs-card border border-obs-border font-lexend">
-        <span class="font-bold text-emerald-300">${GM.core.getTeam(homeId).short} <span id="live-home-score" class="text-xl text-white ml-2">0</span></span>
-        <span id="live-clock" class="text-xs text-amber-300 font-semibold">Q1 • 12:00</span>
-        <span class="font-bold text-sky-300"><span id="live-away-score" class="text-xl text-white mr-2">0</span> ${GM.core.getTeam(awayId).short}</span>
-      </div>
-      <canvas id="match-canvas" width="960" height="540"></canvas>
-      <div class="flex justify-end gap-2">
-        <button onclick="GM.actions.finishLiveMatch('${homeId}', '${awayId}')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Sim Final & Log Result</button>
-      </div>
-    `);
-
-    GM.match.startLiveMatchCanvas({
-      canvas: document.getElementById('match-canvas'),
-      homeScoreEl: document.getElementById('live-home-score'),
-      awayScoreEl: document.getElementById('live-away-score'),
-      clockEl: document.getElementById('live-clock')
-    });
-  }
-
   Object.assign(GM.ui, {
     showModal,
     closeModal,
@@ -290,7 +252,6 @@
     openPressConference,
     openQuickSimModal,
     openFibaResultsModal,
-    openLiveMatchModal,
     openContractTalks
   });
 })(window.GM = window.GM || {});

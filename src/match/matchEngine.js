@@ -58,15 +58,15 @@
   // Percentage-point change to opponent make chance by zone, then turnovers, fouls, energy drain.
   const SHELLS = {
     'Drop Coverage': { rim: -0.035, mid: 0.025, three: 0.015, to: 0, foul: 0, drain: 1 },
-    'Switch Everything': { rim: 0.02, mid: -0.02, three: -0.025, to: 0.005, foul: 0, drain: 1.05 },
+    'Switch Everything': { rim: 0.035, mid: -0.015, three: -0.02, to: 0, foul: 0, drain: 1.05 },
     'Ice Side P&R': { rim: -0.015, mid: -0.01, three: 0.01, to: 0.005, foul: 0, drain: 1 },
-    '2-3 Zone': { rim: -0.05, mid: -0.01, three: 0.04, to: 0, foul: -0.02, drain: 0.88 },
+    '2-3 Zone': { rim: -0.055, mid: -0.01, three: 0.03, to: 0.003, foul: -0.02, drain: 0.88 },
     'Full-Court Press': { rim: 0.045, mid: 0.01, three: 0.01, to: 0.045, foul: 0.03, drain: 1.35 }
   };
   const INTENSITY = {
-    Conservative: { make: 0.015, to: -0.012, foul: -0.03, drain: 0.9 },
+    Conservative: { make: 0.01, to: -0.008, foul: -0.035, drain: 0.88 },
     Balanced: { make: 0, to: 0, foul: 0, drain: 1 },
-    Aggressive: { make: -0.02, to: 0.015, foul: 0.045, drain: 1.15 }
+    Aggressive: { make: -0.014, to: 0.012, foul: 0.055, drain: 1.2 }
   };
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -158,7 +158,9 @@
         doubleId: null,
         matchups: {},
         subQueue: [],
+        holds: {},
         shoutReadyAt: 0,
+        shoutsUsed: {},
         effect: { effort: 0, calm: 0, until: 0 },
         lastTimeoutAt: -999
       };
@@ -286,7 +288,8 @@
 
     // ---- coaching ----------------------------------------------------------
 
-    function applySubs(side, auto = side.ai) {
+    /** byHand holds the ids the coach asked for, so only the assistant's changes are logged as automatic. */
+    function applySubs(side, byHand = new Set()) {
       const applied = [];
       side.subQueue.forEach(({ outId, inId }) => {
         const slot = side.lineup.indexOf(outId);
@@ -299,7 +302,7 @@
       if (applied.length) {
         orderLineup(side);
         log('sub', `${side.short} sub: ${applied.map(s => `${side.players[s.inId].last} for ${side.players[s.outId].last}`).join(', ')}.`, { teamId: side.id });
-        if (sides.indexOf(side) === userSide && auto) applied.forEach(s => decide('sub', s, true));
+        if (sides.indexOf(side) === userSide) applied.filter(s => !byHand.has(s.inId)).forEach(s => decide('sub', s, true));
       }
       return applied;
     }
@@ -327,6 +330,8 @@
         return p.overall * (closing ? 1.6 : 0.7) + clamp(owed * 3.2, -16, 16) * (closing ? 0.15 : 1) - foulTrouble - fatigue;
       };
       const queued = new Set(side.subQueue.flatMap(s => [s.outId, s.inId]));
+      // The coach's own changes stand for a few minutes before the assistant may touch them.
+      Object.keys(side.holds).filter(id => side.holds[id] > gone).forEach(id => queued.add(id));
       const outs = onFloor(side).filter(p => !queued.has(p.id)).sort((a, b) => value(a) - value(b));
       const ins = bench(side).filter(p => !p.foulsOut && !queued.has(p.id) && (p.targetMin > 0 || garbage)).sort((a, b) => value(b) - value(a));
       const bigs = new Set(['PF', 'C']);
@@ -456,7 +461,7 @@
     }
 
     function rebound(offSide, defSide) {
-      const crash = offSide.tactics.crashBoards === 'Crash' ? 1.3 : offSide.tactics.crashBoards === 'Get Back' ? 0.72 : 1;
+      const crash = offSide.tactics.crashBoards === 'Crash' ? 1.22 : offSide.tactics.crashBoards === 'Get Back' ? 0.84 : 1;
       const boxOut = defSide.tactics.crashBoards === 'Crash' ? 0.9 : 1;
       const weight = p => Math.pow((skill(p, 'physical') * 0.6 + (p.heightCm - 170) * 0.9) / 60, 3) * (1 + badge(p, 'rebound_chaser') * 0.08);
       const off = onFloor(offSide);
@@ -567,8 +572,9 @@
         replaceFouledOut(side);
         if (deadBall || side.lineup.some(id => side.players[id].foulsOut)) {
           const assisted = side.ai || m.autoSubs || m.autoCoach;
+          const byHand = new Set(side.subQueue.map(s => s.inId));
           if (assisted) planRotation(side);
-          applySubs(side, assisted).forEach(s => subs.push({ side: i, ...s }));
+          applySubs(side, byHand).forEach(s => subs.push({ side: i, ...s }));
         }
       });
 
@@ -577,7 +583,9 @@
       const defSide = sides[1 - offIdx];
       const startClock = m.clock;
       const startType = m.startType;
-      const transition = startType === 'steal' || (startType === 'rebound' && chance(0.1 + (offSide.tactics.pace - 96) * 0.012));
+      // Sending bodies to the offensive glass leaves fewer back to stop the break.
+      const leak = { Crash: 0.14, 'Get Back': -0.1 }[defSide.tactics.crashBoards] || 0;
+      const transition = startType === 'steal' || (startType === 'rebound' && chance(0.1 + (offSide.tactics.pace - 96) * 0.012 + leak));
       const play = choosePlay(offSide);
       const matchup = matchupsFor(defSide, offSide);
       const shell = SHELLS[defSide.tactics.defense] || SHELLS['Drop Coverage'];
@@ -623,7 +631,7 @@
         const expiring = dur >= m.clock - 0.3;
         if (expiring) dur = Math.max(0.8, m.clock - 0.2);
         const careless = clamp(0.128 - (skill(offSide.players[offSide.lineup[0]], 'technical') - 78) * 0.0018, 0.07, 0.2);
-        const toChance = clamp(careless + shell.to + grit.to - effort(offSide).calm * 0.025 + effort(defSide).effort * 0.008 - (orb ? 0.06 : 0), 0.03, 0.27);
+        const toChance = clamp(careless + shell.to + grit.to - effort(offSide).calm * 0.014 + effort(defSide).effort * 0.008 - (orb ? 0.06 : 0), 0.03, 0.27);
         const mix = zoneMix(offSide, play.type);
         let zone = transition && guardLoop === 1 ? (chance(0.68) ? 'rim' : 'three') : pickWeighted(['rim', 'mid', 'three'], z => mix[['rim', 'mid', 'three'].indexOf(z)]);
         if (orb && chance(0.6)) zone = 'rim';
@@ -669,7 +677,7 @@
         }
 
         // Non-shooting foul: the offence keeps the ball on the side.
-        if (!expiring && chance(clamp(0.098 + grit.foul + shell.foul - effort(defSide).calm * 0.02, 0.01, 0.2))) {
+        if (!expiring && chance(clamp(0.098 + grit.foul + shell.foul - effort(defSide).calm * 0.012, 0.01, 0.2))) {
           const victim = offSide.players[touches[touches.length - 1].playerId];
           const fouler = defSide.players[matchup[victim.id]];
           seg.dur = Math.max(1.5, dur * rand(0.4, 0.8));
@@ -694,7 +702,7 @@
         const three = zone === 'three';
         const spot = spotFor(zone);
         const foulBase = zone === 'rim' ? 0.25 : zone === 'mid' ? 0.07 : 0.018;
-        const fouled = chance(clamp(foulBase * (made ? 0.42 : 1.15) + grit.foul * 0.5 + shell.foul * 0.4 - effort(defSide).calm * 0.02, 0, 0.4));
+        const fouled = chance(clamp(foulBase * (made ? 0.42 : 1.15) + grit.foul * 0.5 + shell.foul * 0.4 - effort(defSide).calm * 0.012, 0, 0.4));
         const blocker = !made && !fouled && zone !== 'three' && chance(zone === 'rim' ? 0.24 : 0.07)
           ? pickWeighted(onFloor(defSide), d => Math.pow((d.heightCm - 170) / 30, 3) * (1 + badge(d, 'anchor_rim') * 0.15)) : null;
         const dunk = zone === 'rim' && made && shooter.physical >= 74 && chance(0.32 + badge(shooter, 'posterizer') * 0.07 + (transition ? 0.2 : 0));
@@ -872,6 +880,8 @@
       if (incoming.foulsOut) return { ok: false, message: `${incoming.name} has fouled out.` };
       side.subQueue = side.subQueue.filter(s => s.outId !== outId && s.inId !== inId);
       side.subQueue.push({ outId, inId });
+      side.holds[outId] = elapsed() + 300;
+      side.holds[inId] = elapsed() + 300;
       decide('sub', { outId, inId });
       return { ok: true, message: `${incoming.last} checks in for ${side.players[outId].last} at the next stoppage.` };
     }
@@ -884,7 +894,7 @@
       const side = user();
       if (m.over) return { ok: false, message: 'The game is over.' };
       if (!takeTimeout(side, false)) return { ok: false, message: 'No timeouts left.' };
-      const subs = applySubs(side, false).map(s => ({ side: userSide, ...s }));
+      const subs = applySubs(side, new Set(side.subQueue.map(s => s.inId))).map(s => ({ side: userSide, ...s }));
       // A timeout stops play, so the next trip starts from an inbound and subs are legal again.
       if (m.startType === 'rebound' || m.startType === 'steal') {
         m.startType = 'side';
@@ -933,23 +943,27 @@
       side.shoutReadyAt = elapsed() + 150;
       const diff = margin(userSide);
       const five = onFloor(side);
+      // The same words lose their pull each time they are used.
+      const pull = Math.pow(0.65, side.shoutsUsed[type] || 0);
+      side.shoutsUsed[type] = (side.shoutsUsed[type] || 0) + 1;
       let message;
       if (type === 'encourage') {
-        five.forEach(p => { p.confidence = clamp(p.confidence + (p.confidence < 50 ? 8 : 2), 5, 95); });
+        five.forEach(p => { p.confidence = clamp(p.confidence + (p.confidence < 50 ? 8 : 2) * pull, 5, 95); });
         message = 'The group lifts its head.';
       } else if (type === 'demand') {
         const angry = diff > 8;
-        side.effect = { effort: angry ? 0.3 : 1, calm: 0, until: elapsed() + 180 };
+        side.effect = { effort: angry ? 0.3 * pull : pull, calm: 0, until: elapsed() + 180 };
         five.forEach(p => { p.confidence = clamp(p.confidence + (angry ? -4 : 1), 5, 95); });
         message = angry ? 'They think you are being harsh with this lead.' : 'They pick up the effort.';
       } else if (type === 'calm') {
-        side.effect = { effort: 0, calm: 1, until: elapsed() + 180 };
+        side.effect = { effort: 0, calm: pull, until: elapsed() + 180 };
         message = 'They settle down and value the ball.';
       } else {
         const earned = side.run >= 5 || diff > 0;
-        five.forEach(p => { p.confidence = clamp(p.confidence + (earned ? 5 : -2), 5, 95); });
+        five.forEach(p => { p.confidence = clamp(p.confidence + (earned ? 5 * pull : -2), 5, 95); });
         message = earned ? 'They feed off the praise.' : 'It rings hollow with the way this is going.';
       }
+      if (pull < 0.3) message = 'They have heard it all before tonight.';
       decide('shout', { type });
       log('shout', `${SHOUTS[type].label}: ${message}`, { teamId: side.id });
       return { ok: true, message };

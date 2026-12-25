@@ -23,6 +23,18 @@
   }
 
   function resetCareerConfirm() {
+    GM.ui.showModal(`
+      <h3 class="text-xl font-lexend font-bold text-white">Start a new career?</h3>
+      <p class="text-sm text-slate-300">This erases your current save. It cannot be undone.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="GM.actions.closeModal()" class="px-4 py-2 rounded-xl bg-obs-card border border-obs-border text-sm font-semibold text-slate-200">Keep my career</button>
+        <button onclick="GM.actions.resetCareer()" class="px-4 py-2 rounded-xl bg-rose-500 text-slate-950 text-sm font-bold">Erase and start over</button>
+      </div>
+    `);
+  }
+
+  function resetCareer() {
+    GM.ui.closeModal();
     GM.core.resetState();
     GM.ui.renderAll();
     GM.ui.showToast('Started a fresh GM career.');
@@ -230,11 +242,17 @@
     GM.ui.showToast('Press conference logged.');
   }
 
-  function finishLiveMatch(homeId, awayId) {
-    const { message } = GM.match.finishLiveMatch(homeId, awayId);
+  function openMatch() {
     GM.ui.closeModal();
+    GM.ui.matchView.open();
+  }
+
+  /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
+  function finishCoachedMatch(live) {
+    const { getTeam } = GM.core;
+    GM.sim.advanceDay({ liveMatch: live });
     GM.ui.renderAll();
-    GM.ui.showToast(message);
+    GM.ui.showToast(`Final: ${getTeam(live.homeId).short} ${live.hScore} – ${live.aScore} ${getTeam(live.awayId).short}`);
   }
 
   function setInboxFilter(filter) {
@@ -316,6 +334,7 @@
     setNav,
     setFontPref,
     resetCareerConfirm,
+    resetCareer,
     setUserTeam,
     advanceDay,
     setHomeSub,
@@ -336,7 +355,8 @@
     toggleTradePick,
     executeTrade,
     answerPress,
-    finishLiveMatch,
+    openMatch,
+    finishCoachedMatch,
     setInboxFilter,
     markAllInboxRead,
     respondToOffer,
@@ -352,7 +372,6 @@
     openTeamPage: GM.ui.openTeamPage,
     openPlayerModal: GM.ui.openPlayerModal,
     openPressConference: GM.ui.openPressConference,
-    openQuickSimModal: GM.ui.openQuickSimModal,
-    openLiveMatchModal: GM.ui.openLiveMatchModal
+    openQuickSimModal: GM.ui.openQuickSimModal
   });
 })(window.GM = window.GM || {});
