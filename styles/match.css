@@ -232,3 +232,24 @@
 /* Toasts normally sit over the timeout button. */
 #match-view:not(.hidden) ~ #toast-container { right: auto; left: 50%; bottom: 140px; transform: translateX(-50%); }
 #match-view.huddle:not(.hidden) ~ #toast-container { bottom: auto; top: 96px; }
+
+/* Questions players bring to the huddle, with the coach's answers. */
+.mv-asks { display: grid; gap: 6px; }
+.mv-asks h4 { display: flex; justify-content: space-between; gap: 8px; }
+.mv-asks h4 small, .mv-sheet h4 small { font-weight: 500; color: var(--dim); }
+.mv-ask { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 10px; background: var(--card); margin-bottom: 6px; }
+.mv-ask-who { display: grid; justify-items: center; text-align: center; gap: 2px; font-size: 12px; }
+.mv-ask-who small { color: var(--dim); font-size: 10.5px; }
+.mv-ask-face { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: block; background: rgba(0, 0, 0, 0.3); }
+.mv-ask-face img, .mv-ask-face svg, .mv-ask-face canvas { width: 100%; height: 100%; object-fit: cover; }
+.mv-ask-q { margin: 0 0 6px; font-size: 13.5px; line-height: 1.35; }
+.mv-ask-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mv-ask-opts button { padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); font-size: 12.5px; text-align: left; }
+.mv-ask-opts button:hover { border-color: var(--go); }
+.mv-ask-opts button.past { border-color: color-mix(in oklab, var(--go) 55%, transparent); }
+.mv-ask-opts button small { display: block; font-size: 10px; color: var(--dim); }
+.mv-ask-a, .mv-ask-r { margin: 2px 0; font-size: 12.5px; line-height: 1.35; }
+.mv-ask-r.agree, .mv-ask-r.again { color: #6ee7b7; }
+.mv-ask-r.overruled, .mv-ask-r.changed { color: #fcd34d; }
+.mv-ask.done { opacity: 0.92; }
+.mv-learned { margin: 0; }

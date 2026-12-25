@@ -49,6 +49,7 @@
       keepPlay: false,
       timeoutAsked: false,
       talk: null,
+      questions: null,
       snap: null,
       html: {},
       last: 0,
@@ -204,6 +205,7 @@
     m.breakPending = kind === 'quarter' || kind === 'half' ? { q: m.q, half: kind === 'half' } : null;
     s.stage = kind === 'final' ? 'final' : 'break';
     s.scene = s.overlay = kind === 'final' ? 'final' : kind === 'timeout' ? 'timeout' : 'break';
+    if (kind !== 'final') askQuestions();
     takeSnapshot();
     refresh();
   }
@@ -306,6 +308,7 @@
       s.timeoutAsked = false;
       s.talk = null;
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
+      if (s.stage !== 'final') askQuestions();
       refresh();
       return;
     }
@@ -316,6 +319,7 @@
       GM.ui.showToast(result.message);
       if (result.ok) {
         s.overlay = 'timeout';
+        askQuestions();
         refresh();
         return;
       }
@@ -488,6 +492,7 @@
       if (s.unity) s.unity.send('autosubs', s.match.autoSubs ? 1 : 0);
     },
     focus(id) { s.match.setFocus(user().focusTarget === id ? null : id); },
+    ask(arg) { answerAsked(arg); },
     double(id) { s.match.setDouble(user().doubleId === id ? null : id); },
     advice(i) {
       const note = s.snap.advice[Number(i)];
@@ -530,6 +535,65 @@
     },
     finish() { finish(); }
   };
+
+  // ---- questions in the huddle ----------------------------------------------
+
+  /** The players' questions for this stop in play. The team keeps a record of past answers between games. */
+  function askQuestions() {
+    const team = GM.core.getUserTeam();
+    team.tactics.vision = team.tactics.vision || { level: 0, answers: {} };
+    s.questions = GM.match.timeoutQuestions(s.match, s.match.userSide, team.tactics.vision);
+    s.questions.replies = {};
+  }
+
+  /** An answer becomes orders the match already understands, so it works in Unity and on the built-in court. */
+  function runOrder([cmd, a, b, c]) {
+    const m = s.match;
+    if (cmd === 'tactic') m.setTactic(a, b);
+    if (cmd === 'play') m.callPlay(a, b, c);
+    if (cmd === 'focus') m.setFocus(a);
+    if (cmd === 'matchup') m.setMatchup(a, b);
+    if (cmd === 'double') m.setDouble(a);
+  }
+
+  function answerAsked(arg) {
+    const [index, answerId] = arg.split(':');
+    const q = s.questions && s.questions.questions[Number(index)];
+    if (!q || s.questions.replies[q.id]) return;
+    const answer = q.answers.find(a => a.id === answerId);
+    if (!answer) return;
+    answer.orders.forEach(runOrder);
+    const team = GM.core.getUserTeam();
+    const result = GM.match.answerQuestion(team.tactics.vision, q, answerId);
+    team.tactics.vision = result.vision;
+    s.questions.replies[q.id] = { answer, ...result };
+    // On the built-in court a player who hears what he wanted plays with more belief, and one overruled with a little less.
+    const p = !s.unity && user().players[q.from.id];
+    if (p) p.confidence = Math.max(10, Math.min(95, p.confidence + ({ agree: 6, again: 4, changed: -2, overruled: -3 }[result.mood] || 0)));
+    GM.core.saveState();
+  }
+
+  function questionsHtml() {
+    const qs = s.questions;
+    if (!qs || (!qs.questions.length && !qs.learned.length)) return '';
+    const face = id => GM.ui.portrait(GM.core.findPlayerById(id));
+    const asked = qs.questions.map((q, i) => {
+      const reply = qs.replies[q.id];
+      return `
+        <div class="mv-ask ${reply ? 'done' : ''}">
+          <div class="mv-ask-who"><span class="mv-ask-face">${face(q.from.id)}</span><b>${esc(q.from.last)}</b><small>${esc(q.from.archetype)}</small></div>
+          <div class="mv-ask-body">
+            <p class="mv-ask-q">“${esc(q.text)}”</p>
+            ${reply
+              ? `<p class="mv-ask-a"><b>You:</b> ${esc(reply.answer.say)}</p><p class="mv-ask-r ${reply.mood}"><b>${esc(q.from.last)}:</b> ${esc(reply.quote)}</p>`
+              : `<div class="mv-ask-opts">${q.answers.map(a => `<button data-do="ask:${i}:${a.id}" class="${q.past === a.id ? 'past' : ''}" title="${esc(a.say)}">${esc(a.label)}${q.past === a.id ? '<small>Last time</small>' : ''}</button>`).join('')}</div>`}
+          </div>
+        </div>`;
+    }).join('');
+    const learned = qs.learned.length ? `<p class="mv-hint mv-learned">They already know your plan on ${qs.learned.map(l => esc(l.answer ? l.answer.toLowerCase() : l.key)).join(', ')}.</p>` : '';
+    const level = Math.round(GM.core.getUserTeam().tactics.vision?.level || 0);
+    return `<h4>${qs.clutch ? 'Crunch time: they want it clear' : 'The players ask'} <small>Grasp of your plan ${level}%</small></h4>${asked}${learned}`;
+  }
 
   function run(command) {
     if (!s) return;
@@ -889,6 +953,7 @@
     return `
       <div class="mv-huddle">
         <header><p class="mv-kicker">${title}</p><h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2></header>
+        <div class="mv-asks">${questionsHtml()}</div>
         ${talkHtml('Talk to them')}
         <footer>
           <p class="mv-hint">Subs, tactics and matchups in the side panels start as soon as they go back out.</p>
@@ -945,16 +1010,17 @@
         <div class="mv-sheet">
           <p class="mv-kicker">${done.half ? 'Halftime' : `End of ${GM.match.periodName(done.q)}`}</p>
           <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
-          <div class="mv-cols"><div>${quarterTable()}${teamTable()}</div><div>${talkHtml(done.half ? 'Halftime talk' : 'Team talk')}</div></div>
+          <div class="mv-cols"><div>${quarterTable()}${teamTable()}</div><div>${questionsHtml()}${talkHtml(done.half ? 'Halftime talk' : 'Team talk')}</div></div>
           <footer><button class="mv-btn" data-do="skip:quarter">Skip next quarter</button><button class="mv-btn go" data-do="resume">Start ${GM.match.periodName(m.q)}</button></footer>
         </div>`;
     }
     if (s.overlay === 'timeout') {
       return `
-        <div class="mv-sheet small">
+        <div class="mv-sheet ${s.questions && s.questions.questions.length ? '' : 'small'}">
           <p class="mv-kicker">Timeout, ${GM.match.periodName(m.q)} ${m.clockText()}</p>
           <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
           <p>Everyone gets a breather and their run is cooled off. Make subs and change tactics in the side panels, then send them back out.</p>
+          <div class="mv-asks">${questionsHtml()}</div>
           <footer><button class="mv-btn go" data-do="resume">Back to the game</button></footer>
         </div>`;
     }
