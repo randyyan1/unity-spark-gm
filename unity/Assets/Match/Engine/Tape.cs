@@ -20,7 +20,7 @@ namespace Bm.Match
         public readonly AgentFrame[] Agents = new AgentFrame[10];
         public float BallX, BallY, BallZ;
         public BallState Ball;
-        public int Holder = -1, Target = -1;
+        public int Holder = -1, Target = -1, Rejected = -1, Rejector = -1;
         public bool Dribbling, Dead;
         public string Highlight = "";
         public Agent Hero;
@@ -54,12 +54,15 @@ namespace Bm.Match
             f.HomeScore = sim.Sides[0].Score;
             f.AwayScore = sim.Sides[1].Score;
             f.Phase = sim.Phase;
-            f.Holder = f.Target = -1;
+            f.Holder = f.Target = f.Rejected = f.Rejector = -1;
+            var stop = sim.Rejection;
             for (int i = 0; i < 10; i++)
             {
                 var a = sim.Floor[i];
                 f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance };
                 if (a == sim.Ball.Holder) f.Holder = i;
+                if (stop != null && a == stop.Value.shooter) f.Rejected = i;
+                if (stop != null && a == stop.Value.by) f.Rejector = i;
                 if (sim.Ball.State == BallState.Pass && a == (sim.Ball.Thief ?? sim.Ball.To)) f.Target = i;
             }
             f.Ball = sim.Ball.State;

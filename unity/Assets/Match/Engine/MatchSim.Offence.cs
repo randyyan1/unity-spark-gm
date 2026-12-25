@@ -319,6 +319,7 @@ namespace Bm.Match
             if (pendingShot != null)
             {
                 ThinkOffBall();
+                if (!pendingShot.Settled && !pendingShot.Three && Time >= pendingShot.ReleaseAt - 0.25f) SettleShot(pendingShot);
                 if (Time >= pendingShot.ReleaseAt || Clock < 0.12f) { shotFrom = h.Pos; ReleaseShot(); }
                 return;
             }
