@@ -26,7 +26,7 @@ float4 FloorFrag(FloorOut i) : SV_Target
     float f = 0.045 + 0.75 * pow(1 - saturate(v.y), 5);
     float3 shine = Ceiling(i.world, reflect(-v, n), 0.16 + (wood.g - 0.5) * 0.12) * f * 0.55 * lerp(0.55, 1, shade) * court;
     c = c * light + shine;
-    float through = saturate(0.10 + f * 0.85);
+    float through = saturate(0.055 + f * 0.75);
     return float4(BM_OUT(Film(c)), 1 - through * 0.8);
 }
 

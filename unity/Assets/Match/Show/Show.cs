@@ -19,6 +19,8 @@ namespace Bm.Match
         public readonly Stage Stage;
         public readonly Sideline Sideline;
         public readonly Huddle Huddle;
+        public readonly Officials Officials;
+        public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
         public readonly Eye Eye = new Eye();
         public readonly Operator Camera = new Operator();
@@ -35,8 +37,7 @@ namespace Bm.Match
         readonly Queue<(float time, MatchEvent e)> news = new Queue<(float, MatchEvent)>();
         readonly Queue<(float time, BadgeMoment b)> badges = new Queue<(float, BadgeMoment)>();
 
-        public float Play, Speed = 1, Excitement = 0.25f, NetSwish, Clock;
-        public int NetEnd = 1;
+        public float Play, Speed = 1, Excitement = 0.25f, Clock;
         public bool Paused, Started, KeyMoments, Replays = true, InReplay;
         public bool AtBreak { get; private set; }
         public bool Over { get; private set; }
@@ -56,6 +57,7 @@ namespace Bm.Match
             Arena = new Arena(spec, letters);
             Sideline = new Sideline(Sim, library, body, ActorOf);
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
+            Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
             // The coach's screen gets its first picture of the teams before the tip.
@@ -122,7 +124,7 @@ namespace Bm.Match
             Play = Math.Max(Tape.Start + 0.05f, Tape.End - Ahead);
         }
 
-        void Cut() { Stage.Cut(); Camera.Cut(); Fade = 1; }
+        void Cut() { Stage.Cut(); Camera.Cut(); Officials.Cut(); Fade = 1; }
 
         // ---- the picture ---------------------------------------------------------
 
@@ -133,7 +135,6 @@ namespace Bm.Match
             Fade = Math.Max(0, Fade - real * 3.2f);
             float cheer = Over ? 0.6f : ClutchFrame ? 0.45f : 0.16f;
             Excitement += (cheer - Excitement) * (1 - MathF.Exp(-real * 0.35f));
-            NetSwish = Math.Max(0, NetSwish - real * 1.6f);
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
@@ -155,7 +156,7 @@ namespace Bm.Match
             var f = Tape[Tape.IndexAt(Play)];
             Watch(f, real);
             Everyone(f, dt > 0 ? Math.Min(dt, 0.1f) : real * 0.0f + 0.0001f);
-            Camera.Live(Eye, Stage, Sideline, f, Attack(f), Math.Max(real, dt * 0.6f), Sim.UserSide);
+            Camera.Live(Eye, Stage, Sideline, f, Attack(f), Math.Max(real, dt * 0.6f), Math.Max(0, Sim.UserSide));
             Hud(f);
         }
 
@@ -172,21 +173,22 @@ namespace Bm.Match
             }
             bool seesBench = Camera.View != Views.Broadcast && Camera.View != Views.Top || InReplay;
             Sideline.Update(Play, dt, Stage.Ball, f.Offense, Actors, seesBench);
+            Officials.Update(Play, dt, Stage.Ball, Attack(f), Actors);
+            foreach (var n in Nets) n.Step(dt, Stage.Ball);
         }
 
         /// <summary>Things worth a sound, a cheer or a replay as the picture reaches them.</summary>
         void Watch(Frame f, float real)
         {
-            if (Stage.Bounced && f.Ball == BallState.Held) Sounds.Add(Sound.Bounce);
+            if (Stage.Bounced) Sounds.Add(Sound.Bounce);
             int total = f.HomeScore + f.AwayScore;
             if (lastBall == BallState.Shot && f.Ball != BallState.Shot)
             {
-                NetEnd = Stage.Ball.X > 0 ? 1 : -1;
                 if (total == lastScore) Sounds.Add(Sound.Rim);
             }
             if (total != lastScore)
             {
-                if (total > lastScore) { NetSwish = 1; Sounds.Add(Sound.Swish); }
+                if (total > lastScore) Sounds.Add(Sound.Swish);
                 lastScore = total;
             }
             lastBall = f.Ball;
@@ -259,10 +261,11 @@ namespace Bm.Match
                     bool big = highlight == "Dunk" || highlight == "Poster" || e.pts == 3 || ClutchFrame;
                     Excitement = side == 0 ? Math.Min(1.05f, Excitement + (big ? 0.5f : 0.2f)) : Math.Max(0.08f, Excitement - 0.1f);
                     Sounds.Add(side == 0 ? Sound.Cheer : Sound.Groan);
+                    if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
                     if (big && side >= 0) Sideline.Cheer(side, Play, 2.4f);
                     break;
-                case "foul": Sounds.Add(Sound.Whistle); if (side == Sim.UserSide) Sideline.Signal(side, Gesture.Hands, Play, 1.6f); break;
-                case "timeout": Sounds.Add(Sound.Whistle); break;
+                case "foul": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Up, Play, 2.2f, Stage.Ball); if (side == Sim.UserSide) Sideline.Signal(side, Gesture.Hands, Play, 1.6f); break;
+                case "timeout": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Palms, Play, 1.8f, Stage.Ball); break;
                 case "block": case "steal": if (side == 0) { Excitement = Math.Min(1, Excitement + 0.3f); Sounds.Add(Sound.Cheer); } break;
             }
         }
@@ -295,10 +298,8 @@ namespace Bm.Match
             Pump(Ahead);
             Play = Math.Min(Tape.End, at + Tick);
             keyUntil = Play + 1;
-            Camera.Cut();
-            Stage.Cut();
-            Sideline.Place(Sim.UserSide == 1 ? 5.6f : -5.6f);
-            Fade = 1;
+            Cut();
+            Sideline.Place();
         }
 
         void Hud(Frame f)

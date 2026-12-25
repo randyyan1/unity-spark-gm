@@ -14,9 +14,9 @@ namespace Bm.Match
         readonly Dictionary<Agent, float> upUntil = new Dictionary<Agent, float>();
         readonly MatchSim sim;
         readonly Func<Agent, Actor> actorOf;
-        /// <summary>Where along the touchline your coach is asked to be. The coach camera sets it.</summary>
-        public float Follow;
-        public bool Roams;
+        readonly List<Actor> assistants = new List<Actor>();
+        /// <summary>The coach's box: from the mark 28 feet out to the end of the bench.</summary>
+        const float BoxIn = 5.95f, BoxOut = 11.4f;
 
         public Sideline(MatchSim sim, MotionLibrary lib, Skeleton body, Func<Agent, Actor> actorOf)
         {
@@ -31,12 +31,24 @@ namespace Bm.Match
                 Coaches[s] = new Actor
                 {
                     Body = p, Name = "Coach", Near = true, Outfit = Outfit.Coach(seed + s, Shape.Rgb(spec.primary), 1),
-                    Walk = new Walker { At = new Vector2(s == 0 ? -5.6f : 5.6f, Arena.SidelineZ), Goal = new Vector2(s == 0 ? -5.6f : 5.6f, Arena.SidelineZ), Top = 2.6f }
+                    Walk = new Walker { At = Home(s), Goal = Home(s), Top = 2.6f }
                 };
+                for (int i = 0; i < Assistants; i++)
+                    assistants.Add(new Actor { Body = new Performer(lib, body, i, 1.80f + 0.04f * i, false), Name = "Assistant", Outfit = Outfit.Coach(seed + s + i + 1, Shape.Rgb(spec.primary), i) });
             }
         }
+        public const int Assistants = 2;
+        static Vector2 Home(int side) => new Vector2((side == 0 ? -1 : 1) * 7.6f, Arena.SidelineZ);
 
-        public void Place(float x) { var w = Coaches[Math.Max(0, sim.UserSide)].Walk; w.At = w.Goal = new Vector2(x, Arena.SidelineZ); w.Speed = Vector2.Zero; Follow = x; }
+/// <summary>Your coach is back on the sideline at once, after a break.</summary>
+        public void Place()
+        {
+            int s = Math.Max(0, sim.UserSide);
+            var w = Coaches[s].Walk;
+            w.At = w.Goal = Home(s);
+            w.Speed = Vector2.Zero;
+            w.Yaw = 0;
+        }
 
         /// <summary>A coach reacts to a call you make, so orders are seen as well as sent.</summary>
         public void Signal(int side, Gesture g, float now, float seconds, Vector3 at = default) => hands[side].Do(g, now, seconds, at);
@@ -54,16 +66,11 @@ namespace Bm.Match
             {
                 var c = Coaches[s];
                 var w = c.Walk;
-                bool mine = s == sim.UserSide;
-                float home = (s == 0 ? -1 : 1) * 6.4f, x;
-                if (mine && Roams) x = Math.Max(-12.5f, Math.Min(12.5f, Follow));
-                else x = home + Math.Max(-2.6f, Math.Min(2.6f, (ball.X - home) * 0.35f));
-                // The other coach gives yours room rather than sharing a spot.
-                if (!mine && MathF.Abs(x - Coaches[1 - s].Walk.At.X) < 2.6f) x = Coaches[1 - s].Walk.At.X + (s == 0 ? -2.6f : 2.6f);
-                if (MathF.Abs(w.Goal.X - x) > (mine && Roams ? 0.5f : 1.3f)) w.Goal = new Vector2(x, Arena.SidelineZ);
-                w.Top = mine && Roams ? 1.3f + MathF.Abs(w.At.X - x) * 0.7f : 1.5f;
-                w.Top = Math.Min(4.2f, w.Top);
-                w.Face = MathF.Atan2(ball.X - w.At.X, Math.Max(2.5f, ball.Z - w.At.Y)) * 0.8f;
+                // Up and down the box with the play, and out to its edge when the play is at the far end.
+                float end = s == 0 ? -1 : 1, out_ = Math.Max(BoxIn, Math.Min(BoxOut, 7.6f + (ball.X * end - 5) * 0.42f));
+                if (MathF.Abs(w.Goal.X - out_ * end) > 0.75f) w.Goal = new Vector2(out_ * end, Arena.SidelineZ);
+                w.Top = 1.1f + Math.Min(1.4f, MathF.Abs(w.Goal.X - w.At.X) * 0.5f);
+                w.Face = MathF.Atan2(ball.X - w.At.X, Math.Max(2.2f, ball.Z - w.At.Y)) * 0.92f;
                 if (now > nextIdle[s] && !hands[s].Busy(now))
                 {
                     double r = rng.NextDouble();
@@ -81,9 +88,16 @@ namespace Bm.Match
             for (int s = 0; s < 2; s++)
             {
                 int k = 0;
+                for (; k < Assistants; k++)
+                {
+                    var actor = assistants[s * Assistants + k];
+                    actor.Body.LookAt = ball;
+                    actor.Body.Sit(Arena.Seat(s, k), 0.1f * (s == 0 ? 1 : -1), Arena.SeatHeight, 0.5f + 0.2f * k, now, dt);
+                    into.Add(actor);
+                }
                 foreach (var a in sim.Sides[s].Roster)
                 {
-                    if (a.OnFloor || k >= 11) continue;
+                    if (a.OnFloor || k >= Arena.Seats) continue;
                     var actor = actorOf(a);
                     var p = actor.Body;
                     var at = Arena.Seat(s, k++);

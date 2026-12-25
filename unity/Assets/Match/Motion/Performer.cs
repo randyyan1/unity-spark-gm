@@ -48,6 +48,8 @@ namespace Bm.Match
         float wantL, wantR, haveL, haveR;
         public Vector3? LookAt;
         public float Lift;
+        /// <summary>How far loose cloth trails the body, in metres across the world.</summary>
+        public Vector3 Sway { get; private set; }
 
         public Performer(MotionLibrary library, Skeleton body, int build, float heightMetres, bool lefty)
         {
@@ -131,7 +133,7 @@ namespace Bm.Match
             }
         }
 
-        public void Restart() { started = false; }
+        public void Restart() { started = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; }
 
         /// <summary>
         /// Seated on something: hips on the seat, feet flat in front, upper body still breathing with a captured
@@ -240,11 +242,74 @@ namespace Bm.Match
             Yaw += spin;
             Pose.Solve(body, rest);
             Pose.Hips.Y += Lift / Scale;
+            Weigh(c, dt);
             Tumble(c, dt);
             Pose.Solve(body, rest);
             Plant(dt);
             Arms(dt);
             Gaze(dt);
+            Trail(dt);
+        }
+
+        // ---- physics ------------------------------------------------------------
+
+        Vector2 weight, knock, knockSpeed;
+        Vector3 swaySpeed, lastHips, hipSpeed;
+        bool fresh = true;
+
+        /// <summary>A shove from another body, in metres per second across the floor.</summary>
+        public void Shove(Vector2 push) { knockSpeed += push; }
+
+        /// <summary>
+        /// Leans into every start, stop and cut as far as the turn needs to stay on its feet, and gives at the
+        /// waist when somebody runs into them.
+        /// </summary>
+        void Weigh(Cue c, float dt)
+        {
+            Vector2 later = (c.Ahead2 - c.Ahead1) / 0.2f, pull = (later - c.Speed) / 0.2f / 9.81f * (1 - 0.7f * act) * 0.5f;
+            float n = pull.Length();
+            if (n > 0.3f) pull *= 0.3f / n;
+            weight += (pull - weight) * Math.Min(1, dt * 7);
+            for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+            {
+                float h = Math.Min(left, 0.01f);
+                knockSpeed += (knock * -90 - knockSpeed * 11) * h;
+                knock += knockSpeed * h;
+            }
+            n = knock.Length();
+            if (n > 0.45f) knock *= 0.45f / n;
+            Vector2 w = MotionLibrary.Turn(weight, Yaw), k = MotionLibrary.Turn(knock, Yaw);
+            Quaternion Tip(Vector2 d, float share)
+            {
+                float a = d.Length() * share;
+                return a < 1e-4f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(d.Y, 0, -d.X)), a);
+            }
+            // The feet stay where they are, so the hips go over them and the legs follow.
+            Pose.Hips += new Vector3(w.X + k.X * 0.25f, 0, w.Y + k.Y * 0.25f) * (Pose.Hips.Y * 0.5f);
+            Pose.Hips.Y -= 0.05f * weight.Length() + 0.08f * knock.Length();
+            Pose.Local[0] = Tip(w, 0.55f) * Pose.Local[0];
+            Pose.Local[1] = Tip(w, 0.25f) * Tip(k, 0.8f) * Pose.Local[1];
+            Pose.Local[2] = Tip(k, 0.7f) * Pose.Local[2];
+        }
+
+        /// <summary>Loose cloth lags whatever the hips do and swings back past them.</summary>
+        void Trail(float dt)
+        {
+            Vector3 hips = Joint(0);
+            if (fresh || dt <= 0.001f) { lastHips = hips; hipSpeed = Vector3.Zero; if (fresh) { fresh = false; return; } if (dt <= 0.001f) return; }
+            Vector3 v = (hips - lastHips) / dt;
+            lastHips = hips;
+            if (v.Length() > 14) v = Vector3.Zero;
+            hipSpeed += (v - hipSpeed) * Math.Min(1, dt * 20);
+            Vector3 want = new Vector3(hipSpeed.X * -0.016f, hipSpeed.Y * -0.035f, hipSpeed.Z * -0.016f);
+            for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+            {
+                float h = Math.Min(left, 0.01f);
+                swaySpeed += ((want - Sway) * 160 - swaySpeed * 9) * h;
+                Sway += swaySpeed * h;
+            }
+            float n = Sway.Length();
+            if (n > 0.12f) Sway *= 0.12f / n;
         }
 
         static float Smooth(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }

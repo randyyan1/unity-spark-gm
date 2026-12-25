@@ -226,8 +226,7 @@ namespace Bm.Match
             float nerve = ClutchTime ? 0.02f * ftShooter.Perk("ice_veins") - 0.05f * ftShooter.Perk("disappears_late") : 0;
             ftResult = rng.Chance(M.Clamp(0.42f + 0.55f * r + nerve, 0.38f, 0.97f)) ? 1 : 0;
             if (ClutchTime && ftResult == 1) Show(ftShooter, "ice_veins");
-            float miss = ftResult == 1 ? 0 : 0.8f;
-            Ball.Fly(BallState.Shot, rim.x, 10, rim.z + miss, 0.95f, 5);
+            Ball.Fly(BallState.Shot, ToRim(rim, 13.6f, Ball.Hang(5), ftResult == 1, false));
         }
 
         // ---- score, turnovers, periods ---------------------------------------

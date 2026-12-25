@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Bm.Match
+{
+    /// <summary>
+    /// Three referees working a match the way three referees do: one under the basket, one level with the free throw
+    /// line across the floor, one trailing the play. When the ball changes ends they change jobs, not places.
+    /// </summary>
+    public sealed class Officials
+    {
+        public readonly Actor[] Crew = new Actor[3];
+        readonly Gesturer[] hands = { new Gesturer(), new Gesturer(), new Gesturer() };
+        bool fresh = true;
+
+        public Officials(MotionLibrary lib, Skeleton body, int seed)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var p = new Performer(lib, body, i % 2, 1.80f + 0.035f * ((seed + i * 2) % 4), false);
+                Crew[i] = new Actor { Body = p, Name = "Referee", Near = true, Outfit = Outfit.Referee(seed + i), Walk = new Walker { Top = 6.2f } };
+            }
+        }
+
+        public void Cut() => fresh = true;
+
+        /// <summary>The nearest one makes the call.</summary>
+        public void Signal(Gesture g, float now, float seconds, Vector3 at)
+        {
+            int best = 0;
+            for (int i = 1; i < 3; i++) if (Vector3.Distance(Crew[i].Body.World, at) < Vector3.Distance(Crew[best].Body.World, at)) best = i;
+            hands[best].Do(g, now, seconds, at);
+        }
+
+        public void Update(float now, float dt, Vector3 ball, float attack, List<Actor> into)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var c = Crew[i];
+                var w = c.Walk;
+                Vector2 to;
+                if (i == 2) to = new Vector2(attack * 8.2f + Math.Max(-3, Math.Min(3, ball.X - attack * 8.2f)) * 0.4f, 8.15f);
+                else
+                {
+                    float end = i == 0 ? -1 : 1;
+                    if (end == attack) to = new Vector2(end * (Arena.HalfX + 0.75f), ball.Z > 1 ? 3.4f : -3.4f);
+                    else to = new Vector2(Math.Max(-4.8f, Math.Min(4.8f, ball.X - attack * 4.5f)), -7.75f);
+                }
+                if (fresh) { w.At = w.Goal = to; w.Speed = Vector2.Zero; w.Yaw = MathF.Atan2(ball.X - to.X, ball.Z - to.Y); c.Body.Restart(); }
+                else if (Vector2.Distance(w.Goal, to) > 0.9f) w.Goal = to;
+                w.Top = 1.6f + Math.Min(4.8f, Vector2.Distance(w.At, w.Goal) * 0.9f);
+                w.Face = MathF.Atan2(ball.X - w.At.X, ball.Z - w.At.Y);
+                hands[i].Apply(c.Body, now);
+                c.Body.LookAt = ball;
+                w.Update(c.Body, now, dt);
+                into.Add(c);
+            }
+            fresh = false;
+        }
+    }
+}

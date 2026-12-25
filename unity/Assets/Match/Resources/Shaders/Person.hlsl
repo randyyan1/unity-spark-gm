@@ -4,7 +4,8 @@
 float4 _Bones[69];
 float4 _SkinTint, _HairTint, _Kit, _Trim, _Shoe;
 float4 _Look;               // beard, sleeve, clipped scalp, sweat
-float4 _Pass;               // mirrored below the floor, flat (no textures), hair alpha cut
+float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut
+float4 _Sway;               // how far loose cloth trails, in world space
 sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex;
 
 struct PersonIn
@@ -38,6 +39,16 @@ void Skin(PersonIn i, out float3 world, out float3 nrm)
         float w = i.weight[k];
         world += w * float3(dot(_Bones[b], p), dot(_Bones[b + 1], p), dot(_Bones[b + 2], p));
         nrm += w * float3(dot(_Bones[b].xyz, i.nrm), dot(_Bones[b + 1].xyz, i.nrm), dot(_Bones[b + 2].xyz, i.nrm));
+    }
+    // Shorts swing from the waist, a jersey billows above it, long hair swings from the neck.
+    float loose = 0;
+    if (i.part.x > 2.5 && i.part.x < 6.5) loose = i.pos.y < 1.2 ? saturate((1.14 - i.pos.y) / 0.36) : 0.35 * saturate((i.pos.y - 1.24) / 0.1) * saturate((1.62 - i.pos.y) / 0.2);
+    else if (i.part.x > 8.5) loose = saturate((1.98 - i.pos.y) / 0.4);
+    if (loose > 0)
+    {
+        // Cloth can swing away from the body but not through it.
+        float side = dot(nrm, _Sway.xyz) / max(1e-4, length(nrm) * length(_Sway.xyz));
+        world += _Sway.xyz * loose * (0.18 + 0.82 * saturate(side * 0.7 + 0.45));
     }
 }
 
@@ -73,6 +84,13 @@ float4 PersonFrag(PersonOut i) : SV_Target
         c = lerp(c, _HairTint.rgb * 0.9, saturate(-i.part.y * 1.3 - 0.1 + (grain - 0.5) * 0.3) * _Look.z * step(i.part.y, -0.02));
         float sleeve = step(0.5, i.part.z) * _Look.y;
         c = lerp(c, _Trim.rgb * 0.8, sleeve);
+        // Socks in the shoe's colour, and wristbands.
+        float2 arm = float2(abs(i.rest.x) - 0.46, i.rest.y - 1.55);
+        float down = dot(arm, float2(0.16, -0.16)) / 0.0512;
+        float band = step(0.66, down) * step(down, 0.86) * step(1.2, i.rest.y) * step(0.5, fmod(floor((_Pass.y + 0.1) / (i.rest.x < 0 ? 1 : 2)), 2));
+        float sock = step(i.rest.y, 0.40) * step(_Look.y * i.part.z, 0.5);
+        sleeve = max(sleeve, max(band, sock));
+        c = lerp(c, sock > 0.5 ? min(_Shoe.rgb, 0.8) * (0.86 + 0.14 * step(0.3, frac(i.rest.y * 90))) : _Trim.rgb * 0.8, max(band, sock));
         rough = lerp(0.60 - _Look.w * 0.14, 0.8, sleeve);
         spec = lerp(0.14 + _Look.w * 0.22, 0.1, sleeve);
         bleed = lerp(float3(0.42, 0.16, 0.10), 0.12, sleeve);
@@ -89,7 +107,7 @@ float4 PersonFrag(PersonOut i) : SV_Target
         rough = 0.62; spec = 0.2;
     }
     else if (part == 5) { c = _Kit.rgb; rough = 0.6; spec = 0.2; }
-    else if (part == 7) { c = kit.rgb * _Kit.rgb; rough = 0.8; spec = 0.08; }
+    else if (part == 7) { c = lerp(kit.rgb, 0.8, _Look.y) * (i.rest.y > 1.24 ? _Kit.rgb : _Shoe.rgb); rough = 0.8; spec = 0.08; }
     else if (part == 8) { c = shoe * 0.4; rough = 0.25; spec = 0.5; }
     else { c = _Trim.rgb; rough = 0.6; spec = 0.2; }
     c = Lit(c, n, v, i.world, rough, spec, wrap, bleed, ao);

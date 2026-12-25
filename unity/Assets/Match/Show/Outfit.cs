@@ -18,7 +18,7 @@ namespace Bm.Match
     {
         public Vector3 Skin = Vector3.One, Hair, Kit = Vector3.One, Trim, Shoe = Vector3.One;
         public string SkinTex = "skin_mid", HairMesh = "";
-        public float Beard, Sleeve, Scalp;
+        public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
         public int Build;
         public byte[] Print;                // 512 square RGBA, name and number
@@ -50,7 +50,7 @@ namespace Bm.Match
             Vector3 t = want / pick.mean;
             float k = Math.Max(0.55f, Math.Min(1.7f, Shape.Light(want) / Shape.Light(pick.mean)));
             // Mostly brightness, a little hue: the pictures already have real skin's colour.
-            Skin = Vector3.Lerp(new Vector3(k), Vector3.Clamp(t, new Vector3(0.5f), new Vector3(1.8f)), 0.35f);
+            Skin = Vector3.Lerp(new Vector3(k), Vector3.Clamp(t, new Vector3(0.5f), new Vector3(1.8f)), 0.35f) * (l < 0.3f ? 1 : 0.62f);
             Hair = S(look.hair, "#14100e") * 0.8f + new Vector3(0.004f);
             HairMesh = hairOf.TryGetValue(look.hairstyle ?? "", out var h) ? h : "short04";
             Scalp = look.hairstyle == "bald" ? 0 : HairMesh == "" ? 0.85f : 0.6f;
@@ -76,6 +76,8 @@ namespace Bm.Match
             var o = new Outfit { Build = build };
             o.Face(p.look);
             Colours(team, home, out o.Kit, out o.Trim, out var print, out var edge);
+            int luck = p.number * 7 + (p.last ?? "").Length;
+            o.Bands = luck % 5 == 0 ? 3 : luck % 5 == 1 ? 1 : luck % 5 == 2 ? 2 : 0;
             o.Shoe = home ? new Vector3(1.2f) : Vector3.Lerp(o.Kit, Vector3.One, 0.25f) * 1.1f;
             int n = PrintSize;
             var t = new byte[n * n * 4];
@@ -100,8 +102,18 @@ namespace Bm.Match
             string[] skin = { "#e0ac85", "#8d5a3b", "#5c3a26", "#c98f68" }, hair = { "#6b6763", "#1a1411", "#14100e", "#3a2618" }, style = { "swept", "fade", "buzz", "fade" };
             string[] cloth = { "#2a3142", "#33353b", "#1d2026", "#454a55" };
             int k = (seed % 4 + 4) % 4;
-            var o = new Outfit { Build = build, Suit = true, Kit = Shape.Rgb(cloth[k]) * 9, Trim = tie };
+            var o = new Outfit { Build = build, Suit = true, Kit = Shape.Rgb(cloth[k]) * 9, Shoe = Shape.Rgb(cloth[k]) * 9, Trim = tie };
             o.Face(new LookSpec { skin = skin[k], hair = hair[k], hairstyle = style[k], beard = k == 1 });
+            return o;
+        }
+
+        /// <summary>Grey shirt, black trousers. A plain suit cut serves, with the print left off.</summary>
+        public static Outfit Referee(int seed)
+        {
+            var o = Coach(seed, new Vector3(0.012f), seed % 2);
+            o.Kit = new Vector3(0.23f, 0.24f, 0.26f);
+            o.Shoe = new Vector3(0.012f);
+            o.Sleeve = 1;
             return o;
         }
 
@@ -138,7 +150,8 @@ namespace Bm.Match
             for (int i = 0; i < p.Vertices; i++)
             {
                 Vector3 v = p.Position[build][i], h = v - head;
-                m.P.Add(v);
+                // Piping sits a little proud of the cloth, or the two flicker through each other.
+                m.P.Add(part == 4 || part == 6 ? v + p.Normal[build][i] * 0.0045f : v);
                 m.N.Add(p.Normal[build][i]);
                 // The print reads left to right on each half.
                 m.Uv.Add(part == 3 ? new Vector2((p.Uv[i].X < 0.5f ? 0.5f : 1.5f) - p.Uv[i].X, p.Uv[i].Y) : p.Uv[i]);
@@ -160,7 +173,13 @@ namespace Bm.Match
                 else if (part == 5) ao = 0.75f + 0.25f * Step(0.05f, 0.16f, MathF.Abs(v.X));
                 m.Part.Add(new Vector4(part, hairy, sleeve, ao));
             }
-            foreach (int t in p.Triangles) m.T.Add(first + t);
+            for (int i = 0; i < p.Triangles.Length; i += 3)
+            {
+                // The braids came with a fringe over the eyes and one long tail in front. Keep what lies on the head.
+                Vector3 mid = (p.Position[build][p.Triangles[i]] + p.Position[build][p.Triangles[i + 1]] + p.Position[build][p.Triangles[i + 2]]) / 3 - head;
+                if (p.Name == "Hair_braid01" && (mid.Z > 0.03f && mid.Y < 0.105f || mid.Y < -0.045f)) continue;
+                for (int k = 0; k < 3; k++) m.T.Add(first + p.Triangles[i + k]);
+            }
         }
 
         static void Band(PersonMesh m, BodyData data, int build)
@@ -185,7 +204,7 @@ namespace Bm.Match
                         float d = q.X * dir.X + q.Z * dir.Z;
                         if (d > r && d > 0.92f * MathF.Sqrt(q.X * q.X + q.Z * q.Z)) r = d;
                     }
-                    m.P.Add(new Vector3(mid.X, y, mid.Z) + dir * (r + 0.007f));
+                    m.P.Add(new Vector3(mid.X, y, mid.Z) + dir * (r + 0.015f));
                     m.N.Add(dir);
                     m.Uv.Add(Vector2.Zero);
                     m.Bone.Add(new Vector4(bone, 0, 0, 0));

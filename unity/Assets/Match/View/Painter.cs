@@ -14,7 +14,7 @@ namespace Bm.Match.View
         const int ShadowSize = 1536;
         static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
             trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
-            kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode");
+            kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway");
 
         sealed class Dressed { public Mesh Body, Hair; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
 
@@ -173,7 +173,7 @@ namespace Bm.Match.View
                 b.SetVector(kit, Convert.V4(o.Kit));
                 b.SetVector(trim, Convert.V4(o.Trim));
                 b.SetVector(shoe, Convert.V4(o.Shoe));
-                b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, 0, 0.45f, 0));
+                b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
                 b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : "shoes"));
@@ -245,8 +245,11 @@ namespace Bm.Match.View
                 d.Look.w = a.Player == null ? 0 : 1 - a.Player.Energy / 100;
                 d.Block.SetVectorArray(bones, matrix);
                 d.Mirror.SetVectorArray(bones, matrix);
+                Vector4 cloth = Convert.V4(a.Body.Sway);
                 d.Block.SetVector(look, d.Look);
                 d.Mirror.SetVector(look, d.Look);
+                d.Block.SetVector(sway, cloth);
+                d.Mirror.SetVector(sway, cloth);
                 if (a.Near) shadowDraws.DrawMesh(d.Body, Matrix4x4.identity, shadow, 0, 0, d.Block);
             }
             Graphics.ExecuteCommandBuffer(shadowDraws);
@@ -264,11 +267,10 @@ namespace Bm.Match.View
                 var h = show.Huddle;
                 Draw(boardMesh, set, Matrix4x4.TRS(Convert.V(h.BoardAt), Quaternion.LookRotation(Convert.V(h.BoardUp), Convert.V(h.BoardFace)), Vector3.one));
             }
-            if (!netDrawn || show.NetSwish > 0)
+            if (!netDrawn || show.Nets[0].Moving || show.Nets[1].Moving)
             {
                 scratch.Clear();
-                Arena.Net(scratch, show.NetEnd, show.NetSwish, show.Clock);
-                Arena.Net(scratch, -show.NetEnd, 0, 0);
+                foreach (var n in show.Nets) n.Draw(scratch);
                 netMesh = Convert.Fill(netMesh, scratch);
                 netDrawn = true;
             }

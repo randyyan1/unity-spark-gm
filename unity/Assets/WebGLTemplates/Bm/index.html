@@ -22,6 +22,7 @@
   const flush = () => { if (unity && ready) waiting.splice(0).forEach(m => send(m.bm, m.text)); };
   window.bmReceive = text => {
     if (text === '{"type":"ready"}') { ready = true; flush(); }
+    if (text.startsWith('{"type":"sharpness"')) { unity.Module.devicePixelRatio = Math.min(window.devicePixelRatio || 1, JSON.parse(text).ratio); return; }
     post(text);
   };
   window.addEventListener('message', e => {

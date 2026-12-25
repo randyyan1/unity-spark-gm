@@ -14,6 +14,7 @@ namespace Bm.Match
     {
         public const float HalfX = 14.326f, HalfZ = 7.62f, BoardX = 13.106f, RimX = MatchSim.RimX * Stage.Foot, RimY = 3.048f, RimR = 0.2286f;
         public const float BenchZ = -9.75f, SidelineZ = -8.45f, SeatHeight = 0.46f;
+        public const int Seats = 12;
         const float BowlX = 17.2f, BowlFar = 10.9f, BowlNear = -13.4f;
 
         public readonly Shape Set = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
@@ -35,6 +36,7 @@ namespace Bm.Match
             Hoop(1);
             Hoop(-1);
             Sideline();
+            Clutter(new Random(5));
             FloorText();
         }
 
@@ -266,29 +268,6 @@ namespace Bm.Match
             Set.Box(new Vector3(x + s * 0.12f, 4.45f, 0), new Vector3(0.24f, 0.42f, 0.66f), new Vector3(0.01f), 0.5f);
         }
 
-        /// <summary>The net as crossed cords. Swish runs from 1 as the ball drops through, down to 0.</summary>
-        public static void Net(Shape into, int s, float swish, float time)
-        {
-            const int cords = 12, rows = 6;
-            Vector3 P(int i, int r)
-            {
-                float t = r / (float)rows, a = (i + r * 0.5f) * 2 * MathF.PI / cords;
-                float radius = (RimR + 0.005f) * (1 - 0.46f * MathF.Sqrt(t)) * (1 + swish * 0.35f * MathF.Sin(t * 3.2f + 0.4f));
-                float kick = swish * MathF.Sin(time * 22 - t * 3) * 0.09f * t;
-                return new Vector3(s * RimX + MathF.Cos(a) * radius + kick * -s, RimY - 0.01f - t * (0.42f - swish * 0.13f * MathF.Sin(time * 18)), MathF.Sin(a) * radius);
-            }
-            var col = new Vector4(0.8f, 0.8f, 0.8f, 0.95f);
-            for (int r = 0; r < rows; r++)
-                for (int i = 0; i < cords; i++)
-                    for (int k = 0; k < 2; k++)
-                    {
-                        Vector3 p = P(i, r), q = P(k == 0 ? i : i - 1, r + 1), mid = new Vector3(s * RimX, p.Y, 0);
-                        Vector3 side = Vector3.Normalize(Vector3.Cross(q - p, p - mid + new Vector3(1e-4f, 0, 0))) * 0.0045f, across = Vector3.Normalize(p - mid + new Vector3(1e-4f, 0, 0)) * 0.0045f;
-                        into.Quad(p - side, p + side, q + side, q - side, col, new Vector2(0, 0));
-                        into.Quad(p - across, p + across, q + across, q - across, col, new Vector2(0, 0));
-                    }
-        }
-
         void Sideline()
         {
             Vector3 dark = new Vector3(0.018f, 0.019f, 0.022f);
@@ -297,11 +276,64 @@ namespace Bm.Match
             Set.Sheet(new Vector3(-3.2f, 0.06f, -8.99f), new Vector3(3.2f, 0.06f, -8.99f), new Vector3(3.2f, 0.72f, -8.99f), new Vector3(-3.2f, 0.72f, -8.99f), new Vector2(0, 2), new Vector2(6.4f, 2), new Vector2(6.4f, 2), new Vector2(0, 2), Vector4.One);
             for (int i = -2; i <= 2; i++) Set.Box(new Vector3(i * 1.15f, 0.92f, -9.4f), new Vector3(0.42f, 0.28f, 0.03f), new Vector3(0.03f), 0.3f, 0, 0);
             for (int s = 0; s < 2; s++)
-                for (int i = 0; i < 11; i++)
+                for (int i = 0; i < Seats; i++)
                 {
                     var p = Seat(s, i);
                     Chair(Set, new Vector3(p.X, 0, p.Y), 0, Shape.Rgb((s == 0 ? home : away).primary) * 0.6f + new Vector3(0.01f));
                 }
+        }
+
+        /// <summary>Everything a real sideline is littered with, and the people who work there.</summary>
+        void Clutter(Random rng)
+        {
+            Vector3 dark = new Vector3(0.018f), white = new Vector3(0.75f), orange = new Vector3(0.75f, 0.16f, 0.02f);
+            float R(float least, float most) => least + (most - least) * (float)rng.NextDouble();
+            void Bottle(Vector3 at, Vector3 col)
+            {
+                Set.Tube(at, at + new Vector3(0, 0.17f, 0), 0.036f, col, 0.6f, 7);
+                Set.Tube(at + new Vector3(0, 0.17f, 0), at + new Vector3(0, 0.22f, 0), 0.016f, white, 0.5f, 6);
+            }
+            for (int s = 0; s < 2; s++)
+            {
+                float end = s == 0 ? -1 : 1;
+                Vector3 team = Shape.Rgb((s == 0 ? home : away).primary) * 0.9f + new Vector3(0.01f);
+                for (int i = 0; i < Seats; i++)
+                {
+                    var p = Seat(s, i);
+                    if (rng.NextDouble() < 0.8) Bottle(new Vector3(p.X + R(0.2f, 0.32f), 0, p.Y + R(0.1f, 0.3f)), rng.NextDouble() < 0.5 ? new Vector3(0.25f, 0.45f, 0.6f) : orange);
+                    // A towel over the back of the chair, or dropped on the floor.
+                    if (rng.NextDouble() < 0.4) Set.Box(new Vector3(p.X, 0.8f, p.Y - 0.245f), new Vector3(0.34f, 0.36f, 0.085f), rng.NextDouble() < 0.6 ? white : team, 0.05f);
+                    else if (rng.NextDouble() < 0.2) Set.Box(new Vector3(p.X + 0.1f, 0.015f, p.Y + 0.42f), new Vector3(0.36f, 0.03f, 0.2f), white, 0.05f, 0, R(-1, 1));
+                }
+                // Drinks at the end of the bench, a rack of balls by the tunnel.
+                float x = end * 13.75f;
+                Set.Box(new Vector3(x, 0.36f, BenchZ - 0.1f), new Vector3(0.75f, 0.72f, 0.5f), dark, 0.4f);
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    Set.Tube(new Vector3(x + i * 0.17f, 0.72f, BenchZ - 0.12f), new Vector3(x + i * 0.17f, 1.12f, BenchZ - 0.12f), 0.14f, orange, 0.4f, 12);
+                    Set.Tube(new Vector3(x + i * 0.17f, 1.12f, BenchZ - 0.12f), new Vector3(x + i * 0.17f, 1.17f, BenchZ - 0.12f), 0.145f, white, 0.4f, 12);
+                }
+                for (int i = 0; i < 6; i++) Set.Tube(new Vector3(x - 0.3f + i * 0.12f, 0.72f, BenchZ + 0.1f), new Vector3(x - 0.3f + i * 0.12f, 0.81f, BenchZ + 0.1f), 0.03f, new Vector3(0.1f, 0.5f, 0.2f), 0.3f, 7);
+                // The mark the coach's box starts at.
+                Set.Box(new Vector3(end * 5.79f, 0.003f, -HalfZ + 0.45f), new Vector3(0.05f, 0.004f, 0.9f), white, 0.3f);
+                // Photographers sit on the floor either side of each basket.
+                for (int i = 0; i < 6; i++)
+                {
+                    float z = (i < 3 ? -1 : 1) * (4.9f + (i % 3) * 0.78f), px = end * (HalfX + 1.15f);
+                    Fans.Add(new Fan { At = new Vector3(px, -0.06f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 8, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
+                    Vector3 lens = new Vector3(px - end * 0.33f, 0.74f, z);
+                    Set.Box(lens, new Vector3(0.1f, 0.12f, 0.16f), dark, 0.4f);
+                    Set.Tube(lens, lens - new Vector3(end * 0.3f, 0, 0), 0.05f, i % 2 == 0 ? white * 0.8f : dark, 0.4f, 9);
+                }
+            }
+            // The table crew, with papers, cups and a horn.
+            for (int i = 0; i < 6; i++)
+            {
+                float x = -2.75f + i * 1.1f;
+                Fans.Add(new Fan { At = new Vector3(x, 0.36f, -10.15f), Yaw = 0, Luck = 1.6f + 0.1f * i, Size = 1, Who = (i * 5 + 2) % 8, Shirt = i % 2 == 0 ? new Vector3(0.05f, 0.055f, 0.07f) : a * 0.8f + new Vector3(0.01f) });
+                Set.Box(new Vector3(x + 0.2f, 0.785f, -9.22f), new Vector3(0.21f, 0.006f, 0.29f), white, 0.2f, 0, R(-0.4f, 0.4f));
+                if (i % 2 == 0) Bottle(new Vector3(x - 0.22f, 0.78f, -9.2f), new Vector3(0.25f, 0.45f, 0.6f));
+            }
         }
 
         public static void Chair(Shape into, Vector3 at, float yaw, Vector3 col)

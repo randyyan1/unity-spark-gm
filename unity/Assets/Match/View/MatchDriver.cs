@@ -69,6 +69,8 @@ namespace Bm.Match.View
             show = new Show(JsonUtility.FromJson<MatchSpec>(json), bodies, motion, letters);
             painter = new Painter(show, bodies, letters, eye);
             settle = 3;
+            slow = 0;
+            Detail();
         }
 
         public void Do(string json)
@@ -109,16 +111,35 @@ namespace Bm.Match.View
             Adapt(dt);
         }
 
+        // Each step down gives up the least noticeable thing left: fine pixels, half the crowd, reflections, then more pixels.
+        static readonly (int quality, float sharp)[] steps = { (2, 1.25f), (2, 1), (1, 1), (0, 1), (0, 0.8f), (0, 0.65f) };
+        int step, counted;
+        float spent;
+
         /// <summary>Drops detail when the machine cannot hold thirty frames a second, and never flickers back.</summary>
         void Adapt(float dt)
         {
+            counted++;
+            spent += Time.unscaledDeltaTime;
+            if (spent > 5)
+            {
+                BmPost(new Json().Open().Add("type", "speed").Add("fps", counted / spent).Add("quality", painter.Quality).Add("step", step).Close().ToString());
+                spent = counted = 0;
+            }
             settle -= dt;
-            if (settle > 0 || painter.Quality == 0) return;
+            if (settle > 0 || step == steps.Length - 1) return;
             slow += (dt - slow) * 0.03f;
             if (slow < 0.036f) return;
-            painter.Quality--;
+            step++;
+            Detail();
             slow = 0;
-            settle = 4;
+            settle = 3;
+        }
+
+        void Detail()
+        {
+            painter.Quality = steps[step].quality;
+            BmPost(new Json().Open().Add("type", "sharpness").Add("ratio", steps[step].sharp).Close().ToString());
         }
 
 #if UNITY_EDITOR

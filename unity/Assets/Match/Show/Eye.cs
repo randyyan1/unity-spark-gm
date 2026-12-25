@@ -27,15 +27,15 @@ namespace Bm.Match
     public sealed class Operator
     {
         public string View = Views.Broadcast;
-        Vector3 focus, drift;
-        float lead;
+        Vector3 focus, drift, pan;
+        float lead, over, zoomed;
         bool fresh = true;
         string last = "";
         public float Shake;
 
         public void Cut() => fresh = true;
 
-        public void Live(Eye eye, Stage stage, Sideline line, Frame f, float attack, float dt, int userSide)
+        public void Live(Eye eye, Stage stage, Sideline line, Frame f, float attack, float dt, int side)
         {
             bool cut = fresh || View != last;
             last = View;
@@ -47,21 +47,38 @@ namespace Bm.Match
             focus += (new Vector3(ball.X + lead, Math.Min(2.2f, ball.Y), ball.Z) - focus) * k;
             Shake *= MathF.Exp(-dt * 5);
             float x = Math.Max(-11.2f, Math.Min(11.2f, focus.X));
-            line.Roams = View == Views.Coach;
             switch (View)
             {
                 case Views.Coach:
-                    // Over your own coach's shoulder, sliding along the touchline with the ball, as 2K frames it.
-                    drift.X += (Math.Max(-11.6f, Math.Min(11.6f, focus.X * 0.98f)) - drift.X) * (cut ? 1 : 1 - MathF.Exp(-dt * 2.0f));
-                    if (cut) line.Place(drift.X - 0.95f);
-                    line.Follow = drift.X - 0.95f;
-                    eye.Set(new Vector3(drift.X, 2.28f, -11.75f), new Vector3(drift.X + (focus.X - drift.X) * 0.45f + 0.15f, 1.38f, 0.4f + focus.Z * 0.18f), 44);
+                    // Right behind your own coach, inside the coach's box. The camera goes where the coach walks and
+                    // turns as the coach turns, so you watch the match the way they do.
+                    Vector3 him = line.Coaches[side].Body.World;
+                    him.Y = 0;
+                    drift += (him - drift) * (cut ? 1 : 1 - MathF.Exp(-dt * 3.2f));
+                    // How far round to the side the play is, as the coach sees it.
+                    float turn = MathF.Atan2(focus.X - drift.X, Math.Max(2.2f, focus.Z - drift.Z));
+                    // Never so far round that the bench gets in the way.
+                    float round = Math.Max(-0.62f, Math.Min(0.62f, turn * 0.62f)), far = Vector2.Distance(new Vector2(focus.X, focus.Z), new Vector2(drift.X, drift.Z));
+                    float shoulder = turn >= 0 ? 0.5f : -0.5f;
+                    over += (shoulder - over) * (cut ? 1 : 1 - MathF.Exp(-dt * 0.9f));
+                    Vector3 ahead = new Vector3(MathF.Sin(round), 0, MathF.Cos(round)), across = new Vector3(ahead.Z, 0, -ahead.X);
+                    Vector3 stand = drift - ahead * 2.35f + across * over + new Vector3(0, 2.12f, 0);
+                    // The eye line is between straight ahead and the ball, so coach and play share the picture.
+                    float aim = round + (turn - round) * 0.48f;
+                    float tall = Math.Min(3.2f, ball.Y) - 1.1f;
+                    Vector3 view = stand + new Vector3(MathF.Sin(aim), 0, MathF.Cos(aim)) * 9;
+                    view.Y = 1.42f - Math.Max(0, 6 - far) * 0.07f + Math.Max(0, tall) * 0.22f;
+                    float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11));
+                    if (cut) { pan = view; zoomed = 48 - 9 * narrow; }
+                    pan += (view - pan) * (1 - MathF.Exp(-dt * 4.5f));
+                    zoomed += (48 - 9 * narrow - zoomed) * (1 - MathF.Exp(-dt * 1.2f));
+                    eye.Set(stand, pan, zoomed);
                     break;
                 case Views.Low:
                     eye.Ease(new Vector3(x * 0.72f, 1.55f, -8.3f), new Vector3(focus.X, 1.45f, focus.Z * 0.6f), 40, 3, dt, cut);
                     break;
                 case Views.Baseline:
-                    eye.Ease(new Vector3(attack * 19.5f, 3.6f, -1.5f), new Vector3(focus.X * 0.8f, 1.5f, focus.Z * 0.5f), 38, 2.2f, dt, cut);
+                    eye.Ease(new Vector3(attack * 17.0f, 3.3f, -5.4f), new Vector3(focus.X * 0.8f, 1.5f, focus.Z * 0.5f), 38, 2.2f, dt, cut);
                     break;
                 case Views.Top:
                     eye.Ease(new Vector3(x * 0.85f, 18.5f, -7.5f), new Vector3(x * 0.92f, 0, -0.3f), 34, 2.4f, dt, cut);

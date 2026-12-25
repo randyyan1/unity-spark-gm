@@ -14,7 +14,7 @@ namespace Bm.Match
     }
 
     [Serializable]
-    public class ShotMark { public int side, q; public string playerId, zone; public bool made; public float x, z; }
+    public class ShotMark { public int side, q; public string playerId, zone; public bool made; public float x, z, chance; }
 
     [Serializable]
     public class Decision { public int q, margin; public string clock, type, detail; public bool auto; }
@@ -196,7 +196,7 @@ namespace Bm.Match
             Ball.Thief = null;
             Ball.Lob = false;
             Ball.Y = 10.5f;
-            Ball.Fly(BallState.Pass, to.Pos.x, 4.5f, to.Pos.z, 0.6f, 0.5f);
+            Ball.Fly(BallState.Pass, to.Pos.x, 4.5f, to.Pos.z, 0.6f);
         }
 
         // ---- bodies ----------------------------------------------------------

@@ -61,7 +61,7 @@ namespace Bm.Match
         }
     }
 
-    public enum Gesture { None, Point, Clap, Arms, Hands, Fists, Palms }
+    public enum Gesture { None, Point, Clap, Arms, Hands, Fists, Palms, Up, Both }
 
     /// <summary>Arm gestures for people off the ball, eased in and out.</summary>
     public sealed class Gesturer
@@ -102,6 +102,13 @@ namespace Bm.Match
                 case Gesture.Fists:
                     p.Reach(true, chest + f * 0.2f * s + r * (p.Lefty ? -0.28f : 0.28f) + new Vector3(0, 0.42f + 0.1f * MathF.Sin(t * 13), 0), w);
                     p.Reach(false, chest + f * 0.2f * s + r * (p.Lefty ? 0.28f : -0.28f) + new Vector3(0, 0.38f + 0.1f * MathF.Sin(t * 13 + 1), 0), w);
+                    break;
+                case Gesture.Up:        // a foul, or a three on its way
+                    p.Reach(true, chest + f * 0.06f * s + r * (p.Lefty ? -0.2f : 0.2f) + new Vector3(0, 0.85f * s, 0), w);
+                    break;
+                case Gesture.Both:      // it counts for three
+                    p.Reach(true, chest + f * 0.08f * s + r * (p.Lefty ? -0.24f : 0.24f) + new Vector3(0, 0.85f * s, 0), w);
+                    p.Reach(false, chest + f * 0.08f * s + r * (p.Lefty ? 0.24f : -0.24f) + new Vector3(0, 0.85f * s, 0), w);
                     break;
                 case Gesture.Palms:     // settle down
                     float press = 0.05f * MathF.Sin(t * 5);

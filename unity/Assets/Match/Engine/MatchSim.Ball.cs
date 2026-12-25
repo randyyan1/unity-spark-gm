@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Bm.Match
@@ -65,7 +66,7 @@ namespace Bm.Match
                     p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
-                    p = (0.43f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
+                    p = (0.415f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
                     break;
                 case Act.Hook:
                     p = (0.32f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
@@ -76,7 +77,7 @@ namespace Bm.Match
                 default:
                     if (IsThree(from, a.Team.Index))
                     {
-                        p = (0.23f + 0.33f * a.Skill(a.Rt.three)) * (1 - (0.48f - deadeye * 0.03f) * contest);
+                        p = (0.235f + 0.33f * a.Skill(a.Rt.three)) * (1 - (0.48f - deadeye * 0.03f) * contest);
                         float deep = dist - 25.5f;
                         if (deep > 0) p *= MathF.Max(0.1f, 1 - deep * (0.05f - a.Perk("limitless_range") * 0.009f));
                     }
@@ -169,7 +170,7 @@ namespace Bm.Match
 
             if (by != null && contest > 0.12f)
             {
-                float foul = (atRim ? 0.235f : p.Zone == "mid" ? 0.05f : 0.014f) * (0.45f + contest);
+                float foul = (atRim ? 0.175f : p.Zone == "mid" ? 0.05f : 0.014f) * (0.45f + contest);
                 foul *= 1.35f - 0.55f * by.Skill(by.Rt.interiorD);
                 foul *= 0.85f + 0.3f * M.R(a.Rt.strength);
                 foul *= IntensityFoul(def.Tactics.defIntensity) * (1 - 0.12f * Calm(def));
@@ -200,15 +201,47 @@ namespace Bm.Match
             if (p.Blocker != null)
             {
                 Ball.Y = a.HeightFt + 2;
-                Ball.Fly(BallState.Shot, M.Lerp(a.Pos.x, rim.x, 0.2f), a.HeightFt + 3, M.Lerp(a.Pos.z, rim.z, 0.2f), 0.14f, 0);
+                Ball.Fly(BallState.Shot, M.Lerp(a.Pos.x, rim.x, 0.2f), a.HeightFt + 3, M.Lerp(a.Pos.z, rim.z, 0.2f), 0.14f);
                 return;
             }
-            Vec2 off = new Vec2(0, 0);
-            if (!p.Made) { float ang = rng.Range(0, 6.28f); off = new Vec2(MathF.Cos(ang), MathF.Sin(ang)) * rng.Range(0.6f, 0.95f); }
             Ball.Y = a.HeightFt * 1.2f + a.Height;
-            float seconds = dunk ? 0.16f : dist < 9 ? 0.42f : 0.55f + dist * 0.022f;
-            float arc = dunk ? 0.2f : dist < 9 ? 1.6f : 2.5f + dist * 0.17f;
-            Ball.Fly(BallState.Shot, rim.x + off.x, dunk ? 10.2f : 10, rim.z + off.z, seconds, arc);
+            if (dunk && p.Made) { Ball.Fly(BallState.Shot, rim.x, 10.1f, rim.z, 0.16f); return; }
+            bool bank = dist < 9 && !dunk && p.Act != Act.Floater && MathF.Abs(a.Pos.z) > 0.8f && rng.Chance(0.6f);
+            Ball.Fly(BallState.Shot, ToRim(rim, dist, dunk ? 0.16f : dist < 9 ? Ball.Hang(1.5f) : Ball.Hang(2.6f + dist * 0.17f), p.Made, bank));
+        }
+
+        /// <summary>
+        /// The way in, or the way out: clean, off the glass, or round the rim first. Only the look of it is decided
+        /// here. Whether it drops was settled at the release.
+        /// </summary>
+        Ball.Leg[] ToRim(Vec2 rim, float dist, float seconds, bool made, bool bank)
+        {
+            const float iron = 0.62f, on = 10.42f;
+            var path = new List<Ball.Leg>();
+            float back = MathF.Sign(rim.x);
+            if (bank)
+            {
+                // Aim for the top corner of the square, then down to the hoop.
+                float z = MathF.Sign(Ball.Z) * rng.Range(0.35f, 0.8f);
+                path.Add(new Ball.Leg(rim.x + back * 0.86f, rng.Range(11f, 11.5f), z, seconds * 0.8f));
+                path.Add(made ? new Ball.Leg(rim.x, 10, 0, 0.24f) : new Ball.Leg(rim.x - back * iron, on, -z * 0.4f, 0.22f));
+                return path.ToArray();
+            }
+            if (made && !rng.Chance(dist < 9 ? 0.3f : 0.24f)) return new[] { new Ball.Leg(rim.x, 10, rim.z, seconds) };
+            // Long or short first, wide less often, since a shot is easier to aim than to weigh.
+            float ang = (rng.Chance(0.55f) ? 0 : MathF.PI) + rng.Gauss() * 0.7f;
+            Vec2 Edge(float g) => rim + new Vec2(back * MathF.Cos(g), MathF.Sin(g)) * iron;
+            Vec2 hit = Edge(ang);
+            path.Add(new Ball.Leg(hit.x, on, hit.z, seconds));
+            int rattles = made ? 1 : rng.Chance(0.35f) ? 1 : 0;
+            for (int i = 0; i < rattles; i++)
+            {
+                ang += MathF.PI + rng.Range(-0.7f, 0.7f);
+                hit = Edge(ang);
+                path.Add(new Ball.Leg(hit.x, on, hit.z, rng.Range(0.24f, 0.4f)));
+            }
+            if (made) path.Add(new Ball.Leg(rim.x, 10, 0, 0.14f));
+            return path.ToArray();
         }
 
         void ShotArrives()
@@ -226,7 +259,7 @@ namespace Bm.Match
                 a.Box.fga++;
                 if (p.Three) a.Box.tpa++;
                 float d = Dir(side.Index);
-                Shots.Add(new ShotMark { side = side.Index, q = Q, playerId = a.Spec.id, zone = p.Zone, made = p.Made, x = shotFrom.x * d, z = shotFrom.z * d });
+                Shots.Add(new ShotMark { side = side.Index, q = Q, playerId = a.Spec.id, zone = p.Zone, made = p.Made, chance = p.Chance, x = shotFrom.x * d, z = shotFrom.z * d });
             }
             if (p.Made)
             {
@@ -290,7 +323,7 @@ namespace Bm.Match
             float ang = side * 0.8f + rng.Gauss() * 0.75f;
             landing = rim + new Vec2(back * MathF.Cos(ang), MathF.Sin(ang)) * far;
             landing.x = M.Clamp(landing.x, -46, 46);
-            Ball.Fly(BallState.Loose, landing.x, 8.2f, landing.z, 0.75f + far * 0.03f, 2.4f);
+            Ball.Fly(BallState.Loose, landing.x, 8.2f, landing.z, 0.74f + far * 0.025f);
         }
 
         void CrashOrRetreat()
@@ -423,9 +456,16 @@ namespace Bm.Match
                 Vec2.ToSegment(Ball.Thief.Pos, from.Pos, lead, out float along);
                 Vec2 cut = from.Pos + (lead - from.Pos) * along;
                 Ball.Thief.Do(Act.Reach, 0.5f);
-                Ball.Fly(BallState.Pass, cut.x, 5, cut.z, dist * along / speed, 0.3f);
+                Ball.Fly(BallState.Pass, cut.x, 5, cut.z, dist * along / speed);
             }
-            else Ball.Fly(BallState.Pass, lead.x, lob ? 10.6f : 4.6f, lead.z, lob ? 0.75f : dist / speed, lob ? 3 : dist * 0.035f);
+            else if (lob) Ball.Fly(BallState.Pass, lead.x, 10.6f, lead.z, 0.8f);
+            else if (dist > 7 && dist < 24 && !safe && risk > 0.012f && rng.Chance(0.5f))
+            {
+                // Past a waiting hand, the ball goes under it.
+                Vec2 floor = Vec2.Lerp(from.Pos, lead, 0.62f);
+                Ball.Fly(BallState.Pass, new Ball.Leg(floor.x, 0.4f, floor.z, dist * 0.6f / speed), new Ball.Leg(lead.x, 3.4f, lead.z, dist * 0.45f / speed));
+            }
+            else Ball.Fly(BallState.Pass, lead.x, 4.6f, lead.z, dist / speed);
             lastPasser = safe ? null : from;
             assistLive = false;
             drive = null;
