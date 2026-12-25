@@ -4,3 +4,4 @@ styles/tailwind.css
 styles/fonts.css
 styles/fonts/
 vendor/
+__pycache__/
