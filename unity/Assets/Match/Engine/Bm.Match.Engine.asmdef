@@ -1,0 +1,7 @@
+{
+  "name": "Bm.Match.Engine",
+  "rootNamespace": "Bm.Match",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Bm.Match
+{
+    public enum Phase { Tip, Live, Dead, FreeThrows, Break, Over }
+
+    [Serializable]
+    public class MatchEvent
+    {
+        public int q, hScore, aScore, pts;
+        public string clock, type, text, teamId = "", playerId = "";
+    }
+
+    [Serializable]
+    public class ShotMark { public int side, q; public string playerId, zone; public bool made; public float x, z; }
+
+    [Serializable]
+    public class Decision { public int q, margin; public string clock, type, detail; public bool auto; }
+
+    /// <summary>
+    /// The match engine. Ten players share a court in continuous time. Each one looks at the floor about
+    /// four times a second, judges it through their own ratings, archetype, badges and tiredness, and picks
+    /// what to do next. Nothing decides a possession in advance: shots, steals and boards come out of where
+    /// people are and how good they are. Feet and seconds throughout; it knows nothing about rendering.
+    /// </summary>
+    public sealed partial class MatchSim
+    {
+        public const float RimX = 41.75f, HalfX = 47f, HalfZ = 25f;
+        const float Quarter = 720, Overtime = 300;
+        const int Bonus = 5, FoulLimit = 6;
+
+        public readonly Side[] Sides;
+        public readonly int UserSide;
+        public readonly Ball Ball = new Ball();
+        public readonly List<MatchEvent> Events = new List<MatchEvent>();
+        public readonly List<ShotMark> Shots = new List<ShotMark>();
+        public readonly List<Decision> Decisions = new List<Decision>();
+        public readonly Dictionary<string, int> MoraleDelta = new Dictionary<string, int>();
+
+        public Phase Phase = Phase.Tip;
+        public float PhaseTime, Time;
+        public int Q = 1;
+        public float Clock = Quarter, ShotClock = 24;
+        public int Offense;
+        public bool AutoSubs, AutoCoach;
+        /// <summary>Why play has stopped: quarter, half or timeout.</summary>
+        public string BreakKind = "";
+        /// <summary>Goes up each time the ball changes hands or play restarts, so a viewer can split the game into trips.</summary>
+        public int Trip;
+        public string Highlight = "";
+
+        readonly Rng rng;
+        readonly Agent[] all = new Agent[10];
+        int tipWinner;
+
+        public MatchSim(MatchSpec spec)
+        {
+            rng = new Rng(spec.seed);
+            Sides = new[] { new Side(spec.teams[0], 0), new Side(spec.teams[1], 1) };
+            UserSide = spec.userSide;
+            AutoSubs = spec.autoSubs;
+            for (int i = 0; i < 2; i++) Sides[i].Ai = i != UserSide;
+            foreach (var s in Sides) OrderLineup(s);
+            RefreshFloor();
+            tipWinner = rng.Chance(0.5f + (TipReach(0) - TipReach(1)) * 0.12f) ? 0 : 1;
+            Offense = tipWinner;
+            foreach (var s in Sides)
+                for (int i = 0; i < 5; i++)
+                {
+                    float d = -Dir(s.Index);
+                    s.Five[i].Pos = i == 4 ? new Vec2(d * 1.6f, 0) : new Vec2(d * (7 + i % 2 * 3), (i - 1.5f) * 7);
+                    s.Five[i].Target = s.Five[i].Pos;
+                }
+            Ball.X = Ball.Z = 0;
+            Log("tip", $"{Sides[0].Spec.name} and {Sides[1].Spec.name} are ready to tip off.");
+        }
+
+        float TipReach(int side) => Sides[side].Five.Max(a => a.Reach);
+
+        // ---- court helpers ---------------------------------------------------
+
+        /// <summary>Home attacks +x in the first half and -x after it.</summary>
+        public float Dir(int side) => (side == 0 ? 1 : -1) * (Q <= 2 ? 1 : -1);
+        public Vec2 Rim(int attacking) => new Vec2(Dir(attacking) * RimX, 0);
+        Vec2 At(int attacking, float x, float z) { float d = Dir(attacking); return new Vec2(x * d, z * d); }
+        float RimDistance(Agent a) => Vec2.Distance(a.Pos, Rim(a.Team.Index));
+        static bool BeyondArc(Vec2 fromRim) => MathF.Abs(fromRim.z) >= 22 ? true : fromRim.Length >= 23.75f;
+        bool IsThree(Vec2 pos, int attacking)
+        {
+            Vec2 r = pos - Rim(attacking);
+            return BeyondArc(r) && MathF.Abs(pos.x) > 0;
+        }
+        bool InFrontcourt(Vec2 p, int attacking) => p.x * Dir(attacking) > 0.5f;
+
+        public float Elapsed => Q <= 4 ? (Q - 1) * Quarter + (Quarter - Clock) : 4 * Quarter + (Q - 5) * Overtime + (Overtime - Clock);
+        public int Margin(int side) => Sides[side].Score - Sides[1 - side].Score;
+        public IReadOnlyList<Agent> Floor => all;
+
+        void RefreshFloor()
+        {
+            for (int i = 0; i < 5; i++) { all[i] = Sides[0].Five[i]; all[i + 5] = Sides[1].Five[i]; }
+        }
+
+        public static string ClockText(float sec)
+        {
+            int s = Math.Max(0, (int)MathF.Ceiling(sec));
+            return $"{s / 60:00}:{s % 60:00}";
+        }
+
+        void Log(string type, string text, Side team = null, Agent player = null, int pts = 0)
+        {
+            Events.Add(new MatchEvent
+            {
+                q = Q, clock = ClockText(Clock), type = type, text = text, hScore = Sides[0].Score, aScore = Sides[1].Score,
+                teamId = team?.Spec.id ?? "", playerId = player?.Spec.id ?? "", pts = pts
+            });
+        }
+
+        void Mark(string highlight) { if (Highlight == "") Highlight = highlight; }
+
+        // ---- main loop -------------------------------------------------------
+
+        public void Step(float dt)
+        {
+            if (Phase == Phase.Over || Phase == Phase.Break) return;
+            Time += dt;
+            PhaseTime += dt;
+            switch (Phase)
+            {
+                case Phase.Tip: StepTip(); break;
+                case Phase.Live: StepLive(dt); break;
+                case Phase.Dead: StepDead(dt); break;
+                case Phase.FreeThrows: StepFreeThrows(dt); break;
+            }
+            MoveEveryone(dt);
+            CarryBall();
+        }
+
+        /// <summary>Plays the rest of the match with nobody watching.</summary>
+        public void SimToEnd()
+        {
+            for (int guard = 0; Phase != Phase.Over && guard < 200000; guard++)
+            {
+                if (Phase == Phase.Break) Resume();
+                Step(0.1f);
+            }
+        }
+
+        void SetPhase(Phase p) { Phase = p; PhaseTime = 0; }
+
+        void RunClock(float dt)
+        {
+            Clock = MathF.Max(0, Clock - dt);
+            foreach (var side in Sides)
+            {
+                bool defending = side.Index != Offense;
+                float work = defending ? ShellDrain(side.Tactics.defense) * IntensityDrain(side.Tactics.defIntensity) : 1;
+                work *= 1 + (side.Tactics.pace - 100) * 0.012f;
+                if (Elapsed < side.EffectUntil) work *= 1 + side.EffortBoost * 0.25f;
+                foreach (var a in side.Roster)
+                {
+                    if (a.OnFloor)
+                    {
+                        float run = 0.55f + 0.75f * a.Vel.Length / 17f;
+                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f), 5, 100);
+                        a.Box.min += dt / 60;
+                    }
+                    else a.Energy = M.Clamp(a.Energy + dt * 0.03f, 0, 99);
+                }
+            }
+        }
+
+        void StepTip()
+        {
+            var a = Sides[0].Five[4];
+            var b = Sides[1].Five[4];
+            foreach (var p in all) { p.Target = p.Pos; p.Look = new Vec2(0, 0); p.Stance = true; }
+            Ball.State = BallState.Dead;
+            Ball.X = Ball.Z = 0;
+            float t = PhaseTime;
+            Ball.Y = t < 1.2f ? 5 : 5 + 7.5f * MathF.Sin(M.Clamp01((t - 1.2f) / 1.5f) * 3.14f * 0.62f);
+            if (t >= 1.75f && a.Act != Act.Tip) { a.Do(Act.Tip, 0.9f); b.Do(Act.Tip, 0.9f); }
+            if (t < 2.15f) return;
+            Offense = Q == 1 ? tipWinner : (rng.Chance(0.5f) ? 0 : 1);
+            var to = Handler(Sides[Offense]);
+            StartTrip("tip");
+            SetPhase(Phase.Live);
+            Ball.From = Sides[Offense].Five[4];
+            Ball.To = to;
+            Ball.Thief = null;
+            Ball.Lob = false;
+            Ball.Y = 10.5f;
+            Ball.Fly(BallState.Pass, to.Pos.x, 4.5f, to.Pos.z, 0.6f, 0.5f);
+        }
+
+        // ---- bodies ----------------------------------------------------------
+
+        void MoveEveryone(float dt)
+        {
+            foreach (var a in all)
+            {
+                if (a.Act != Act.None)
+                {
+                    a.ActTime += dt;
+                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; }
+                }
+                a.Height = JumpHeight(a);
+                float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);
+                if (Ball.Holder == a) top *= 0.80f + 0.17f * M.R(a.Rt.speedBall);
+                else if (a.Stance) top *= 0.80f + 0.12f * M.R(a.Rt.perimD);
+                bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
+                if (Time < a.StunUntil) top *= 0.28f;
+                if (a.Act == Act.Screen || rooted) top = 0;
+                if (a.Act == Act.Pass || a.Act == Act.Catch || a.Act == Act.Contest) top *= 0.6f;
+                Vec2 to = a.Target - a.Pos;
+                float dist = to.Length;
+                float accel = a.Accel;
+                float want = dist < 0.35f ? 0 : MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist));
+                Vec2 dv = to.Normal * want - a.Vel;
+                float max = accel * dt * (want < a.Vel.Length ? 1.6f : 1);
+                float need = dv.Length;
+                a.Vel = need <= max ? a.Vel + dv : a.Vel + dv * (max / need);
+                a.Pos += a.Vel * dt;
+                float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
+                float turn = face - a.Heading;
+                while (turn > MathF.PI) turn -= 2 * MathF.PI;
+                while (turn < -MathF.PI) turn += 2 * MathF.PI;
+                a.Heading += M.Clamp(turn, -11 * dt, 11 * dt);
+            }
+            // In play, the lines are a wall for everyone but the man throwing it in.
+            foreach (var a in all)
+                if (Phase == Phase.Live && !(a == inbounder && a.ActTime < 0.4f && a.Act == Act.Pass))
+                {
+                    if (MathF.Abs(a.Pos.x) > HalfX - 0.4f && a != inbounder) a.Pos.x = MathF.Sign(a.Pos.x) * (HalfX - 0.4f);
+                    if (MathF.Abs(a.Pos.z) > HalfZ - 0.4f && a != inbounder) a.Pos.z = MathF.Sign(a.Pos.z) * (HalfZ - 0.4f);
+                    if (a == inbounder && MathF.Abs(a.Pos.x) < HalfX - 0.5f && MathF.Abs(a.Pos.z) < HalfZ - 0.5f) inbounder = null;
+                }
+            // Bodies cannot share a spot. The stronger, more planted one gives less ground.
+            for (int i = 0; i < 10; i++)
+                for (int j = i + 1; j < 10; j++)
+                {
+                    Agent a = all[i], b = all[j];
+                    Vec2 d = a.Pos - b.Pos;
+                    float gap = d.Length;
+                    const float body = 2.1f;
+                    if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
+                    Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
+                    float sa = Mass(a), sb = Mass(b);
+                    float push = body - gap;
+                    a.Pos += n * (push * sb / (sa + sb));
+                    b.Pos -= n * (push * sa / (sa + sb));
+                }
+        }
+
+        static float Mass(Agent a) => (0.5f + M.R(a.Rt.strength)) * (a.Act == Act.Screen ? 5 : a.Act == Act.BoxOut ? 1.7f : 1);
+
+        static float JumpHeight(Agent a)
+        {
+            float peak;
+            switch (a.Act)
+            {
+                case Act.JumpShot: case Act.StepbackShot: case Act.Fade: peak = 1.3f; break;
+                case Act.Hook: case Act.Floater: peak = 1.4f; break;
+                case Act.Layup: case Act.Euro: case Act.Reverse: peak = 2.1f; break;
+                case Act.DunkOne: case Act.DunkTwo: case Act.AlleyOop: peak = 2.9f; break;
+                case Act.Block: case Act.Rebound: case Act.Tip: peak = 2.3f; break;
+                case Act.Contest: peak = 0.8f; break;
+                default: return 0;
+            }
+            peak *= 0.75f + 0.5f * M.R(a.Rt.vertical);
+            float t = M.Clamp01((a.ActTime / a.ActLength - 0.25f) / 0.6f);
+            return peak * 4 * t * (1 - t);
+        }
+
+        void CarryBall()
+        {
+            if (Ball.State != BallState.Held || Ball.Holder == null) return;
+            var h = Ball.Holder;
+            float side = h.Spec.look != null && h.Spec.look.lefty ? 1 : -1;
+            var fwd = new Vec2(MathF.Cos(h.Heading), MathF.Sin(h.Heading));
+            Vec2 at = h.Pos + fwd * 1.3f + fwd.Side * (0.8f * side);
+            Ball.X = at.x;
+            Ball.Z = at.z;
+            Ball.Y = h.Busy ? h.HeightFt * 0.85f + h.Height : 3.2f;
+        }
+    }
+}

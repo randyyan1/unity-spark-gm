@@ -384,7 +384,7 @@
         const i = others.indexOf(a.id);
         if (!offence && i < 2) return flip(...LANE[i]);
         if (offence && i >= 2) return flip(...LANE[i]);
-        return flip(18, offence ? [-15, -5][i] : [5, 15][i - 2]);
+        return flip(18, offence ? [-15, -5][i] : [5, 10, 15][i - 2]);
       }
       if (phase.mode === 'board') {
         if (a.id === phase.rebounder) return { ...caromSpot(), by: Math.max(0.1, phase.t0 + 0.55 - t) };
