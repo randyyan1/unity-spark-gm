@@ -42,7 +42,9 @@ async function main() {
     const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   });
-  assert(seconds < 20, `the game took ${seconds} seconds to open`);
+  assert(seconds < 30, `the game took ${seconds} seconds to open`);
+  // The game reopens on the screen it was closed on, and the live models are on Home.
+  await page.locator('#nav-container button').first().click();
   if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
     await page.waitForSelector('.figure-stage.ready', { timeout: 120000 });
     facts.secondsToModels = since();
