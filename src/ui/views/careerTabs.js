@@ -1,7 +1,8 @@
 (function (GM) {
   'use strict';
 
-  GM.views = GM.views || {};
+  // Tab bodies used by the main screens.
+  GM.tabs = GM.tabs || {};
 
   function profileTab(state) {
     const { card, button, row, meter, stat, field, input, select, empty } = GM.ui;
@@ -18,8 +19,8 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${card(GM.core.escapeHtml(m.name), Object.entries(MANAGER_ATTRS).map(([key, a]) => `
           <div class="space-y-1 text-xs">
-            <div class="flex items-center justify-between gap-2"><span><span class="font-semibold text-white">${a.label}</span> <span class="text-slate-400">${a.effect}</span></span><span class="flex items-center gap-2"><span class="font-bold">${m.attrs[key]}</span>${m.points ? button('+1', `GM.actions.spendManagerPoint('${key}')`, 'primary') : ''}</span></div>
-            ${meter(m.attrs[key] * 5)}
+            <div class="flex items-center justify-between gap-2"><span><span class="font-semibold text-white">${a.label}</span> <span class="text-slate-400">${a.effect}</span></span><span class="flex items-center gap-2"><span class="font-bold">${GM.core.traitRating(m.attrs[key])}</span>${m.points ? button('Improve', `GM.actions.spendManagerPoint('${key}')`, 'primary') : ''}</span></div>
+            ${meter(GM.core.traitRating(m.attrs[key]))}
           </div>`).join(''), `<span class="text-xs text-slate-400">${MANAGER_BACKGROUNDS[m.background].label}</span>`)}
         <div class="space-y-4">
           ${started ? '' : card('Set up your GM', `
@@ -72,10 +73,5 @@
     `;
   }
 
-  GM.views.career = function viewCareer() {
-    const state = GM.core.getState();
-    const tab = state.ui.careerTab || 'profile';
-    const body = tab === 'jobs' ? jobsTab(state) : tab === 'awards' ? awardsTab(state) : tab === 'history' ? historyTab(state) : profileTab(state);
-    return GM.ui.page('Career', 'Your GM profile, the job market and league history.', GM.ui.tabs('careerTab', tab, [['profile', 'Profile'], ['jobs', 'Job Center'], ['awards', 'Awards'], ['history', 'History']]), body);
-  };
+  Object.assign(GM.tabs, { gmProfile: profileTab, jobCenter: jobsTab, awards: awardsTab, history: historyTab });
 })(window.GM = window.GM || {});

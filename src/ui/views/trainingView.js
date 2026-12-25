@@ -29,18 +29,24 @@
   }
 
   function playersTab(team) {
-    const { BADGE_TIERS } = GM.data;
-    const { card, table, chipPlayer, select, button, tag } = GM.ui;
-    const roster = GM.core.getTeamPlayers(team.id).sort((a, b) => (b.trainRating || 0) - (a.trainRating || 0));
-    return card('Individual training', table(['Player', 'League', 'Training rating', 'Gains this season', 'Focus', 'Badges', ''], roster.map(p => [
-      chipPlayer(p),
-      p.league === 'NBA' ? 'NBA' : 'G League',
-      `<span class="font-bold ${p.trainRating >= 7 ? 'text-emerald-300' : p.trainRating < 6 ? 'text-rose-300' : 'text-white'}">${(p.trainRating || 6.6).toFixed(1)}</span>`,
-      p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : 'None',
-      select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
-      `<span class="text-amber-300">${(p.badges || []).map(b => `${(GM.data.BADGE_CATALOG.find(x => x.id === b.id) || { label: b.id }).label}: ${BADGE_TIERS[b.tier]}`).join(', ')}</span>`,
-      button(`Upgrade badge (${p.badgeTokens || 0})`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0))
-    ])));
+    const { BADGE_TIERS, BADGE_CATALOG } = GM.data;
+    const { card, table, chipPlayer, select, button, row, tag, empty } = GM.ui;
+    const { formatHeight } = GM.core;
+    const roster = GM.core.getTeamPlayers(team.id);
+    const injured = roster.filter(p => p.injury);
+    const badgeName = id => (BADGE_CATALOG.find(b => b.id === id) || { label: id }).label;
+    return `
+      ${card('Weekly Training & Coachable 2K Badges', table(['Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training rating', 'Gains this season'], roster.map(p => [
+        `${chipPlayer(p)} <span class="text-slate-400">(${p.league})</span>`,
+        `<span class="whitespace-nowrap">${formatHeight(p.heightCm)}</span>`,
+        select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
+        `<span class="text-amber-300">${(p.badges || []).map(b => `${badgeName(b.id)}: ${BADGE_TIERS[b.tier]}`).join(', ')}</span>`,
+        button(`Upgrade (${p.badgeTokens || 0})`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0)),
+        `<span class="font-bold ${p.trainRating >= 7 ? 'text-emerald-300' : p.trainRating < 6 ? 'text-rose-300' : 'text-white'}">${(p.trainRating || 6.6).toFixed(1)}</span>`,
+        p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : 'None'
+      ])))}
+      ${card(`Active Injury & Load Ledger (${injured.length})`, injured.map(p => row(`${chipPlayer(p)} <span class="text-slate-400">${formatHeight(p.heightCm)}</span>`, `<span class="text-rose-300 font-semibold">${p.injury.name}, ${p.injury.daysLeft} days left</span>`)).join('') || empty('No active injuries on your NBA or G League roster.'))}
+    `;
   }
 
   function mentoringTab(team) {
@@ -53,18 +59,16 @@
       <p class="text-xs text-slate-400">Young players slowly pick up their mentor's professionalism, determination, temperament and leadership. A poor role model does harm.</p>
       ${table(['Young player', 'Personality', 'Professionalism', 'Determination', 'Mentor'], young.map(p => {
         const group = team.training.mentoring.find(g => g.menteeIds.includes(p.id));
-        return [chipPlayer(p), GM.core.personalityLabel(p), p.personality.professionalism, p.personality.determination, select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
+        return [chipPlayer(p), GM.core.personalityLabel(p), GM.core.traitRating(p.personality.professionalism), GM.core.traitRating(p.personality.determination), select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
       }), 'You have no players aged 24 or younger.')}
     `);
   }
 
   function medicalTab(team) {
-    const { card, table, chipPlayer, tag, meter, row, empty } = GM.ui;
+    const { card, table, chipPlayer, tag, meter } = GM.ui;
     const roster = GM.core.getTeamPlayers(team.id);
-    const injured = roster.filter(p => p.injury);
     const fit = roster.filter(p => !p.injury && p.league === 'NBA').map(p => ({ p, risk: GM.sim.injuryRisk(p) })).sort((a, b) => b.risk.value - a.risk.value);
     return `
-      ${card(`Injured (${injured.length})`, injured.map(p => row(`${chipPlayer(p)} <span class="text-rose-300">${p.injury.name}</span>`, `${p.injury.daysLeft} day(s) left`)).join('') || empty('Everyone is available.'))}
       ${card('Injury risk', table(['Player', 'Risk', 'Fitness', 'Minutes', 'Age'], fit.map(({ p, risk }) => [chipPlayer(p), tag(risk.label, risk.label === 'High' ? 'bad' : risk.label === 'Low' ? 'good' : 'warn'), `<div class="w-24 space-y-1"><span>${Math.round(p.fitness)}</span>${meter(p.fitness)}</div>`, Math.round(p.avgMin || 0), Math.floor(p.age)])), `<span class="text-xs text-slate-400">Assessed by ${team.staff.trainer.name}</span>`)}
     `;
   }
@@ -72,8 +76,8 @@
   GM.views.training = function viewTraining() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
-    const tab = state.ui.trainTab || 'schedule';
-    const body = tab === 'players' ? playersTab(team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : scheduleTab(state, team);
-    return GM.ui.page('Training & Medical', '', GM.ui.tabs('trainTab', tab, [['schedule', 'Schedule'], ['players', 'Individual'], ['mentoring', 'Mentoring'], ['medical', 'Medical Center']]), body);
+    const tab = state.ui.trainTab || 'players';
+    const body = tab === 'schedule' ? scheduleTab(state, team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : playersTab(team);
+    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training & Badges'], ['schedule', 'Weekly Schedule'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), body);
   };
 })(window.GM = window.GM || {});

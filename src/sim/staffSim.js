@@ -152,9 +152,9 @@
     const bench = roster.slice(5).find(p => (p.form || 74) >= 82 && (p.avgMin || 0) < 20);
     if (bench) add(s.headCoach.name, `${bench.name} is in great form and only playing ${Math.round(bench.avgMin || 0)} minutes.`, 'Review minutes', "GM.actions.setNav('tactics')");
     const thin = ['PG', 'SG', 'SF', 'PF', 'C'].find(pos => roster.filter(p => p.pos === pos).length < 2);
-    if (thin) add(s.scoutLead.name, `We are thin at ${thin}. I can ask other clubs who might fit.`, 'Open recruitment', "GM.actions.setNav('recruitment')");
+    if (thin) add(s.scoutLead.name, `We are thin at ${thin}. I can ask other clubs who might fit.`, 'Advertise the need', "GM.actions.setTab('scoutTab', 'requirements', 'scouting')");
     const unhappy = roster.filter(p => p.morale < 58)[0];
-    if (unhappy) add(s.assistant.name, `${unhappy.name} is ${GM.sim.happinessLabel(unhappy).toLowerCase()} and it could spread.`, 'Open dynamics', "GM.actions.setNav('dynamics')");
+    if (unhappy) add(s.assistant.name, `${unhappy.name} is ${GM.sim.happinessLabel(unhappy).toLowerCase()} and it could spread.`, 'Open the dressing room', "GM.actions.setTab('staffTab', 'room', 'staff')");
     const youngsters = roster.filter(p => p.age <= 22 && (p.avgMin || 0) < 8);
     if (youngsters.length && !team.training.mentoring.length) add(s.assistant.name, `${youngsters[0].name} would benefit from a veteran mentor.`, 'Set up mentoring', "GM.actions.setTab('trainTab', 'mentoring', 'training')");
     if (team.finances.cash > 60 && !(team.projects || []).length) add('Finance desk', `We are holding $${Math.round(team.finances.cash)}M in cash. The board may back a facility upgrade.`, 'See board requests', "GM.actions.setTab('clubTab', 'requests', 'club')");

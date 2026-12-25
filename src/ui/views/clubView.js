@@ -22,7 +22,7 @@
     `;
   }
 
-  function facilitiesTab(team) {
+  function facilitiesTab(state, team) {
     const { card, row, tag, meter } = GM.ui;
     return card('Facilities', Object.entries(GM.data.FACILITIES).map(([key, f]) => {
       const job = team.projects.find(p => p.key === key);
@@ -67,8 +67,9 @@
   GM.views.club = function viewClub() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
-    const tab = state.ui.clubTab || 'vision';
-    const body = tab === 'facilities' ? facilitiesTab(team) : tab === 'requests' ? requestsTab(state, team) : tab === 'commercial' ? commercialTab(state, team) : visionTab(state, team);
-    return GM.ui.page('Club', 'What the owner and supporters want, and what the club can build.', GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets']]), body);
+    const bodies = { vision: visionTab, requests: requestsTab, facilities: facilitiesTab, commercial: commercialTab, profile: GM.tabs.gmProfile, jobs: GM.tabs.jobCenter };
+    const tab = bodies[state.ui.clubTab] ? state.ui.clubTab : 'vision';
+    const tabBar = GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets'], ['profile', 'GM Profile'], ['jobs', 'Job Center']]);
+    return GM.ui.page('Club & Career', '', tabBar, bodies[tab](state, team));
   };
 })(window.GM = window.GM || {});

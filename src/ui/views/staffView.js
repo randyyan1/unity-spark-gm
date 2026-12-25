@@ -39,17 +39,31 @@
     }).join('') + '<p class="text-xs text-slate-400">Staff take over every duty while you are on holiday.</p>');
   }
 
-  function adviceTab() {
+  function staffTab(team) {
     const { card, row, button, empty } = GM.ui;
-    return card('Staff meeting', GM.sim.backroomAdvice().map(t => row(`<span class="font-bold text-white">${t.from}</span><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call, 'primary'))).join('') || empty('Nobody has anything to raise today.'));
+    const lead = (role, tone) => {
+      const p = team.staff[role];
+      return card('', `<div class="text-xs text-slate-400">${GM.data.STAFF_ROLES[role].label}</div><div class="font-bold text-white">${p.name}</div><div class="text-xs ${tone}">Rating ${p.rating}</div>`);
+    };
+    return `
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${lead('headCoach', 'text-emerald-300')}${lead('trainer', 'text-sky-300')}${lead('scoutLead', 'text-amber-300')}</div>
+      ${card('Staff meeting', GM.sim.backroomAdvice().map(t => row(`<span class="font-bold text-white">${t.from}</span><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call, 'primary'))).join('') || empty('Nobody has anything to raise today.'))}
+      ${teamTab(team)}
+    `;
   }
 
   GM.views.staff = function viewStaff() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const chem = GM.core.computeTeamChemistry(team);
-    const tab = state.ui.staffTab || 'advice';
-    const body = tab === 'team' ? teamTab(team) : tab === 'market' ? marketTab(state, team) : tab === 'duties' ? dutiesTab(state, team) : adviceTab();
-    return GM.ui.page('Staff', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['advice', 'Staff Meeting'], ['team', 'Backroom Team'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), body);
+    const bodies = {
+      staff: () => staffTab(team),
+      room: () => GM.tabs.dressingRoom(state, team),
+      leaders: () => GM.tabs.hierarchy(team) + GM.tabs.socialGroups(team),
+      market: () => marketTab(state, team),
+      duties: () => dutiesTab(state, team)
+    };
+    const tab = bodies[state.ui.staffTab] ? state.ui.staffTab : 'staff';
+    return GM.ui.page(`Staff & Chemistry (${chem.chemistry}%)`, '', GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
   };
 })(window.GM = window.GM || {});

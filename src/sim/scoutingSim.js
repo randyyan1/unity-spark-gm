@@ -64,7 +64,8 @@
     state.scouts.forEach(sc => {
       sc.progress = Math.min(100, (sc.progress || 0) + 8);
       if (!sc.targetId && state.autoScout !== false) {
-        const next = targets.find(p => !p.scouted && (p.scoutKnowledge || 0) < 100);
+        const watched = new Set(state.scouts.map(s => s.targetId));
+        const next = targets.find(p => !watched.has(p.id) && !p.scouted && (p.scoutKnowledge || 0) < 100);
         if (next) sc.targetId = next.id;
       }
       if (!sc.targetId) return;
@@ -89,6 +90,28 @@
     });
   }
 
+  /** One extra scouting run per game day, on top of the daily one. */
+  function scoutTickUsed(state) {
+    return state.scoutTickAt === `${state.season}:${state.dayOfYear}`;
+  }
+
+  function runScoutTick() {
+    const state = GM.core.getState();
+    if (scoutTickUsed(state)) return { ok: false, message: 'Your scouts already did an extra run today.' };
+    state.scoutTickAt = `${state.season}:${state.dayOfYear}`;
+    advanceScouting();
+    GM.core.saveState();
+    return { ok: true, message: 'Your scouts filed an extra day of work.' };
+  }
+
+  /** Sends whoever is free, or the scout who has learned least about their current target. */
+  function sendScoutTo(playerId) {
+    const state = GM.core.getState();
+    const known = s => (s.targetId ? (findTarget(state, s.targetId)?.scoutKnowledge || 0) : -1);
+    const scout = [...state.scouts].sort((a, b) => known(a) - known(b))[0];
+    return scout ? assignScout(scout.id, playerId) : { ok: false, message: 'You have no scouts.' };
+  }
+
   function scoutingViewLabel(player) {
     const state = GM.core.getState();
     if (!player) return '';
@@ -109,6 +132,9 @@
     advanceScouting,
     assignScout,
     scoutingViewLabel,
-    scoutTargets
+    scoutTargets,
+    scoutTickUsed,
+    runScoutTick,
+    sendScoutTo
   });
 })(window.GM = window.GM || {});

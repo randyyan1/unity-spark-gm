@@ -1,7 +1,8 @@
 (function (GM) {
   'use strict';
 
-  GM.views = GM.views || {};
+  // Tab bodies used by the main screens.
+  GM.tabs = GM.tabs || {};
 
   const POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C'];
 
@@ -31,13 +32,15 @@
     const { card, field, input, select, table, button } = GM.ui;
     const f = state.ui.search || {};
     const rows = GM.sim.searchPlayers(f);
-    const roles = [['', 'Any role'], ...Object.entries(GM.data.ROLES_ON).map(([id, r]) => [id, r.label]), ...Object.entries(GM.data.ROLES_OFF).map(([id, r]) => [id, `${r.label} (D)`])];
+    const styles = [['', 'Any'], ...Object.keys(GM.data.ARCHETYPES).map(a => [a, a])];
+    const skills = [['', 'Anything'], ...Object.entries(GM.data.ATTRIBUTES).map(([id, a]) => [id, a.label])];
     return `
       ${card('Filters', `
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           ${field('Name', input('search-text', f.text || '', 'type="text"'))}
           ${field('Position', select([['', 'Any'], ...POSITIONS.map(p => [p, p])], f.pos, '', 'id="search-pos"'))}
-          ${field('Role that suits them', select(roles, f.role, '', 'id="search-role"'))}
+          ${field('Play style', select(styles, f.style, '', 'id="search-style"'))}
+          ${field('Rated 80+ in', select(skills, f.skill, '', 'id="search-skill"'))}
           ${field('Status', select([['', 'Anyone'], ['free', 'Free agents'], ['listed', 'Available for trade'], ['expiring', 'Expiring deals'], ['world', 'Overseas']], f.status, '', 'id="search-status"'))}
           ${field('Minimum rating', input('search-ovr', f.minOvr || '', 'type="number" min="60" max="99"'))}
           ${field('Maximum age', input('search-age', f.maxAge || '', 'type="number" min="18" max="42"'))}
@@ -52,13 +55,12 @@
 
   function requirementsTab(state) {
     const { card, field, input, select, button, chipPlayer, row, empty } = GM.ui;
-    const { ROLES_ON } = GM.data;
     return `
       ${card('Advertise a requirement', `
         <p class="text-xs text-slate-400">Every club sees it and tells you who they would move. Scouts also look overseas for a match.</p>
         <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
           ${field('Position', select(POSITIONS.map(p => [p, p]), 'SF', '', 'id="req-pos"'))}
-          ${field('Role with the ball', select([['', 'Any'], ...Object.entries(ROLES_ON).map(([id, r]) => [id, r.label])], '', '', 'id="req-role"'))}
+          ${field('Play style', select([['', 'Any'], ...Object.keys(GM.data.ARCHETYPES).map(a => [a, a])], '', '', 'id="req-style"'))}
           ${field('Minimum rating', input('req-ovr', 76, 'type="number" min="60" max="99"'))}
           ${field('Maximum age', input('req-age', 29, 'type="number" min="18" max="42"'))}
           ${field('Maximum salary ($M)', input('req-salary', 25, 'type="number" min="1" max="60"'))}
@@ -67,7 +69,7 @@
       `)}
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${state.requirements.map(r => card(
-          `${r.pos}${r.roleOn ? `, ${ROLES_ON[r.roleOn].label}` : ''}`,
+          `${r.pos}${r.style ? `, ${r.style}` : ''}`,
           `<p class="text-xs text-slate-400">Rated ${r.minOvr} or better, ${r.maxAge} or younger, up to $${r.maxSalary}M.</p>` +
           (r.suggestions.map(s => {
             const p = GM.core.findPlayerById(s.playerId);
@@ -112,21 +114,19 @@
     `;
   }
 
-  GM.views.recruitment = function viewRecruitment() {
-    const state = GM.core.getState();
-    const { card, table, tabs, page, row, empty } = GM.ui;
-    const tab = state.ui.recTab || 'requirements';
-    const open = GM.sim.tradeWindowOpen(state);
-    const left = GM.sim.DEADLINE_GAME - state.gamesPlayed;
-    const note = state.phaseIndex === 6 ? 'Offseason: trades and signings are open.' : open ? `Trades are open. ${left} game(s) until the deadline.` : 'The trade deadline has passed. Free agents can still sign.';
-    const views = {
-      requirements: () => requirementsTab(state),
-      search: () => searchTab(state),
-      shortlist: () => card('Shortlist', table(HEAD, GM.sim.searchPlayers({ status: 'shortlist' }).map(p => playerRow(state, p)), 'Add players from search or from their profile.')),
-      planner: () => plannerTab(state),
-      pitch: () => pitchTab(state),
-      news: () => card('League moves', state.leagueNews.map(n => row(n.text, `<span class="text-slate-400">Season ${n.season}, day ${n.day}</span>`)).join('') || empty('No trades between other clubs yet.'))
-    };
-    return page('Recruitment', note, tabs('recTab', tab, [['requirements', 'Requirements'], ['search', 'Player Search'], ['shortlist', 'Shortlist'], ['planner', 'Squad Planner'], ['pitch', 'Pitch Players'], ['news', 'League Moves']]), (views[tab] || views.requirements)());
-  };
+  function shortlistTab(state) {
+    return GM.ui.card('Shortlist', GM.ui.table(HEAD, GM.sim.searchPlayers({ status: 'shortlist' }).map(p => playerRow(state, p)), 'Add players from search or from their profile.'));
+  }
+
+  function leagueMovesTab(state) {
+    return GM.ui.card('League moves', state.leagueNews.map(n => GM.ui.row(n.text, `<span class="text-slate-400">Season ${n.season}, day ${n.day}</span>`)).join('') || GM.ui.empty('No trades between other clubs yet.'));
+  }
+
+  function tradeWindowNote(state) {
+    if (state.phaseIndex === 6) return 'Offseason: trades and signings are open.';
+    if (!GM.sim.tradeWindowOpen(state)) return 'The trade deadline has passed. Free agents can still sign.';
+    return `Trades are open. ${GM.sim.DEADLINE_GAME - state.gamesPlayed} game(s) until the deadline.`;
+  }
+
+  Object.assign(GM.tabs, { playerSearch: searchTab, shortlist: shortlistTab, requirements: requirementsTab, pitchPlayers: pitchTab, squadPlanner: plannerTab, leagueMoves: leagueMovesTab, tradeWindowNote });
 })(window.GM = window.GM || {});
