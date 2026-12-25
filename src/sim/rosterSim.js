@@ -8,7 +8,7 @@
   const USER_MINIMUM = 8;
   const GLEAGUE_TARGET = 3;
   const RETIRE_AGE = 39;
-  const MAX_FREE_AGENTS = 36;
+  const FREE_AGENTS_PER_CLUB = 2;
   const YOUTH_EDGE = 5;
   const MARKET_GAMES = [6, 18, 36, 60];
 
@@ -113,7 +113,7 @@
     state.players
       .filter(p => !p.teamId && !gone.has(p.id) && p.leftTeamId !== state.userTeamId)
       .sort((a, b) => b.overall + (b.age <= 24 ? YOUTH_EDGE : 0) - a.overall - (a.age <= 24 ? YOUTH_EDGE : 0))
-      .slice(MAX_FREE_AGENTS)
+      .slice(state.teams.length * FREE_AGENTS_PER_CLUB)
       .forEach(p => gone.add(p.id));
     state.players = state.players.filter(p => !gone.has(p.id));
   }

@@ -34,8 +34,14 @@
     return state.draftPicks.filter(p => p.owner === teamId).sort((a, b) => a.year - b.year || a.round - b.round);
   }
 
+  /** What a pick is worth on the points scale of tradeValue(). The first pick is worth 60, a late second-rounder next to nothing. */
   function slotValue(no) {
-    return 58 * Math.exp(-(no - 1) / 9) + 2;
+    return 58 * Math.exp(-(no - 1) / 14) + 2;
+  }
+
+  /** Drafts held before the league grew had a third round. */
+  function roundsIn(state, year) {
+    return Math.max(...state.draftPicks.filter(p => p.year === year).map(p => p.round), GM.data.DRAFT.ROUNDS);
   }
 
   /** Reverse order of the table so far. Used for the real order and to guess where a pick will land. */
@@ -45,6 +51,30 @@
     const topEight = t => (best[t.id] ??= GM.core.avg(GM.core.getTeamPlayers(t.id, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8)));
     return [...state.teams].sort((a, b) => a.w - b.w || (a.ptsFor - a.ptsAgainst) - (b.ptsFor - b.ptsAgainst) || topEight(a) - topEight(b));
   }
+
+  /**
+   * Where each club's own picks would land if the season ended now, as [first round, second round].
+   * The lottery is nearly level, so its clubs sit close together around the middle of it.
+   */
+  function landing(state) {
+    const mark = `${state.season}:${state.gamesPlayed}:${state.phaseIndex}:${state.teams.length}`;
+    if (landingCache.state === state && landingCache.mark === mark) return landingCache.spots;
+    const table = standings(state).map(t => t.id);
+    const { balls } = lotteryField(state);
+    const total = Object.values(balls).reduce((a, b) => a + b, 0);
+    const size = Object.keys(balls).length;
+    const spots = {};
+    let next = size;
+    table.forEach((id, i) => {
+      // More balls means an earlier pick on average.
+      const first = balls[id] ? size * (0.6 - (balls[id] / total) * 2) : (next += 1);
+      spots[id] = [Math.max(1, first), i + 1];
+    });
+    landingCache = { state, mark, spots };
+    return spots;
+  }
+
+  let landingCache = {};
 
   /** Same points scale as tradeValue(), so picks and players can sit in one deal. */
   function pickValue(state, pick, team) {
@@ -56,7 +86,7 @@
     if (live) value = slotValue(live.no);
     else {
       const out = pick.year - state.year;
-      const place = standings(state).findIndex(t => t.id === pick.from) + 1;
+      const place = (landing(state)[pick.from] || [n / 2, n / 2])[pick.round === 1 ? 0 : 1];
       const mid = (n + 1) / 2;
       const certainty = out > 0 ? 0.25 : Math.min(1, (state.gamesPlayed || 0) / 60);
       const no = (pick.round - 1) * n + mid + (place - mid) * certainty;
@@ -119,20 +149,72 @@
     });
   }
 
-  function runLottery(state) {
-    const { LOTTERY_ODDS, LOTTERY_DRAWS, ROUNDS } = GM.data.DRAFT;
+  /**
+   * The balls each lottery club holds, by club id, worst record first. Before the play-in the table today decides who is in.
+   * `safe` clubs cannot fall below pick `floor`.
+   */
+  function lotteryField(state) {
+    const { PLAYOFF_CLUBS, BALLS, WORST, FLOOR_FROM_END, SMALL } = GM.data.LOTTERY;
     const table = standings(state).map(t => t.id);
-    const balls = table.slice(0, LOTTERY_ODDS.length).map((id, i) => ({ id, odds: LOTTERY_ODDS[i] }));
-    const winners = [];
-    for (let i = 0; i < LOTTERY_DRAWS; i++) {
-      const left = balls.filter(b => !winners.includes(b.id));
-      let roll = Math.random() * left.reduce((s, b) => s + b.odds, 0);
-      winners.push((left.find(b => (roll -= b.odds) < 0) || left[left.length - 1]).id);
+    if (!GM.core.hasConferences(state)) {
+      return { balls: Object.fromEntries(SMALL.balls.map((n, i) => [table[i], n])), draws: SMALL.draws, safe: [], floor: 0 };
     }
+    const best = [...table].reverse();
+    const past = state.playoffs?.past?.[0]?.series.filter(s => s.playIn);
+    const inConf = conf => best.filter(id => teamOf(state, id).conf === conf);
+    const losers = past ? state.playoffs.playInLosers : GM.core.CONFERENCES.map(conf => inConf(conf)[7]);
+    const playIn = past ? past.filter(s => s.playIn === 'alive').flatMap(s => [s.a, s.b]) : GM.core.CONFERENCES.flatMap(conf => inConf(conf).slice(8, 10));
+    const held = new Set([...losers, ...playIn, ...GM.core.CONFERENCES.flatMap(conf => inConf(conf).slice(0, 8))]);
+    const out = table.filter(id => !held.has(id));
+    const balls = {};
+    table.forEach(id => {
+      if (losers.includes(id)) balls[id] = BALLS.seventhGame;
+      else if (playIn.includes(id)) balls[id] = BALLS.playIn;
+      else if (out.includes(id)) balls[id] = out.indexOf(id) < WORST ? BALLS.worst : BALLS.out;
+    });
+    const size = table.length - PLAYOFF_CLUBS;
+    return { balls, draws: size, safe: out.slice(0, WORST), floor: size - FLOOR_FROM_END };
+  }
+
+  /** Chance of the first pick for every club in the lottery, in percent. */
+  function lotteryOdds(state) {
+    const { balls } = lotteryField(state);
+    const total = Object.values(balls).reduce((a, b) => a + b, 0);
+    return Object.fromEntries(Object.entries(balls).map(([id, n]) => [id, Number(((n / total) * 100).toFixed(1))]));
+  }
+
+  /** No club may win the first pick two years running, or pick in the top five three years running. */
+  function mayPick(state, id, no) {
+    const [last, before] = state.lotteryLog || [];
+    if (no === 1 && last?.[0] === id) return false;
+    return !(no <= GM.data.LOTTERY.TOP && last?.includes(id) && before?.includes(id));
+  }
+
+  function drawLottery(state) {
+    const { balls, draws, safe, floor } = lotteryField(state);
+    const winners = [];
+    for (let no = 1; no <= draws; no++) {
+      const left = Object.keys(balls).filter(id => !winners.includes(id));
+      const protectedLeft = left.filter(id => safe.includes(id));
+      // The last places above the floor are kept for the worst clubs when they still have not been drawn.
+      const due = no <= floor && protectedLeft.length >= floor - no + 1 ? protectedLeft : left;
+      const allowed = due.filter(id => mayPick(state, id, no));
+      const pool = allowed.length ? allowed : due;
+      let roll = Math.random() * pool.reduce((s, id) => s + balls[id], 0);
+      winners.push(pool.find(id => (roll -= balls[id]) < 0) || pool[pool.length - 1]);
+    }
+    return winners;
+  }
+
+  function runLottery(state) {
+    const table = standings(state).map(t => t.id);
+    const odds = lotteryOdds(state);
+    const winners = drawLottery(state);
     const first = [...winners, ...table.filter(id => !winners.includes(id))];
-    state.draft.lottery = first.map((id, i) => ({ teamId: id, was: table.indexOf(id) + 1, now: i + 1, odds: LOTTERY_ODDS[table.indexOf(id)] || 0 }));
+    state.lotteryLog = [winners.slice(0, GM.data.LOTTERY.TOP), ...(state.lotteryLog || [])].slice(0, 2);
+    state.draft.lottery = first.map((id, i) => ({ teamId: id, was: table.indexOf(id) + 1, now: i + 1, odds: odds[id] || 0 }));
     state.draft.order = [];
-    for (let round = 1; round <= ROUNDS; round++) {
+    for (let round = 1; round <= roundsIn(state, state.draft.year); round++) {
       (round === 1 ? first : table).forEach(from => {
         const id = pickId(state.draft.year, round, from);
         state.draft.order.push({ no: state.draft.order.length + 1, round, pickId: id, from, owner: findPick(state, id)?.owner || from, playerId: null });
@@ -198,11 +280,12 @@
   // Making picks
 
   function rookieDeal(no) {
-    const salary = no <= 8 ? 10.5 - no * 0.8 : no <= 16 ? 3.6 - (no - 8) * 0.15 : 1.4;
-    return { salary: Number(salary.toFixed(1)), years: no <= 8 ? 4 : no <= 16 ? 3 : 2 };
+    if (no > 30) return { salary: 1.4, years: no <= 45 ? 3 : 2 };
+    return { salary: Number((2 + 8.5 * Math.exp(-(no - 1) / 10)).toFixed(1)), years: 4 };
   }
 
   function join(state, p, teamId, deal, league) {
+    GM.potential.keepScouting(p);
     Object.assign(p, {
       teamId,
       league,
@@ -221,13 +304,16 @@
   }
 
   function rosterSpot(state, teamId, round) {
-    return round <= 2 && nba(state, teamId).length < GM.data.CBA.MAX_ROSTER ? 'NBA' : 'GLEAGUE';
+    return round === 1 && nba(state, teamId).length < GM.data.CBA.MAX_ROSTER ? 'NBA' : 'GLEAGUE';
   }
 
   function announce(state, text, tone = 'pick') {
     state.draft.log.unshift({ text, tone });
     if (state.draft.log.length > 60) state.draft.log.length = 60;
   }
+
+  // A pick this many places from the media ranking is news.
+  const STEAL = 11;
 
   function take(state, p) {
     const slot = onClock(state);
@@ -236,7 +322,7 @@
     slot.playerId = p.id;
     Object.assign(p.draft, { no: slot.no, round: slot.round, teamId: team.id, ovr: p.overall, pa: p.pa });
     const line = `No. ${slot.no}: ${team.short} take ${p.name} (${p.pos}, ${Math.floor(p.age)}), ranked ${p.draft.rank} by the media.`;
-    announce(state, line + (gap >= 6 ? ' That could be the steal of the night.' : gap <= -7 ? ' Few people saw that coming.' : ''), team.id === state.userTeamId ? 'mine' : 'pick');
+    announce(state, line + (gap >= STEAL ? ' That could be the steal of the night.' : gap <= -STEAL ? ' Few people saw that coming.' : ''), team.id === state.userTeamId ? 'mine' : 'pick');
     join(state, p, team.id, rookieDeal(slot.no), rosterSpot(state, team.id, slot.round));
     state.draft.at += 1;
     state.draft.offers = [];
@@ -258,7 +344,7 @@
     const slot = d.order[d.at];
     if (Math.random() > 0.06 || slot.owner === state.userTeamId) return;
     const buyer = d.order.slice(d.at + 2, d.at + 7).find(o => o.owner !== slot.owner && o.owner !== state.userTeamId);
-    const extra = buyer && picksOwnedBy(state, buyer.owner).find(p => p.year > d.year && p.round >= 2);
+    const extra = buyer && picksOwnedBy(state, buyer.owner).find(p => p.year > d.year && p.round === GM.data.DRAFT.ROUNDS);
     if (!extra) return;
     const [seller, mover] = [slot.owner, buyer.owner];
     movePick(state, slot.pickId, mover);
@@ -320,7 +406,7 @@
     GM.core.pushInbox({
       category: 'draft',
       title,
-      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with projected potential ${p.pa}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Projections can be wrong in both directions.`,
+      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together.`,
       entityType: 'player',
       entityId: p.id
     });
@@ -338,7 +424,7 @@
     d.asked = true;
     const slot = onClock(state);
     const target = pickValue(state, findPick(state, slot.pickId));
-    const callers = [...new Set(d.order.slice(d.at + 1, d.at + 10).map(o => o.owner))].filter(id => id !== state.userTeamId);
+    const callers = [...new Set(d.order.slice(d.at + 1, d.at + 16).map(o => o.owner))].filter(id => id !== state.userTeamId);
     callers.forEach(id => {
       if (d.offers.length >= 2) return;
       const team = teamOf(state, id);
@@ -499,7 +585,7 @@
     const p = state.draftClass.find(x => x.id === playerId);
     if (!p || state.draft.stage !== 'combine') return { ok: false, message: 'You can only agree this between the lottery and draft night.' };
     if (state.draft.pactId) return { ok: false, message: 'You already have an agreement with a prospect this year.' };
-    if (p.draft.rank < 15) return { ok: false, message: `${p.name} expects to be picked and won't risk it.` };
+    if (p.draft.rank < GM.data.DRAFT.LATE_RANK) return { ok: false, message: `${p.name} expects to be picked and won't risk it.` };
     const interest = interestIn(state, p);
     if (!interest.yes) return { ok: false, message: `${p.name}'s agent says no for now. A workout and interviews would help.` };
     state.draft.pactId = p.id;
@@ -568,6 +654,7 @@
     state.draftClass.slice().forEach(p => {
       Object.assign(p.draft, { no: null, round: null, teamId: null, ovr: p.overall, pa: p.pa, undrafted: true });
       state.draft.undrafted.push(p.id);
+      GM.potential.keepScouting(p);
       Object.assign(p, { teamId: null, league: 'FA', salary: 0.6, contractYears: 0, scouted: true, scoutKnowledge: 100, rookieSeason: state.season + 1 });
       state.players.push(p);
     });
@@ -639,6 +726,10 @@
 
   Object.assign(GM.sim, {
     ensureDraft,
+    addPickYear,
+    slotValue,
+    lotteryField,
+    lotteryOdds,
     runDraftDay,
     advanceDraft,
     finishDraft,

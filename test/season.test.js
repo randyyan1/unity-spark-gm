@@ -57,16 +57,18 @@ test('the playoffs keep a full bracket, and the better seed hosts games 1, 2, 5 
   const GM = loadGame();
   const state = playTo(GM, 6);
   const po = state.playoffs;
-  const rounds = [...po.past.map(r => r.series), po.series];
-  assert.deepEqual(rounds.map(r => r.length), [4, 2, 1]);
+  const [playIn, ...rounds] = [...po.past.map(r => r.series), po.series];
+  assert.equal(playIn.length, 6);
+  assert.deepEqual(rounds.map(r => r.length), [8, 4, 2, 1]);
   rounds.flat().forEach(s => {
-    assert.ok(po.seeds.indexOf(s.a) < po.seeds.indexOf(s.b));
+    if (s.conf) assert.ok(po.seedNo[s.a] < po.seedNo[s.b]);
+    else assert.ok(po.seeds.indexOf(s.a) < po.seeds.indexOf(s.b));
     assert.equal(s.games.length, s.aw + s.bw);
     assert.equal(Math.max(s.aw, s.bw), 4);
     s.games.forEach((g, i) => assert.equal(g.homeId, [0, 1, 4, 6].includes(i) ? s.a : s.b));
   });
   assert.equal(po.champion, po.series[0].winner);
-  const mine = rounds.flat().filter(s => [s.a, s.b].includes(state.userTeamId));
+  const mine = [...playIn, ...rounds.flat()].filter(s => [s.a, s.b].includes(state.userTeamId));
   assert.equal(GM.sim.userPlayoffGames(state).length, sum(mine, s => s.games.length));
 });
 
@@ -79,8 +81,8 @@ test('a GM who is dismissed on the last day still sees the playoffs start', () =
   GM.interviews.maybeInvite = () => { GM.core.getUserTeam().ownerPatience = 1; };
   GM.sim.advanceDay();
   assert.equal(state.job.status, 'fired');
-  assert.equal(state.phaseIndex, 5);
-  assert.ok(state.playoffs);
+  assert.equal(state.phaseIndex, 4);
+  assert.equal(state.playoffs.name, 'Play-in');
 });
 
 test('the draft and the summer tournaments belong to the year the season ends in', () => {
@@ -126,7 +128,7 @@ test('a pick from a draft held in this career belongs to one player only', () =>
   const held = state.draftHistory.map(c => c.year);
   assert.ok(held.length);
   assert.ok(spares.every(p => !held.includes(p.draft.year) || p.draft.no === null));
-  assert.ok(state.players.filter(p => p.draft.year === state.year - 1 && p.draft.no).length <= 24);
+  assert.ok(state.players.filter(p => p.draft.year === state.year - 1 && p.draft.no).length <= 60);
 });
 
 test('players who start the game were each drafted with their own pick, before they joined their club', () => {
@@ -160,4 +162,19 @@ test('a new career is still the same league after closing the game before the fi
   const before = names();
   GM.core.setState(null);
   assert.equal(names(), before);
+});
+
+test('a player hurt on the day of a coached game still gets that game in their averages', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const m = GM.match.createMatch({ ...GM.sim.nextUserMatch(state), userTeamId: state.userTeamId });
+  m.simToEnd();
+  const live = m.toResult();
+  const [id, line] = Object.entries(live.box).filter(([, l]) => l.teamId === state.userTeamId).sort((a, b) => b[1].pts - a[1].pts)[0];
+  const star = GM.core.findPlayerById(id);
+  star.injury = { name: 'Ankle Sprain', daysLeft: 6, capHit: 4 };
+  GM.sim.advanceDay({ liveMatch: live });
+  assert.equal(star.gp, 1);
+  assert.equal(star.minTotal, Math.round(line.min));
+  assert.equal(GM.sim.perGame(star).pts, line.pts);
 });

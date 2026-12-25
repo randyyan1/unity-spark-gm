@@ -18,6 +18,7 @@
       playerCell(p),
       clubOf(p),
       Math.floor(p.age),
+      GM.ui.potential(p),
       `<span class="nowrap">$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</span>`,
       s.gp ? s.pts.toFixed(1) : '',
       [p.wantsOut ? tag('Wants out', 'bad') : p.tradeListed ? tag('Available', 'warn') : '', p.injury ? tag('Injured', 'bad') : ''].join(' '),
@@ -25,7 +26,7 @@
     ];
   }
 
-  const HEAD = ['Rating', 'Player', 'Club', 'Age', 'Contract', 'Points', 'Status', ''];
+  const HEAD = ['Rating', 'Player', 'Club', 'Age', 'Potential', 'Contract', 'Points', 'Status', ''];
 
   function searchTab(state) {
     const { card, field, input, select, table, button } = GM.ui;
@@ -40,11 +41,12 @@
           ${field('Position', select([['', 'Any'], ...POSITIONS.map(p => [p, p])], f.pos, '', 'id="search-pos"'))}
           ${field('Play style', select(styles, f.style, '', 'id="search-style"'))}
           ${field('Rated 80+ in', select(skills, f.skill, '', 'id="search-skill"'))}
+          ${field('Potential', select([['', 'Any'], ...GM.data.POTENTIAL_CLASSES.slice(0, 5).map((c, i) => [i, i ? `${c.label} or better` : c.label])], f.potential, '', 'id="search-potential"'))}
           ${field('Status', select([['', 'Anyone'], ['free', 'Free agents'], ['listed', 'Available for trade'], ['expiring', 'Expiring deals'], ['world', 'Overseas']], f.status, '', 'id="search-status"'))}
           ${field('Minimum rating', input('search-ovr', f.minOvr || '', 'type="number" min="60" max="99"'))}
           ${field('Maximum age', input('search-age', f.maxAge || '', 'type="number" min="18" max="42"'))}
           ${field('Maximum salary ($M)', input('search-salary', f.maxSalary || '', 'type="number" min="1" max="60"'))}
-          ${field('Sort by', select([['overall', 'Rating'], ['points', 'Points per game'], ['age', 'Age'], ['salary', 'Salary']], f.sort || 'overall', '', 'id="search-sort"'))}
+          ${field('Sort by', select([['overall', 'Rating'], ['potential', 'Potential'], ['points', 'Points per game'], ['age', 'Age'], ['salary', 'Salary']], f.sort || 'overall', '', 'id="search-sort"'))}
         </div>
         <div class="tools">${button('Search', 'GM.actions.runSearch()', 'primary')}${button('Clear', 'GM.actions.clearSearch()')}</div>
       `)}
