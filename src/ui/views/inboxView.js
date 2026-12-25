@@ -17,7 +17,8 @@
       ['scout', 'Scouting'],
       ['contract', 'Contracts'],
       ['finance', 'Finance'],
-      ['awards', 'Awards']
+      ['awards', 'Awards'],
+      ['draft', 'Draft']
     ];
 
     return `

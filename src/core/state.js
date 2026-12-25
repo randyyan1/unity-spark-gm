@@ -84,18 +84,8 @@
       })
     );
 
-    const draftClass = Array.from({ length: 12 }, (_, i) =>
-      createPlayer({
-        teamId: null,
-        league: 'DRAFT',
-        pos: positions[i % 5],
-        archetype: archKeys[i % archKeys.length],
-        age: i < 4 ? 18 : 19,
-        baseOvr: 72 + (i % 8),
-        nationality: natPool[(i * 2) % natPool.length],
-        isProspect: true
-      })
-    );
+    // Filled in by GM.sim.ensureDraft once the rest of the world exists.
+    const draftClass = [];
 
     const scouts = [
       { id: 'sc1', name: randName(), region: 'North America', accuracy: 88, progress: 35 },

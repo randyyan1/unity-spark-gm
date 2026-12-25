@@ -21,6 +21,7 @@
             const active = state.trade.outIds.includes(p.id);
             return `<button onclick="GM.actions.toggleTradePick('out', '${p.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border text-xs ${active ? 'bg-emerald-500/20 border-emerald-400 text-white' : 'bg-obs-card border-obs-border text-slate-300'}"><span>${p.name} (${p.pos})</span><span>OVR ${p.overall} • $${p.salary}M</span></button>`;
           }).join('')}
+          ${GM.ui.pickButtons(state, ut.id, 'out')}
         </div>
         <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
           <h3 class="font-bold text-sm text-sky-300">${partner.name} Incoming</h3>
@@ -28,6 +29,7 @@
             const active = state.trade.inIds.includes(p.id);
             return `<button onclick="GM.actions.toggleTradePick('in', '${p.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border text-xs ${active ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-obs-card border-obs-border text-slate-300'}"><span>${p.name} (${p.pos})</span><span>OVR ${p.overall} • $${p.salary}M</span></button>`;
           }).join('')}
+          ${GM.ui.pickButtons(state, partner.id, 'in')}
         </div>
       </div>
       ${tradeVerdict(state, partner)}
@@ -37,7 +39,7 @@
   function tradeVerdict(state, partner) {
     const { card, button, tag } = GM.ui;
     const { outIds, inIds } = state.trade;
-    if (!outIds.length || !inIds.length) return card('Their view', '<p class="text-xs text-slate-400">Pick at least one player on each side to hear what they think.</p>');
+    if (!outIds.length || !inIds.length) return card('Their view', '<p class="text-xs text-slate-400">Pick at least one player or draft pick on each side to hear what they think.</p>');
     const v = GM.sim.evaluateTrade(partner.id, outIds, inIds);
     const tone = v.ok ? 'good' : v.interest === 'Close' ? 'warn' : 'bad';
     return card(`${partner.short}'s view`, `

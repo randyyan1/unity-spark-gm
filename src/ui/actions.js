@@ -56,6 +56,8 @@
   }
 
   function advanceDay() {
+    const state = GM.core.getState();
+    if (state.phaseIndex === 6 && state.draft.stage !== 'done' && state.job?.status !== 'fired') return GM.actions.stepDraft();
     const res = GM.sim.advanceDay();
     GM.ui.renderAll();
     if (res && res.message) GM.ui.showToast(res.message);

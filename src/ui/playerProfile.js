@@ -57,7 +57,7 @@
     const state = getState();
     const team = p.teamId ? getTeam(p.teamId) : null;
     const mine = p.teamId === state.userTeamId;
-    const exact = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 92;
+    const exact = mine || state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= 92);
     const seen = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40;
     const label = GM.sim.scoutingViewLabel(p);
     const rating = exact ? Math.round(p.overall) : label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
@@ -85,7 +85,7 @@
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         ${box(rating, 'Overall', 'text-emerald-400')}
-        ${box(exact ? p.pa : '??', 'Potential', 'text-sky-300')}
+        ${box(exact ? p.pa : p.league === 'DRAFT' ? label.split(' / PA ')[1] : '??', p.league === 'DRAFT' ? 'Possible ceiling' : 'Potential', 'text-sky-300')}
         ${box(`$${p.salary}M`, `${p.contractYears || 0} year(s)${p.option ? `, ${p.option} option` : ''}${p.noTrade ? ', no-trade' : ''}`, 'text-amber-300')}
         ${box(s.gp ? `${s.pts.toFixed(1)} / ${s.reb.toFixed(1)} / ${s.ast.toFixed(1)}` : 'No games', `Points, rebounds, assists${s.gp ? ` in ${s.min.toFixed(0)} min` : ''}`)}
       </div>
@@ -100,6 +100,7 @@
       <div class="flex flex-wrap gap-2">
         ${(p.badges || []).map(b => tag(`${badgeName(b.id)}: ${BADGE_TIERS[b.tier] || 'Bronze'}`, 'warn')).join('')}
       </div>
+      ${GM.ui.draftFile(p)}
       ${mine ? talkPanel(p) : ''}
       <div class="flex flex-wrap items-center gap-2">
         ${mine ? `<span class="text-xs text-slate-400">Squad role</span>${select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`, 'aria-label="Squad role"')}` : ''}

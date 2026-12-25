@@ -25,7 +25,7 @@
           <div class="flex gap-2">
           ${GM.sim.nextUserMatch(state) ? '<button onclick="GM.actions.openMatch()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Coach Next Match</button>' : ''}
           <button onclick="GM.actions.advanceDay()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
-            ${state.phaseIndex === 6 ? 'Start Next Season' : 'Advance 1 Day'}
+            ${state.phaseIndex === 6 ? GM.data.DRAFT_STAGES[state.draft.stage].next : 'Advance 1 Day'}
           </button>
           </div>
         </div>
@@ -35,7 +35,7 @@
           ${next ? `
             <div class="text-sm text-slate-200">Round ${next.round}: ${getTeam(next.awayId).name} at ${getTeam(next.homeId).name}</div>
             <div class="text-xs text-slate-400 mt-1">${next.homeId === state.userTeamId ? 'Home date' : 'Road date'} • Game ${state.gamesPlayed + 1} of ${CBA.REG_GAMES}</div>
-          ` : `<div class="text-xs text-slate-400">${state.phaseIndex === 5 ? 'Coach your playoff game, or advance the day to sim it.' : state.phaseIndex === 6 ? 'Offseason. Contracts and board review are open.' : 'No upcoming regular-season game on the book.'}</div>`}
+          ` : `<div class="text-xs text-slate-400">${state.phaseIndex === 5 ? 'Coach your playoff game, or advance the day to sim it.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.'}</div>`}
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">

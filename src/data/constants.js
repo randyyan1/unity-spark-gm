@@ -60,7 +60,7 @@
   const CRASH_BOARDS = ['Get Back', 'Balanced', 'Crash'];
   const THREE_VOLUME = ['Low', 'Balanced', 'High'];
   const DEF_INTENSITY = ['Conservative', 'Balanced', 'Aggressive'];
-  const INBOX_CATEGORIES = ['result', 'injury', 'board', 'offer', 'scout', 'contract', 'finance', 'squad', 'awards'];
+  const INBOX_CATEGORIES = ['result', 'injury', 'board', 'offer', 'scout', 'contract', 'finance', 'squad', 'awards', 'draft'];
 
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,

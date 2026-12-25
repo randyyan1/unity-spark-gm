@@ -4,6 +4,7 @@
   GM.data = GM.data || {};
 
   const SVG_ICONS = {
+    star: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2Z"/></svg>',
     heart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>',
     target: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
     chart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
@@ -37,6 +38,7 @@
     { id: 'datahub', group: 'Squad', label: 'Data Hub', icon: SVG_ICONS.chart },
     { id: 'recruitment', group: 'Recruitment', label: 'Recruitment', icon: SVG_ICONS.search },
     { id: 'scouting', group: 'Recruitment', label: 'Scouting', icon: SVG_ICONS.eye },
+    { id: 'draft', group: 'Recruitment', label: 'Draft', badge: 'draft', icon: SVG_ICONS.star },
     { id: 'frontoffice', group: 'Recruitment', label: 'Trades & Contracts', icon: SVG_ICONS.repeat },
     { id: 'club', group: 'Club', label: 'Club & Board', icon: SVG_ICONS.building },
     { id: 'staff', group: 'Club', label: 'Staff', icon: SVG_ICONS.briefcase },

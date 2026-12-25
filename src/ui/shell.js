@@ -46,6 +46,9 @@
       if (item.badge === 'promises' && activePromises > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">${activePromises}</span>`;
       }
+      if (item.badge === 'draft' && state.phaseIndex === 6 && state.draft.stage !== 'done') {
+        badgeHtml = '<span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">Open</span>';
+      }
       if (item.badge === 'concerns' && openConcerns > 0) {
         badgeHtml = `<span class="px-1.5 py-0.5 rounded-full bg-rose-400 text-slate-950 text-[10px] font-extrabold">${openConcerns}</span>`;
       }
@@ -81,7 +84,7 @@
         <button onclick="GM.actions.openMatch()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-sky-300">Coach Match</button>
         <button onclick="GM.actions.openQuickSimModal()" class="px-3 py-1.5 rounded-xl bg-obs-card hover:bg-obs-border border border-obs-border text-xs font-semibold text-slate-200">Continue to...</button>
         <button onclick="GM.actions.advanceDay()" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
-          ${state.phaseIndex === 6 ? 'Next Season →' : 'Next Day →'}
+          ${state.phaseIndex === 6 ? `${GM.data.DRAFT_STAGES[state.draft.stage].next} →` : 'Next Day →'}
         </button>
       </div>
     `;

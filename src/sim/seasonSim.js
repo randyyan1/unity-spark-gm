@@ -7,7 +7,11 @@
     const { getState, getUserTeam, computeOverall, clamp, saveState, defaultBoard, pushInbox } = GM.core;
     const state = getState();
 
+    // Staff settle whatever is left of the draft before contracts and birthdays roll over.
+    GM.sim.finishDraft(state);
     GM.sim.runSeasonEnd(state);
+    // Only players lost this summer are held back from other clubs, so older cases can move on.
+    state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
     if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
 
