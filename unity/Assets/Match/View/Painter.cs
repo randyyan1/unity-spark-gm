@@ -14,9 +14,11 @@ namespace Bm.Match.View
         const int ShadowSize = 1536;
         static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
             trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
-            kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway");
+            kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
+            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
 
-        sealed class Dressed { public Mesh Body, Hair; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
+        sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
+        bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
 
         readonly Show show;
         readonly BodyData data;
@@ -151,8 +153,8 @@ namespace Bm.Match.View
             Mesh Get(string key, System.Func<PersonMesh> build) { if (!meshes.TryGetValue(key, out var m)) meshes[key] = m = Keep(Convert.Person(build())); return m; }
             d = new Dressed
             {
-                Body = Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
-                Hair = o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
+                Body = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, false))) : Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
+                Hair = o.Who != null ? Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, o.Who, data.Skeleton, false))) : o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
                 Block = new MaterialPropertyBlock(),
                 Mirror = new MaterialPropertyBlock(),
                 Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
@@ -177,10 +179,35 @@ namespace Bm.Match.View
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
                 b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : "shoes"));
-                if (d.Hair != null) b.SetTexture(hairTex, Picture("hair_" + o.HairMesh));
+                if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
+                if (o.Who == null) continue;
+                b.SetTexture(oldTex, Picture(o.OldTex));
+                b.SetTexture(eyeTex, Picture(o.EyeTex));
+                b.SetVector(age, new Vector4(o.Age.X, o.Age.Y, o.Age.Z, o.Age.W));
+                b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
             }
             wardrobe[a] = d;
             return d;
+        }
+
+        /// <summary>The detailed body and hair, once this person is big enough in the picture to need them.</summary>
+        void Detail(Actor a, Dressed d, out Mesh body, out Mesh head)
+        {
+            body = d.Body;
+            head = d.Hair;
+            var who = a.Outfit.Who;
+            if (who == null) return;
+            float seen = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 2;
+            if (seen > (Quality == 0 ? 3.5f : 5.5f)) return;     // metres from the bottom of the picture to the top, where they stand
+            if (d.NearBody == null)
+            {
+                if (tailored) return;
+                tailored = true;
+                d.NearBody = Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, true)));
+                d.NearHair = Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, true)));
+            }
+            body = d.NearBody;
+            head = d.NearHair;
         }
 
         static readonly Bounds everywhere = new Bounds(Vector3.zero, Vector3.one * 400);
@@ -205,11 +232,13 @@ namespace Bm.Match.View
             Shadows(centre, close ? 5.5f : 10.5f);
             Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
 
+            tailored = false;
             foreach (var a in show.Actors)
             {
                 var d = Dress(a);
-                Draw(d.Body, person, d.Block);
-                if (d.Hair != null) Draw(d.Hair, hair, d.Block);
+                Detail(a, d, out var body, out var head);
+                Draw(body, person, d.Block);
+                if (head != null) Draw(head, hair, d.Block);
                 if (Quality < 1 || !a.Near) continue;
                 Draw(d.Body, mirror, d.Mirror);
                 if (d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);

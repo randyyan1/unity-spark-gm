@@ -102,19 +102,13 @@
       const available = getTeamPlayers(teamId, 'NBA').filter(p => !p.injury);
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
-      const numbers = new Set();
-      const jersey = id => {
-        let n = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56;
-        while (numbers.has(n)) n = (n + 1) % 56;
-        numbers.add(n);
-        return n;
-      };
+      const numbers = jerseys(available);
       available.forEach(p => {
         players[p.id] = {
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: p.number ?? jersey(p.id),
+          number: numbers[p.id],
           pos: p.pos,
           heightCm: p.heightCm || 200,
           overall: p.overall,
@@ -1089,5 +1083,19 @@
     return q <= 4 ? `Q${q}` : q === 5 ? 'OT' : `OT${q - 4}`;
   }
 
-  Object.assign(GM.match, { createMatch, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
+  /** The shirt number of everyone in a squad: their own when they have one, otherwise a free one that is always the same. */
+  function jerseys(players) {
+    const numbers = {};
+    const taken = new Set();
+    players.filter(p => p.number != null).forEach(p => { numbers[p.id] = p.number; taken.add(p.number); });
+    players.filter(p => p.number == null).forEach(p => {
+      let n = [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 56;
+      while (taken.has(n)) n = (n + 1) % 56;
+      taken.add(n);
+      numbers[p.id] = n;
+    });
+    return numbers;
+  }
+
+  Object.assign(GM.match, { createMatch, jerseys, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
 })(window.GM = window.GM || {});

@@ -8,48 +8,39 @@
    * Field names match unity/Assets/Match/Engine/Spec.cs.
    */
 
-  const SKIN = ['#8d5a3b', '#6b4027', '#c58c62', '#e0ac83', '#4f2f1e', '#a86f48'];
-  const HAIR = ['#14100e', '#1d1512', '#2a1b12', '#4a2f1b', '#0c0a0a'];
-  const STYLES = ['buzz', 'fade', 'hightop', 'afro', 'curls', 'dreads', 'swept', 'braids'];
   const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  function hash(text) {
-    let h = 2166136261;
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-    return (h ^ (h >>> 13)) >>> 0;
-  }
-
-  /** How a player looks, fixed by their id, so portraits and the court can agree. */
-  function lookOf(playerId) {
-    const h = hash(playerId);
+  /** A player's look for Unity: the same one the menus draw, with the shapes of his face and body as names and amounts. */
+  function lookFor(p, age) {
+    const l = GM.core.lookOf(p, age);
+    const shapes = [];
+    const amounts = [];
+    const add = (name, amount) => {
+      if (Math.abs(amount) < 0.004) return;
+      shapes.push(name);
+      amounts.push(Math.round(amount * 1000) / 1000);
+    };
+    Object.entries(l.build).forEach(([k, w]) => add(`build:${k}`, w));
+    Object.entries(l.ancestry).forEach(([k, w]) => {
+      add(`ancestry:${k}`, w);
+      add(`old:${k}`, w * l.old);
+      add(`child:${k}`, w * l.child);
+    });
+    [l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows } = l;
     return {
-      skin: SKIN[h % SKIN.length],
-      hair: HAIR[(h >>> 4) % HAIR.length],
-      hairstyle: (h >>> 7) % 9 === 0 ? 'bald' : STYLES[(h >>> 11) % STYLES.length],
-      headband: (h >>> 15) % 5 === 0,
-      beard: (h >>> 18) % 3 === 0,
-      sleeve: (h >>> 21) % 4 === 0,
-      lefty: (h >>> 24) % 8 === 0
+      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts,
+      beard: !['none', 'stubble'].includes(l.beard.style),
+      beardStyle: l.beard.style,
+      beardAmount: l.beard.amount
     };
   }
 
-  function jerseys(ids) {
-    const taken = new Set();
-    return ids.reduce((map, id) => {
-      let n = hash(`${id}:number`) % 56;
-      while (taken.has(n)) n = (n + 1) % 56;
-      taken.add(n);
-      map[id] = n;
-      return map;
-    }, {});
-  }
-
-  /** The front office's own portrait of a player when it has one, in the terms Unity reads. */
-  function courtLook(p) {
-    const look = GM.core.lookOf ? GM.core.lookOf(p) : lookOf(p.id);
-    const beard = look.beard;
-    return { ...look, beard: beard && typeof beard === 'object' ? (beard.amount == null ? beard.style !== 'none' : beard.amount > 0.3) : !!beard };
+  /** Coaches have no page of their own, so their look comes from their name and club. */
+  function coachLook(teamId, coach) {
+    const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
+    return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
   function teamSpec(teamId) {
@@ -58,7 +49,7 @@
     const squad = getTeamPlayers(teamId, 'NBA');
     const { players: rotation, minutesById } = GM.sim.selectRotation(team);
     const available = squad.filter(p => !p.injury);
-    const numbers = jerseys(available.map(p => p.id));
+    const numbers = GM.match.jerseys(available);
     const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
     const starters = [...rotation]
@@ -83,13 +74,14 @@
         crashBoards: plan.crashBoards
       },
       starters,
+      coachLook: coachLook(teamId, team.staff?.headCoach),
       players: available.map(p => {
         const takeover = takeoverOf(p);
         return {
           id: p.id,
           name: p.name,
           last: p.name.split(' ').slice(1).join(' ') || p.name,
-          number: p.number ?? numbers[p.id],
+          number: numbers[p.id],
           pos: p.pos,
           archetype: p.archetype,
           heightCm: p.heightCm || 200,
@@ -100,7 +92,7 @@
           takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
-          look: courtLook(p)
+          look: lookFor(p)
         };
       })
     };
@@ -116,5 +108,5 @@
     };
   }
 
-  Object.assign(GM.match, { createSpec, lookOf });
+  Object.assign(GM.match, { createSpec, lookFor });
 })(window.GM = window.GM || {});

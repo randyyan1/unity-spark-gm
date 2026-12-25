@@ -17,7 +17,9 @@ namespace Bm.Match
     public sealed class Outfit
     {
         public Vector3 Skin = Vector3.One, Hair, Kit = Vector3.One, Trim, Shoe = Vector3.One;
-        public string SkinTex = "skin_mid", HairMesh = "";
+        public string SkinTex = "skin_mid", HairMesh = "", OldTex, EyeTex;
+        public Vector4 Age, Style;          // lines, grey, grey beard, contrast; curl, rows, comb, beard curl
+        public Person Who;                  // null for the plain bodies
         public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
         public int Build;
@@ -57,6 +59,14 @@ namespace Bm.Match
             Beard = look.beard ? 0.9f : 0.12f;
             Headband = look.headband;
             Sleeve = look.sleeve ? 1 : 0;
+        }
+
+        /// <summary>Gives the outfit to a person with a body and face of their own.</summary>
+        public Outfit As(Person who)
+        {
+            Who = who;
+            if (who != null) Likeness.Colours(this, who.Look);
+            return this;
         }
 
         /// <summary>Home in white, away in their colours, with print that reads against the cloth.</summary>

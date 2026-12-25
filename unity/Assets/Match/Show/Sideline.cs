@@ -27,14 +27,19 @@ namespace Bm.Match
                 var spec = sim.Sides[s].Spec;
                 int seed = 0;
                 foreach (char c in spec.id ?? "") seed += c;
-                var p = new Performer(lib, body, 1, 1.84f + 0.03f * (seed % 4), false);
+                float tall = 1.84f + 0.03f * (seed % 4);
+                int build = body.People?.Cast(spec.coachLook, tall, seed + s, 52) ?? 1;
+                var p = new Performer(lib, body, build, tall, false);
                 Coaches[s] = new Actor
                 {
-                    Body = p, Name = "Coach", Near = true, Outfit = Outfit.Coach(seed + s, Shape.Rgb(spec.primary), 1),
+                    Body = p, Name = "Coach", Near = true, Outfit = Outfit.Coach(seed + s, Shape.Rgb(spec.primary), build).As(body.People?.At(build)),
                     Walk = new Walker { At = Home(s), Goal = Home(s), Top = 2.6f }
                 };
                 for (int i = 0; i < Assistants; i++)
-                    assistants.Add(new Actor { Body = new Performer(lib, body, i, 1.80f + 0.04f * i, false), Name = "Assistant", Outfit = Outfit.Coach(seed + s + i + 1, Shape.Rgb(spec.primary), i) });
+                {
+                    int own = body.People?.Cast(null, 1.80f + 0.04f * i, seed + s * 7 + i + 31, 44 - i * 8) ?? i;
+                    assistants.Add(new Actor { Body = new Performer(lib, body, own, 1.80f + 0.04f * i, false), Name = "Assistant", Outfit = Outfit.Coach(seed + s + i + 1, Shape.Rgb(spec.primary), own).As(body.People?.At(own)) });
+                }
             }
         }
         public const int Assistants = 2;

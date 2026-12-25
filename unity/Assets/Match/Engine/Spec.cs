@@ -28,6 +28,7 @@ namespace Bm.Match
         public Tactics tactics = new Tactics();
         public string[] starters;
         public PlayerSpec[] players;
+        public LookSpec coachLook;          // left out, one is made up
     }
 
     [Serializable]
@@ -92,5 +93,14 @@ namespace Bm.Match
         public bool beard;
         public bool sleeve;
         public bool lefty;
+
+        // The rest comes from GM.core.lookOf, which ages with the player. Without shapes the plain bodies are used.
+        public string beardStyle = "";      // none, stubble, goatee, short, full
+        public float beardAmount, beardGrey, grey, hairline, old, lines;
+        public bool tight;                  // tight curls
+        public string iris = "brown";
+        public int brows;
+        public string[] shapes = new string[0];
+        public float[] amounts = new float[0];
     }
 }

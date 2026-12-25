@@ -26,6 +26,8 @@ namespace Bm.Match
         public float[] Heights;
         /// <summary>Joint positions with the body at rest, per build.</summary>
         public Vector3[][] Rest;
+        /// <summary>Set when people.bytes is there: gives each person their own body, as an extra build.</summary>
+        public People People;
 
         public int Find(string name) => Array.IndexOf(Names, name);
     }

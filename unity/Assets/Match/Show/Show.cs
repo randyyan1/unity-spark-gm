@@ -52,6 +52,7 @@ namespace Bm.Match
         {
             this.letters = letters;
             body = data.Skeleton;
+            body.People?.Reset();
             Sim = new MatchSim(spec);
             Stage = new Stage(library, body);
             Arena = new Arena(spec, letters);
@@ -70,7 +71,7 @@ namespace Bm.Match
         {
             if (cast.TryGetValue(a, out var c)) return c;
             var p = Stage.For(a);
-            c = new Actor { Body = p, Player = a, Name = a.Last, Outfit = Outfit.For(a.Spec, a.Team.Spec, a.Team.Index == 0, p.Build, letters) };
+            c = new Actor { Body = p, Player = a, Name = a.Last, Outfit = Outfit.For(a.Spec, a.Team.Spec, a.Team.Index == 0, p.Build, letters).As(body.People?.At(p.Build)) };
             cast[a] = c;
             return c;
         }

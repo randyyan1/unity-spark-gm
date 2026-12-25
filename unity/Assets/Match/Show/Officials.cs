@@ -18,8 +18,10 @@ namespace Bm.Match
         {
             for (int i = 0; i < 3; i++)
             {
-                var p = new Performer(lib, body, i % 2, 1.80f + 0.035f * ((seed + i * 2) % 4), false);
-                Crew[i] = new Actor { Body = p, Name = "Referee", Near = true, Outfit = Outfit.Referee(seed + i), Walk = new Walker { Top = 6.2f } };
+                float tall = 1.80f + 0.035f * ((seed + i * 2) % 4);
+                int build = body.People?.Cast(null, tall, seed * 3 + i + 200, 40 + i * 5) ?? i % 2;
+                var p = new Performer(lib, body, build, tall, false);
+                Crew[i] = new Actor { Body = p, Name = "Referee", Near = true, Outfit = Outfit.Referee(seed + i).As(body.People?.At(build)), Walk = new Walker { Top = 6.2f } };
             }
         }
 

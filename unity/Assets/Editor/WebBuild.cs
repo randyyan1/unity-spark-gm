@@ -75,8 +75,8 @@ namespace Bm.Match.EditorTools
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.wrapMode = name == "wood" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-            t.alphaIsTransparency = name.StartsWith("hair", StringComparison.Ordinal) || name == "brows" || name == "crowd";
-            t.maxTextureSize = 1024;
+            t.alphaIsTransparency = name.StartsWith("hair", StringComparison.Ordinal) || name == "people_hair" || name == "brows" || name == "crowd";
+            t.maxTextureSize = name.StartsWith("people_dark", StringComparison.Ordinal) || name.StartsWith("people_light", StringComparison.Ordinal) ? 2048 : 1024;
             t.textureCompression = name == "wood" || name == "eyes" ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
         }
     }
