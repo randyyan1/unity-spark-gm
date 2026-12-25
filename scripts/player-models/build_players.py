@@ -135,7 +135,7 @@ for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)
     shapes['old:' + a] = aged('old', a)
     shapes['child:' + a] = aged('child', a)
-for group in ('face', 'mood'):
+for group in ('face', 'aged', 'mood'):
     for gene, sides in GENES[group].items():
         for side, sign in (('plus', '+'), ('minus', '-')):
             if side in sides:

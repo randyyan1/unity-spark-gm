@@ -58,6 +58,11 @@
     "crookedJaw": { "plus": { "asym/asym-jaw-1-l": 0.6 }, "minus": { "asym/asym-jaw-1-r": 0.6 } },
     "crookedBrow": { "plus": { "asym/asym-brown-1-l": 0.7 }, "minus": { "asym/asym-brown-1-r": 0.7 } }
   },
+  "aged": {
+    "bags": { "plus": { "eyes/*-eye-bag-incr": 0.8, "eyes/*-eye-bag-height-incr": 0.35, "eyes/*-eye-eyefold-down": 0.6 } },
+    "jowls": { "plus": { "neck/neck-double-incr": 0.35, "cheek/*-cheek-trans-down": 0.9, "chin/chin-jaw-drop-incr": 0.35 } },
+    "hollow": { "plus": { "cheek/*-cheek-volume-decr": 0.75, "cheek/*-cheek-inner-decr": 0.5, "head/head-age-incr": 0.5 } }
+  },
   "mood": {
     "smile": { "plus": { "expression/units/african/mouth-corner-puller": 0.55, "expression/units/african/eye-left-slit": 0.25, "expression/units/african/eye-right-slit": 0.25 } },
     "focus": { "plus": { "expression/units/african/eyebrows-left-down": 0.55, "expression/units/african/eyebrows-right-down": 0.55, "expression/units/african/mouth-compression": 0.3 } }

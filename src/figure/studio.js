@@ -7,12 +7,15 @@
   // so the game only ever holds one extra graphics context.
 
   let studio = null;
+  // One material for every graphics program in use. While these exist, the next player's are ready at once.
+  const kept = new Set();
 
   function open() {
     if (studio) return studio;
     const T = window.THREE;
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(1);
+    renderer.debug.checkShaderErrors = !!GM.figure.checkShaders; // asking holds up the page until the program is built
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = T.NeutralToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -55,6 +58,10 @@
     const rimA = lamp('#ffffff', 2.6, 2.4, 1.6, -2.2);
     const rimB = lamp('#ffffff', 1.5, -2.6, 1.2, -2);
     const lamps = [[key, [-1.5, 1.7, 2.6]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
+    const about = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+    const card = about ? renderer.getContext().getParameter(about.UNMASKED_RENDERER_WEBGL) : '';
+    // With no graphics card the processor does the drawing, about fifty times slower. Everyone then holds still in smaller pictures.
+    GM.figure.noCard = /swiftshader|llvmpipe|basic render|software/i.test(card);
     studio = { renderer, scene, camera, key, lamps };
     return studio;
   }
@@ -66,6 +73,19 @@
     } catch (err) {
       return false;
     }
+  }
+
+  /** Resolves once this figure can be drawn without holding up the page. The first one can take a while, above all on Windows. */
+  async function ready(figure) {
+    const { renderer, scene, camera } = open();
+    await renderer.compileAsync(figure.root, camera, scene);
+    const known = new Set([...kept].map(m => renderer.properties.get(m).currentProgram));
+    figure.root.traverse(({ material }) => {
+      const program = material && renderer.properties.get(material).currentProgram;
+      if (!program || known.has(program)) return;
+      known.add(program);
+      kept.add(material);
+    });
   }
 
   /**
@@ -104,6 +124,7 @@
     const lost = renderer.getContext().isContextLost();
     if (lost) {
       renderer.dispose();
+      kept.clear();
       studio = null;
     }
     return { canvas, top: canvas.height - height, lost };
@@ -124,5 +145,5 @@
     return { centre: [head.x, head.y + 0.232 - tall / 2, head.z], tall };
   }
 
-  Object.assign(GM.figure, { canDraw, shoot, framing, rest });
+  Object.assign(GM.figure, { canDraw, ready, shoot, framing, rest, kept });
 })(window.GM = window.GM || {});

@@ -77,7 +77,7 @@
       add(`old:${k}`, w * look.old);
       add(`child:${k}`, w * look.child);
     });
-    [look.face, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    [look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
     return out;
   }
 
@@ -242,6 +242,7 @@
     if (loading) return loading;
     const get = path => fetch(FOLDER + path).then(r => { if (!r.ok && r.status) throw new Error(`${path}: ${r.status}`); return r; });
     loading = (async () => {
+      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
       if (!window.THREE || !GM.figure.canDraw()) return null;
       const model = parse(await (await get('players.bin')).arrayBuffer());
       model.images = {};

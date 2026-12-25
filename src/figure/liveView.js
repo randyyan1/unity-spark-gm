@@ -30,32 +30,37 @@
   function note(p, age) {
     const now = Math.floor(p.age);
     const weight = GM.core.formatWeight(GM.core.lookOf(p, age).weightKg);
-    return age === now ? `Age ${age}, today. ${weight}` : `Age ${age}, ${age < now ? 'back then' : 'years from now'}. ${weight}`;
+    const gap = Math.abs(age - now), years = `${gap} ${gap === 1 ? 'year' : 'years'}`;
+    return `Age ${age}, ${!gap ? 'today' : age < now ? `${years} ago` : `in ${years}`}. ${weight}`;
   }
 
   class Live {
     constructor(box, p, model) {
-      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: 1, slow: 0, still: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.6 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
       this.tools = box.closest('.hero')?.querySelector('.figure-tools');
-      this.dress();
       this.listen();
       this.zoom = 0;
       this.last = 0;
-      this.dirty = true;
-      this.frame = requestAnimationFrame(t => this.tick(t));
+      this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
 
     /** Builds him again, at the age on the slider. */
-    dress() {
+    async dress() {
+      this.dressing = true;
       const old = this.figure;
       const look = GM.core.lookOf(this.p, this.age);
-      this.figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
+      const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
+      await GM.figure.ready(figure);
+      this.dressing = false;
+      if (this.gone) return figure.dispose();
+      this.figure = figure;
       this.near = GM.figure.framing(this.figure, 'bust');
       this.far = GM.figure.framing(this.figure, 'full');
       if (old) old.dispose();
       this.dirty = true;
+      return undefined;
     }
 
     listen() {
@@ -106,7 +111,7 @@
       const gap = time - this.last;
       if (gap < (moving ? 15 : 40) || (!moving && this.still) || document.hidden) return undefined;
       this.last = time;
-      if (this.next != null) {
+      if (this.next != null && !this.dressing) {
         if (this.next !== this.age) {
           this.age = this.next;
           this.dress();
@@ -158,7 +163,7 @@
 
     /** Gives up sharpness, then breathing, on a computer that cannot keep up. */
     pace(gap, moving) {
-      this.slow = gap > (moving ? 55 : 90) ? this.slow + 1 : Math.max(0, this.slow - 0.5);
+      this.slow = gap > (moving ? 55 : 90) ? this.slow + (gap > 250 ? 6 : 1) : Math.max(0, this.slow - 0.5);
       if (this.slow < 12) return;
       this.slow = 0;
       if (this.detail > 0.6) this.detail *= 0.75;
@@ -167,6 +172,7 @@
 
     stop() {
       cancelAnimationFrame(this.frame);
+      this.gone = true;
       this.figure.dispose();
       live.delete(this);
     }

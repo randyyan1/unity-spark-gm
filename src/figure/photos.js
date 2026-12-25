@@ -8,7 +8,7 @@
   // Finished pictures are kept on disk, so a player is only drawn again when his look, club or number changes.
 
   // Raise this when the models or the lighting change, so old pictures are not reused.
-  const EDITION = 2;
+  const EDITION = 3;
   const SIZES = [160, 360, 720];
   const DRAWN_AT = { 160: 480, 360: 900, 720: 1440 };
   const KEEP = 1400;
@@ -19,6 +19,7 @@
   let working = false;
   let broken = false;
   let slow = 0;
+  let pause = 0;
   let lost = 0;
   let resting = null;
 
@@ -111,8 +112,9 @@
       const model = await GM.figure.load();
       if (!model) return giveUp();
       const figure = GM.figure.create(model, photo.look, photo.kit);
+      await GM.figure.ready(figure);
       // Drawn large and scaled down for clean edges, unless this computer struggles with it.
-      const side = slow > 2 ? size : DRAWN_AT[size];
+      const side = slow > 2 || GM.figure.noCard ? size : DRAWN_AT[size];
       const began = performance.now();
       const from = GM.figure.shoot(figure, side, side, { ...GM.figure.framing(figure, 'bust'), turn: 0.16 });
       if (from.lost) {
@@ -129,7 +131,10 @@
       g.drawImage(from.canvas, 0, from.top, side, side, 0, 0, size, size);
       figure.dispose();
       blob = await new Promise(done => canvas.toBlob(done, 'image/webp', 0.9));
-      if (performance.now() - began > 700) slow += 1;
+      const spent = performance.now() - began;
+      if (spent > 700) slow += 1;
+      pause = Math.min(500, spent > 120 ? spent : 0);
+      if (spent > 4000 && side === size) return giveUp(); // no graphics card to speak of
       toShelf(key, blob);
     }
     photo.url[size] = URL.createObjectURL(blob);
@@ -160,7 +165,8 @@
           giveUp();
         }
         // Let clicks and scrolling go first.
-        await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0)));
+        await new Promise(next => requestAnimationFrame(() => setTimeout(next, pause)));
+        pause = 0;
       } else {
         photo.asked.delete(size);
       }
