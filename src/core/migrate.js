@@ -76,6 +76,8 @@
 
   function migrateState(state) {
     if (!state) return state;
+    GM.core.ensureDivisions(state);
+    GM.core.completeLeagueOnLoad(state);
     const players = state.players || [];
     const extras = [...(state.worldProPlayers || []), ...(state.draftClass || [])];
 

@@ -14,6 +14,9 @@
     // Only players lost this summer are held back from other clubs, so older cases can move on.
     state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
+    const joined = GM.core.completeLeague(state);
+    if (joined.length) GM.core.migrateState(state);
+    GM.sim.runExpansionSummer(state);
     if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
 
     GM.sim.healOverSummer(state);
@@ -30,7 +33,7 @@
     state.tradeOffers = [];
 
     state.teams.forEach(t => {
-      t.lastWins = t.w;
+      t.lastWins = t.w + t.l ? t.w : null;
       t.w = 0;
       t.l = 0;
       t.gw = 0;
@@ -96,6 +99,7 @@
     }
 
     GM.sim.runSeasonStart(state);
+    if (joined.length) GM.core.announceClubs(state);
     saveState();
     return { type: 'new_season', message: `The ${GM.core.seasonName()} season is here. Opening night is next.` };
   }

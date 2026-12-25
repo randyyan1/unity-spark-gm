@@ -27,8 +27,8 @@
           <span class="mu-ghost" aria-hidden="true">${team.short}</span>
           ${star ? `<div class="mu-star">${GM.figure.stage(star)}</div>` : ''}
           <div class="mu-team">
-            <b>${team.name.split(' ').pop()}</b>
-            <span>${team.name.split(' ').slice(0, -1).join(' ')}, ${team.w}-${team.l}</span>
+            <b>${GM.core.nickname(team)}</b>
+            <span>${team.name.replace(GM.core.nickname(team), '').trim()}, ${team.w}-${team.l}</span>
             ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(GM.ui.knownRating(star))}</button>` : ''}
           </div>
         </div>`;
@@ -55,14 +55,15 @@
   }
 
   function standings(state) {
-    const rows = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
-    return GM.ui.card('Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
+    const conf = GM.core.hasConferences(state) ? GM.core.getUserTeam().conf : '';
+    const rows = GM.sim.seeding(state, conf);
+    return GM.ui.card(conf ? `${conf} standings` : 'Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
       i + 1,
-      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${t.name.split(' ').pop()}</span></button>`,
+      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${GM.core.nickname(t)}</span></button>`,
       t.w,
       t.l,
       `${t.ptsFor - t.ptsAgainst > 0 ? '+' : ''}${t.ptsFor - t.ptsAgainst}`
-    ]), '', rows.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
+    ]), '', rows.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${conf && [5, 9].includes(i) ? 'cut' : ''}"`)), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
   }
 
   function squadWatch(players) {

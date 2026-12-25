@@ -27,11 +27,13 @@
     return [...new Set(inConference(state, conf).map(t => t.div))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   }
 
+  const seedOf = id => GM.data.TEAM_SEED.find(s => s.id === id);
+
   /** Older saves know their clubs but not the divisions. */
   function ensureDivisions(state) {
     state.teams.forEach(t => {
-      const seed = GM.data.TEAM_SEED.find(s => s.id === t.id);
-      if (seed && !t.div) t.div = seed.div;
+      const seed = seedOf(t.id);
+      if (seed && !t.div) Object.assign(t, { conf: seed.conf, div: seed.div });
       // A club that joined by expansion brings its own colours.
       if (t.colors) GM.data.TEAM_COLORS[t.id] = t.colors;
     });
@@ -113,5 +115,55 @@
     return [...squad, ...createFarm(team)];
   }
 
+  const missingClubs = state => GM.data.TEAM_SEED.filter(s => !state.teams.some(t => t.id === s.id));
+
+  /** How good a club's five best players are. */
+  const topFive = (state, id) => GM.core.avg(state.players.filter(p => p.teamId === id && p.league === 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 5));
+
+  /**
+   * Careers that began with eight clubs get the rest of the NBA. The new clubs are as strong, next to the old ones, as in a new career.
+   * Only call this between seasons: everyone needs a new schedule afterwards.
+   */
+  function completeLeague(state) {
+    const missing = missingClubs(state);
+    if (!missing.length) return [];
+    ensureDivisions(state);
+    const known = state.teams.filter(t => seedOf(t.id));
+    const lift = GM.core.avg(known.map(t => topFive(state, t.id))) - GM.core.avg(known.map(t => seedOf(t.id).level));
+    const added = missing.map((seed, i) => createClub(seed, known.length + i));
+    state.teams.push(...added);
+    added.forEach((team, i) => state.players.push(...createSquad({ ...team, level: team.level + lift }, known.length + i)));
+    // A draft with 30 clubs has two rounds.
+    const { ROUNDS } = GM.data.DRAFT;
+    if (state.draftPicks) state.draftPicks = state.draftPicks.filter(p => p.round <= ROUNDS || state.draft?.order?.some(o => o.pickId === p.id));
+    [...new Set((state.draftPicks || []).map(p => p.year))].forEach(year => GM.sim.addPickYear(state, year));
+    if (state.draftClass?.length) state.draftClass = GM.draftClass.upgradeClass(state, state.draftClass);
+    return added;
+  }
+
+  /** A save with eight clubs that has not played a game this season grows as soon as it is opened. */
+  function completeLeagueOnLoad(state) {
+    if (state.phaseIndex !== 0 || state.gamesPlayed || !missingClubs(state).length) return;
+    completeLeague(state);
+    state.schedule = null;
+    announceClubs(state);
+  }
+
+  function announceClubs(state) {
+    // This can run on a save that is not the open one, so it does not go through pushInbox.
+    state.inbox = state.inbox || [];
+    state.inbox.unshift({
+      id: GM.core.nextId(),
+      unread: true,
+      day: state.dayOfYear,
+      season: state.season,
+      year: state.year,
+      category: 'board',
+      title: `All ${state.teams.length} NBA clubs are in the league`,
+      body: 'Every NBA club now has a squad. There are two conferences of three divisions, an 82-game schedule against everyone, a play-in and four playoff rounds. The draft has two rounds.'
+    });
+  }
+
+  Object.assign(GM.core, { missingClubs, completeLeague, completeLeagueOnLoad, announceClubs });
   Object.assign(GM.core, { CONFERENCES, hasConferences, inConference, divisionsOf, ensureDivisions, createClub, createSquad, createFarm });
 })(window.GM = window.GM || {});

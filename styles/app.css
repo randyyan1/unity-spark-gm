@@ -119,6 +119,26 @@ h2, h3, h4 { font-family: var(--copy); letter-spacing: -0.012em; }
 .club-tile span { font-weight: 600; }
 .club-tile small { font-size: 13px; color: rgba(255, 255, 255, 0.8); }
 
+/* Every club by conference and division: one row of tiles for each division. */
+.club-grid { display: grid; gap: 22px; }
+.club-grid h4 { margin-bottom: 8px; font-size: 16px; font-weight: 600; }
+.club-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 8px; }
+.club-row > small { font-size: 13.5px; color: var(--soft); }
+.club-row > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; }
+.club-grid .club-tile { padding: 11px 13px; border-radius: var(--r-md); }
+.club-grid .club-tile b { font-size: 34px; }
+.club-grid .club-tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+
+/* Cities that could join the league. */
+.club-tile.city { opacity: 0.82; }
+.club-tile.city:hover { opacity: 1; }
+.club-tile.city.on { opacity: 1; box-shadow: 0 0 0 3px #fff; }
+.joining, .name-clubs { display: grid; grid-template-columns: repeat(2, minmax(0, 210px)) minmax(0, 1fr); gap: 14px; }
+.name-clubs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.name-clubs .field { margin-top: 10px; }
+.name-clubs .field > span { color: rgba(255, 255, 255, 0.86); }
+.joining-copy { display: grid; align-content: center; gap: 14px; padding-left: 8px; max-width: 62ch; }
+
 #nav-container { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 4px; padding: 6px 12px; }
 .nav-item {
   display: grid;
@@ -277,6 +297,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .table td:last-child { padding-right: 18px; }
 .table tbody tr:hover { background: var(--raised); }
 .table tbody tr:last-child td { border-bottom: 0; }
+/* The line under the playoff and play-in places. It only makes sense while the table is in order of place. */
+.table:not(:has(th[aria-sort])) tr.cut td { border-bottom: 2px solid color-mix(in oklab, var(--accent), transparent 45%); }
 
 /* ---- marks ---------------------------------------------------------------- */
 
@@ -650,6 +672,14 @@ button.person small { font-weight: 400; }
 .cup p { color: var(--soft); }
 /* Playoff bracket: one column per round, each series centred on the two it came from. */
 .bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.8fr); gap: 0 22px; overflow-x: auto; }
+.bracket.full { position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.8fr); padding-left: 34px; }
+.bracket.full section { min-width: 112px; }
+.bracket.full section > div { gap: 10px; }
+.bracket.full .series button { padding-block: 6px; }
+.bracket.full .series.wait { padding-block: 20px; }
+/* East in the top half, West in the bottom half. */
+.bracket .sides { position: absolute; inset: 31px auto 0 0; display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+.bracket .sides span { display: grid; place-items: center; width: 24px; border-radius: 8px; background: var(--raised); color: var(--soft); font-size: 13.5px; font-weight: 600; writing-mode: vertical-rl; transform: rotate(180deg); }
 .bracket section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-width: 168px; }
 .bracket h4 { font-weight: 600; color: var(--soft); }
 .bracket section > div { display: flex; flex-direction: column; justify-content: space-around; gap: 14px; }
@@ -671,10 +701,15 @@ button.person small { font-weight: 400; }
 
 @media (max-width: 1240px) {
   .bracket { gap: 0 12px; }
+  .wide-only { display: none; }
   .bracket section { min-width: 132px; }
   .series button { grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; padding-inline: 10px; }
   .series button > span:not(.crest) { display: none; }
 }
+
+.play-in { display: grid; grid-template-columns: 44px repeat(3, minmax(0, 1fr)); align-items: center; gap: 12px; }
+.play-in h4 { margin-top: 24px; font-weight: 600; color: var(--soft); }
+.play-in small { display: block; margin-bottom: 6px; font-size: 13px; color: var(--dim); }
 
 /* Season review, in the champions' colours. */
 .review-hero { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 30px; margin: 0 -22px; padding: 30px 60px 26px 36px; color: #fff; background: radial-gradient(60% 130% at 12% 0%, color-mix(in oklab, var(--hue-a), transparent 20%), transparent 75%), linear-gradient(110deg, var(--club), var(--club-deep) 80%); }

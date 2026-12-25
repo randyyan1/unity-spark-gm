@@ -8,7 +8,8 @@
 
   const TABS = [['board', 'Big Board'], ['room', 'Draft Room'], ['young', 'Young Players'], ['picks', 'Picks'], ['history', 'Past Drafts']];
   const VERDICTS = { gem: ['Better than ranked', 'good'], risk: ['Bust risk', 'bad'], fair: ['As ranked', 'slate'] };
-  const LATE = 12;
+  // Below this media rank a find counts as a hidden gem.
+  const LATE = 30;
   const STATUS_TONES = { star: 'good', starter: 'good', rotation: 'info', bench: 'slate', gleague: 'slate', free: 'warn', gone: 'bad' };
   const muted = text => `<span class="text-slate-400">${text}</span>`;
   const strong = text => `<b>${text}</b>`;
@@ -110,23 +111,30 @@
     }).join('')}</div>`);
   }
 
+  /** How the lottery works, in two or three sentences. */
+  function lotteryRules(state) {
+    if (!GM.core.hasConferences(state)) return 'The four worst records enter the lottery for the first two picks.';
+    const { draws, floor } = GM.sim.lotteryField(state);
+    return `The ${draws} clubs that miss the playoffs or lose the No. 7 play-in game enter the lottery, and it decides the first ${draws} picks. The three worst records get fewer chances, so losing on purpose does not pay, but they pick no later than No. ${floor}. Nobody can win it two years running.`;
+  }
+
   function seasonRoom(state) {
     const { card, table, tag, button, crest } = GM.ui;
     const order = GM.sim.draftTable(state);
-    const odds = GM.data.DRAFT.LOTTERY_ODDS;
+    const odds = GM.sim.lotteryOdds(state);
     const offseason = state.phaseIndex === 6;
     const ownerOf = t => GM.sim.findPick(state, `pick-${state.draft.year}-1-${t.id}`)?.owner;
     return `
       ${card(offseason ? 'The lottery is next' : 'The draft comes after the playoffs', `
-        ${note(`The four worst records enter the lottery for the first two picks. There are ${GM.data.DRAFT.ROUNDS} rounds of ${state.teams.length} picks, and clubs can then sign undrafted players.`)}
+        ${note(`${lotteryRules(state)} There are ${GM.data.DRAFT.ROUNDS} rounds of ${state.teams.length} picks, and clubs can then sign undrafted players.`)}
         ${offseason ? button('Hold the lottery', 'GM.actions.stepDraft()', 'primary') : ''}
-        <div class="lottery">${order.slice(0, odds.length).map((t, i) => `
+        <div class="lottery">${order.slice(0, 4).map(t => `
           <button class="ball" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.openTeamPage('${t.id}')">
-            <b>${odds[i]}%</b><span>${t.name}</span><small>${t.w}-${t.l}${ownerOf(t) !== t.id ? `, pick owned by ${short(ownerOf(t))}` : ''}</small>
+            <b>${odds[t.id]}%</b><span>${t.name}</span><small>${t.w}-${t.l}${ownerOf(t) !== t.id ? `, pick owned by ${short(ownerOf(t))}` : ''}</small>
           </button>`).join('')}</div>
       `)}
       ${card(state.gamesPlayed ? 'If the season ended today' : 'Before the first game, weakest squad first', table(['Place', 'Club', 'Record', 'Chance of the first pick', 'Pick belongs to'], order.map((t, i) => [
-        place(i + 1), club(t.id), `${t.w}-${t.l}`, odds[i] ? `${odds[i]}%` : 'None', ownerOf(t) === state.userTeamId ? tag('You', 'good') : crest(ownerOf(t))
+        place(i + 1), club(t.id), `${t.w}-${t.l}`, odds[t.id] ? `${odds[t.id]}%` : muted('None'), ownerOf(t) === state.userTeamId ? tag('You', 'good') : crest(ownerOf(t))
       ]), undefined, order.map(t => mineRow(state, t.id))))}
     `;
   }
@@ -150,10 +158,10 @@
           <b>No. ${l.now}</b><span>${GM.core.getTeam(l.teamId).name}</span><small>${l.odds ? `Had a ${l.odds}% chance of the first pick` : 'Not in the lottery'} ${moved(l)}</small>
         </button>`).join('')}</div>`)}
       ${card('Combine and private workouts', `
-        ${note('A workout tells your scouts a lot about one prospect. From No. 15 down, you can also ask a prospect who already prefers you to go undrafted and sign with you. You get one agreement a year.')}
+        ${note(`A workout tells your scouts a lot about one prospect. From No. ${GM.data.DRAFT.LATE_RANK} down, you can also ask a prospect who already prefers you to go undrafted and sign with you. You get one agreement a year.`)}
         ${table(['Media', 'Prospect', 'Age', 'Wingspan', 'Vertical', 'Sprint', 'Shooting', 'Our view', 'Wants', ''], ours.map(p => {
           const m = p.draft.measured;
-          const late = p.draft.rank >= 15;
+          const late = p.draft.rank >= GM.data.DRAFT.LATE_RANK;
           const interest = late ? GM.sim.interestIn(state, p) : null;
           return [
             place(p.draft.rank), playerCell(p), Math.floor(p.age), `<span class="nowrap" data-sort="${m.wingspanCm}">${formatHeight(m.wingspanCm).split(' (')[0]}</span>`, `<span class="nowrap">${m.vertical} in</span>`, `<span class="nowrap">${m.sprint} s</span>`, `${m.shooting}%`,
@@ -250,7 +258,7 @@
 
   /** Letter grade for a class: what the media thought the players were worth against the cost of the picks. */
   function gradeClass(rows) {
-    const worth = n => 58 * Math.exp(-(n - 1) / 9) + 2;
+    const worth = GM.sim.slotValue;
     const got = rows.reduce((s, r) => s + worth(r.rank), 0);
     const cost = rows.reduce((s, r) => s + (r.no ? worth(r.no) : 2), 0);
     if (!rows.length) return ['No picks', 'slate'];
@@ -349,7 +357,7 @@
     const best = r => Math.max(r.best || 0, live(r)?.overall || 0);
     const name = r => (live(r) ? playerCell(live(r)) : `${r.name} ${muted(r.pos)}`);
     const from = id => (id ? GM.ui.crest(id) : muted('Nobody'));
-    const finds = all.flatMap(c => [...c.picks, ...c.undrafted].filter(r => r.teamId && (!r.no || r.no > 16) && best(r) >= 78).map(r => ({ r, year: c.year }))).sort((a, b) => best(b.r) - best(a.r)).slice(0, 10);
+    const finds = all.flatMap(c => [...c.picks, ...c.undrafted].filter(r => r.teamId && (!r.no || r.round >= 2) && best(r) >= 78).map(r => ({ r, year: c.year }))).sort((a, b) => best(b.r) - best(a.r)).slice(0, 10);
     const cls = all.find(c => String(c.year) === String(state.ui.draftYear)) || all[0];
     const rows = [...cls.picks, ...cls.undrafted];
     const shown = rows.filter(r => r.no || r.teamId || best(r) >= 74);
@@ -357,7 +365,7 @@
     const stars = finds.map(f => ({ ...f, p: live(f.r) })).filter(f => f.p).slice(0, 5);
     return `
       ${card('Late finds', `
-        ${note('Third-round picks and undrafted signings who made it.')}
+        ${note('Second-round picks and undrafted signings who made it.')}
         ${stars.length ? `<div class="shelf">${stars.map(({ r, year, p }) => playerCard(p, { rating: best(r), line: `${r.no ? `No. ${r.no}` : 'Undrafted'}, ${year}` })).join('')}</div>` : ''}
         ${table(['Player', 'Year', 'Came in', 'Club', 'Then', 'Best', 'Now'], finds.map(({ r, year }) => [name(r), year, r.no ? `No. ${r.no}` : 'Undrafted', from(r.teamId), ovr(r.ovr), ovr(best(r)), outcomeTag(r)]), 'Nobody yet. It usually takes two or three years.')}
       `)}
