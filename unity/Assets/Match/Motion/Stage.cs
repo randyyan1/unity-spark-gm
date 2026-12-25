@@ -161,7 +161,10 @@ namespace Bm.Match
                     p.Reach(true, up + new Vector3(0, p.Lift + 0.05f, 0), w);
                     break;
                 case Act.Block: case Act.Tip:
-                    p.Reach(true, up + new Vector3(0, 0.75f * w, 0), w);
+                    Vector3 high = up + new Vector3(0, 0.75f * w, 0);
+                    // The hand that blocks it finds the ball.
+                    if (i == f.Rejector && f.Ball != BallState.Loose && Vector3.Distance(Ball, up) < 1.5f) high = Vector3.Lerp(high, Ball, w);
+                    p.Reach(true, high, w);
                     break;
                 case Act.Rebound:
                     Vector3 to = Ball.Y > 1.9f && Vector3.Distance(Ball, up) < 1.6f ? Ball : up + new Vector3(0, 0.6f * w, 0);
@@ -174,6 +177,8 @@ namespace Bm.Match
                     Vector3 rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.05f, 0);
                     p.Lift = Math.Max(0, 3.2f - 2.95f * p.Scale) * MathF.Exp(-MathF.Pow((into - hit) / 0.24f, 2));
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);
+                    // Met in the air, the hand never gets to the rim.
+                    if (i == f.Rejected) grab += new Vector3(-MathF.Sign(rim.X) * 0.5f, -0.12f, 0);
                     if (Vector3.Distance(p.World + new Vector3(0, 2.6f, 0), grab) < 1.9f)
                     {
                         p.Reach(true, grab, close);

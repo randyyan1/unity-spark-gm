@@ -60,6 +60,7 @@ namespace Bm.Match
                 w.Speed = Vector2.Zero;
                 w.Yaw = MathF.Atan2(at.X - from.X, at.Y - from.Y);
                 w.Goal = at;
+                Route(w, from, at, angle, seated);
                 w.Face = p.Yaw;
                 w.Top = 2.6f + 0.8f * (float)rng.NextDouble();
                 actor.Body.Restart();
@@ -70,10 +71,40 @@ namespace Bm.Match
             var rest = side.Roster.Where(a => !a.OnFloor).Take(9).ToList();
             for (int i = 0; i < rest.Count; i++) Add(rest[i], (i - (rest.Count - 1) / 2f) * 0.43f, 2.55f + 0.16f * (i % 2), false);
             var c = coach.Walk;
+            c.Via.Clear();
             c.Goal = Centre - new Vector2(0, 0.55f);
             c.At = c.Goal - new Vector2(0.6f, 2.4f);
             c.Yaw = c.Face = 0;
             c.Top = 1.8f;
+        }
+
+        /// <summary>Round the chairs, never through them. A player with a chair comes in by the gap beside it and sits down from the front.</summary>
+        void Route(Walker w, Vector2 from, Vector2 at, float angle, bool seated)
+        {
+            const float Clear = 2.15f;
+            w.Via.Clear();
+            Vector2 Ring(float a, float radius) => Centre + new Vector2(MathF.Sin(a), MathF.Cos(a)) * radius;
+            Vector2 off = from - Centre;
+            float was = MathF.Atan2(off.X, off.Y);
+            if (seated && Math.Abs(was) > 1.6f)
+            {
+                // From the open side, past the coach.
+                w.Via.Add(Ring(MathF.Sign(was) * 1.9f, 1.25f));
+                w.Via.Add(Ring(angle, 0.95f));
+                return;
+            }
+            float gap = angle + (was < angle ? -0.3f : 0.3f);
+            Vector2 door = seated ? Ring(gap, Clear) : at, line = door - from;
+            float near = Math.Max(0, Math.Min(1, Vector2.Dot(Centre - from, line) / Math.Max(0.01f, line.LengthSquared())));
+            if (Vector2.Distance(from + line * near, Centre) < Clear - 0.15f)
+            {
+                float turn = Walker.Turn(was, seated ? gap : angle);
+                int steps = (int)(Math.Abs(turn) / 0.5f);
+                for (int i = 1; i <= steps; i++) w.Via.Add(Ring(was + turn * i / (steps + 1), Clear + 0.1f));
+            }
+            if (!seated) return;
+            w.Via.Add(door);
+            w.Via.Add(Ring(gap, 1.1f));
         }
 
         /// <summary>The team talk lands: everyone shows how they took it.</summary>
@@ -125,7 +156,7 @@ namespace Bm.Match
                     // Hands in, count of three, out.
                     float t = clock;
                     Vector2 dir = Vector2.Normalize(p.At - Centre);
-                    w.Goal = Centre + dir * (p.Seated ? 0.85f : 1.35f);
+                    w.Goal = Centre + dir * (p.Seated ? 0.85f : 2.1f);
                     w.Top = 1.9f;
                     w.Face = MathF.Atan2(-dir.X, -dir.Y);
                     float up = t > 1.5f ? 0.55f * Math.Min(1, (t - 1.5f) / 0.25f) : 0.05f * MathF.Sin(t * 9);
@@ -142,6 +173,8 @@ namespace Bm.Match
                 into.Add(p.Who);
             }
             var c = coach.Walk;
+            // Held here, because on the way in the sideline still has its own idea of where the coach belongs.
+            c.Goal = Centre + (beat == Beat.Break ? new Vector2(Centre.X < 0 ? -0.4f : 0.4f, -0.6f) : new Vector2(0, -0.55f));
             if (beat == Beat.Talk && clock > coachMove)
             {
                 // Works round the group, player by player, with the odd look at the board.
@@ -180,10 +213,12 @@ namespace Bm.Match
             }
             if (beat == Beat.Break)
             {
-                eye.Set(new Vector3(Centre.X + s * 0.8f, 0.5f, Centre.Y - 2.3f), mid + new Vector3(0, 0.75f, 0.5f), 58, shot != 9);
+                // From the open corner of the ring, with the coach stepping to the other side of it.
+                eye.Set(new Vector3(Centre.X + s * 2.0f, 0.6f, Centre.Y - 1.75f), mid + new Vector3(0, 0.5f, 0.35f), 58, shot != 9);
                 shot = 9;
                 return;
             }
+            // The talk card covers the foot of the picture, so everyone sits a little high in it.
             float held = clock - shotAt;
             bool cut = false;
             if (held > (shot == 1 ? 13 : 6)) { shot = shot == 1 ? 2 + rng.Next(3) : 1; shotAt = clock; held = 0; }
@@ -193,18 +228,18 @@ namespace Bm.Match
                 // Inside the ring. Eyes drift from face to face and settle on whoever is being spoken to.
                 float pan = MathF.Sin(held * 0.33f) * 0.55f;
                 Vector3 look = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.38f, 0) : mid + new Vector3(MathF.Sin(pan) * 2, 0.02f, MathF.Cos(pan) * 2);
-                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look + new Vector3(0, 0.05f, 0), 54, 2.2f, dt, cut);
+                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look - new Vector3(0, 0.2f, 0), 58, 2.2f, dt, cut);
             }
-            else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, 0.12f, 1.2f), 44, cut);
+            else if (shot == 2) eye.Set(new Vector3(Centre.X + s * (0.95f - held * 0.04f), 1.78f, Centre.Y - 2.35f), mid + new Vector3(-s * 0.15f, -0.16f, 1.2f), 47, cut);
             else if (shot == 3)
             {
                 float a = 0.5f + held * 0.05f;
-                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, 0.4f, 0.8f), 40, cut);
+                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, -0.1f, 0.8f), 40, cut);
             }
             else
             {
                 // Past a player's shoulder, looking back at the coach.
-                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.42f, coach.Body.World.Z), 36, cut);
+                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.24f, coach.Body.World.Z), 36, cut);
             }
         }
         int lastShot;

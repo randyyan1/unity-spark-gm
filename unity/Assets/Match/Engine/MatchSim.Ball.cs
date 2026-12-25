@@ -14,11 +14,14 @@ namespace Bm.Match
             public string Zone;
             public float ReleaseAt, Chance;
             public float Contest;
-            public bool Three, Made, Fouled, OffCatch;
+            public bool Three, Made, Fouled, OffCatch, Settled;
             public Agent Fouler, Blocker, Contester;
         }
 
-        ShotPlan pendingShot, flying;
+        ShotPlan pendingShot, flying, rejected;
+
+        /// <summary>The shooter being blocked right now and the man doing it, or null.</summary>
+        public (Agent shooter, Agent by)? Rejection => rejected != null && Time < rejected.ReleaseAt + 0.6f ? (rejected.Shooter, rejected.Blocker) : ((Agent, Agent)?)null;
 
         // ---- how good is a shot ------------------------------------------------
 
@@ -152,10 +155,12 @@ namespace Bm.Match
                     def.Do(d < 9 && def.Skill(def.Rt.block) > 0.45f ? Act.Block : Act.Contest, 0.85f);
         }
 
-        void ReleaseShot()
+        /// <summary>
+        /// Decides the shot a moment before the ball leaves the hand, so that a blocker is already in the air to meet it.
+        /// </summary>
+        void SettleShot(ShotPlan p)
         {
-            var p = pendingShot;
-            pendingShot = null;
+            p.Settled = true;
             var a = p.Shooter;
             // A pass only earns an assist if the scorer went more or less straight up with it.
             assistLive = assistLive && Time - caughtAt < 2.4f && movesSinceCatch <= 1;
@@ -186,14 +191,24 @@ namespace Bm.Match
                     float near = Vec2.Distance(d.Pos, a.Pos);
                     if (near > 5.5f) continue;
                     float reach = M.Clamp01((d.Reach - a.HeightFt * 1.33f - 0.8f) / 4f);
-                    float c = (atRim ? 0.46f : 0.14f) * d.Skill(d.Rt.block) * d.Skill(d.Rt.block) * (0.4f + reach) * (1.25f - near / 5.5f) * (1 + d.Perk("anchor_rim") * 0.12f);
+                    float c = (atRim ? 0.53f : 0.16f) * d.Skill(d.Rt.block) * d.Skill(d.Rt.block) * (0.4f + reach) * (1.25f - near / 5.5f) * (1 + d.Perk("anchor_rim") * 0.12f);
                     if (dunk) c *= 0.5f;
                     if (!rng.Chance(c)) continue;
                     p.Blocker = d;
                     d.Do(Act.Block, 0.8f);
+                    rejected = p;
                     break;
                 }
             }
+        }
+
+        void ReleaseShot()
+        {
+            var p = pendingShot;
+            pendingShot = null;
+            if (!p.Settled) SettleShot(p);
+            var a = p.Shooter;
+            bool dunk = p.Act == Act.DunkOne || p.Act == Act.DunkTwo || p.Act == Act.AlleyOop;
             flying = p;
             lastShooter = a;
             Vec2 rim = Rim(a.Team.Index);
@@ -304,18 +319,22 @@ namespace Bm.Match
             if (p.Fouled) { CallFoul(p.Fouler, a, p.Made ? 1 : p.Three ? 3 : 2, p.Made); return; }
             if (Clock <= 0) { Ball.State = BallState.Dead; EndPeriod(); return; }
             if (p.Made) { Restart("baseline", 1 - side.Index, Baseline(side.Index)); return; }
-            Bounce(a, p.Blocker != null ? 4 : Vec2.Distance(shotFrom, Rim(side.Index)), false);
+            if (p.Blocker != null) Swat(a); else Bounce(a, Vec2.Distance(shotFrom, Rim(side.Index)), false);
         }
 
         // ---- rebounds ----------------------------------------------------------
 
         Vec2 landing;
         bool ftBoard;
+        Agent boarder;                                  // who comes down with it, settled as the first man leaves the floor
+        readonly List<Agent> jumpers = new List<Agent>();
 
         /// <summary>A miss comes off the rim. Long shots make long rebounds, usually to the far side.</summary>
         void Bounce(Agent shooter, float shotDistance, bool freeThrow)
         {
             ftBoard = freeThrow;
+            boarder = null;
+            jumpers.Clear();
             Vec2 rim = Rim(shooter.Team.Index);
             float back = -Dir(shooter.Team.Index);
             float far = freeThrow ? rng.Range(2.5f, 6) : MathF.Max(1.5f, 3.2f + shotDistance * 0.17f + rng.Gauss() * 2.6f);
@@ -324,6 +343,19 @@ namespace Bm.Match
             landing = rim + new Vec2(back * MathF.Cos(ang), MathF.Sin(ang)) * far;
             landing.x = M.Clamp(landing.x, -46, 46);
             Ball.Fly(BallState.Loose, landing.x, 8.2f, landing.z, 0.74f + far * 0.025f);
+        }
+
+        /// <summary>A blocked shot is knocked flat and quick, back the way it came or off to a side.</summary>
+        void Swat(Agent shooter)
+        {
+            ftBoard = false;
+            boarder = null;
+            jumpers.Clear();
+            Vec2 rim = Rim(shooter.Team.Index), from = new Vec2(Ball.X, Ball.Z);
+            float back = -Dir(shooter.Team.Index), ang = rng.Gauss() * 0.8f;
+            landing = from + new Vec2(back * MathF.Cos(ang), MathF.Sin(ang)) * rng.Range(4, 9);
+            landing = new Vec2(M.Clamp(landing.x, -46, 46), M.Clamp(landing.z, -24, 24));
+            Ball.Fly(BallState.Loose, landing.x, 3.4f, landing.z, 0.5f);
         }
 
         void CrashOrRetreat()
@@ -340,31 +372,54 @@ namespace Bm.Match
                 a.Stance = false;
                 a.Look = Ball.Floor;
                 if (a.Busy && a.Act != Act.Rebound) continue;
-                if (i < crashers && Vec2.Distance(a.Pos, to) < 22) { a.Target = to; a.Effort = 0.75f + 0.25f * M.R(a.Rt.motor); }
+                if (i < crashers && Vec2.Distance(a.Pos, to) < 22) { a.Target = i == 0 || a == boarder ? to : Beside(a, to, 3); a.Effort = 0.75f + 0.25f * M.R(a.Rt.motor); }
                 else { a.Target = At(Offense, -8 - i * 3, (i - 2) * 6); a.Effort = off.Tactics.crashBoards == "Get Back" ? 0.95f : 0.6f; }
             }
+            var nearest = def.Five.OrderBy(d => Vec2.Distance(d.Pos, to) - 2 * M.R(d.Rt.drb)).Take(2).ToList();
             foreach (var d in def.Five)
             {
                 d.Look = Ball.Floor;
                 d.Stance = false;
                 if (d.Busy && d.Act != Act.BoxOut) continue;
                 Agent man = d.Man ?? Nearest(d.Pos, off);
-                bool box = Vec2.Distance(man.Pos, to) < 16 && Vec2.Distance(d.Pos, to) < 14 && Ball.State == BallState.Shot;
+                bool box = Vec2.Distance(man.Pos, to) < 16 && Vec2.Distance(d.Pos, to) < 14 && (Ball.State == BallState.Shot || !nearest.Contains(d) && d != boarder);
                 if (box)
                 {
                     Vec2 seal = man.Pos + (to - man.Pos).Normal * 2.4f;
                     d.Target = seal;
                     if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 0.4f);
                 }
+                else if (Ball.State == BallState.Loose && !nearest.Contains(d) && d != boarder) d.Target = Beside(d, to, 4.5f);
                 else d.Target = Vec2.Lerp(d.Pos, to, d.Big || Vec2.Distance(d.Pos, to) < 10 ? 1 : 0.5f);
                 d.Effort = 0.85f;
             }
             if (Ball.State == BallState.Loose && Ball.Length - Ball.Time < 0.42f)
-                foreach (var a in all)
-                    if (Vec2.Distance(a.Pos, landing) < 5 && a.Act != Act.Rebound && a.Act != Act.Celebrate) a.Do(Act.Rebound, 0.85f);
+            {
+                boarder = boarder ?? PickBoarder();
+                // A swatted ball is picked up, not jumped for.
+                if (jumpers.Count == 0 && Ball.ToY > 6)
+                {
+                    // Two or three go up for it. The rest hold their man off or start back.
+                    jumpers.Add(boarder);
+                    jumpers.AddRange(all.Where(a => a != boarder && Vec2.Distance(a.Pos, landing) < 5).OrderBy(a => Vec2.Distance(a.Pos, landing) - 2 * M.R(a.Rt.vertical)).Take(rng.Chance(0.4f) ? 2 : 1));
+                }
+                // Never all at once: the others leave the floor a beat later.
+                for (int i = 0; i < jumpers.Count; i++)
+                {
+                    var a = jumpers[i];
+                    if (Ball.Length - Ball.Time < 0.42f - 0.11f * i && Vec2.Distance(a.Pos, landing) < 8 && a.Act != Act.Rebound && a.Act != Act.Celebrate) a.Do(Act.Rebound, 0.85f - 0.1f * i);
+                }
+            }
         }
 
-        void LooseBallWon()
+        /// <summary>A spot near the ball on the side the player is already on.</summary>
+        static Vec2 Beside(Agent a, Vec2 ball, float gap)
+        {
+            Vec2 off = a.Pos - ball;
+            return off.Length < 0.1f ? ball : ball + off.Normal * MathF.Min(gap, off.Length);
+        }
+
+        Agent PickBoarder()
         {
             Agent win = null;
             float total = 0;
@@ -379,14 +434,18 @@ namespace Bm.Match
                     if (d > range) continue;
                     float skill = a.Skill(offence ? a.Rt.orb : a.Rt.drb) + a.Perk("rebound_chaser") * 0.06f;
                     float w = MathF.Pow(1.05f - d / (range + 1), 2) * MathF.Pow(0.25f + skill, 2) * MathF.Pow(M.Clamp(a.Reach / 11.5f, 0.7f, 1.4f), 3);
-                    if (offence) w *= ftBoard ? 0.35f : 0.42f;
+                    if (offence) w *= ftBoard ? 0.42f : 0.56f;
                     weight[i] = w;
                     total += w;
                 }
             float roll = rng.Next() * total;
             for (int i = 0; i < 10 && win == null; i++) { roll -= weight[i]; if (roll <= 0 && weight[i] > 0) win = all[i]; }
-            win = win ?? all[0];
-            Ball.Y = 8.2f;
+            return win ?? all[0];
+        }
+
+        void LooseBallWon()
+        {
+            Agent win = boarder ?? PickBoarder();
             bool offensive = win.Team.Index == Offense;
             if (offensive || win.Box.oreb + win.Box.dreb >= 7) Show(win, "rebound_chaser");
             if (offensive)

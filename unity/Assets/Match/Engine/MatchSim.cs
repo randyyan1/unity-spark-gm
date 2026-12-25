@@ -50,6 +50,10 @@ namespace Bm.Match
         /// <summary>Goes up each time the ball changes hands or play restarts, so a viewer can split the game into trips.</summary>
         public int Trip;
         public string Highlight = "";
+        /// <summary>The last play worth a replay, and how many there have been. A basket starts a new trip at once, which clears the highlight but not this.</summary>
+        public string Moment = "";
+        public int Moments;
+        float momentAt = -1;
 
         readonly Rng rng;
         readonly Agent[] all = new Agent[10];
@@ -122,7 +126,14 @@ namespace Bm.Match
             });
         }
 
-        void Mark(string highlight) { if (Highlight == "") Highlight = highlight; }
+        void Mark(string highlight)
+        {
+            if (Highlight == "") Highlight = highlight;
+            if (highlight == "Called play" || momentAt == Time) return;
+            Moment = highlight;
+            momentAt = Time;
+            Moments++;
+        }
 
         // ---- main loop -------------------------------------------------------
 

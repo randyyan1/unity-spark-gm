@@ -181,6 +181,14 @@
 
   let currentState = null;
 
+  function hasSave() {
+    try {
+      return !!localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -214,8 +222,11 @@
 
   function getState() {
     if (!currentState) {
+      const isNew = !hasSave();
       currentState = loadState();
       GM.core.migrateState(currentState);
+      // Otherwise closing the game before the first action would swap the whole league for another one.
+      if (isNew) saveState();
     }
     return currentState;
   }
