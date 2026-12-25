@@ -35,10 +35,8 @@ for (const item of FILES) {
 }
 fs.copyFileSync(path.join(mine, 'mobile', 'phone.js'), path.join(out, 'phone.js'));
 
-// phone.js must run before the game's own scripts, and the page should not zoom or bounce under a finger.
+// phone.js must run before the game's own scripts.
 let page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-page = page.replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />');
-if (!page.includes('viewport-fit=cover')) throw new Error('index.html has no viewport tag to adjust');
 page = page.replace(/<meta charset="[^"]*"\s*\/?>/i, m => `${m}\n  <script src="phone.js"></script>`);
 if (!page.includes('src="phone.js"')) throw new Error('index.html has no charset tag to follow');
 // The desktop page only allows its bm-match: frame. In the app the match is a page of the app itself.
