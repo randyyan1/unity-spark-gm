@@ -105,10 +105,16 @@
     });
   }
 
+  /** Thin hair lets the picture's own background through only where there is no skin behind it. */
+  function thin(m) {
+    const [CUSTOM, ADD, MAX, ZERO, ONE] = [5, 100, 104, 200, 201]; // three.js constants
+    return Object.assign(m, { alphaToCoverage: true, blending: CUSTOM, blendEquation: ADD, blendSrc: ONE, blendDst: ZERO, blendEquationAlpha: MAX, blendSrcAlpha: ONE, blendDstAlpha: ONE });
+  }
+
   /** Short hair and beards: the same patch of skin drawn many times, each layer a little further out and a little thinner. */
   function fur(T, u) {
     const m = new T.MeshPhysicalMaterial({ roughness: 0.8, specularIntensity: 0.22, side: T.DoubleSide });
-    m.alphaToCoverage = true;
+    thin(m);
     return patch(m, 'player-fur', u, {
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute vec3 aRest; attribute float aLayer;
         uniform float uTop, uSide, uFlat, uCeiling, uIsBeard, uComb, uBandY, uBandZ; uniform vec3 uBeardLen;
@@ -173,7 +179,7 @@
   function cards(T, u, cut = 0.32) {
     u = { uThick: { value: 0 }, ...u };
     const m = new T.MeshPhysicalMaterial({ roughness: 0.5, specularIntensity: 0.6, side: T.DoubleSide });
-    m.alphaToCoverage = true;
+    thin(m);
     return patch(m, `player-cards-${cut}`, u, {
       vertexHead: 'varying vec2 vSheet; varying vec3 vRest;',
       vertexMain: 'vSheet = uv; vRest = position;',

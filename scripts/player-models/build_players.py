@@ -451,6 +451,7 @@ crown = np.exp(-((X / .62) ** 2 + ((Z + .55) / .62) ** 2)) * (Y > .8)
 # How far under the uniform a point of skin is, for the soft shade along its edges.
 arms = BW[:, [ix[n + s] for n in ('Forearm', 'Hand', 'Fingers', 'Arm') for s in 'LR']].sum(1) > .5
 cloth_edge = np.where(REST[:, 1] > WAIST, np.where(arms & (REST[:, 1] < shoulder[1] - 1.2), -1, jersey_edge(REST)), np.where(arms, -1, REST[:, 1] - HEM))
+cloth_edge = np.where(REST[:, 1] > J['Head'][1] - .1, -1, cloth_edge)
 # Clippers go closer to the skin towards the ears and nape.
 fade = smoothstep(.15, 1.25, Y + .12 * smoothstep(0, -1, Z))
 # Ears shade themselves less than the rays say, because light passes through them.
