@@ -60,6 +60,8 @@ test('a late bloomer stays hidden until you scout heavily', () => {
   assert.equal(late.cls.label, 'Franchise');
   assert.equal(late.bloomer, true);
   assert.equal(late.media.label, 'Rotation');
+  p.pa = 84;
+  assert.equal(readAt(GM, state, p, 100).bloomer, false, 'a prospect everyone already rates is no late bloomer');
 });
 
 test('sending scouts finds the late bloomer and says so in the inbox', () => {

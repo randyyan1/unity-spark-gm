@@ -13,6 +13,9 @@
     return `<span class="${diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : ''}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
   }
 
+  /** A long word where there is room, a short one in a narrow window. */
+  const either = (long, short) => `<span class="wide-only">${long}</span><span class="narrow-only">${short}</span>`;
+
   /** The city drops out where the window is narrow. */
   function clubName(t) {
     const nick = GM.core.nickname(t);
@@ -23,7 +26,7 @@
   function shortTable(state, title, list, lines = {}) {
     const rows = list.map((t, i) => [i + 1, clubName(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), margin(t)]);
     const attrs = list.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${lines[i + 1] ? 'cut' : ''}"`);
-    return GM.ui.card(title, GM.ui.table(['#', 'Club', 'W', 'L', 'Win %', 'Behind', 'Diff'], rows, '', attrs));
+    return GM.ui.card(title, GM.ui.table(['#', 'Club', 'W', 'L', 'Win %', either('Behind', 'GB'), 'Diff'], rows, '', attrs));
   }
 
   function leagueTable(state) {
@@ -97,7 +100,7 @@
     const champion = po?.champion ? GM.core.getTeam(po.champion) : null;
     const column = (name, i) => {
       const list = played(name);
-      return `<section><h4>${name.replace('Conference ', '<span class="wide-only">Conference </span>')}</h4><div>${list ? list.map(s => seriesCard(state, s, seedOf)).join('') : Array.from({ length: size / 2 ** i }, () => waiting).join('')}</div></section>`;
+      return `<section><h4>${name.replace('Conference', either('Conference', 'Conf.'))}</h4><div>${list ? list.map(s => seriesCard(state, s, seedOf)).join('') : Array.from({ length: size / 2 ** i }, () => waiting).join('')}</div></section>`;
     };
     return `
       ${split && playIn?.length ? playInCard(state, playIn, placeOf, !!po) : ''}
