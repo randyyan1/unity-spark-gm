@@ -5,7 +5,7 @@
 
   const FILTERS = [
     ['all', 'All'], ['result', 'Results'], ['squad', 'Players'], ['injury', 'Injuries'], ['board', 'Board'],
-    ['offer', 'Offers'], ['scout', 'Scouting'], ['contract', 'Contracts'], ['finance', 'Finance'], ['awards', 'Awards']
+    ['offer', 'Offers'], ['scout', 'Scouting'], ['contract', 'Contracts'], ['finance', 'Finance'], ['awards', 'Awards'], ['draft', 'Draft']
   ];
   const NAMES = Object.fromEntries(FILTERS);
 

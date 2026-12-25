@@ -7,7 +7,11 @@
     const { getState, getUserTeam, computeOverall, clamp, saveState, defaultBoard, pushInbox } = GM.core;
     const state = getState();
 
+    // Staff settle whatever is left of the draft before contracts and birthdays roll over.
+    GM.sim.finishDraft(state);
     GM.sim.runSeasonEnd(state);
+    // Only players lost this summer are held back from other clubs, so older cases can move on.
+    state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
     if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
 
@@ -52,12 +56,14 @@
           p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, p.pa);
         }
         p.lastDelta = delta;
-      } else if (p.age > p.peakAge + 4) {
+      } else if (p.age > p.peakAge + 4 || p.age >= 33) {
+        // Decline speeds up in the mid-thirties, which is what opens places for young players.
+        const drop = p.age >= 37 ? 4 : p.age >= 35 ? 3 : p.age >= 33 ? 2 : 1;
         bucketKeys.forEach(k => {
-          p.buckets[k] = clamp((p.buckets[k] || 70) - 1, 40, 99);
+          p.buckets[k] = clamp((p.buckets[k] || 70) - drop, 40, 99);
         });
         p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, 99);
-        p.lastDelta = -1;
+        p.lastDelta = -drop;
       } else {
         p.lastDelta = 0;
       }
@@ -148,7 +154,11 @@
     if (GM.sim.expireTradeOffers) GM.sim.expireTradeOffers(state);
 
     state.players.forEach(p => {
-      if (!p.teamId) return;
+      if (!p.teamId) {
+        // Free agents heal too. Otherwise an injured star could never be signed again.
+        if (p.injury && --p.injury.daysLeft <= 0) p.injury = null;
+        return;
+      }
       if (p.injury) {
         p.injury.daysLeft -= 1;
         if (p.injury.daysLeft <= 0) {

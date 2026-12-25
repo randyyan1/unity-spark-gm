@@ -44,7 +44,7 @@
       author: 'Commissioner Office',
       tag: 'FINALS',
       title: `${champ.name} Win Season ${state.season} Title!`,
-      body: `Offseason is open. Click Next Season when ready to begin ${state.year + 1}.`,
+      body: `The offseason is open. The draft lottery is next, then draft night and undrafted signings.`,
       entityType: 'team',
       entityId: champ.id
     });

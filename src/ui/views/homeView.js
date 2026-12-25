@@ -14,8 +14,8 @@
       return `
         <section class="mu mu-idle">
           <div class="mu-copy"><h3>${state.phaseIndex === 6 ? 'The offseason is open' : 'No game for you today'}</h3>
-          <p>${state.phaseIndex === 6 ? 'Sign, trade and extend before the next season starts.' : 'Advance the day to keep the season moving.'}</p>
-          <div class="mu-actions"><button class="btn btn-big btn-primary" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? 'Start Next Season' : 'Advance 1 Day'}</span></button></div></div>
+          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'Advance the day to keep the season moving.'}</p>
+          <div class="mu-actions"><button class="btn btn-big btn-primary" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.data.DRAFT_STAGES[state.draft.stage].next : 'Advance 1 Day'}</span></button></div></div>
         </section>`;
     }
     const home = next.homeId === ut.id;

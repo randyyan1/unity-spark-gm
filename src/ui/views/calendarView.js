@@ -35,10 +35,10 @@
     const auto = String(Math.min(pages.length - 1, Math.floor((state.gamesPlayed || 0) / PAGE)));
     const chosen = pages.some(([id]) => id === state.ui.calendarPage) ? state.ui.calendarPage : auto;
     const recent = schedule.filter(r => r.games.some(g => g.played)).slice(-6).reverse();
-    const idle = state.phaseIndex === 5 ? 'Coach your playoff game, or advance the day to sim it.' : state.phaseIndex === 6 ? 'Offseason. Contracts and board review are open.' : 'No upcoming regular-season game on the book.';
+    const idle = state.phaseIndex === 5 ? 'Coach your playoff game, or advance the day to sim it.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.';
 
     return page('Season Calendar', `${PHASES[state.phaseIndex]}, day ${state.dayOfYear}. The regular season is ${CBA.REG_GAMES} games.`,
-      `<div class="tools">${match ? button('Coach Next Match', 'GM.actions.openMatch()', 'primary') : ''}${button(state.phaseIndex === 6 ? 'Start Next Season' : 'Advance 1 Day', 'GM.actions.advanceDay()')}</div>${tabs('calendarPage', chosen, pages)}`, `
+      `<div class="tools">${match ? button('Coach Next Match', 'GM.actions.openMatch()', 'primary') : ''}${button(state.phaseIndex === 6 ? GM.data.DRAFT_STAGES[state.draft.stage].next : 'Advance 1 Day', 'GM.actions.advanceDay()')}</div>${tabs('calendarPage', chosen, pages)}`, `
       <div class="split wide-left top">
         ${card('Schedule', `<div class="season-grid">${schedule.slice(chosen * PAGE, (Number(chosen) + 1) * PAGE).map(r => tile(state, r, nextRound)).join('') || empty('No games on the book yet.')}</div>`)}
         <div class="stack">

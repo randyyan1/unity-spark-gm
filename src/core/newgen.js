@@ -202,18 +202,17 @@
 
   // The preview is the lead scout's opinion, so a weak scout can misjudge the class.
   function classPreview(state) {
-    const list = state.draftClass || [];
+    const list = (state.draftClass || []).filter(p => p.arc);
     if (!list.length) return null;
     const ut = GM.core.getUserTeam();
-    const rating = (ut.staff && ut.staff.scoutLead && ut.staff.scoutLead.rating) || 78;
-    const blur = (100 - rating) / 6;
-    const seen = list.map(p => ({ p, score: p.pa + (hash01(`${p.id}:${state.year}`) - 0.5) * 2 * blur })).sort((a, b) => b.score - a.score);
-    const top = seen.slice(0, 5).reduce((s, x) => s + x.score, 0) / Math.min(5, seen.length);
-    const grade = top >= 93 ? 'Golden generation' : top >= 89 ? 'Strong class' : top >= 84 ? 'Decent class' : 'Thin class';
+    const seen = GM.draftClass.boardOrder({ ...state, draft: null }, list);
+    // The class grade follows the opening media ranking, so it does not swing as your own scouts learn more.
+    const top = GM.core.avg([...list].sort((a, b) => a.draft.openRank - b.draft.openRank).slice(0, 10).map(p => p.pa));
+    const grade = top >= 85.1 ? 'Golden generation' : top >= 84 ? 'Strong class' : top >= 83 ? 'Decent class' : 'Thin class';
     const byPos = {};
-    seen.slice(0, 6).forEach(({ p }) => { byPos[p.pos] = (byPos[p.pos] || 0) + 1; });
-    const deep = Object.keys(byPos).sort((a, b) => byPos[b] - byPos[a])[0];
-    return { grade, deep, standout: seen[0].p, scout: ut.staff.scoutLead.name };
+    seen.slice(0, 12).forEach(p => { byPos[p.pos] = (byPos[p.pos] || 0) + 1; });
+    const deep = Object.keys(byPos).sort((x, y) => byPos[y] - byPos[x])[0];
+    return { grade, deep, standout: seen[0], scout: ut.staff.scoutLead.name };
   }
 
   GM.newgen = {

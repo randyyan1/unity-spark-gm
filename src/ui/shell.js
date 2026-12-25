@@ -67,7 +67,7 @@
     const counts = badgeCounts(state);
     navEl.innerHTML = NAV_ITEMS.map(item => {
       const active = state.ui.view === item.id;
-      const count = counts[item.badge] || 0;
+      const count = item.badge === 'draft' ? (state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : '') : counts[item.badge] || 0;
       return `<button onclick="GM.actions.setNav('${item.id}')" class="nav-item ${active ? 'on' : ''}" ${active ? 'aria-current="page"' : ''}>${item.icon}<span>${item.label}</span>${count ? `<em>${count}</em>` : ''}</button>`;
     }).join('');
   }
@@ -102,7 +102,7 @@
       <div class="go">
         <button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>
         <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
-        <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? 'Next Season' : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
+        <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.data.DRAFT_STAGES[state.draft.stage].next : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
     `;
   }

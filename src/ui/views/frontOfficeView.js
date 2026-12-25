@@ -14,10 +14,11 @@
     }).join('');
   }
 
-  function basket(title, ids, empty) {
+  function basket(state, title, ids, empty) {
     const players = ids.map(id => GM.core.findPlayerById(id)).filter(Boolean);
+    const picks = ids.map(id => GM.sim.findPick(state, id)).filter(Boolean);
     const money = players.reduce((s, p) => s + (p.salary || 0), 0);
-    return `<div class="basket"><header><h4>${title}</h4><span>$${money.toFixed(1)}M</span></header><div>${players.map(p => GM.ui.playerCard(p, { rating: GM.ui.knownRating(p) })).join('') || GM.ui.empty(empty)}</div></div>`;
+    return `<div class="basket"><header><h4>${title}</h4><span>$${money.toFixed(1)}M</span></header><div>${players.map(p => GM.ui.playerCard(p, { rating: GM.ui.knownRating(p) })).join('')}${picks.map(p => GM.ui.pickCard(state, p)).join('')}${players.length || picks.length ? '' : GM.ui.empty(empty)}</div></div>`;
   }
 
   function tradePane(state, ut, partner) {
@@ -28,16 +29,18 @@
         <section class="card" style="${GM.ui.clubVars(ut.id)}">
           <header class="trade-club">${crest(ut.id)}<h3>${ut.name} Outgoing</h3></header>
           <div class="picks">${roster(ut, 'NBA', outIds, 'out')}</div>
+          ${GM.ui.pickButtons(state, ut.id, 'out')}
         </section>
         <div class="trade-table">
-          ${basket('You send', outIds, 'Pick players from your roster.')}
-          ${basket('You get', inIds, 'Pick players from theirs.')}
+          ${basket(state, 'You send', outIds, 'Pick players or draft picks of yours.')}
+          ${basket(state, 'You get', inIds, 'Pick players or draft picks of theirs.')}
           ${tradeVerdict(state, partner)}
         </div>
         <section class="card" style="${GM.ui.clubVars(partner.id)}">
           <header class="trade-club">${crest(partner.id)}<h3>${partner.name} Incoming</h3></header>
           <div class="trade-partner">${select(state.teams.filter(t => t.id !== ut.id).map(t => [t.id, `Trade with ${t.name}`]), partner.id, 'GM.actions.setTradePartner(this.value)', 'aria-label="Trade partner"')}</div>
           <div class="picks">${roster(partner, 'NBA', inIds, 'in')}</div>
+          ${GM.ui.pickButtons(state, partner.id, 'in')}
         </section>
       </div>
     `;
@@ -46,7 +49,7 @@
   function tradeVerdict(state, partner) {
     const { card, button, tag, empty } = GM.ui;
     const { outIds, inIds } = state.trade;
-    if (!outIds.length || !inIds.length) return card('Their view', empty('Pick at least one player on each side to hear what they think.'));
+    if (!outIds.length || !inIds.length) return card('Their view', empty('Pick at least one player or draft pick on each side to hear what they think.'));
     const v = GM.sim.evaluateTrade(partner.id, outIds, inIds);
     const tone = v.ok ? 'good' : v.interest === 'Close' ? 'warn' : 'bad';
     return card(`${partner.short}'s view`, `

@@ -49,10 +49,15 @@
     `);
   }
 
+  /** Whether you may see real ratings. Draft prospects stay a scouts' opinion until they are picked. */
+  function isExact(p, enough = 92) {
+    const state = GM.core.getState();
+    return p.teamId === state.userTeamId || state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= enough);
+  }
+
   /** Overall as far as you know it: exact for your own players, a range or "??" for others. */
   function knownRating(p) {
-    const state = GM.core.getState();
-    if (p.teamId === state.userTeamId || state.fogMode === false || (p.scoutKnowledge || 0) >= 92) return Math.round(p.overall);
+    if (isExact(p)) return Math.round(p.overall);
     const label = GM.sim.scoutingViewLabel(p);
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
   }
@@ -66,7 +71,8 @@
     const state = getState();
     const team = p.teamId ? getTeam(p.teamId) : null;
     const mine = p.teamId === state.userTeamId;
-    const exact = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 92;
+    const exact = isExact(p);
+    const prospect = p.league === 'DRAFT';
     const seen = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40;
     const rating = knownRating(p);
     const s = GM.sim.perGame(p);
@@ -79,7 +85,7 @@
         <div class="hero-face">${GM.ui.portrait(p)}</div>
         <div class="hero-main">
           <h3><small>${first}</small>${rest.join(' ') || first}</h3>
-          <p>${p.pos}, ${formatHeight(p.heightCm)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : p.league}</p>
+          <p>${p.pos}, ${formatHeight(p.heightCm)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
             ${mine ? moodTag(p) : ''}
@@ -97,9 +103,9 @@
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
         </div>
-        <div class="hero-ovr">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span><span>Potential <b>${exact ? p.pa : '??'}</b></span></div>
+        <div class="hero-ovr">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span><span>${prospect ? 'Possible ceiling' : 'Potential'} <b>${exact ? p.pa : prospect ? GM.sim.scoutingViewLabel(p).split(' / PA ')[1] || '??' : '??'}</b></span></div>
       </header>
-      ${statBand([
+      ${prospect ? GM.ui.draftFile(p) : statBand([
         [s.gp ? s.pts.toFixed(1) : '0', 'Points'],
         [s.gp ? s.reb.toFixed(1) : '0', 'Rebounds'],
         [s.gp ? s.ast.toFixed(1) : '0', 'Assists'],
@@ -112,6 +118,7 @@
         ${exact ? takeoverPanel(p) : ''}
         ${card('Badges', `<div class="badges">${(p.badges || []).map(GM.ui.badge).join('') || empty('No badges yet.')}</div>`, mine && p.badgeTokens ? `${p.badgeTokens} token(s) to spend in Training` : '')}
       </div>
+      ${prospect ? '' : GM.ui.draftFile(p)}
       ${mine ? talkPanel(p) : ''}
       ${(p.history || []).length ? card('Career', table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [h.season, h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??']))) : ''}
       ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
@@ -122,14 +129,13 @@
     const { ATTRIBUTES, INTANGIBLES } = GM.data;
     const players = ids.map(id => GM.core.findPlayerById(id)).filter(Boolean);
     if (players.length < 2) return;
-    const state = GM.core.getState();
-    const known = p => p.teamId === state.userTeamId || state.fogMode === false || (p.scoutKnowledge || 0) >= 70;
+    const known = p => isExact(p, 70);
     const attrs = players.map(p => GM.core.attributesFor(p));
     const best = (vals, i) => (known(players[0]) && known(players[1]) && vals[i] > vals[1 - i] ? 'text-emerald-300 font-bold' : '');
     const line = (label, vals) => [label, ...vals.map((v, i) => `<span class="${best(vals, i)}">${known(players[i]) ? v : '??'}</span>`)];
     GM.ui.showModal(`
       ${GM.ui.modalHead(`${players[0].name} and ${players[1].name}`)}
-      <div class="compare">${players.map(p => GM.ui.playerCard(p, { rating: known(p) ? Math.round(p.overall) : '??' })).join('<b>vs</b>')}</div>
+      <div class="compare">${players.map(p => GM.ui.playerCard(p, { rating: known(p) ? Math.round(p.overall) : knownRating(p) })).join('<b>vs</b>')}</div>
       ${GM.ui.table(['', players[0].name, players[1].name], [
         ['Position and age', ...players.map(p => `${p.pos}, ${Math.floor(p.age)}`)],
         ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}`)],

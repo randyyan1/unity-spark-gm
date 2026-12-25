@@ -12,6 +12,7 @@
     GM.sim.ensureSquadFields(state);
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
+    GM.sim.ensureDraft(state);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;
   }
@@ -23,6 +24,9 @@
     GM.sim.runClubDay(state);
     GM.sim.runCareerDay(state);
     GM.sim.runAiTrades(state);
+    GM.sim.runMarketDay(state);
+    GM.sim.runGrowthDay(state);
+    GM.sim.runDraftDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
   }
 
@@ -30,6 +34,7 @@
   function runSeasonEnd(state) {
     ensureSystems(state);
     GM.sim.closeClubYear(state);
+    GM.sim.closeDraftYear(state);
     GM.sim.closeCareerYear(state);
     GM.sim.settleOptions(state);
     state.promises.filter(pr => !pr.playerId && pr.status === 'Active').forEach(pr => {
