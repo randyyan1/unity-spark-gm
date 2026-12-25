@@ -86,6 +86,21 @@ static class Checks
         Compare("perimeter defence 40 to 95, plus-minus", p => p.ratings.perimD = p.ratings.interiorD = 40, p => p.ratings.perimD = p.ratings.interiorD = 95, (s, a) => a.Box.pm);
         Compare("Gold Deadeye, points a shot", p => p.badges = new BadgeSpec[0], p => p.badges = new[] { new BadgeSpec { id = "deadeye", tier = 3 }, new BadgeSpec { id = "limitless_range", tier = 3 } }, (s, a) => a.Box.pts);
 
+        double Boards(MatchSim s, Agent a) => a.Box.oreb + a.Box.dreb;
+        Action<PlayerSpec> Only(string id, int tier) => p => p.badges = new[] { new BadgeSpec { id = id, tier = tier } };
+        Action<PlayerSpec> none = p => p.badges = new BadgeSpec[0];
+        Compare("Gold Pick Pocket, steals", none, Only("pick_pocket", 4), (s, a) => a.Box.stl);
+        Compare("Reaches In, fouls", none, Only("reaches_in", 1), (s, a) => a.Box.pf);
+        Compare("Rebound Chaser, boards", none, Only("rebound_chaser", 4), Boards);
+        Compare("Quick Trigger, shots", none, Only("quick_trigger", 1), (s, a) => a.Box.fga);
+        Compare("Ball Stopper against none, assists", Only("ball_stopper", 1), none, (s, a) => a.Box.ast);
+        var all = new[] { "limitless_range", "deadeye", "ankle_breaker", "posterizer", "catch_shoot", "clutch_shooter", "acrobat", "floor_general" };
+        double Points(Action<PlayerSpec> change) => Star(change, (s, a) => a.Box.pts);
+        double bare = Points(none), stacked = Points(p => p.badges = all.Select(id => new BadgeSpec { id = id, tier = 3 }).ToArray());
+        Expect(stacked > bare && stacked < bare + 9, $"eight Gold badges help without taking over: {bare:0.0} to {stacked:0.0} points");
+        double shown = plain.Average(s => s.BadgeMoments.Count);
+        Expect(shown < 60, $"badges name themselves {shown:0} times a game");
+
         Console.WriteLine(failed.Count == 0 ? "\nAll checks passed." : $"\n{failed.Count} failed.");
         return failed.Count == 0 ? 0 : 1;
     }

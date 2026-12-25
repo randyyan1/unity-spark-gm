@@ -274,7 +274,7 @@ namespace Bm.Match
         void Hold(int foot, bool planted, ref Vector3 at, ref float hold, float dt)
         {
             Vector3 now = ToWorld(Pose.Pos[foot]);
-            if (planted && hold <= 0) at = now;
+            if (planted && hold <= 0) { at = now; hold = 1; }
             float drift = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(now.X, now.Z));
             bool keep = planted && drift < 0.34f;
             hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 9)));

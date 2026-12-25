@@ -260,8 +260,9 @@ namespace Bm.Match
                 d.StunUntil = MathF.Max(d.StunUntil, Time + 0.12f);
                 return;
             }
-            float hold = 0.5f + 0.6f * by.Skill(by.Rt.strength) - 0.5f * d.Skill(d.Rt.agility) - 0.2f * d.Skill(d.Rt.perimD) + rng.Gauss() * 0.14f;
+            float hold = 0.5f + 0.09f * by.Perk("brick_wall") + 0.6f * by.Skill(by.Rt.strength) - 0.5f * d.Skill(d.Rt.agility) - 0.2f * d.Skill(d.Rt.perimD) + rng.Gauss() * 0.14f;
             if (onBall && def == "Ice Side P&R") hold -= 0.2f;
+            if (hold > 0.7f) Show(by, "brick_wall");
             d.StunUntil = MathF.Max(d.StunUntil, Time + M.Clamp(hold, 0.05f, 1.1f));
         }
 
@@ -461,6 +462,8 @@ namespace Bm.Match
             float shot = ShotValue(h, act, h.Pos, contest, atRim, offCatch);
             if (!offCatch && !atRim && !driving) shot -= 0.05f;
             shot += h.Hunch * (0.03f + 0.12f * (1 - iq));
+            bool eager = h.Perk("quick_trigger") > 0 && sc > 12 && !atRim;
+            if (eager) shot += 0.12f;
 
             // 2. Every team-mate, as well as this player can see them.
             Agent open = null;
@@ -474,6 +477,7 @@ namespace Bm.Match
                 float ev = value * (1 - risk) - risk * 1.6f + rng.Gauss() * (0.03f + 0.13f * (1 - see));
                 if (m == lastPasser && Time - caughtAt < 1.2f) ev -= 0.12f;
                 if (side.FocusId == m.Spec.id) ev += 0.05f;
+                ev -= 0.07f * h.Perk("ball_stopper");
                 if (ev > best) { best = ev; open = m; lob = up; }
             }
 
@@ -485,7 +489,12 @@ namespace Bm.Match
             if (driving && dist < 5.5f) keepGoing = -1;
             if (driving && drive.Stuck > 0.5f) keepGoing = waiting - 0.12f;
 
-            if (shot >= keepGoing && shot >= best && (driving || shot >= attack)) { StartShot(h, act); return; }
+            if (shot >= keepGoing && shot >= best && (driving || shot >= attack))
+            {
+                if (eager && shot - 0.12f < keepGoing) Show(h, "quick_trigger", true);
+                StartShot(h, act);
+                return;
+            }
             if (open != null && best > keepGoing + (driving ? 0.02f : 0.07f) && (driving || best > attack)) { ThrowPass(h, open, false, lob); return; }
             if (driving)
             {
@@ -515,8 +524,8 @@ namespace Bm.Match
                 var d = Nearest(m.Pos, Sides[1 - Offense]);
                 float gap = Vec2.Distance(d.Pos, m.Pos);
                 bool behind = (m.Pos.x - d.Pos.x) * Dir(Offense) > 0;
-                if (gap > 7 && (behind || RimDistance(m) < 12) && PassRisk(h, m, m.Pos, out _) < 0.12f && rng.Chance(0.2f + 0.6f * h.Skill(h.Rt.vision)))
-                { ThrowPass(h, m); return; }
+                if (gap > 7 && (behind || RimDistance(m) < 12) && PassRisk(h, m, m.Pos, out _) < 0.12f + 0.02f * h.Perk("break_starter") && rng.Chance(0.2f + 0.6f * h.Skill(h.Rt.vision) + 0.12f * h.Perk("break_starter")))
+                { Show(h, "break_starter"); ThrowPass(h, m); return; }
             }
             if (h != guard && guard.Playmaking > h.Playmaking + 6 && Vec2.Distance(guard.Pos, h.Pos) < 32 && PassRisk(h, guard, guard.Pos, out _) < 0.1f && rng.Chance(0.5f))
                 ThrowPass(h, guard, true);
@@ -606,13 +615,15 @@ namespace Bm.Match
             h.Do(act, act == Act.Spin ? 0.6f : 0.45f);
             movesSinceCatch++;
             if (dist > 7) return;
-            float edge = h.Skill(h.Rt.handle) * 0.65f + h.Skill(h.Rt.agility) * 0.3f + h.Badge("ankle_breaker") * 0.05f
-                - man.Skill(man.Rt.perimD) * 0.65f - man.Skill(man.Rt.agility) * 0.3f - man.Badge("challenger") * 0.03f + rng.Gauss() * 0.2f;
+            float edge = h.Skill(h.Rt.handle) * 0.65f + h.Skill(h.Rt.agility) * 0.3f + h.Perk("ankle_breaker") * 0.05f
+                - man.Skill(man.Rt.perimD) * 0.65f - man.Skill(man.Rt.agility) * 0.3f - man.Perk("clamps") * 0.06f + rng.Gauss() * 0.2f;
+            if (edge < -0.25f && thenGo) Show(man, "clamps");
             if (edge > 0.5f)
             {
-                bool drop = edge > 0.72f && rng.Chance(0.3f + h.Badge("ankle_breaker") * 0.15f);
+                bool drop = edge > 0.72f && rng.Chance(0.3f + h.Perk("ankle_breaker") * 0.15f);
                 man.Do(drop ? Act.Fall : Act.Stumble, drop ? 1.5f : 0.8f);
                 man.StunUntil = Time + (drop ? 1.5f : 0.85f);
+                Show(h, "ankle_breaker");
                 if (drop) { Mark("Ankle breaker"); Log("move", $"{h.Spec.name} puts {man.Last} on the floor.", h.Team, h); }
             }
             else if (edge > 0.05f) man.StunUntil = Time + 0.2f + edge * 0.6f;
@@ -634,7 +645,7 @@ namespace Bm.Match
             h.Do(Act.PostBack, 0.5f);
             h.DecideAt = Time + 0.45f;
             if (man == null) return;
-            float edge = h.Skill(h.Rt.post) * 0.6f + M.R(h.Rt.strength) * 0.4f - man.Skill(man.Rt.interiorD) * 0.6f - M.R(man.Rt.strength) * 0.4f + rng.Gauss() * 0.2f;
+            float edge = h.Perk("post_technician") * 0.05f + h.Skill(h.Rt.post) * 0.6f + M.R(h.Rt.strength) * 0.4f - man.Skill(man.Rt.interiorD) * 0.6f - M.R(man.Rt.strength) * 0.4f + rng.Gauss() * 0.2f;
             Vec2 to = (Rim(Offense) - h.Pos).Normal;
             float gain = M.Clamp(1 + edge * 2.5f, 0, 2.6f);
             h.Pos += to * gain;
@@ -647,6 +658,7 @@ namespace Bm.Match
         {
             man.Do(Act.Reach, 0.5f);
             Turnover(h, man, $"{man.Spec.name} strips {h.Last}.");
+            Show(man, "pick_pocket");
             GainPossession(man, "steal");
         }
     }

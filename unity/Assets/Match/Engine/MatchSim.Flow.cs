@@ -223,7 +223,9 @@ namespace Bm.Match
             if (ftShooter.Act != Act.FreeThrow) { ftShooter.Do(Act.FreeThrow, 1.1f); return; }
             if (ftShooter.ActTime < 0.6f) return;
             float r = ftShooter.Skill(ftShooter.Rt.ft) + Nerve(ftShooter) * 0.5f;
-            ftResult = rng.Chance(M.Clamp(0.42f + 0.55f * r, 0.38f, 0.95f)) ? 1 : 0;
+            float nerve = ClutchTime ? 0.02f * ftShooter.Perk("ice_veins") - 0.05f * ftShooter.Perk("disappears_late") : 0;
+            ftResult = rng.Chance(M.Clamp(0.42f + 0.55f * r + nerve, 0.38f, 0.97f)) ? 1 : 0;
+            if (ClutchTime && ftResult == 1) Show(ftShooter, "ice_veins");
             float miss = ftResult == 1 ? 0 : 0.8f;
             Ball.Fly(BallState.Shot, rim.x, 10, rim.z + miss, 0.95f, 5);
         }
@@ -245,6 +247,15 @@ namespace Bm.Match
             foreach (var p in other.Five) p.Box.pm -= pts;
             side.Run += pts;
             other.Run = 0;
+            if (side.Run >= 6 && side.Run - pts < 6)
+                foreach (var lead in other.Five)
+                {
+                    float tier = lead.Perk("vocal_leader");
+                    if (tier == 0) continue;
+                    foreach (var p in other.Five) p.Confidence = M.Clamp(p.Confidence + 2 * tier, 5, 95);
+                    Show(lead, "vocal_leader");
+                    break;
+                }
             side.Momentum = M.Clamp(side.Momentum + pts * 4, -100, 100);
             other.Momentum = M.Clamp(other.Momentum - pts * 3, -100, 100);
         }

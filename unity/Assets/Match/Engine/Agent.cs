@@ -60,6 +60,24 @@ namespace Bm.Match
         public string Archetype => Spec.archetype;
         public Ratings Rt => Spec.ratings;
         public int Badge(string id) => badges.TryGetValue(id, out int tier) ? tier : 0;
+        /// <summary>
+        /// A badge's pull on play, in tiers. Past a handful, each extra badge makes a player more varied
+        /// rather than simply better, so a star with eight Golds is not unstoppable.
+        /// </summary>
+        public float Perk(string id)
+        {
+            int tier = Badge(id);
+            if (tier == 0) return 0;
+            if (perkShare == 0)
+            {
+                int sum = 0;
+                foreach (int t in badges.Values) sum += t;
+                perkShare = sum <= 5 ? 1 : (5 + (sum - 5) * 0.15f) / sum;
+            }
+            return tier * perkShare;
+        }
+        float perkShare;
+
         public bool Big => Spec.pos == "C" || Spec.pos == "PF";
         public bool Busy => Act != Act.None && ActTime < ActLength;
         public bool OnFloor => Team.IndexOnFloor(this) >= 0;

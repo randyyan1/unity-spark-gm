@@ -168,7 +168,7 @@ namespace Bm.Match
                     if (a.OnFloor)
                     {
                         float run = 0.55f + 0.75f * a.Vel.Length / 17f;
-                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f), 5, 100);
+                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f) * (1 - 0.07f * a.Perk("iron_man")), 5, 100);
                         a.Box.min += dt / 60;
                     }
                     else a.Energy = M.Clamp(a.Energy + dt * 0.03f, 0, 99);
@@ -212,7 +212,12 @@ namespace Bm.Match
                 }
                 a.Height = JumpHeight(a);
                 float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);
-                if (Ball.Holder == a) top *= 0.80f + 0.17f * M.R(a.Rt.speedBall);
+                if (Ball.Holder == a)
+                {
+                    top *= 0.80f + 0.17f * M.R(a.Rt.speedBall);
+                    var on = Guarding(a);
+                    if (on != null && Vec2.Distance(on.Pos, a.Pos) < 4) top *= 1 - 0.035f * on.Perk("clamps");
+                }
                 else if (a.Stance) top *= 0.80f + 0.12f * M.R(a.Rt.perimD);
                 bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
                 if (Time < a.StunUntil) top *= 0.28f;
@@ -248,7 +253,7 @@ namespace Bm.Match
                     Agent a = all[i], b = all[j];
                     Vec2 d = a.Pos - b.Pos;
                     float gap = d.Length;
-                    const float body = 2.1f;
+                    const float body = 2.5f;
                     if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
                     float sa = Mass(a), sb = Mass(b);

@@ -12,7 +12,8 @@ namespace Bm.Match
             public Act Act;
             public string Zone;
             public float ReleaseAt, Chance;
-            public bool Three, Made, Fouled;
+            public float Contest;
+            public bool Three, Made, Fouled, OffCatch;
             public Agent Fouler, Blocker, Contester;
         }
 
@@ -37,7 +38,7 @@ namespace Bm.Match
                 if (c <= 0) continue;
                 float front = Vec2.Dot(v * (1 / MathF.Max(dist, 0.1f)), toRim);
                 c *= 0.72f + 0.28f * M.Clamp01(front + 0.3f);
-                float rating = atRim ? d.Skill(d.Rt.interiorD) + d.Badge("anchor_rim") * 0.05f : d.Skill(d.Rt.perimD) + d.Badge("challenger") * 0.05f;
+                float rating = atRim ? d.Skill(d.Rt.interiorD) + d.Perk("anchor_rim") * 0.05f : d.Skill(d.Rt.perimD) + d.Perk("challenger") * 0.05f;
                 c *= 0.52f + 0.52f * rating;
                 if (Time < d.StunUntil) c *= 0.45f;
                 if (c > best) { best = c; by = d; }
@@ -57,14 +58,14 @@ namespace Bm.Match
         {
             float dist = Vec2.Distance(from, Rim(a.Team.Index));
             float p;
-            int deadeye = a.Badge("deadeye");
+            float deadeye = a.Perk("deadeye");
             switch (act)
             {
                 case Act.DunkOne: case Act.DunkTwo: case Act.AlleyOop:
-                    p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Badge("posterizer") * 0.03f) * contest);
+                    p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
-                    p = (0.43f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - 0.47f * contest);
+                    p = (0.43f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
                     break;
                 case Act.Hook:
                     p = (0.32f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
@@ -77,7 +78,7 @@ namespace Bm.Match
                     {
                         p = (0.23f + 0.33f * a.Skill(a.Rt.three)) * (1 - (0.48f - deadeye * 0.03f) * contest);
                         float deep = dist - 25.5f;
-                        if (deep > 0) p *= MathF.Max(0.1f, 1 - deep * (0.05f - a.Badge("limitless_range") * 0.009f));
+                        if (deep > 0) p *= MathF.Max(0.1f, 1 - deep * (0.05f - a.Perk("limitless_range") * 0.009f));
                     }
                     else
                     {
@@ -96,6 +97,7 @@ namespace Bm.Match
             p -= M.Clamp(us.Score - them.Score, -26, 26) * 0.0016f;
             p += us.Index == 0 ? 0.008f : -0.008f;
             p += (Effort(us) - Effort(them)) * 0.012f + Nerve(a);
+            p += BadgeShot(a, act, act == Act.JumpShot || act == Act.StepbackShot || act == Act.Fade, Ball.Holder == a ? movesSinceCatch == 0 && Time - caughtAt < 1.5f : true);
             return M.Clamp(p, 0.03f, 0.97f);
         }
 
@@ -111,7 +113,7 @@ namespace Bm.Match
             if (dist < 6.5f)
             {
                 bool rise = a.Rt.dunk >= 72 && a.HeightFt > 6 && a.Energy > 35;
-                float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Badge("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
+                float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Perk("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
                 if (moving && rise && urge > 0.42f) return a.Rt.dunk > 85 && contest < 0.6f ? Act.DunkOne : Act.DunkTwo;
                 if (!moving && dist < 4.2f && a.HeightFt > 6.4f && M.R(a.Rt.standDunk) * (1.15f - contest) > 0.42f) return Act.DunkTwo;
                 if (!moving && a.Big && a.Rt.post > 62) return Act.Hook;
@@ -159,6 +161,8 @@ namespace Bm.Match
             bool atRim = p.Zone == "rim";
             float contest = Contest(a, a.Pos, atRim, out var by);
             p.Contester = by;
+            p.Contest = contest;
+            p.OffCatch = movesSinceCatch == 0 && Time - caughtAt < 1.8f;
             p.Chance = MakeChance(a, p.Act, a.Pos, contest);
             var def = Sides[1 - a.Team.Index];
             bool dunk = p.Act == Act.DunkOne || p.Act == Act.DunkTwo || p.Act == Act.AlleyOop;
@@ -181,7 +185,7 @@ namespace Bm.Match
                     float near = Vec2.Distance(d.Pos, a.Pos);
                     if (near > 5.5f) continue;
                     float reach = M.Clamp01((d.Reach - a.HeightFt * 1.33f - 0.8f) / 4f);
-                    float c = (atRim ? 0.46f : 0.14f) * d.Skill(d.Rt.block) * d.Skill(d.Rt.block) * (0.4f + reach) * (1.25f - near / 5.5f) * (1 + d.Badge("anchor_rim") * 0.12f);
+                    float c = (atRim ? 0.46f : 0.14f) * d.Skill(d.Rt.block) * d.Skill(d.Rt.block) * (0.4f + reach) * (1.25f - near / 5.5f) * (1 + d.Perk("anchor_rim") * 0.12f);
                     if (dunk) c *= 0.5f;
                     if (!rng.Chance(c)) continue;
                     p.Blocker = d;
@@ -230,14 +234,16 @@ namespace Bm.Match
                 a.Box.fgm++;
                 if (p.Three) a.Box.tpm++;
                 Score(a, pts);
-                a.Confidence = M.Clamp(a.Confidence + (p.Three ? 5 : 3), 5, 95);
+                a.Confidence = M.Clamp(a.Confidence + (p.Three ? 5 : 3) * (1 + 0.25f * a.Perk("microwave")), 5, 95);
+                if (a.Confidence > 80) Show(a, "microwave");
                 bool assisted = lastPasser != null && lastPasser != a && lastPasser.Team == side && assistLive;
                 if (assisted) lastPasser.Box.ast++;
                 string text = kind == "dunk" ? $"{a.Spec.name} throws it down" : p.Three ? $"{a.Spec.name} hits the three" : $"{a.Spec.name} scores on a {kind}";
                 if (assisted) text += $", from {lastPasser.Last}";
                 Log("score", $"{text}. {Sides[0].Spec.shortName} {Sides[0].Score}-{Sides[1].Score} {Sides[1].Spec.shortName}.", side, a, pts);
+                CreditBadge(p, kind == "dunk", assisted);
                 if (Clock <= 0) Mark("Buzzer beater");
-                if (kind == "dunk") Mark(p.Contester != null && a.Badge("posterizer") > 0 ? "Poster" : "Dunk");
+                if (kind == "dunk") Mark(p.Contester != null && a.Perk("posterizer") > 0 ? "Poster" : "Dunk");
                 if (p.Fouled) Mark("And one");
                 if (p.Three && (side.Run >= 6 || p.Chance < 0.3f)) Mark("Big three");
                 if (calledPlay) Mark("Called play");
@@ -251,10 +257,16 @@ namespace Bm.Match
                 {
                     p.Blocker.Box.blk++;
                     p.Blocker.Team.Momentum = M.Clamp(p.Blocker.Team.Momentum + 7, -100, 100);
+                    Show(p.Blocker, "anchor_rim");
                     Mark("Block");
                     Log("miss", $"{p.Blocker.Spec.name} blocks {a.Last}.", side, a);
                 }
-                else Log("miss", $"{a.Spec.name} misses the {kind}.", side, a);
+                else
+                {
+                    Log("miss", $"{a.Spec.name} misses the {kind}.", side, a);
+                    if (p.Contest > 0.6f && p.Zone != "rim" && p.Contester != null) Show(p.Contester, "challenger");
+                    if (ClutchTime) Show(a, "disappears_late", true);
+                }
             }
             if (p.Fouled) { CallFoul(p.Fouler, a, p.Made ? 1 : p.Three ? 3 : 2, p.Made); return; }
             if (Clock <= 0) { Ball.State = BallState.Dead; EndPeriod(); return; }
@@ -332,7 +344,7 @@ namespace Bm.Match
                     float range = pass == 0 ? 7.5f : 60;
                     float d = Vec2.Distance(a.Pos, landing);
                     if (d > range) continue;
-                    float skill = a.Skill(offence ? a.Rt.orb : a.Rt.drb) + a.Badge("rebound_chaser") * 0.06f;
+                    float skill = a.Skill(offence ? a.Rt.orb : a.Rt.drb) + a.Perk("rebound_chaser") * 0.06f;
                     float w = MathF.Pow(1.05f - d / (range + 1), 2) * MathF.Pow(0.25f + skill, 2) * MathF.Pow(M.Clamp(a.Reach / 11.5f, 0.7f, 1.4f), 3);
                     if (offence) w *= ftBoard ? 0.35f : 0.42f;
                     weight[i] = w;
@@ -343,6 +355,7 @@ namespace Bm.Match
             win = win ?? all[0];
             Ball.Y = 8.2f;
             bool offensive = win.Team.Index == Offense;
+            if (offensive || win.Box.oreb + win.Box.dreb >= 7) Show(win, "rebound_chaser");
             if (offensive)
             {
                 win.Box.oreb++;
@@ -383,7 +396,7 @@ namespace Bm.Match
                 if (c > worst) { worst = c; thief = d; }
                 sum += c;
             }
-            float touch = 1.3f - 0.85f * from.Skill(from.Rt.pass) - from.Badge("dime_dropper") * 0.05f;
+            float touch = 1.3f - 0.85f * from.Skill(from.Rt.pass) - from.Perk("dime_dropper") * 0.05f;
             float risk = (worst + (sum - worst) * 0.4f) * touch + MathF.Max(0, len - 24) * 0.0025f * touch;
             return M.Clamp01(risk * (1 - 0.12f * Calm(from.Team)));
         }
@@ -432,6 +445,7 @@ namespace Bm.Match
                 var thief = Ball.Thief;
                 Ball.Thief = null;
                 Turnover(from, thief, $"{thief.Spec.name} picks off {from.Last}.");
+                Show(thief, "pick_pocket");
                 GainPossession(thief, "steal");
                 return;
             }

@@ -185,7 +185,7 @@ namespace Bm.Match
             bool driving = drive != null;
             float press = def.Tactics.defense == "Full-Court Press" ? 1.7f : 1;
             float hot = def.Tactics.defIntensity == "Aggressive" ? 1.35f : def.Tactics.defIntensity == "Conservative" ? 0.7f : 1;
-            float poke = (driving ? 0.062f : 0.022f) * press * hot * (0.25f + 1.2f * man.Skill(man.Rt.steal)) * (1.5f - 1.1f * h.Skill(h.Rt.handle)) * (1 - 0.15f * Calm(h.Team)) * (1 + 0.1f * Effort(def));
+            float poke = (driving ? 0.062f : 0.022f) * press * hot * (0.25f + 1.2f * man.Skill(man.Rt.steal)) * (1 + 0.18f * man.Perk("pick_pocket")) * (1.5f - 1.1f * h.Skill(h.Rt.handle)) * (1 - 0.15f * Calm(h.Team)) * (1 + 0.1f * Effort(def));
             if (rng.Chance(poke * dt * 0.2f)) { Strip(h, man); return; }
             if (driving && rng.Chance(0.02f * dt * (1.5f - h.Skill(h.Rt.handle))))
             {
@@ -205,7 +205,8 @@ namespace Bm.Match
             }
             float reach = (driving ? 0.045f : 0.006f) * IntensityFoul(def.Tactics.defIntensity) * press * (1.4f - 0.7f * man.Skill(man.Rt.perimD)) * (1 - 0.15f * Calm(def));
             if (man.Box.pf >= 4) reach *= 0.7f;
-            if (rng.Chance(reach * dt)) { man.Do(Act.Reach, 0.5f); CallFoul(man, h, 0, false); }
+            reach *= 1 + 0.7f * man.Perk("reaches_in");
+            if (rng.Chance(reach * dt)) { Show(man, "reaches_in", true); man.Do(Act.Reach, 0.5f); CallFoul(man, h, 0, false); }
         }
 
         static float dist0(Agent a) => a.Pos.Length;
