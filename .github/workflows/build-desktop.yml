@@ -74,6 +74,9 @@ jobs:
           (Get-Item $game).VersionInfo | Format-List ProductName, FileDescription, FileVersion, FileName
           node scripts/check-desktop.js $game dist/check
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # This machine has no graphics card. Most PCs draw through Direct3D, so play once more that way.
+          node scripts/check-desktop.js $game dist/check/direct3d --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Start the single-file version
         shell: pwsh
@@ -104,7 +107,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-check
-          path: dist/check/*.png
+          path: dist/check/**/*.png
 
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4

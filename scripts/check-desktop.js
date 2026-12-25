@@ -3,7 +3,7 @@
 /**
  * Plays a built copy of the game the way a person would and fails if anything goes wrong.
  *   npm install --no-save playwright-core
- *   npm run check:app -- "<path to the game's program>" <folder for screenshots>
+ *   npm run check:app -- "<path to the game's program>" <folder for screenshots> [more flags for the game]
  * It uses the computer's own save, so run it on a build machine and not on one you play on.
  */
 
@@ -12,13 +12,13 @@ const path = require('path');
 const assert = require('assert');
 const { _electron } = require('playwright-core');
 
-const [program, shots = 'dist/check'] = process.argv.slice(2);
+const [program, shots = 'dist/check', ...flags] = process.argv.slice(2);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problems = [];
 
 async function open() {
   const began = Date.now();
-  const app = await _electron.launch({ executablePath: path.resolve(program), args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
+  const app = await _electron.launch({ executablePath: path.resolve(program), args: process.platform === 'linux' ? ['--no-sandbox', ...flags] : flags });
   const page = await app.firstWindow();
   page.on('pageerror', err => problems.push(String(err)));
   page.on('console', msg => { if (msg.type() === 'error') problems.push(msg.text()); });
@@ -38,6 +38,10 @@ async function main() {
   const { app, page, shot, since } = await open();
   const seconds = since();
   const facts = { platform: await page.evaluate(() => desktopAPI.platform), secondsToHome: seconds };
+  facts.graphics = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+  });
   assert(seconds < 20, `the game took ${seconds} seconds to open`);
   if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
     await page.waitForSelector('.figure-stage.ready', { timeout: 120000 });
@@ -75,11 +79,15 @@ async function main() {
   facts.secondsToMatch = (Date.now() - opened) / 1000;
   await shot('3-match-ready');
   await page.evaluate(() => GM.ui.matchView.run('tip'));
-  await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 690 || !GM.ui.matchView.session.unity, null, { timeout: 180000 });
+  // Without a graphics card the match plays in slow motion, so this only waits for the ball to be live.
+  await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 720 || !GM.ui.matchView.session.unity, null, { timeout: 240000 });
   assert(await onUnity(), 'the Unity match stopped during play');
   await shot('3-match');
+  const clock = () => page.evaluate(() => GM.ui.matchView.session.playback.frame().clock);
+  const from = await clock();
   await page.evaluate(() => GM.ui.matchView.run('camera:coach'));
-  await pause(4000);
+  await pause(8000);
+  facts.matchSecondsIn8 = from - (await clock());
   await shot('3-match-coach-camera');
   await page.evaluate(() => GM.ui.matchView.run('skip:end'));
   await page.waitForFunction(() => GM.ui.matchView.session.stage === 'final', null, { timeout: 180000 });
