@@ -10,6 +10,7 @@
   const RETIRE_AGE = 39;
   const MAX_FREE_AGENTS = 36;
   const YOUTH_EDGE = 5;
+  const MARKET_GAMES = [6, 18, 36, 60];
 
   function nbaRoster(state, teamId) {
     return state.players.filter(p => p.teamId === teamId && p.league === 'NBA');
@@ -129,12 +130,48 @@
     });
   }
 
+  /**
+   * AI clubs with a full bench still sign a free agent who is clearly better than what they have.
+   * The user gets a first look at anyone who just left the user's club.
+   */
+  function signFreeAgents(state, perClub, includeUserLost) {
+    const taken = {};
+    const market = state.players.filter(p => !p.teamId && !p.injury && (includeUserLost || p.leftTeamId !== state.userTeamId)).sort((a, b) => b.overall - a.overall);
+    market.forEach(p => {
+      const suitors = state.teams.filter(t => t.id !== state.userTeamId && (taken[t.id] || 0) < perClub).map(t => {
+        const squad = nbaRoster(state, t.id).sort((a, b) => b.overall - a.overall);
+        const bench = squad[8]?.overall || 0;
+        const same = squad.filter(x => x.pos === p.pos && x.overall >= p.overall).length;
+        return { t, squad, gain: p.overall - bench - same * 2, room: GM.sim.getWageRoom(t.id) };
+      }).filter(s => s.gain >= 3 && (s.room >= 2 || s.gain >= 6 || s.squad.length < AI_TARGET));
+      const best = suitors.sort((a, b) => (b.gain + Math.min(25, b.room) * 0.4) - (a.gain + Math.min(25, a.room) * 0.4))[0];
+      if (!best) return;
+      const asking = GM.sim.marketSalary(p);
+      p.salary = Number(Math.max(2, Math.min(asking, best.room)).toFixed(1));
+      placeOnRoster(p, best.t.id, p.salary < asking * 0.8 ? 1 : 2 + Math.floor(Math.random() * 2));
+      p.league = 'NBA';
+      p.squadRole = null;
+      taken[best.t.id] = (taken[best.t.id] || 0) + 1;
+      if (p.overall >= 84) GM.sim.leagueNews(state, `${best.t.name} signed free agent ${p.name} (${p.pos}, ${p.overall}).`);
+    });
+    GM.sim.trimAiRosters(state);
+  }
+
+  /** A few market days a season, so good players do not sit at home all year. */
+  function runMarketDay(state) {
+    const key = `${state.season}:${state.gamesPlayed}`;
+    if (state.phaseIndex > 5 || !MARKET_GAMES.includes(state.gamesPlayed) || state.marketMark === key) return;
+    state.marketMark = key;
+    signFreeAgents(state, 1, true);
+  }
+
   function runOffseasonRosters(state) {
     retireAndTrim(state);
     GM.sim.trimAiRosters(state);
+    signFreeAgents(state, 2, false);
     fillRosters(state);
     refillGLeague(state);
   }
 
-  Object.assign(GM.sim, { fillRosters, runOffseasonRosters });
+  Object.assign(GM.sim, { fillRosters, runMarketDay, runOffseasonRosters });
 })(window.GM = window.GM || {});

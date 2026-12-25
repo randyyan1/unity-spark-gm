@@ -112,7 +112,7 @@
     p.leftTeamId = null;
   }
 
-  function news(state, text) {
+  function leagueNews(state, text) {
     state.leagueNews.unshift({ season: state.season, day: state.dayOfYear, text });
     if (state.leagueNews.length > 60) state.leagueNews.length = 60;
   }
@@ -131,7 +131,7 @@
       movePlayer(swap.y, pool[0].id);
       [pool[0], pool[1]].forEach(t => { t.dynamics.cohesion = Math.max(5, t.dynamics.cohesion - 3); });
       const text = `${pool[0].short} trade ${swap.x.name} (${swap.x.overall}) to ${pool[1].short} for ${swap.y.name} (${swap.y.overall}).`;
-      news(state, text);
+      leagueNews(state, text);
       GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'TRADE', title: 'Trade completed', body: text, entityType: 'player', entityId: swap.x.id });
     }
     if (left === 3) {
@@ -494,6 +494,7 @@
     evaluateTrade,
     whatWouldItTake,
     movePlayer,
+    leagueNews,
     runAiTrades,
     maybeGenerateTradeOffer,
     addRequirement,

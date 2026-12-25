@@ -29,7 +29,7 @@
   function slotLine(slot) {
     return {
       ovr: 62.5 + 14.5 * Math.exp(-(slot - 1) / 15),
-      pa: 71 + 19 * Math.exp(-(slot - 1) / 17)
+      pa: 71.5 + 15.5 * Math.exp(-(slot - 1) / 17)
     };
   }
 
@@ -178,7 +178,7 @@
   function read(state, p) {
     const d = p.draft;
     if (state.fogMode === false) {
-      return { known: 1, ovr: [p.overall, p.overall], ceiling: [p.arc.ceiling, p.arc.ceiling], grade: gradeOf(p.overall, p.arc.ceiling), verdict: verdictFor(p.arc.ceiling - p.pa, 1) };
+      return { known: 1, ovr: [p.overall, p.overall], ceiling: [p.arc.ceiling, p.arc.ceiling], grade: gradeOf(p.overall, p.arc.ceiling), verdict: verdictFor(p.arc.ceiling - p.pa) };
     }
     const known = (p.scoutKnowledge || 0) / 100;
     const skill = scoutingSkill(state);
@@ -195,13 +195,13 @@
       ovr: [lo, hi],
       ceiling: [Math.round(clamp(topMid - topErr, lo, 99)), Math.round(clamp(topMid + topErr, hi, 99))],
       grade: gradeOf(ovrMid, topMid),
-      verdict: known >= 0.75 ? verdictFor(topMid - p.pa, known) : null
+      verdict: known >= 0.75 ? verdictFor(topMid - p.pa) : null
     };
   }
 
   function verdictFor(gap) {
     if (gap >= 3) return 'gem';
-    if (gap <= -3) return 'risk';
+    if (gap <= -4) return 'risk';
     return 'fair';
   }
 

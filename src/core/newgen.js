@@ -206,9 +206,9 @@
     if (!list.length) return null;
     const ut = GM.core.getUserTeam();
     const seen = GM.draftClass.boardOrder({ ...state, draft: null }, list);
-    const tops = seen.slice(0, 10).map(p => GM.draftClass.read(state, p).ceiling).map(([lo, hi]) => (lo + hi) / 2);
-    const top = tops.reduce((s, v) => s + v, 0) / tops.length;
-    const grade = top >= 87.5 ? 'Golden generation' : top >= 86 ? 'Strong class' : top >= 84.2 ? 'Decent class' : 'Thin class';
+    // The class grade follows the opening media ranking, so it does not swing as your own scouts learn more.
+    const top = GM.core.avg([...list].sort((a, b) => a.draft.openRank - b.draft.openRank).slice(0, 10).map(p => p.pa));
+    const grade = top >= 85.1 ? 'Golden generation' : top >= 84 ? 'Strong class' : top >= 83 ? 'Decent class' : 'Thin class';
     const byPos = {};
     seen.slice(0, 12).forEach(p => { byPos[p.pos] = (byPos[p.pos] || 0) + 1; });
     const deep = Object.keys(byPos).sort((x, y) => byPos[y] - byPos[x])[0];

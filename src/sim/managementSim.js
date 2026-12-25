@@ -204,9 +204,15 @@
       p.contractYears = Math.max(0, (p.contractYears || 1) - 1);
       if (p.contractYears <= 0) {
         const aiClub = p.teamId !== state.userTeamId;
+        // Clubs keep the G League players they are still developing. The summer clear-out decides who stays.
+        if (aiClub && p.league === 'GLEAGUE' && p.age < 26) {
+          p.contractYears = 2;
+          return;
+        }
         const asking = marketSalary(p);
+        const rising = p.age < 26 && p.pa >= p.overall + 4;
         const affordable = aiClub && getWageRoom(p.teamId) + (p.salary || 0) >= asking;
-        if (affordable && Math.random() < (p.overall >= 78 ? 0.85 : 0.6)) {
+        if (affordable && Math.random() < (rising ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
           p.salary = asking;
           p.contractYears = 1 + Math.floor(Math.random() * 3);
           return;

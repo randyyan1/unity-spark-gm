@@ -29,6 +29,12 @@
     return (q.professionalism * 0.6 + q.determination * 0.4) / 20;
   }
 
+  /** Good coaches see untapped talent early. Weaker ones miss some of it. */
+  function coachNotices(state, p) {
+    const coach = teamOf(state, p.teamId)?.staff?.headCoach?.rating || 78;
+    return !!p.arc && GM.core.hash01(`${p.id}:coach`) < (coach - 55) / 45;
+  }
+
   function leapChance(state, p) {
     const { arc } = p;
     const team = teamOf(state, p.teamId);
@@ -89,8 +95,7 @@
     }
     if (!arrived || !isLongShot(p)) return;
     const text = `${p.name}, ${originOf(p)}, has grown into a starter for ${team.short}.`;
-    state.leagueNews.unshift({ season: state.season, day: state.dayOfYear, text });
-    if (state.leagueNews.length > 60) state.leagueNews.length = 60;
+    GM.sim.leagueNews(state, text);
     GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'BREAKOUT', title: `${p.name} breaks out`, body: text, entityType: 'player', entityId: p.id });
   }
 
@@ -143,7 +148,8 @@
   function trimAiRosters(state) {
     state.teams.filter(t => t.id !== state.userTeamId).forEach(team => {
       const squad = state.players.filter(p => p.teamId === team.id);
-      const worth = p => p.overall + (p.age <= 24 ? Math.max(0, p.pa - p.overall) * 0.3 : 0);
+      const top = p => (coachNotices(state, p) ? (p.pa + p.arc.ceiling) / 2 : p.pa);
+      const worth = p => p.overall + (p.age <= 25 ? Math.max(0, top(p) - p.overall) * 0.35 : 0);
       squad.filter(p => p.league === 'NBA').sort((a, b) => worth(b) - worth(a)).slice(13).forEach(p => {
         if (p.age <= 23) p.league = 'GLEAGUE';
         else release(p);
@@ -167,10 +173,8 @@
   function outlook(state, p) {
     const chance = chanceToPlay(state, p);
     const { arc } = p;
-    const coach = teamOf(state, p.teamId)?.staff?.headCoach?.rating || 78;
     const hidden = arc ? arc.ceiling - p.pa : 0;
-    // Good coaches notice untapped talent early. Weaker ones miss some of it.
-    const notices = arc && GM.core.hash01(`${p.id}:coach`) < (coach - 55) / 45;
+    const notices = coachNotices(state, p);
     let status = 'Developing';
     let tone = 'slate';
     if (!arc || arc.ceiling - p.overall < 2) [status, tone] = p.overall >= p.pa ? ['Near full potential', 'slate'] : ['Steady', 'slate'];
@@ -180,7 +184,8 @@
     else if (p.age < arc.ready) [status, tone] = ['Still raw', 'info'];
     let advice = 'On track. Keep it up.';
     if (p.league === 'GLEAGUE' && p.overall >= 76) advice = 'Too good for the G League. Call this player up and give out real minutes.';
-    else if (p.league === 'NBA' && chance < 0.35) advice = p.overall >= 74 ? `Playing ${Math.round(p.avgMin || 0)} minutes a night. More minutes would speed this up.` : `Playing ${Math.round(p.avgMin || 0)} minutes a night. The G League would teach more than the bench.`;
+    else if (p.league === 'NBA' && !p.gp) advice = p.overall >= 74 ? 'Good enough for real minutes this season.' : 'Would learn more in the G League than on the bench.';
+    else if (p.league === 'NBA' && chance < 0.35) advice = p.overall >= 74 ? 'More minutes would speed this up.' : 'The G League would teach more than the bench.';
     else if (workRate(p) < 0.42) advice = 'Work habits are holding this player back. A good mentor would help.';
     return { status, tone, advice, chance };
   }

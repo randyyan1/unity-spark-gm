@@ -73,7 +73,7 @@
     }
     GM.ui.showModal(`
       <h3 class="text-xl font-lexend font-bold text-white">${club.short} would trade ${label}</h3>
-      <p class="text-sm text-slate-300">They want ${give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))).join(' and ')} in return.</p>
+      <p class="text-sm text-slate-300">They want ${give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))).join(' plus ')} in return.</p>
       <div class="flex justify-end gap-2">
         ${GM.ui.button('Walk away', 'GM.actions.closeModal()')}
         ${GM.ui.button('Make the trade', `GM.actions.tradeUp('${pickId}')`, 'primary')}
@@ -90,7 +90,22 @@
     GM.actions.toggleLeagueAssign(id);
   }
 
-  const releaseYoungster = id => report(GM.sim.releaseYoungster(id));
+  function askRelease(id) {
+    const p = GM.core.findPlayerById(id);
+    GM.ui.showModal(`
+      <h3 class="text-xl font-lexend font-bold text-white">Release ${p.name}?</h3>
+      <p class="text-sm text-slate-300">Any club can sign a released player. You could lose ${p.name} for good.</p>
+      <div class="flex justify-end gap-2">
+        ${GM.ui.button('Keep', 'GM.actions.closeModal()')}
+        ${GM.ui.button('Release', `GM.actions.releaseYoungster('${id}')`, 'danger')}
+      </div>
+    `);
+  }
+
+  function releaseYoungster(id) {
+    GM.ui.closeModal();
+    return report(GM.sim.releaseYoungster(id));
+  }
 
   Object.assign(GM.actions, {
     stepDraft,
@@ -105,6 +120,7 @@
     askPickPrice,
     tradeUp,
     moveYoungster,
+    askRelease,
     releaseYoungster
   });
   GM.playLog.instrument(GM.actions);

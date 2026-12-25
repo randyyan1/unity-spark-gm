@@ -7,12 +7,14 @@
   // The Draft screen. Built from the shared kit so it follows the look of the rest of the game.
 
   const TABS = [['board', 'Big Board'], ['room', 'Draft Room'], ['young', 'Young Players'], ['picks', 'Picks'], ['history', 'Past Drafts']];
-  const VERDICTS = { gem: ['Hidden gem', 'good'], risk: ['Bust risk', 'bad'], fair: ['As ranked', 'slate'] };
+  const VERDICTS = { gem: ['Better than ranked', 'good'], risk: ['Bust risk', 'bad'], fair: ['As ranked', 'slate'] };
+  const LATE = 12;
   const STATUS_TONES = { star: 'good', starter: 'good', rotation: 'info', bench: 'slate', gleague: 'slate', free: 'warn', gone: 'bad' };
   const muted = text => `<span class="text-slate-400">${text}</span>`;
   const strong = text => `<span class="font-bold text-white">${text}</span>`;
   const note = text => `<p class="text-xs text-slate-400">${text}</p>`;
   const short = id => (id ? GM.core.getTeam(id).short : 'Nobody');
+  const listOf = names => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   function trend(p) {
@@ -21,10 +23,10 @@
     return GM.ui.tag(move > 0 ? `Up ${move}` : `Down ${-move}`, move > 0 ? 'good' : 'bad');
   }
 
-  function verdictTag(seen) {
+  function verdictTag(p, seen) {
     if (!seen.verdict) return GM.ui.tag(seen.known >= 0.4 ? 'Needs a longer look' : 'Not scouted', 'slate');
     const [label, tone] = VERDICTS[seen.verdict];
-    return GM.ui.tag(label, tone);
+    return GM.ui.tag(seen.verdict === 'gem' && p.draft.rank > LATE ? 'Hidden gem' : label, tone);
   }
 
   function knownMeter(seen) {
@@ -78,7 +80,7 @@
       `)}
       ${card('Big board', table(['Us', 'Media', 'Prospect', 'Age', 'Rating', 'Ceiling', 'Scouted', 'Our view', '', 'My board'], list.map(p => {
         const s = seen.get(p.id);
-        return [strong(place.get(p.id)), `${p.draft.rank} ${trend(p)}`, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), knownMeter(s), verdictTag(s), scoutButton(state, p, s), `<div class="flex flex-wrap gap-1">${boardButtons(state, p)}</div>`];
+        return [strong(place.get(p.id)), `${p.draft.rank} ${trend(p)}`, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), knownMeter(s), verdictTag(p, s), scoutButton(state, p, s), `<div class="flex flex-wrap gap-1">${boardButtons(state, p)}</div>`];
       })), controls)}
     `;
   }
@@ -132,7 +134,7 @@
           const interest = late ? GM.sim.interestIn(state, p) : null;
           return [
             p.draft.rank, chipPlayer(p), Math.floor(p.age), formatHeight(m.wingspanCm).split(' (')[0], `${m.vertical} in`, `${m.sprint} s`, `${m.shooting}%`,
-            verdictTag(GM.draftClass.read(state, p)),
+            verdictTag(p, GM.draftClass.read(state, p)),
             interest ? tag(interest.label, interest.yes ? 'good' : interest.close ? 'warn' : 'slate') : muted('To be picked'),
             `<div class="flex flex-wrap gap-1">${p.draft.worked ? tag('Worked out', 'info') : button('Workout', `GM.actions.workOut('${p.id}')`, 'plain', !left)}${late && !pact ? button('Ask to go undrafted', `GM.actions.askToGoUndrafted('${p.id}')`) : ''}</div>`
           ];
@@ -158,7 +160,7 @@
     const mine = slot.owner === state.userTeamId;
     const next = state.draft.order.find(o => !o.playerId && o.owner === state.userTeamId);
     const offers = state.draft.offers.map(o => row(
-      `${strong(GM.core.getTeam(o.teamId).name)} ${muted(`offer ${o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))).join(' and ')} for your pick. They want ${o.wants}.`)}`,
+      `${strong(GM.core.getTeam(o.teamId).name)} ${muted(`offer ${listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))} for your pick. They want ${o.wants}.`)}`,
       button('Accept', `GM.actions.acceptPickOffer('${o.id}')`, 'primary')
     )).join('');
     const counts = GM.draftClass.POSITIONS.map(pos => `${pos} ${GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => p.pos === pos).length}`).join(', ');
@@ -175,7 +177,7 @@
       `)}
       ${card('Best available on your board', table(['Media', 'Prospect', 'Age', 'Rating', 'Ceiling', 'Scouted', 'Our view', ''], list.map(p => {
         const s = GM.draftClass.read(state, p);
-        return [p.draft.rank, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), knownMeter(s), verdictTag(s), mine ? button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary') : ''];
+        return [p.draft.rank, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), knownMeter(s), verdictTag(p, s), mine ? button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary') : ''];
       })))}
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${newsCard(state)}${orderTable(state)}</div>
     `;
@@ -190,7 +192,7 @@
         ${table(['Media', 'Player', 'Age', 'Rating', 'Ceiling', 'Our view', 'Wants', 'Why', ''], GM.draftClass.boardOrder(state).map(p => {
           const s = GM.draftClass.read(state, p);
           const i = GM.sim.interestIn(state, p);
-          return [p.draft.rank, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), verdictTag(s), tag(i.label, i.yes ? 'good' : i.close ? 'warn' : 'slate'), muted(i.reasons.slice(0, 2).join(', ') || 'No strong feelings'), button('Offer two-way deal', `GM.actions.offerTwoWay('${p.id}')`, 'primary', !left)];
+          return [p.draft.rank, chipPlayer(p), Math.floor(p.age), GM.draftClass.span(s.ovr), GM.draftClass.span(s.ceiling), verdictTag(p, s), tag(i.label, i.yes ? 'good' : i.close ? 'warn' : 'slate'), muted(i.reasons.slice(0, 2).join(', ') || 'No strong feelings'), button('Offer two-way deal', `GM.actions.offerTwoWay('${p.id}')`, 'primary', !left)];
         }), 'Every undrafted player has signed.')}
       `, button('Close signings', 'GM.actions.stepDraft()'))}
       ${newsCard(state)}
@@ -216,7 +218,7 @@
     return `
       ${card('Your new players', table(['Pick', 'Player', 'Media', 'Rating', 'Projected', 'Starts in', ''], mine.map(r => {
         const p = GM.core.findPlayerById(r.id);
-        return [r.no ? strong(`No. ${r.no}`) : tag('Undrafted', 'info'), p ? chipPlayer(p) : r.name, r.rank, r.ovr, r.pa, p?.league === 'NBA' ? 'Main roster' : 'G League', p ? button(p.league === 'NBA' ? 'Send to G League' : 'Call up', `GM.actions.moveYoungster('${p.id}')`) : ''];
+        return [r.no ? strong(`No. ${r.no}`) : tag('Undrafted', 'info'), p ? chipPlayer(p) : r.name, r.rank, r.ovr, r.pa, p?.league === 'NBA' ? 'Main roster' : 'G League', p ? button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`) : ''];
       }), 'You added nobody this year.'), button('Start next season', 'GM.actions.advanceDay()', 'primary'))}
       ${card('Grades on the night', `${note('Based on the media ranking only. Ask again in three years.')}${table(['Club', 'Grade', 'Players'], state.teams.map(t => {
         const rows = all.filter(r => r.teamId === t.id);
@@ -242,8 +244,8 @@
         const o = GM.sim.outlook(state, p);
         const from = p.draft?.no ? `No. ${p.draft.no}, ${p.draft.year}` : `Undrafted, ${p.draft?.year || ''}`;
         return [
-          chipPlayer(p), from, Math.floor(p.age), strong(p.overall), p.pa, p.league === 'NBA' ? `${Math.round(p.avgMin || 0)} min` : 'G League', tag(o.status, o.tone), muted(o.advice),
-          `<div class="flex flex-wrap gap-1">${button(p.league === 'NBA' ? 'Send to G League' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.releaseYoungster('${p.id}')`, 'danger') : ''}</div>`
+          chipPlayer(p), from, Math.floor(p.age), strong(p.overall), p.pa, `<span class="whitespace-nowrap">${p.league !== 'NBA' ? 'G League' : p.gp ? `${Math.round(p.avgMin || 0)} min` : 'Main roster'}</span>`, tag(o.status, o.tone), muted(o.advice),
+          `<div class="flex flex-wrap gap-1">${button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.askRelease('${p.id}')`, 'danger') : ''}</div>`
         ];
       }), 'You have nobody aged 25 or younger. The draft is the way to fix that.')}
     `);
@@ -284,7 +286,7 @@
     return `
       ${card('Late finds', `${note('Third-round picks and undrafted signings who made it.')}${table(['Player', 'Year', 'Came in', 'Club', 'Then', 'Best', 'Now'], finds.map(({ r, year }) => [name(r), year, r.no ? `No. ${r.no}` : 'Undrafted', short(r.teamId), r.ovr, strong(best(r)), outcomeTag(r)]), 'Nobody yet. It usually takes two or three years.')}`)}
       ${card(`${cls.year} draft`, table(['Pick', 'Player', 'Club', 'Media', 'Then', 'Best', 'If redrafted', 'Now'], rows.filter(r => r.no || r.teamId || best(r) >= 74).map(r => [
-        r.no ? strong(`No. ${r.no}`) : muted('Undrafted'), name(r), r.teamId === state.userTeamId ? strong(short(r.teamId)) : short(r.teamId), r.rank, r.ovr, best(r), `No. ${again.get(r.id)}`, outcomeTag(r)
+        r.no ? strong(`No. ${r.no}`) : muted('Undrafted'), name(r), r.teamId === state.userTeamId ? strong(short(r.teamId)) : short(r.teamId), r.rank, r.ovr, best(r), cls.year === state.draft.year ? muted('Too early') : `No. ${again.get(r.id)}`, outcomeTag(r)
       ])), select(all.map(c => [c.year, `${c.year} class`]), cls.year, "GM.actions.setTab('draftYear', this.value)", 'aria-label="Draft year"'))}
     `;
   }
@@ -308,7 +310,7 @@
     const known = GM.newgen.knownTraits(p);
     const facts = [
       ['Media ranking', `${p.draft.rank} ${trend(p)}`],
-      ['Our view', verdictTag(seen)],
+      ['Our view', verdictTag(p, seen)],
       ['Came through', p.newgen?.route || 'Unknown'],
       ...(state.draft.stage === 'season' ? [] : [['Wingspan', GM.core.formatHeight(m.wingspanCm)], ['Vertical', `${m.vertical} in`], ['Three-quarter sprint', `${m.sprint} s`], ['Shooting drill', `${m.shooting}%`]]),
       ...(seen.known >= 0.4 ? [['Best at', best.join(', ')], ['Weakest at', worst.join(', ')]] : []),

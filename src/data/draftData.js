@@ -21,11 +21,11 @@
    * a tenth of the teens and a twentieth of the twenties. Undrafted players still make it now and then.
    */
   const DRAFT_OUTCOMES = [
-    { upTo: 3, star: 0.42, starter: 0.33, rotation: 0.17 },
-    { upTo: 8, star: 0.19, starter: 0.33, rotation: 0.29 },
-    { upTo: 16, star: 0.08, starter: 0.24, rotation: 0.33 },
-    { upTo: 24, star: 0.045, starter: 0.19, rotation: 0.3 },
-    { upTo: 99, star: 0.02, starter: 0.1, rotation: 0.24 }
+    { upTo: 3, star: 0.22, starter: 0.38, rotation: 0.24 },
+    { upTo: 8, star: 0.1, starter: 0.26, rotation: 0.33 },
+    { upTo: 16, star: 0.06, starter: 0.2, rotation: 0.34 },
+    { upTo: 24, star: 0.05, starter: 0.19, rotation: 0.3 },
+    { upTo: 99, star: 0.025, starter: 0.12, rotation: 0.24 }
   ];
 
   // Highest rating each outcome can reach.

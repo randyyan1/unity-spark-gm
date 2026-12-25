@@ -239,11 +239,11 @@
     return slot;
   }
 
-  /** A prospect who has a deal with the user's club has the agent turn other clubs away. Now and then one picks anyway. */
+  /** A prospect who has a deal with the user's club has the agent turn other clubs away. One time in eight a club picks anyway. */
   function aiChoice(state, team) {
     const ranked = available(state).map(p => ({ p, v: clubGrade(state, team, p) })).sort((a, b) => b.v - a.v);
     const best = ranked[0].p;
-    if (best.id !== state.draft.pactId || Math.random() < 0.15) return best;
+    if (best.id !== state.draft.pactId || GM.core.hash01(`${best.id}:pact`) < 0.125) return best;
     announce(state, `${team.short} called about ${best.name}. The agent told them no.`, 'note');
     return (ranked[1] || ranked[0]).p;
   }
@@ -269,7 +269,8 @@
 
   function staffPick(state) {
     const avoid = state.draft.avoid;
-    const list = GM.draftClass.boardOrder(state, available(state));
+    // No need to spend a pick on someone who has already agreed to sign.
+    const list = GM.draftClass.boardOrder(state, available(state)).filter(p => p.id !== state.draft.pactId);
     const need = p => positionNeed(state, state.userTeamId, p.pos);
     const ranked = state.draft.board.find(id => list.some(p => p.id === id));
     const best = ranked ? list[0] : list.slice(0, 3).filter(p => !avoid.includes(p.id)).sort((a, b) => need(b) - need(a))[0] || list[0];
@@ -455,7 +456,7 @@
     state.draft.pactId = p.id;
     GM.core.logDecision('draft', 'agreement', { rank: p.draft.rank });
     GM.core.saveState();
-    return { ok: true, message: `Agreed. ${p.name}'s agent will tell other clubs not to draft him.`.replace(' him.', ` ${p.name}.`) };
+    return { ok: true, message: `Agreed. The agent will tell other clubs to pass on ${p.name}.` };
   }
 
   function signUndrafted(state, p, teamId) {

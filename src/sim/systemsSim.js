@@ -24,6 +24,7 @@
     GM.sim.runClubDay(state);
     GM.sim.runCareerDay(state);
     GM.sim.runAiTrades(state);
+    GM.sim.runMarketDay(state);
     GM.sim.runGrowthDay(state);
     GM.sim.runDraftDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
