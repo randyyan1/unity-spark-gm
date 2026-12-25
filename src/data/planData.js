@@ -11,7 +11,7 @@
     '5-Out Pace': { team: { three: 0.5, speed: 0.3 }, best: { handle: 0.2 }, about: 'Five shooters outside, driving into the space and running at every chance.', wants: 'shooters who can run' },
     'Motion 2K': { team: { pass: 0.35, shotIq: 0.3, offball: 0.35 }, best: {}, about: 'Constant cuts and screens until someone is left alone.', wants: 'smart passers and cutters' },
     'Horns Flare': { team: { mid: 0.35, three: 0.25, strength: 0.15 }, best: { mid: 0.25 }, about: 'Two bigs at the elbows open pull-ups and flares.', wants: 'mid-range shooters and solid screeners' },
-    'Triangle Split': { team: { vision: 0.25, mid: 0.2 }, best: { post: 0.4, close: 0.15 }, about: 'Play through the post and read what the defence gives.', wants: 'a post scorer and good passers' },
+    'Triangle Split': { team: { vision: 0.25, mid: 0.2 }, best: { post: 0.4, close: 0.15 }, about: 'Play through the post and read what the defense gives.', wants: 'a post scorer and good passers' },
     'Pick & Roll Spread': { team: { three: 0.2 }, best: { speedBall: 0.3, vision: 0.2, dunk: 0.3 }, about: 'Your best handler and a roller, with shooters spread around them.', wants: 'one great handler and a finisher' }
   };
 

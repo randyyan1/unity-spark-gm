@@ -100,12 +100,17 @@
     GM.ui.renderAll();
   }
 
-  function setPace(value, shouldSave) {
-    const ut = GM.core.getUserTeam();
-    ut.tactics.pace = Number(value);
-    const labelEl = document.getElementById('tactics-pace-label');
-    if (labelEl) labelEl.textContent = `Tempo / Pace (${ut.tactics.pace})`;
-    if (shouldSave) GM.core.saveState();
+  const setPace = value => setTactic('pace', Number(value));
+
+  /** A whole identity at once: sets, tempo and the match plan. */
+  function setPhilosophy(id) {
+    const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
+    const { tactics } = GM.core.getUserTeam();
+    Object.assign(tactics, { offense: p.offense, defense: p.defense, pace: p.pace });
+    tactics.matchPlan = { ...(tactics.matchPlan || GM.core.defaultMatchPlan()), threeVolume: p.threeVolume, defIntensity: p.defIntensity, crashBoards: p.crashBoards };
+    GM.core.saveState();
+    GM.ui.showToast(`${p.label}. New sets take the squad time to learn.`);
+    GM.ui.renderAll();
   }
 
   function setTrainingFocus(id, focus) {
@@ -266,18 +271,15 @@
     GM.ui.renderAll();
   }
 
-  function setRotationMinutes(playerId, minutes) {
-    const ut = GM.core.getUserTeam();
-    const roster = GM.core.getTeamPlayers(ut.id, 'NBA');
-    if (!Array.isArray(ut.tactics.rotation) || !ut.tactics.rotation.length) {
-      ut.tactics.rotation = roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
-    }
-    const row = ut.tactics.rotation.find(r => r.playerId === playerId);
-    if (row) row.minutes = Math.max(0, Math.min(42, Number(minutes) || 0));
-    else ut.tactics.rotation.push({ playerId, minutes: Math.max(0, Math.min(42, Number(minutes) || 0)) });
-    const p = roster.find(x => x.id === playerId);
+  /** Gives a player a job. Everyone else keeps theirs, and the minutes are shared out to 240 again. */
+  function setMinuteRole(playerId, roleId) {
+    const team = GM.core.getUserTeam();
+    const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
+    const jobs = Object.fromEntries(GM.core.rotationOf(team, roster).map(r => [r.playerId, GM.core.jobOf(r.minutes).id]));
+    jobs[playerId] = roleId;
+    team.tactics.rotation = GM.core.shareMinutes(jobs);
+    team.tactics.rotation.forEach(r => { const p = roster.find(x => x.id === r.playerId); if (p) p.targetMpg = r.minutes; });
     GM.actions.takeOverDuty('rotation');
-    if (p) p.targetMpg = Math.max(0, Math.min(42, Number(minutes) || 0));
     GM.core.saveState();
     GM.ui.renderAll();
   }
@@ -319,6 +321,7 @@
     toggleLeagueAssign,
     setTactic,
     setPace,
+    setPhilosophy,
     setTrainingFocus,
     upgradePlayerBadge,
     setBadgeFocus,
@@ -340,7 +343,7 @@
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,
-    setRotationMinutes,
+    setMinuteRole,
     assignScout,
     setFoTab,
     openContractTalks,

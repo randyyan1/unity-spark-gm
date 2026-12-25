@@ -60,20 +60,21 @@
   }
 
   function planTab(state, team) {
-    const { OFFENSE_SETS, DEF_SHELLS, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
-    const { card, field, select, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
-    const { formatHeight } = GM.core;
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, MINUTE_ROLES } = GM.data;
+    const { card, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
     const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
-    const rotation = (team.tactics.rotation && team.tactics.rotation.length)
-      ? team.tactics.rotation
-      : roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
+    const rotation = GM.core.rotationOf(team, roster);
     const total = rotation.reduce((sum, r) => sum + (Number(r.minutes) || 0), 0);
     const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
-    // A set the squad has never run starts at 25%, the same as in training.
-    const known = s => Math.round(team.tactics.familiarity?.[s]?.[team.tactics[s]] ?? 25);
-    const setOf = (s, options, label) => `<div class="stack-s">${field(label, select(options.map(o => [o, o]), team.tactics[s], `GM.actions.setTactic('${s}', this.value)`))}<small>Squad knows it ${known(s)}%</small>${meter(known(s))}</div>`;
+    const known = team.tactics.familiarity || {};
+    const ratings = starters.map(p => GM.core.attributesFor(p));
+    const next = GM.sim.nextUserMatch(state);
+    const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    const press = field => v => `onclick="GM.actions.${field === 'pace' ? `setPace(${v})` : `setTactic('${field}', '${v}')`}"`;
+    const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s) });
+    const chosen = { ...team.tactics, ...plan };
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 
     return `
@@ -83,10 +84,8 @@
           <div class="card-body"><p class="note">${heightLine(state, starters)}</p>${board(team, starters, side)}</div>
         </section>
         <div class="stack">
-          ${card('Setup', `
-            ${setOf('offense', OFFENSE_SETS, 'Freelance / Offense')}
-            ${setOf('defense', DEF_SHELLS, 'Defensive Shell')}
-            <label class="field"><span id="tactics-pace-label">Tempo / Pace (${team.tactics.pace})</span><input type="range" min="90" max="112" value="${team.tactics.pace}" oninput="GM.actions.setPace(this.value, false)" onchange="GM.actions.setPace(this.value, true)" /></label>`)}
+          ${card('Philosophy', `<p class="note">One press sets everything on this screen. Change any part of it afterwards.</p>${GM.ui.planStyles(chosen, id => `onclick="GM.actions.setPhilosophy('${id}')"`)}`)}
+          ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
           ${card('Match Plan', `
             ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
             ${planChoice('Three-Point Volume', 'threeVolume', THREE_VOLUME)}
@@ -94,20 +93,24 @@
             ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}`)}
         </div>
       </div>
+      <div class="split top">
+        ${card('With the ball', setsFor('offense'), rival ? `Against ${rival.name}` : '')}
+        ${card('Without the ball', setsFor('defense'), rival ? `Against ${rival.name}` : '')}
+      </div>
       <div class="split wide-left top">
         ${card('Rotation Minutes', `
-          <p class="empty">Team strength and box scores follow these minutes. Injured players sit out automatically.</p>
-          ${table(['Rating', 'Player', 'Height', 'Fitness', 'Form', 'Minutes'], roster.map(p => {
+          <p class="empty">Give each player a job and the minutes sort themselves out to 240. Injured players sit out automatically.</p>
+          ${table(['Rating', 'Player', 'Fitness', 'Form', 'Reads your plan', 'Job'], roster.map(p => {
             const minutes = (rotation.find(r => r.playerId === p.id) || { minutes: 0 }).minutes || 0;
             return [
               ovr(p.overall),
               playerCell(p, `${p.pos}, ${p.injury ? `<em class="bad">${p.injury.name}</em>` : p.archetype}`),
-              `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
               attr(Math.round(p.fitness || 90)),
               attr(Math.round(p.form || 74)),
-              `<div class="minutes" data-sort="${minutes}"><input type="range" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" oninput="this.nextElementSibling.value = this.value" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /><input type="number" class="control" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /></div>`
+              `<div class="stack-s" data-sort="${GM.core.visionOf(p)}"><small class="nowrap">${GM.ui.visionWord(GM.core.visionOf(p))} ${Math.round(GM.core.visionOf(p))}%</small>${meter(GM.core.visionOf(p))}</div>`,
+              `<div class="jobs" data-sort="${minutes}">${MINUTE_ROLES.map(r => `<button class="${GM.core.jobOf(minutes) === r ? 'on' : ''}" aria-pressed="${GM.core.jobOf(minutes) === r}" onclick="GM.actions.setMinuteRole('${p.id}', '${r.id}')">${r.label}</button>`).join('')}<small>${minutes} min</small></div>`
             ];
-          }))}`, `<b class="${total === 240 ? 'text-emerald-300' : 'text-amber-300'}">${total} of 240 minutes</b>`)}
+          }))}`, `<b>${total} minutes</b>`)}
         ${card('Badges in this rotation', `
           <p class="note">Badges change how each player plays. Train them in Training, under Badges.</p>
           ${table(['Player', 'Badges'], rotation.filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8).map(r => roster.find(p => p.id === r.playerId)).filter(Boolean).map(p => [playerCell(p), GM.ui.badgeStrip(p, true)]))}`, '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>')}

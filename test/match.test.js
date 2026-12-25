@@ -41,7 +41,7 @@ test('subs wait for a stoppage, then the new player is on the floor', () => {
 test('coaching commands change the game state and are recorded', () => {
   const GM = loadGame();
   const m = newMatch(GM, 4);
-  m.setTactic('defense', '2-3 Zone');
+  m.setTactic('defense', m.sides[0].tactics.defense === '2-3 Zone' ? 'Drop Coverage' : '2-3 Zone');
   m.setMatchup(m.sides[1].lineup[0], m.sides[0].lineup[4]);
   m.setDouble(m.sides[1].lineup[1]);
   m.callPlay('iso', m.sides[0].lineup[2]);
@@ -206,6 +206,7 @@ test('the coach panel and the shirts on court show the same numbers', () => {
   const shirts = spec.teams[0].players;
   shirts.forEach(p => assert.equal(m.sides[0].players[p.id].number, p.number));
   assert.equal(new Set(shirts.map(p => p.number)).size, shirts.length);
+});
 
 test('the assistant replaces a tired guard with a guard, even when the best player on the bench is a center', () => {
   const GM = loadGame();

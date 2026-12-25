@@ -113,6 +113,7 @@
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           targetMin: minutesById[p.id] || 0,
           vision: GM.core.visionOf(p),
+          rookie: p.rookieSeason === GM.core.getState().season,
           takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),

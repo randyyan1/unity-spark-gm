@@ -619,11 +619,8 @@ button.person small { font-weight: 400; }
 .choice button { flex: 1; min-height: 32px; padding: 4px 8px; background: rgba(0, 0, 0, 0.32); color: var(--soft); font: 500 13.5px/1.15 var(--copy); border-radius: 9px; }
 .choice button:hover { background: var(--raised); color: #fff; }
 .choice button.on { background: var(--accent); color: var(--accent-ink); }
-.minutes { display: flex; align-items: center; gap: 10px; }
-.minutes input[type='range'] { width: 150px; }
-.minutes .control { width: 62px; }
 @media (max-width: 1080px) { .tactics { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 560px) { .token { width: 92px; } .token-face { width: 46px; height: 42px; } .token-name { font-size: 13px; } .minutes input[type='range'] { display: none; } }
+@media (max-width: 560px) { .token { width: 92px; } .token-face { width: 46px; height: 42px; } .token-name { font-size: 13px; } }
 
 /* ---- calendar ------------------------------------------------------------- */
 
@@ -970,3 +967,23 @@ button.person small { font-weight: 400; }
   .class-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .swap { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tactics as choices, on the Tactics screen and beside the match. */
+.plan-styles, .plan-sets { display: grid; gap: 6px; }
+.plan-styles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.plan-styles button, .plan-sets button { text-align: left; padding: 9px 11px; border-radius: 10px; border: 1px solid transparent; background: rgba(0, 0, 0, 0.32); color: inherit; cursor: pointer; }
+.plan-styles button:hover, .plan-sets button:hover { border-color: var(--line, rgba(255, 255, 255, 0.2)); }
+.plan-styles button.on, .plan-sets button.on { border-color: var(--accent, #22c55e); background: rgba(255, 255, 255, 0.09); }
+.plan-styles small, .plan-sets small, .plan-tempo small { display: block; color: var(--dim); font-size: 12.5px; line-height: 1.35; }
+.plan-sets button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; }
+.plan-sets em { font-style: normal; font-size: 12.5px; font-weight: 600; }
+.plan-sets small, .plan-sets em:last-child:not(:nth-child(2)) { grid-column: 1 / -1; }
+.plan-sets .good { color: #4ade80; }
+.plan-sets .bad { color: #f87171; }
+.plan-tempo > div { display: flex; gap: 4px; margin-bottom: 6px; }
+.plan-tempo button { flex: 1; min-height: 34px; padding: 4px 6px; border-radius: 9px; background: rgba(0, 0, 0, 0.32); color: inherit; font-weight: 600; cursor: pointer; }
+.plan-tempo button.on { background: var(--accent, #fff); color: var(--accent-ink, #0b1220); }
+.jobs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.jobs button { min-height: 28px; padding: 3px 9px; border-radius: 8px; background: rgba(0, 0, 0, 0.32); color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+.jobs button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.jobs small { min-width: 48px; color: var(--dim); }

@@ -98,6 +98,37 @@
 
   const word = v => (v >= 0.55 ? 'Perfect fit' : v >= 0.2 ? 'Good fit' : v > -0.2 ? 'Okay fit' : v > -0.55 ? 'Poor fit' : 'Wrong squad for it');
 
+  // ---- minutes as jobs -------------------------------------------------------
+
+  /** The minutes on file, or a sensible start. */
+  function rotationOf(team, roster) {
+    const saved = team.tactics.rotation || [];
+    return roster.map((p, i) => ({ playerId: p.id, minutes: saved.length ? Number(saved.find(r => r.playerId === p.id)?.minutes) || 0 : i < 5 ? 32 : i < 9 ? 20 : 0 }));
+  }
+
+  const jobOf = minutes => GM.data.MINUTE_ROLES.reduce((best, r) => ((r.minutes === 0) === (minutes < 3) && Math.abs(r.minutes - minutes) < Math.abs(best.minutes - minutes) ? r : best), GM.data.MINUTE_ROLES[minutes < 3 ? GM.data.MINUTE_ROLES.length - 1 : 0]);
+
+  /** Turns jobs into minutes that add up to 240, with nobody above 42. */
+  function shareMinutes(jobs) {
+    const rows = Object.entries(jobs).map(([playerId, id]) => ({ playerId, minutes: GM.data.MINUTE_ROLES.find(r => r.id === id).minutes }));
+    const playing = rows.filter(r => r.minutes > 0);
+    for (let pass = 0; pass < 6 && playing.length; pass++) {
+      const total = playing.reduce((s, r) => s + r.minutes, 0);
+      playing.forEach(r => { r.minutes = Math.min(42, r.minutes * 240 / total); });
+    }
+    playing.forEach(r => { r.minutes = Math.round(r.minutes); });
+    // Rounding leaves a minute or two over. The longest shifts take it up.
+    let left = 240 - playing.reduce((s, r) => s + r.minutes, 0);
+    playing.sort((a, b) => b.minutes - a.minutes);
+    for (let i = 0; left && i < 100; i++) {
+      const r = playing[i % playing.length];
+      if (left > 0 && r.minutes >= 42) continue;
+      r.minutes += Math.sign(left);
+      left -= Math.sign(left);
+    }
+    return rows;
+  }
+
   /** Best answer to what the other side runs, for these five. */
   function bestSet(side, five, theirs) {
     const fits = setFits(side, five);
@@ -132,5 +163,5 @@
     rotation.players.forEach(p => learnVision(p, 0.25 + (rotation.minutesById[p.id] || 0) * 0.012));
   }
 
-  Object.assign(GM.core, { FIT_SCALE, planCentres, setFits, counterOf, visionOf, learnVision, planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans, gameTeaches });
+  Object.assign(GM.core, { FIT_SCALE, planCentres, setFits, counterOf, visionOf, learnVision, planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, rotationOf, jobOf, shareMinutes, choosePlans, gameTeaches });
 })(window.GM = window.GM || {});
