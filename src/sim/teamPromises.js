@@ -5,21 +5,23 @@
 
   // What you can promise the owner and the fans. Player promises live in dynamicsSim.js.
   // `lift` is what keeping it adds to job security. Breaking it costs one point more.
+  // `over` is how many more wins that is than the owner asked for, so a weak club is not asked for the moon.
   const TEAM_PROMISES = {
-    wins45: { label: 'Win 45 games', kind: 'wins', target: 45, lift: 2 },
-    wins50: { label: 'Win 50 games', kind: 'wins', target: 50, lift: 4 },
-    wins58: { label: 'Win 58 games', kind: 'wins', target: 58, lift: 7 },
+    wins45: { kind: 'wins', over: 3, lift: 2 },
+    wins50: { kind: 'wins', over: 7, lift: 4 },
+    wins58: { kind: 'wins', over: 13, lift: 7 },
     chem78: { label: 'End the season with chemistry at 78 or better', kind: 'chemistry', target: 78, lift: 3 },
-    finals: { label: 'Reach the NBA Finals', kind: 'rounds', target: 3, lift: 8 }
+    finals: { label: 'Reach the NBA Finals', kind: 'rounds', lift: 8 }
   };
+  const MOST_WINS = 65;
 
   const chemistryOf = team => GM.core.computeTeamChemistry(team, GM.core.getTeamPlayers(team.id, 'NBA')).chemistry;
 
-  /** Playoff rounds reached: 1 is the quarterfinals, 3 is the Finals. */
+  /** Playoff rounds reached. The Finals are GM.sim.playoffRounds(state), and the play-in does not count. */
   function roundsReached(state, teamId) {
     const po = state.playoffs;
     if (!po) return 0;
-    const rounds = [...(po.past || []).map(r => r.series), po.series];
+    const rounds = [...(po.past || []).map(r => r.series), po.series].filter(list => !list.some(s => s.playIn));
     return rounds.filter(list => list.some(s => s.a === teamId || s.b === teamId)).length;
   }
 
@@ -67,9 +69,14 @@
     ensureTeamPromises(state);
     const active = new Set(state.promises.filter(pr => !pr.playerId && pr.status === 'Active').map(pr => pr.kind));
     const wins = GM.core.clubOf(state).w;
-    return Object.entries(TEAM_PROMISES)
-      .filter(([, d]) => !active.has(d.kind) && !(d.kind === 'wins' && wins >= d.target))
-      .map(([id, d]) => ({ id, ...d }));
+    const asked = state.board?.objectives?.find(o => o.metric === 'wins')?.target || 41;
+    const filled = ([id, { over, ...d }]) => {
+      if (d.kind === 'rounds') return { id, ...d, target: GM.sim.playoffRounds(state) };
+      if (d.kind !== 'wins') return { id, ...d };
+      const target = Math.min(MOST_WINS, asked + over);
+      return { id, ...d, target, label: `Win ${target} games` };
+    };
+    return Object.entries(TEAM_PROMISES).map(filled).filter(d => !active.has(d.kind) && !(d.kind === 'wins' && wins >= d.target));
   }
 
   function makeTeamPromise(id) {

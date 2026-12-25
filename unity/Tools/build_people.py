@@ -1,0 +1,272 @@
+"""Builds the players' own faces, ages and hair for the match, from the same body the menus use.
+
+    python3 build_people.py <MakeHuman 1.2.0 data folder> <Assets/Match/Resources>
+
+Runs scripts/player-models/build_players.py for the body and its shapes, and ties the kit and suit in bodies.bytes to that
+body, so everything a person wears follows him. Writes people.bytes, which Assets/Match/Show/People.cs reads, and pictures.
+Metres, left-handed, Y up, facing +Z, feet on the floor.
+"""
+import runpy
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from scipy import sparse
+from PIL import Image, ImageFilter
+from scipy.spatial import cKDTree
+
+SRC, RES = Path(sys.argv[1]), Path(sys.argv[2])
+MODELS = Path(__file__).resolve().parents[2] / 'scripts/player-models/build_players.py'
+work = tempfile.mkdtemp()
+sys.argv = [str(MODELS), str(SRC), work]
+G = runpy.run_path(str(MODELS))
+REST, BW, J, FV, FUV, UV, BODY, FIELDS, Part, DM, NV = (G[k] for k in ('REST', 'BW', 'J', 'FV', 'FUV', 'UV', 'BODY', 'FIELDS', 'Part', 'DM', 'NV'))
+ix, in_group, split, direct = G['ix'], G['in_group'], G['split'], G['direct']
+menu = {p.name: p for p in G['parts']}
+
+# ---- the kit and suit already in the match ------------------------------------------
+d = (RES / 'bodies.bytes').read_bytes()
+nb, nv, np_ = struct.unpack_from('<HHH', d, 8)
+at = 14
+
+
+def word():
+    global at
+    n = d[at]
+    at += n + 1
+    return d[at - n:at].decode()
+
+
+def take(kind, n):
+    global at
+    a = np.frombuffer(d, kind, n, at)
+    at += a.nbytes
+    return a
+
+
+for _ in range(nb):
+    word()
+    at += 2
+names, hips = [], []
+for _ in range(nv):
+    names.append(word())
+    take('<f4', 1)
+    take('<f4', nb * 6)
+WING = names.index('wing')
+worn = {}
+for _ in range(np_):
+    name = word()
+    n, t = struct.unpack_from('<HI', d, at)
+    at += 6
+    p = {'uv': take('<f4', n * 2).reshape(-1, 2), 'bones': take('u1', n * 4).reshape(-1, 4), 'weights': take('u1', n * 4).reshape(-1, 4), 'tris': take('<u2', t).reshape(-1, 3)}
+    for k in range(nv):
+        q = take('<f4', n * 6).reshape(2, -1, 3)
+        if k == WING:
+            p['pos'] = q[0]
+    worn[name] = p
+
+# From the menus' space to the match's: X mirrored, floor under the shoes, hips at the origin.
+FLOOR = np.array([0, menu['Shoes'].at(REST)[:, 1].min() - 0, J['Hips'][2]])
+# bodies.bytes put its own floor under the shoes as they were fitted there, so line the two up by the shoes themselves.
+shoe = worn['Shoes']['pos'] / DM * [-1, 1, 1] + FLOOR
+plain = G['proxy']('clothes/shoes05', 'shoes05', None)[0].at(REST)
+FLOOR = FLOOR + (plain.mean(0) - shoe.mean(0)) * [0, 1, 1]
+flip = np.array([-1, 1, 1])
+into = lambda p: (p - FLOOR) * DM * flip
+back = lambda p: p / DM * flip + FLOOR
+print('kit lines up to', round(np.abs(back(worn['Shoes']['pos']) - plain).max() * 100, 2), 'mm')
+
+body_ids = np.unique(BODY)
+tree = cKDTree(REST[body_ids])
+
+
+def tie(name):
+    """Kit made elsewhere, bound to the four nearest points of the body so it moves with every shape."""
+    p = worn[name]
+    pos = back(p['pos'])
+    far, i = tree.query(pos, 4)
+    w = 1 / (far + .02) ** 2
+    w /= w.sum(1, keepdims=True)
+    ref = body_ids[i]
+    q = Part(name, ref, w, pos - (REST[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
+    q.packed = (p['bones'], p['weights'])
+    return q
+
+
+# ---- skin: fine up close, and the light mesh from far away -----------------------------
+SKIN = G['SKIN_EXTRA'][:-1]
+W, H = 2048, 1024                       # the picture: the head on its side at full size, the whole sheet small beside it
+X0, Y0, X1, Y1 = G['CROP']
+HEAD_W, HEAD_H = Y1 - Y0, X1 - X0       # 1408 by 752
+SIDE = W - HEAD_W
+
+
+def sheet(uv, tris):
+    """Moves texture places onto the new picture. Corners shared by both halves are doubled."""
+    px = np.stack([uv[:, 0] * 2048, (1 - uv[:, 1]) * 2048], 1)
+    inside = (px[:, 0] >= X0 - .5) & (px[:, 1] >= Y0 - .5) & (px[:, 1] <= Y1 + .5)
+    head = inside[tris].all(1)
+    key = tris + len(uv) * head[:, None]
+    uniq, inv = np.unique(key, return_inverse=True)
+    src, on_head = uniq % len(uv), uniq >= len(uv)
+    q = px[src]
+    a = np.where(on_head[:, None], np.stack([q[:, 1] - Y0, HEAD_H - (q[:, 0] - X0)], 1), np.stack([HEAD_W + 2 + q[:, 0] / 2048 * (SIDE - 4), 2 + q[:, 1] / 2048 * (SIDE - 4)], 1))
+    return src, np.stack([a[:, 0] / W, 1 - a[:, 1] / H], 1), inv.reshape(-1, 3)
+
+
+shoulder, hip, knee, neck, foot = J['ArmL'], J['ThighL'], J['ShinL'], J['Neck'], J['FootL']
+of = lambda v, *names_: v[:, [ix[n + s] for n in names_ for s in 'LR']].sum(1)
+
+
+def skin(name, keep):
+    quads = in_group('body') & keep[FV].any(1)
+    src, uv, tris = split(FV[quads], FUV[quads], UV)
+    more, uv, tris = sheet(uv, tris)
+    src = src[more]
+    ref, w = direct(src)
+    return Part(name, ref, w, np.zeros((len(src), 3)), uv, tris, {k: FIELDS[k][src] for k in SKIN})
+
+
+bare = ~G['covered']
+suited = ((REST[:, 1] > neck[1] - .75) & (np.abs(REST[:, 0]) < .8)) | (REST[:, 1] > neck[1] + .2) | (of(BW, 'Hand', 'Fingers') > .3)
+suited &= REST[:, 1] > 0
+
+
+def kit(name):
+    """The menus' kit, whose edges are cut by distance instead of by its triangles. Printed the way the match prints it."""
+    p = menu[name]
+    q = Part(name, p.ref, p.w, p.off, p.uv.copy(), p.tris, dict(p.extra))
+    if name == 'Jersey':
+        old, pos = worn['Jersey']['pos'], into(p.at(REST))
+        wide, lo, hi = np.abs(old[:, 0]).max(), old[:, 1].min(), old[:, 1].max()
+        front = p.uv[:, 0] < .5
+        q.uv = np.stack([np.where(front, .25 - pos[:, 0] / wide * .25, .75 + pos[:, 0] / wide * .25), (pos[:, 1] - lo) / (hi - lo)], 1)
+    else:
+        q.bones = eased(p.at(REST), p.tris, q.bones)
+    return q
+
+
+def eased(pos, tris, bones):
+    """Shares the pull of the two legs across the middle of the shorts, or the cloth crumples there in a deep crouch."""
+    _, same = np.unique(np.round(pos, 4), axis=0, return_inverse=True)
+    same = same.ravel()
+    n = same.max() + 1
+    a, b = same[tris].ravel(), same[np.roll(tris, 1, 1)].ravel()
+    link = sparse.coo_matrix((np.ones(len(a) * 2), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
+    link = sparse.diags(1 / np.asarray(link.sum(1)).ravel()) @ link
+    first = np.unique(same, return_index=True)[1]
+    out, near = bones[first], np.exp(-(pos[first, 0] / .9) ** 2)[:, None]
+    for _ in range(40):
+        out = out + (link @ out - out) * near * .8
+    left, right = (G['NAMES'].index(n) for n in ('ThighL', 'ThighR'))
+    share = np.clip(pos[first, 0] / 1.0 + .5, 0, 1)
+    both = out[:, left] + out[:, right]
+    out[:, left], out[:, right] = both * share, both * (1 - share)
+    return out[same]
+
+
+def far_skin(name, source):
+    p = tie(source)
+    src, uv, tris = sheet(p.uv, p.tris)
+    q = Part(name, p.ref[src], p.w[src], p.off[src], uv, tris)
+    q.extra = {k: (FIELDS[k][q.ref] * q.w).sum(1) for k in SKIN}
+    q.packed = tuple(x[src] for x in p.packed)
+    return q
+
+
+def coarse(name, select):
+    p = G['patch'](name, select, 0, SKIN)
+    used = np.unique(p.tris)
+    return p if len(used) == len(p.uv) else p
+
+
+hair_edge, beard_edge, X, Y = G['hair_edge'], G['beard_edge'], G['X'], G['Y']
+parts = [skin('Skin', bare), skin('SkinHands', suited), far_skin('FarSkin', 'Skin'), far_skin('FarSkinHands', 'SkinHands'),
+         coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.12) & (Y < 0)), menu['Eyes'],
+         kit('Jersey'), kit('Shorts'), *[tie(k) for k in ('Shoes', 'Suit', 'DressShoes')]]
+
+# ---- brows, lashes and longer hair, on one picture -----------------------------------
+TEX = Path(work) / 'textures'
+card = Image.new('RGBA', (1024, 1024))
+spots = {'Hair_short01': (0, 0, 512, 512), 'Hair_short04': (512, 0, 1024, 512), 'Lashes': (768, 896, 1024, 1024)}
+for i in range(6):
+    spots[f'Brows{i + 1}'] = (i % 3 * 256, 512 + i // 3 * 256, i % 3 * 256 + 256, 768 + i // 3 * 256)
+for name, box in spots.items():
+    p = menu[name]
+    size = (box[2] - box[0], box[3] - box[1])
+    im = Image.open(TEX / {'Lashes': 'lashes.webp'}.get(name, name.lower() + '.webp')).convert('RGBA')
+    u0, v0 = p.uv.min(0)
+    u1, v1 = p.uv.max(0)
+    whole = name.startswith('Hair')
+    if whole:
+        u0, v0, u1, v1 = 0, 0, 1, 1
+    crop = im.crop((int(u0 * im.width), int((1 - v1) * im.height), int(np.ceil(u1 * im.width)), int(np.ceil((1 - v0) * im.height))))
+    inner = crop.resize((size[0] - 8, size[1] - 8), Image.LANCZOS)
+    a = inner.getchannel('A')
+    if name.startswith('Brows'):
+        a = Image.fromarray(np.maximum(np.asarray(a), np.asarray(a.filter(ImageFilter.MaxFilter(5))) * .9).astype('u1'))
+    inner = Image.merge('RGB', inner.split()[:3])
+    # Colour runs on past the strands, so their edges do not darken with distance.
+    solid = np.asarray(inner).astype(float)[np.asarray(a) > 128].mean(0)
+    paper = Image.new('RGB', inner.size, tuple(int(c) for c in solid))
+    paper.paste(inner, mask=a)
+    paper.putalpha(a)
+    blank = Image.new('RGBA', size, tuple(int(c) for c in solid) + (0,))
+    blank.paste(paper, (4, 4))
+    card.paste(blank, box[:2])
+    uv = np.stack([(p.uv[:, 0] - u0) / (u1 - u0), (p.uv[:, 1] - v0) / (v1 - v0)], 1)
+    px = np.stack([box[0] + 4 + uv[:, 0] * (size[0] - 8), box[1] + 4 + (1 - uv[:, 1]) * (size[1] - 8)], 1)
+    parts.append(Part(name, p.ref, p.w, p.off, np.stack([px[:, 0] / 1024, 1 - px[:, 1] / 1024], 1), p.tris, None, 'Head'))
+
+# ---- write ---------------------------------------------------------------------------
+joint_ids = [np.array(G['rig']['joints'][b[3]]) for b in G['BONES']]
+need = np.unique(np.concatenate([p.ref[p.w != 0] for p in parts] + joint_ids))
+place = np.zeros(NV, int)
+place[need] = np.arange(len(need))
+text = lambda s: struct.pack('<B', len(s)) + s.encode()
+shapes = {}
+for k, v in G['shapes'].items():
+    v = v[need] * DM * flip
+    ids = np.where(np.abs(v).max(1) > 6e-5)[0]
+    if len(ids):
+        shapes[k] = (ids, v[ids])
+out = [b'BMPEOP1\0', struct.pack('<HHHH', len(need), len(joint_ids), len(shapes), len(parts)), into(REST[need]).astype('<f4').tobytes()]
+for ids in joint_ids:
+    out += [struct.pack('<B', len(ids)), place[ids].astype('<u2').tobytes()]
+for k, (ids, v) in shapes.items():
+    step = np.abs(v).max() / 32767
+    out += [text(k), struct.pack('<fH', step, len(ids)), ids.astype('<u2').tobytes(), np.round(v / step).astype('<i2').tobytes()]
+for p in parts:
+    if hasattr(p, 'packed'):
+        bones, weights = p.packed
+    else:
+        bones = np.argsort(-p.bones, 1)[:, :4]
+        weights = np.take_along_axis(p.bones, bones, 1)
+        weights = np.round(weights / np.maximum(weights.sum(1, keepdims=True), 1e-9) * 255).astype(int)
+        weights[:, 0] += 255 - weights.sum(1)
+    n = len(p.uv)
+    assert n < 65536
+    ref = np.where(p.w != 0, place[p.ref], place[p.ref[:, :1]])
+    out += [text(p.name), struct.pack('<HI', n, p.tris.size), p.uv.astype('<f4').tobytes(), bones.astype('u1').tobytes(), weights.astype('u1').tobytes(),
+            p.tris[:, [0, 2, 1]].astype('<u2').tobytes(), ref.astype('<u2').tobytes(), p.w.astype('<f4').tobytes(), (p.off * DM * flip).astype('<f4').tobytes(), struct.pack('<B', len(p.extra))]
+    for k in p.extra:
+        v = p.extra[k]
+        step = max(np.abs(v).max(), 1e-6) / 32767
+        out += [struct.pack('<f', step), np.round(v / step).astype('<i2').tobytes()]
+    print(f'{p.name:14s}{n:6d} points{len(p.tris):6d} triangles')
+(RES / 'people.bytes').write_bytes(b''.join(out))
+print('people.bytes', round(sum(map(len, out)) / 1e6, 2), 'MB,', len(shapes), 'shapes,', len(need), 'body points')
+
+PIC = RES / 'Textures'
+card.save(PIC / 'people_hair.png')
+for tone in ('dark', 'light'):
+    for age in ('young', 'old'):
+        page = Image.new('RGB', (W, H), (170, 170, 170))
+        head = Image.open(TEX / f'head_{tone}_{age}.webp').convert('RGB').resize((X1 - X0, Y1 - Y0), Image.LANCZOS)
+        page.paste(head.transpose(Image.ROTATE_90), (0, 0))
+        page.paste(Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB').resize((SIDE, SIDE), Image.LANCZOS), (HEAD_W, 0))
+        page.save(PIC / f'people_{tone}_{age}.jpg', quality=90)
+for iris in ('brown', 'brownlight', 'blue', 'green', 'grey'):
+    Image.open(TEX / f'eye_{iris}.webp').convert('RGB').resize((256, 256), Image.LANCZOS).save(PIC / f'people_eye_{iris}.jpg', quality=92)

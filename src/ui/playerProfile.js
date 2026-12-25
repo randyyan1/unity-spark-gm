@@ -62,33 +62,153 @@
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
   }
 
-  function openPlayerModal(playerId) {
-    const { SQUAD_ROLES } = GM.data;
-    const { findPlayerById, getTeam, formatHeight, getState, personalityLabel } = GM.core;
-    const { button, tag, moodTag, table, card, statBand, meter, ovr, gem, empty } = GM.ui;
-    const p = findPlayerById(playerId);
-    if (!p) return;
-    const state = getState();
-    const team = p.teamId ? getTeam(p.teamId) : null;
+  // ---- the player's page ----------------------------------------------------
+
+  const TABS = [['overview', 'Overview'], ['ratings', 'Ratings and badges'], ['contract', 'Contract'], ['career', 'Career']];
+  // The tab stays put while you go from player to player.
+  let tab = 'overview';
+
+  /** Everyone in the same list, so the arrows go through the squad, the draft board or the free agents. */
+  function neighbours(state, p) {
+    if (p.league === 'DRAFT') return GM.draftClass.boardOrder(state);
+    const pool = state.players.includes(p) ? state.players : state.worldProPlayers || [];
+    return pool.filter(x => x.teamId === p.teamId && (x.league === p.league || !state.players.includes(p))).sort((a, b) => b.overall - a.overall);
+  }
+
+  function pager(state, p) {
+    const list = neighbours(state, p);
+    const at = list.indexOf(p);
+    if (list.length < 2 || at < 0) return '';
+    const arrow = (by, label, path) => {
+      const to = list[(at + by + list.length) % list.length];
+      return `<button onclick="GM.ui.openPlayerModal('${to.id}', true)" aria-label="${label}: ${to.name}" title="${to.name}"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="${path}"/></svg></button>`;
+    };
+    return `<div class="pager">${arrow(-1, 'Previous player', 'm10 3-5 5 5 5')}<span>${at + 1} of ${list.length}</span>${arrow(1, 'Next player', 'm6 3 5 5-5 5')}</div>`;
+  }
+
+  /** Everything the tabs need to know about how much of this player you may see. */
+  function viewOf(p) {
+    const state = GM.core.getState();
     const mine = p.teamId === state.userTeamId;
     const exact = isExact(p);
     const prospect = p.league === 'DRAFT';
-    const seen = mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40;
-    const rating = knownRating(p);
+    return {
+      p, state, mine, exact, prospect,
+      team: p.teamId ? GM.core.getTeam(p.teamId) : null,
+      seen: mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40,
+      onRoster: state.players.includes(p)
+    };
+  }
+
+  function overviewTab({ p, state, mine, exact, prospect, seen, onRoster }) {
+    const { card, statBand, meter, empty } = GM.ui;
     const s = GM.sim.perGame(p);
     const post = GM.sim.playoffAverages(p);
-    const onRoster = state.players.includes(p);
+    const today = exact ? p.overall : prospect ? GM.core.avg(GM.draftClass.read(state, p).ovr) : null;
+    return `
+      ${GM.ui.potentialCard(state, p, today)}
+      ${prospect ? GM.ui.draftFile(p) : statBand([
+        [s.gp ? s.pts.toFixed(1) : '0', 'Points'],
+        [s.gp ? s.reb.toFixed(1) : '0', 'Rebounds'],
+        [s.gp ? s.ast.toFixed(1) : '0', 'Assists'],
+        [s.gp ? s.min.toFixed(0) : '0', s.gp ? `Minutes, ${s.gp} games` : 'Minutes, no games yet'],
+        onRoster && p.teamId ? [`$${p.salary}M`, `${GM.core.plural(p.contractYears || 0, 'year')} left`] : [`$${GM.sim.marketSalary(p)}M`, 'Market value']
+      ])}
+      ${post.gp ? `<p class="note">In these playoffs: ${post.pts.toFixed(1)} points, ${post.reb.toFixed(1)} rebounds and ${post.ast.toFixed(1)} assists over ${GM.core.plural(post.gp, 'game')}.</p>` : ''}
+      <div class="split web-row">
+        ${card('Skills', seen ? GM.ui.skillWeb(p, exact) : empty('Not scouted yet.'))}
+        ${seen ? GM.ui.reportCard(state, p, exact) : card('Staff report', empty('Send a scout to learn about this player.'))}
+      </div>
+      ${mine ? statBand([['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => [l === 'Training' ? (v / 10).toFixed(1) : Math.round(v), l, '', meter(v)])) : ''}
+    `;
+  }
+
+  function ratingsTab({ p, mine, exact, seen }) {
+    const { card, empty } = GM.ui;
+    return `
+      ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Send a scout to learn about this player.'))}
+      <div class="split">
+        ${exact ? takeoverPanel(p) : ''}
+        ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
+      </div>`;
+  }
+
+  function contractTab({ p, mine, team, onRoster }) {
+    const { card, button } = GM.ui;
+    const market = GM.sim.marketSalary(p);
+    const held = onRoster && team;
+    const facts = [
+      ...(held ? [
+        ['Club', team.name],
+        ['Salary', `$${p.salary}M a year`],
+        ['Years left', p.contractYears || 0],
+        ['Option', p.option ? `${p.option[0].toUpperCase()}${p.option.slice(1)} option` : 'None'],
+        ['No-trade clause', p.noTrade ? 'Yes' : 'No']
+      ] : [['Club', 'None']]),
+      ['Market value', `$${market}M a year`],
+      ...(mine && p.squadRole ? [['Expected playing time', GM.data.SQUAD_ROLES[p.squadRole].label]] : [])
+    ];
+    return `
+      ${card('Contract', `
+        <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        <div class="tools">
+          ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'Talk about a new contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
+          ${!mine && held ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
+        </div>`)}
+      ${mine ? talkPanel(p) : ''}`;
+  }
+
+  function careerTab({ p, exact, prospect }) {
+    const { card, table, ovr, empty } = GM.ui;
+    return `
+      ${prospect ? '' : GM.ui.draftFile(p)}
+      ${card('Seasons', (p.history || []).length ? table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [GM.core.seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])) : empty('The first full season will show here.'))}
+      ${card('Honours', (p.honours || []).length ? `<p>${p.honours.slice(0, 8).join(', ')}</p>` : empty('None yet.'))}`;
+  }
+
+  const BODIES = { overview: overviewTab, ratings: ratingsTab, contract: contractTab, career: careerTab };
+
+  /** Prospects have no contract or past seasons, so those tabs stay away. */
+  const tabsFor = p => (p.league === 'DRAFT' ? TABS.slice(0, 2) : TABS);
+
+  function pageBody(p) {
+    const list = tabsFor(p);
+    const open = list.some(([id]) => id === tab) ? tab : 'overview';
+    return `${GM.ui.tabBar(open, list, id => `GM.ui.showPlayerTab('${p.id}', '${id}')`)}<div class="player-body">${BODIES[open](viewOf(p))}</div>`;
+  }
+
+  /** Changes the tab without touching the 3D model at the top. */
+  function showPlayerTab(playerId, id) {
+    tab = id;
+    const p = GM.core.findPlayerById(playerId);
+    const box = document.querySelector('#generic-modal .player-page');
+    if (!p || !box) return;
+    box.innerHTML = pageBody(p);
+    GM.ui.linkPlayers(box);
+  }
+
+  /** The player's page, as a pop-up from anywhere. `turn` swaps the player in place, for the arrows. */
+  function openPlayerModal(playerId, turn = false) {
+    const { SQUAD_ROLES } = GM.data;
+    const { findPlayerById, formatHeight, personalityLabel } = GM.core;
+    const { button, tag, moodTag, ovr, gem } = GM.ui;
+    const p = findPlayerById(playerId);
+    if (!p) return;
+    const view = viewOf(p);
+    const { state, mine, exact, prospect, seen, team, onRoster } = view;
+    const rating = knownRating(p);
     const [first, ...rest] = p.name.split(' ');
 
     GM.ui.showModal(`
       <header class="hero" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
-        <button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button>
-        <div class="hero-face">${GM.ui.portrait(p)}</div>
+        <div class="hero-top">${pager(state, p)}<button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button></div>
+        <div class="hero-face">${GM.figure.stage(p)}</div>
         <div class="hero-main">
           <h3><small>${first}</small>${rest.join(' ') || first}</h3>
           <p>${p.pos}, ${formatHeight(p.heightCm)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
+            ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
             ${mine ? moodTag(p) : ''}
             ${mine && p.squadRole ? tag(SQUAD_ROLES[p.squadRole].label) : ''}
             ${team && team.captainId === p.id ? tag('Captain', 'warn') : ''}
@@ -100,31 +220,18 @@
             ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'New contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
             ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
             ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
-            ${button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
+            ${mine && !state.shortlist.includes(p.id) ? '' : button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
+          ${GM.figure.controls(p)}
         </div>
-        <div class="hero-ovr">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span><span>${prospect ? 'Possible ceiling' : 'Potential'} <b>${exact ? p.pa : prospect ? GM.sim.scoutingViewLabel(p).split(' / PA ')[1] || '??' : '??'}</b></span></div>
+        <div class="hero-ovr">
+          <div class="now-hero">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span></div>
+          ${GM.ui.potentialHero(p)}
+        </div>
       </header>
-      ${prospect ? GM.ui.draftFile(p) : statBand([
-        [s.gp ? s.pts.toFixed(1) : '0', 'Points'],
-        [s.gp ? s.reb.toFixed(1) : '0', 'Rebounds'],
-        [s.gp ? s.ast.toFixed(1) : '0', 'Assists'],
-        [s.gp ? s.min.toFixed(0) : '0', s.gp ? `Minutes, ${s.gp} games` : 'Minutes, no games yet'],
-        [`$${p.salary}M`, `${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}${p.option ? `, ${p.option} option` : ''}${p.noTrade ? ', no-trade' : ''}`]
-      ])}
-      ${post.gp ? `<p class="note">In these playoffs: ${post.pts.toFixed(1)} points, ${post.reb.toFixed(1)} rebounds and ${post.ast.toFixed(1)} assists over ${GM.core.plural(post.gp, 'game')}.</p>` : ''}
-      ${mine ? statBand([['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => [l === 'Training' ? (v / 10).toFixed(1) : Math.round(v), l, '', meter(v)])) : ''}
-      ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Assign a scout to learn about this player.'))}
-      <div class="split">
-        ${exact ? takeoverPanel(p) : ''}
-        ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
-      </div>
-      ${prospect ? '' : GM.ui.draftFile(p)}
-      ${mine ? talkPanel(p) : ''}
-      ${(p.history || []).length ? card('Career', table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [GM.core.seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??']))) : ''}
-      ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
-    `);
+      <div class="player-page">${pageBody(p)}</div>
+    `, { key: `player:${p.id}`, label: p.name, draw: () => openPlayerModal(p.id), turn });
   }
 
   function openCompareModal(ids) {
@@ -142,12 +249,12 @@
         ['Position and age', ...players.map(p => `${p.pos}, ${Math.floor(p.age)}`)],
         ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}`)],
         line('Overall', players.map(p => Math.round(p.overall))),
-        line('Potential', players.map(p => p.pa)),
+        ['Potential', ...players.map(p => GM.ui.potential(p))],
         ...Object.entries(ATTRIBUTES).map(([key, d]) => line(d.label, attrs.map(a => a[key]))),
         ...Object.entries(INTANGIBLES).map(([key, d]) => line(d.label, players.map(p => GM.core.intangiblesFor(p)[key])))
       ])}
-    `);
+    `, { key: `compare:${ids.join()}`, label: 'the comparison', draw: () => openCompareModal(ids) });
   }
 
-  Object.assign(GM.ui, { knownRating, openPlayerModal, openCompareModal });
+  Object.assign(GM.ui, { knownRating, openPlayerModal, showPlayerTab, openCompareModal });
 })(window.GM = window.GM || {});

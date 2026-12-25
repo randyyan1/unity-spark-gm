@@ -1,0 +1,119 @@
+(function (GM) {
+  'use strict';
+
+  GM.match = GM.match || {};
+
+  /**
+   * Everything the Unity match engine needs to know about a game, as plain JSON.
+   * Field names match unity/Assets/Match/Engine/Spec.cs.
+   */
+
+  const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  /** A player's look for Unity: the same one the menus draw, with the shapes of his face and body as names and amounts. */
+  function lookFor(p, age) {
+    const l = GM.core.appearanceOf(p, age);
+    const shapes = [];
+    const amounts = [];
+    const add = (name, amount) => {
+      if (Math.abs(amount) < 0.004) return;
+      shapes.push(name);
+      amounts.push(Math.round(amount * 1000) / 1000);
+    };
+    Object.entries(l.build).forEach(([k, w]) => add(`build:${k}`, w));
+    Object.entries(l.ancestry).forEach(([k, w]) => {
+      add(`ancestry:${k}`, w);
+      add(`old:${k}`, w * l.old);
+      add(`child:${k}`, w * l.child);
+    });
+    [l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows } = l;
+    return {
+      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts,
+      beard: !['none', 'stubble'].includes(l.beard.style),
+      beardStyle: l.beard.style,
+      beardAmount: l.beard.amount
+    };
+  }
+
+  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
+  function coachLook(teamId, coach) {
+    const state = GM.core.getState();
+    if (teamId === state.userTeamId && state.manager?.look) {
+      const me = GM.core.coachPerson(state);
+      const { outfit } = GM.core.coachKit(me.look, teamId);
+      // What the present Unity build does not know it leaves alone: it dresses every coach in a suit of its own choice.
+      return { ...lookFor(me), outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, glasses: me.look.clothes.glasses };
+    }
+    const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
+    return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
+  }
+
+  function teamSpec(teamId) {
+    const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
+    const team = getTeam(teamId);
+    const squad = getTeamPlayers(teamId, 'NBA');
+    const { players: rotation, minutesById } = GM.sim.selectRotation(team);
+    const available = squad.filter(p => !p.injury);
+    const numbers = GM.match.jerseys(available);
+    const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
+    const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
+    const starters = [...rotation]
+      .sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall)
+      .slice(0, 5)
+      .sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos) || a.heightCm - b.heightCm)
+      .map(p => p.id);
+    return {
+      id: teamId,
+      name: team.name,
+      shortName: team.short,
+      primary,
+      secondary,
+      coach: team.staff?.headCoach?.rating || 78,
+      chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
+      tactics: {
+        offense: team.tactics.offense,
+        defense: team.tactics.defense,
+        pace: team.tactics.pace || 100,
+        threeVolume: plan.threeVolume,
+        defIntensity: plan.defIntensity,
+        crashBoards: plan.crashBoards
+      },
+      starters,
+      coachLook: coachLook(teamId, team.staff?.headCoach),
+      players: available.map(p => {
+        const takeover = takeoverOf(p);
+        return {
+          id: p.id,
+          name: p.name,
+          last: p.name.split(' ').slice(1).join(' ') || p.name,
+          number: numbers[p.id],
+          pos: p.pos,
+          archetype: p.archetype,
+          heightCm: p.heightCm || 200,
+          overall: p.overall,
+          energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
+          confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
+          targetMin: minutesById[p.id] || 0,
+          takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
+          ratings: { ...attributesFor(p), ...intangiblesFor(p) },
+          badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
+          look: lookFor(p)
+        };
+      })
+    };
+  }
+
+  function createSpec({ homeId, awayId, userTeamId, label = '', seed = null }) {
+    return {
+      seed: seed == null ? Math.floor(Math.random() * 0x7fffffff) : seed,
+      userSide: homeId === userTeamId ? 0 : awayId === userTeamId ? 1 : -1,
+      autoSubs: true,
+      label,
+      teams: [teamSpec(homeId), teamSpec(awayId)]
+    };
+  }
+
+  Object.assign(GM.match, { createSpec, lookFor });
+})(window.GM = window.GM || {});

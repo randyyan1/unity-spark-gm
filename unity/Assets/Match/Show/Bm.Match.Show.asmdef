@@ -1,0 +1,7 @@
+{
+  "name": "Bm.Match.Show",
+  "rootNamespace": "Bm.Match",
+  "references": ["Bm.Match.Engine", "Bm.Match.Motion"],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

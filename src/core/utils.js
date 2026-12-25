@@ -50,6 +50,20 @@
     return name;
   }
 
+  // Nicknames of more than one word, so "Trail Blazers" does not become "Blazers".
+  const LONG_NICKNAMES = ['Trail Blazers'];
+
+  /** The club without its city: "Celtics", "Trail Blazers". */
+  function nickname(team) {
+    return team.nickname || LONG_NICKNAMES.find(n => team.name.endsWith(n)) || team.name.split(' ').pop();
+  }
+
+  /** "1st", "2nd", "3rd", "11th". */
+  function ordinal(n) {
+    const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+    return `${n}${tail}`;
+  }
+
   /** "1 day", "3 days". */
   function plural(n, word) {
     return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -82,6 +96,8 @@
     avg,
     randNation,
     randName,
+    nickname,
+    ordinal,
     plural,
     seasonName,
     sampleHeightCm,

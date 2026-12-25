@@ -68,7 +68,7 @@
     const team = GM.core.getUserTeam();
     const bodies = { vision: visionTab, requests: requestsTab, facilities: facilitiesTab, commercial: commercialTab, profile: GM.tabs.gmProfile, jobs: GM.tabs.jobCenter };
     const tab = bodies[state.ui.clubTab] ? state.ui.clubTab : 'vision';
-    const tabBar = GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets'], ['profile', 'GM Profile'], ['jobs', 'Job Center']]);
+    const tabBar = GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets'], ['profile', 'Your Coach'], ['jobs', 'Job Center']]);
     return GM.ui.page('Club & Career', '', tabBar, bodies[tab](state, team));
   };
 })(window.GM = window.GM || {});

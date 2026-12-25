@@ -25,6 +25,24 @@
   }
 
   const OWNER_LEAN = { win_now: 1, rebuild: -1 };
+  // Wins a club gains for every point its best eight are better than the league's average.
+  const WINS_PER_POINT = 3.6;
+  const OWNER_WINS = { win_now: 3, rebuild: -3 };
+
+  function squadStrength(state, team) {
+    return GM.core.avg(state.players.filter(p => p.teamId === team.id && p.league === 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8));
+  }
+
+  /** What a squad this good usually wins over 82 games. */
+  function expectedWins(state, team) {
+    const mean = GM.core.avg(state.teams.map(t => squadStrength(state, t)));
+    return Math.round(GM.core.clamp(41 + (squadStrength(state, team) - mean) * WINS_PER_POINT, 16, 62));
+  }
+
+  /** What an owner asks for: a little more than the squad should manage if they want to win now, less if they are building. */
+  function winsTarget(state, team) {
+    return GM.core.clamp(expectedWins(state, team) + (OWNER_WINS[team.ownerType] || 0), 18, 58);
+  }
 
   /** Clubs decide each summer, and again as results come in, whether to chase a title or build for later. */
   function refreshWindows(state) {
@@ -32,9 +50,8 @@
     if (state.windowMark === mark) return;
     state.windowMark = mark;
     const strength = team => {
-      const best = state.players.filter(p => p.teamId === team.id && p.league === 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8);
       const games = team.w + team.l;
-      return GM.core.avg(best) + (OWNER_LEAN[team.ownerType] || 0) + (games >= 15 ? (team.w / games - 0.5) * 8 : 0);
+      return squadStrength(state, team) + (OWNER_LEAN[team.ownerType] || 0) + (games >= 15 ? (team.w / games - 0.5) * 8 : 0);
     };
     const rows = state.teams.map(team => ({ team, value: strength(team) }));
     const mean = GM.core.avg(rows.map(r => r.value));
@@ -44,11 +61,9 @@
   }
 
   function buildVision(team, state) {
-    const plans = {
-      win_now: [48, 52, 55],
-      balanced: [41, 45, 48],
-      rebuild: [32, 38, 44]
-    }[team.ownerType] || [41, 45, 48];
+    const first = winsTarget(state, team);
+    const steps = { win_now: [0, 3, 5], balanced: [0, 4, 7], rebuild: [0, 6, 12] }[team.ownerType] || [0, 4, 7];
+    const plans = steps.map(step => Math.max(first, Math.min(58, first + step)));
     const culture = {
       win_now: [['stars', 'Keep a star rated 88 or better', 'Required'], ['fans', 'Keep supporters above 60%', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Desired']],
       balanced: [['youth', 'Give players under 23 real minutes', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Required'], ['harmony', 'Keep a united dressing room', 'Preferred']],
@@ -151,7 +166,7 @@
         annual: Number((base * (risky ? 0.75 : 1)).toFixed(1)),
         years: risky ? 1 : 2 + Math.floor(Math.random() * 2),
         bonus: risky ? Number((base * 0.7).toFixed(1)) : 0,
-        bonusWins: risky ? 46 : 0
+        bonusWins: risky ? Math.min(58, winsTarget(state, team) + 4) : 0
       };
     }));
   }
@@ -322,6 +337,8 @@
 
   Object.assign(GM.sim, {
     ensureClub,
+    expectedWins,
+    winsTarget,
     buildVision,
     buildSponsorOffers,
     cultureMet,

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Match</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04050a; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<script src="Build/web.loader.js"></script>
+<script>
+  // The coach's screen is the page around this one. It sends { bm: 'Load' | 'Do' | 'Unload', text } and gets { bm: text } back.
+  const canvas = document.getElementById('unity-canvas');
+  const post = text => parent.postMessage({ bm: text }, '*');
+  const waiting = [];
+  let unity = null;
+  let ready = false;
+  const send = (method, text) => unity.SendMessage('Match', method, text);
+  const flush = () => { if (unity && ready) waiting.splice(0).forEach(m => send(m.bm, m.text)); };
+  window.bmReceive = text => {
+    if (text === '{"type":"ready"}') { ready = true; flush(); }
+    if (text.startsWith('{"type":"sharpness"')) { unity.Module.devicePixelRatio = Math.min(window.devicePixelRatio || 1, JSON.parse(text).ratio); return; }
+    post(text);
+  };
+  window.addEventListener('message', e => {
+    if (e.source !== parent || !e.data || !['Load', 'Do', 'Unload'].includes(e.data.bm)) return;
+    waiting.push(e.data);
+    flush();
+  });
+  canvas.addEventListener('click', e => {
+    if (unity && ready) send('Click', `${e.clientX / innerWidth},${1 - e.clientY / innerHeight}`);
+  });
+  canvas.addEventListener('webglcontextlost', () => post(JSON.stringify({ type: 'failed', message: 'The graphics card stopped drawing.' })));
+  // Shortcuts belong to the coach's screen even when the picture was clicked last.
+  window.addEventListener('keydown', e => parent.postMessage({ bmKey: { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey } }, '*'));
+  // Without a graphics card, unfinished frames pile up and hold the whole page. Asking for one pixel makes the card finish first.
+  // Only the first frames and slow ones are asked, so a fast machine never waits.
+  let drawn = 0, last = 0;
+  const pixel = new Uint8Array(4);
+  const finish = now => {
+    requestAnimationFrame(finish);
+    if (!unity) return;
+    const slow = now - last > 200;
+    last = now;
+    if (drawn++ >= 10 && !slow) return;
+    const gl = canvas.getContext('webgl2');
+    if (!gl || gl.isContextLost()) return;
+    const frame = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+  };
+  requestAnimationFrame(finish);
+  createUnityInstance(canvas, {
+    dataUrl: 'Build/web.data',
+    frameworkUrl: 'Build/web.framework.js',
+    codeUrl: 'Build/web.wasm',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: 'Bm', productName: 'Match', productVersion: '1',
+    matchWebGLToCanvasSize: true,
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
+  }, p => post(JSON.stringify({ type: 'loading', progress: p })))
+    .then(u => { unity = u; flush(); })
+    .catch(e => post(JSON.stringify({ type: 'failed', message: String(e) })));
+</script>
+</body>
+</html>

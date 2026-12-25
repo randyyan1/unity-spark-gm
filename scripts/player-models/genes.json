@@ -1,0 +1,70 @@
+{
+  "note": "Every way a face or body can differ. A gene runs from -1 to 1; each side is a mix of MakeHuman targets. Used by build_players.py (menus) and unity/Tools/build_bodies.py (match).",
+  "builds": {
+    "slight": { "averagemuscle-averageweight": 0.3, "averagemuscle-minweight": 0.35, "minmuscle-minweight": 0.1, "maxmuscle-minweight": 0.25 },
+    "guard": { "averagemuscle-averageweight": 0.3, "maxmuscle-averageweight": 0.3, "maxmuscle-minweight": 0.4 },
+    "wing": { "averagemuscle-averageweight": 0.1, "maxmuscle-averageweight": 0.7, "maxmuscle-minweight": 0.2 },
+    "big": { "maxmuscle-averageweight": 0.72, "maxmuscle-maxweight": 0.28 },
+    "heavy": { "averagemuscle-maxweight": 0.15, "maxmuscle-averageweight": 0.45, "maxmuscle-maxweight": 0.4 }
+  },
+  "shared": {
+    "macrodetails/height/male-young-maxmuscle-averageweight-maxheight": 0.55,
+    "macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions": 0.6
+  },
+  "face": {
+    "round": { "plus": { "head/head-round": 0.7 }, "minus": { "head/head-rectangular": 0.6 } },
+    "square": { "plus": { "head/head-square": 0.65 }, "minus": { "head/head-oval": 0.75 } },
+    "taper": { "plus": { "head/head-invertedtriangular": 0.6 }, "minus": { "head/head-triangular": 0.45 } },
+    "diamond": { "plus": { "head/head-diamond": 0.55 } },
+    "headWidth": { "plus": { "head/head-scale-horiz-incr": 0.35 }, "minus": { "head/head-scale-horiz-decr": 0.35 } },
+    "headHeight": { "plus": { "head/head-scale-vert-incr": 0.4 }, "minus": { "head/head-scale-vert-decr": 0.35 } },
+    "headDepth": { "plus": { "head/head-back-scale-depth-incr": 0.5 }, "minus": { "head/head-back-scale-depth-decr": 0.4 } },
+    "fat": { "plus": { "head/head-fat-incr": 0.6 }, "minus": { "head/head-fat-decr": 0.6 } },
+    "foreheadHeight": { "plus": { "forehead/forehead-scale-vert-incr": 0.6 }, "minus": { "forehead/forehead-scale-vert-decr": 0.6 } },
+    "foreheadSlope": { "plus": { "forehead/forehead-nubian-incr": 0.6 }, "minus": { "forehead/forehead-trans-backward": 0.5 } },
+    "temples": { "plus": { "forehead/forehead-temple-incr": 0.6 }, "minus": { "forehead/forehead-temple-decr": 0.6 } },
+    "browHeight": { "plus": { "eyebrows/eyebrows-trans-up": 0.7 }, "minus": { "eyebrows/eyebrows-trans-down": 0.7 } },
+    "browRidge": { "plus": { "eyebrows/eyebrows-trans-forward": 0.8 }, "minus": { "eyebrows/eyebrows-trans-backward": 0.6 } },
+    "browAngle": { "plus": { "eyebrows/eyebrows-angle-up": 0.6 }, "minus": { "eyebrows/eyebrows-angle-down": 0.6 } },
+    "eyeSize": { "plus": { "eyes/*-eye-scale-incr": 0.4 }, "minus": { "eyes/*-eye-scale-decr": 0.4 } },
+    "eyeSpacing": { "plus": { "eyes/*-eye-trans-out": 0.45 }, "minus": { "eyes/*-eye-trans-in": 0.45 } },
+    "eyeOpen": { "plus": { "eyes/*-eye-height2-incr": 0.5, "eyes/*-eye-height1-incr": 0.3 }, "minus": { "eyes/*-eye-height2-decr": 0.6, "eyes/*-eye-height3-decr": 0.4 } },
+    "eyeTilt": { "plus": { "eyes/*-eye-corner2-up": 0.6 }, "minus": { "eyes/*-eye-corner2-down": 0.6 } },
+    "eyeFold": { "plus": { "eyes/*-eye-eyefold-down": 0.7 }, "minus": { "eyes/*-eye-eyefold-up": 0.6 } },
+    "eyeDepth": { "plus": { "eyes/*-eye-push1-in": 0.4, "eyes/*-eye-push2-in": 0.4 }, "minus": { "eyes/*-eye-push1-out": 0.35, "eyes/*-eye-push2-out": 0.35 } },
+    "noseWidth": { "plus": { "nose/nose-scale-horiz-incr": 0.5, "nose/nose-nostrils-width-incr": 0.35 }, "minus": { "nose/nose-scale-horiz-decr": 0.45, "nose/nose-nostrils-width-decr": 0.3 } },
+    "noseLength": { "plus": { "nose/nose-scale-vert-incr": 0.5 }, "minus": { "nose/nose-scale-vert-decr": 0.5 } },
+    "noseDepth": { "plus": { "nose/nose-scale-depth-incr": 0.5 }, "minus": { "nose/nose-scale-depth-decr": 0.5 } },
+    "noseBridge": { "plus": { "nose/nose-width1-incr": 0.6, "nose/nose-width2-incr": 0.5 }, "minus": { "nose/nose-width1-decr": 0.6, "nose/nose-width2-decr": 0.5 } },
+    "noseCurve": { "plus": { "nose/nose-hump-incr": 0.5, "nose/nose-curve-convex": 0.4 }, "minus": { "nose/nose-curve-concave": 0.6 } },
+    "noseTip": { "plus": { "nose/nose-point-up": 0.6 }, "minus": { "nose/nose-point-down": 0.5 } },
+    "noseBulb": { "plus": { "nose/nose-point-width-incr": 0.7, "nose/nose-volume-incr": 0.4 }, "minus": { "nose/nose-point-width-decr": 0.6 } },
+    "nostrils": { "plus": { "nose/nose-flaring-incr": 0.7 }, "minus": { "nose/nose-flaring-decr": 0.6 } },
+    "mouthWidth": { "plus": { "mouth/mouth-scale-horiz-incr": 0.45 }, "minus": { "mouth/mouth-scale-horiz-decr": 0.45 } },
+    "mouthHeight": { "plus": { "mouth/mouth-trans-up": 0.4 }, "minus": { "mouth/mouth-trans-down": 0.4 } },
+    "lipUpper": { "plus": { "mouth/mouth-upperlip-volume-incr": 0.6, "mouth/mouth-upperlip-height-incr": 0.4 }, "minus": { "mouth/mouth-upperlip-volume-decr": 0.5, "mouth/mouth-upperlip-height-decr": 0.4 } },
+    "lipLower": { "plus": { "mouth/mouth-lowerlip-volume-incr": 0.6, "mouth/mouth-lowerlip-height-incr": 0.4 }, "minus": { "mouth/mouth-lowerlip-volume-decr": 0.5, "mouth/mouth-lowerlip-height-decr": 0.4 } },
+    "mouthCorners": { "plus": { "mouth/mouth-angles-up": 0.5 }, "minus": { "mouth/mouth-angles-down": 0.45 } },
+    "jawWidth": { "plus": { "chin/chin-bones-incr": 0.6, "chin/chin-width-incr": 0.4 }, "minus": { "chin/chin-bones-decr": 0.5, "chin/chin-width-decr": 0.4 } },
+    "chinHeight": { "plus": { "chin/chin-height-incr": 0.5 }, "minus": { "chin/chin-height-decr": 0.5 } },
+    "chinForward": { "plus": { "chin/chin-prominent-incr": 0.5, "chin/chin-prognathism-incr": 0.25 }, "minus": { "chin/chin-prominent-decr": 0.4, "chin/chin-prognathism-decr": 0.25 } },
+    "chinCleft": { "plus": { "chin/chin-cleft-incr": 0.8 } },
+    "cheekBones": { "plus": { "cheek/*-cheek-bones-incr": 0.6 }, "minus": { "cheek/*-cheek-bones-decr": 0.5 } },
+    "cheeks": { "plus": { "cheek/*-cheek-volume-incr": 0.5 }, "minus": { "cheek/*-cheek-volume-decr": 0.6, "cheek/*-cheek-inner-decr": 0.4 } },
+    "earSize": { "plus": { "ears/*-ear-scale-incr": 0.5 }, "minus": { "ears/*-ear-scale-decr": 0.5 } },
+    "earOut": { "plus": { "ears/*-ear-wing-incr": 0.6 }, "minus": { "ears/*-ear-wing-decr": 0.5 } },
+    "neckWidth": { "plus": { "neck/neck-scale-horiz-incr": 0.45, "neck/neck-scale-depth-incr": 0.35 }, "minus": { "neck/neck-scale-horiz-decr": 0.4, "neck/neck-scale-depth-decr": 0.35 } },
+    "crookedNose": { "plus": { "asym/asym-nose-1-l": 0.7 }, "minus": { "asym/asym-nose-1-r": 0.7 } },
+    "crookedJaw": { "plus": { "asym/asym-jaw-1-l": 0.6 }, "minus": { "asym/asym-jaw-1-r": 0.6 } },
+    "crookedBrow": { "plus": { "asym/asym-brown-1-l": 0.7 }, "minus": { "asym/asym-brown-1-r": 0.7 } }
+  },
+  "aged": {
+    "bags": { "plus": { "eyes/*-eye-bag-incr": 0.8, "eyes/*-eye-bag-height-incr": 0.35, "eyes/*-eye-eyefold-down": 0.6 } },
+    "jowls": { "plus": { "neck/neck-double-incr": 0.35, "cheek/*-cheek-trans-down": 0.9, "chin/chin-jaw-drop-incr": 0.35 } },
+    "hollow": { "plus": { "cheek/*-cheek-volume-decr": 0.75, "cheek/*-cheek-inner-decr": 0.5, "head/head-age-incr": 0.5 } }
+  },
+  "mood": {
+    "smile": { "plus": { "expression/units/african/mouth-corner-puller": 0.55, "expression/units/african/eye-left-slit": 0.25, "expression/units/african/eye-right-slit": 0.25 } },
+    "focus": { "plus": { "expression/units/african/eyebrows-left-down": 0.55, "expression/units/african/eyebrows-right-down": 0.55, "expression/units/african/mouth-compression": 0.3 } }
+  }
+}

@@ -28,10 +28,10 @@ function toStage(GM, state, stage) {
 const mine = (GM, state, league) => GM.core.getTeamPlayers(state.userTeamId, league);
 const ids = list => list.map(p => p.id);
 
-test('a class has 40 ranked prospects, and only their scouted range is shown', () => {
+test('a class has 84 ranked prospects, and only their scouted range is shown', () => {
   const { GM, state } = start();
-  assert.equal(state.draftClass.length, 40);
-  assert.deepEqual(state.draftClass.map(p => p.draft.rank).join(), Array.from({ length: 40 }, (_, i) => i + 1).join());
+  assert.equal(state.draftClass.length, 84);
+  assert.deepEqual(state.draftClass.map(p => p.draft.rank).join(), Array.from({ length: 84 }, (_, i) => i + 1).join());
   state.draftClass.forEach(p => {
     const seen = GM.draftClass.read(state, p);
     assert.equal(seen.verdict, null, 'nobody can judge a prospect before scouting');
@@ -40,9 +40,9 @@ test('a class has 40 ranked prospects, and only their scouted range is shown', (
   });
   const p = state.draftClass[20];
   p.scoutKnowledge = 100;
-  const { ceiling: [low, high] } = GM.draftClass.read(state, p);
-  assert(high > low, 'even a fully scouted ceiling stays a range');
-  assert(GM.sim.scoutingViewLabel(p).endsWith(`PA ${low}-${high}`));
+  const { ceiling } = GM.draftClass.read(state, p);
+  assert.deepEqual([...ceiling], [p.arc.ceiling, p.arc.ceiling], 'a full report shows the real potential');
+  assert(GM.sim.scoutingViewLabel(p).endsWith(`PA ${p.arc.ceiling}`));
 });
 
 test('scouting finds hidden gems the media missed', () => {
@@ -52,7 +52,8 @@ test('scouting finds hidden gems the media missed', () => {
   for (let i = 0; i < 40; i++) {
     state.year += 1; // each year has its own class strength
     state.draftClass = GM.draftClass.buildClass(state);
-    state.draftClass.filter(p => p.draft.rank > 16).forEach(p => {
+    // Below this a gem is more often a useful bench player than a starter.
+    state.draftClass.filter(p => p.draft.rank > 14 && p.draft.rank <= 56).forEach(p => {
       p.scoutKnowledge = 100;
       if (GM.draftClass.read(state, p).verdict !== 'gem') return;
       gems += 1;
@@ -65,13 +66,17 @@ test('scouting finds hidden gems the media missed', () => {
 
 test('the lottery only moves lottery clubs, and every pick has one owner', () => {
   const { GM, state } = start();
-  state.teams.forEach((t, i) => { t.w = 10 + i * 5; t.l = 72 - i * 5; });
+  const table = [...state.teams].sort((a, b) => a.id.localeCompare(b.id));
+  table.forEach((t, i) => { t.w = 10 + i * 2; t.l = 72 - i * 2; });
+  const inLottery = Object.keys(GM.sim.lotteryOdds(state));
   toStage(GM, state, 'combine');
-  assert.equal(state.draft.order.length, 24);
-  const worst = state.teams.slice(0, 4).map(t => t.id);
-  assert(worst.includes(state.draft.order[0].from) && worst.includes(state.draft.order[1].from));
-  assert.deepEqual([...state.draft.order.slice(4, 8).map(o => o.from)], [...state.teams.slice(4).map(t => t.id)]);
-  assert.equal(new Set(state.draft.order.map(o => o.pickId)).size, 24);
+  const from = [...state.draft.order.map(o => o.from)];
+  assert.equal(from.length, 60);
+  assert.equal(inLottery.length, 16);
+  assert.deepEqual(from.slice(0, 16).sort(), [...inLottery].sort());
+  assert.deepEqual(from.slice(16, 30), table.map(t => t.id).filter(id => !inLottery.includes(id)));
+  assert.deepEqual(from.slice(30), table.map(t => t.id), 'round two follows the table');
+  assert.equal(new Set(state.draft.order.map(o => o.pickId)).size, 60);
 });
 
 test('a full draft by hand gives every pick a player and nobody twice', () => {
@@ -86,14 +91,14 @@ test('a full draft by hand gives every pick a player and nobody twice', () => {
     assert(GM.sim.makeUserPick(GM.sim.availableProspects(state)[0].id).ok);
     picks += 1;
   }
-  assert.equal(picks, 3);
-  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 24);
+  assert.equal(picks, 2);
+  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 60);
   GM.sim.finishDraft(state);
   assert.equal(state.draft.stage, 'done');
   assert.equal(new Set(ids(state.players)).size, state.players.length);
-  assert.equal(state.players.filter(p => !before.has(p.id)).length, 40);
-  assert.equal(state.draftHistory[0].picks.length, 24);
-  assert.equal(state.draftHistory[0].undrafted.length, 16);
+  assert.equal(state.players.filter(p => !before.has(p.id)).length, 84);
+  assert.equal(state.draftHistory[0].picks.length, 60);
+  assert.equal(state.draftHistory[0].undrafted.length, 24);
 });
 
 test('skipping the draft still finishes it, and rookies keep their first contract year', () => {
@@ -102,11 +107,11 @@ test('skipping the draft still finishes it, and rookies keep their first contrac
   const year = state.year;
   GM.sim.startNewSeason();
   const rookies = state.players.filter(p => p.draft?.year === year && p.draft.no && p.teamId);
-  assert(rookies.length >= 20, `${rookies.length} drafted players still have a club`);
-  rookies.filter(p => p.draft.no <= 8).forEach(p => assert.equal(p.contractYears, 4));
+  assert(rookies.length >= 50, `${rookies.length} drafted players still have a club`);
+  rookies.filter(p => p.draft.no <= 30).forEach(p => assert.equal(p.contractYears, 4));
   rookies.forEach(p => assert.equal(p.rookieSeason, state.season));
   assert.equal(state.draft.stage, 'season');
-  assert.equal(state.draftClass.length, 40);
+  assert.equal(state.draftClass.length, 84);
 });
 
 test('staff follow your board and never pick someone you ruled out', () => {
@@ -128,7 +133,7 @@ test('a prospect can agree to go undrafted and sign with you', () => {
     const { GM, state } = start();
     toStage(GM, state, 'combine');
     assert.equal(GM.sim.askToGoUndrafted(state.draftClass[0].id).ok, false, 'a top prospect will not risk it');
-    const p = state.draftClass.find(x => x.draft.rank >= 20 && GM.sim.interestIn(state, x).yes);
+    const p = state.draftClass.find(x => x.draft.rank >= GM.data.DRAFT.LATE_RANK && GM.sim.interestIn(state, x).yes);
     if (!p) continue;
     agreed += 1;
     assert(GM.sim.askToGoUndrafted(p.id).ok);
@@ -163,10 +168,10 @@ test('picks can be traded on the trade desk and on the Draft screen', () => {
   const { GM, state } = start();
   const mineFirst = GM.sim.picksOwnedBy(state, state.userTeamId);
   const other = state.teams.find(t => t.id !== state.userTeamId);
-  const theirs = GM.sim.picksOwnedBy(state, other.id).find(p => p.round === 3);
+  const theirs = GM.sim.picksOwnedBy(state, other.id).find(p => p.round === 2);
   const verdict = GM.sim.evaluateTrade(other.id, [mineFirst.find(p => p.round === 1).id], [theirs.id]);
-  assert(verdict.ok, 'a first for a third is always fine by them');
-  assert.equal(GM.sim.evaluateTrade(other.id, [mineFirst.find(p => p.round === 3).id], [GM.sim.picksOwnedBy(state, other.id)[0].id]).ok, false);
+  assert(verdict.ok, 'a first for a second is always fine by them');
+  assert.equal(GM.sim.evaluateTrade(other.id, [mineFirst.find(p => p.round === 2).id], [GM.sim.picksOwnedBy(state, other.id)[0].id]).ok, false);
 
   const target = state.draftPicks.find(p => p.owner !== state.userTeamId && GM.sim.quoteFor(state, p.id));
   const cost = GM.sim.quoteFor(state, target.id);
@@ -215,10 +220,10 @@ test('an old save with twelve plain prospects gets a full class and keeps their 
   state.draftClass = old;
   ['draft', 'draftPicks', 'draftHistory'].forEach(key => delete state[key]);
   GM.sim.ensureDraft(state);
-  assert.equal(state.draftClass.length, 40);
+  assert.equal(state.draftClass.length, 84);
   old.forEach(p => assert(state.draftClass.includes(p)));
   assert(state.draftClass.every(p => p.arc && p.draft));
-  assert.equal(state.draftPicks.length, 8 * 3 * 4);
+  assert.equal(state.draftPicks.length, 30 * 2 * 4);
 });
 
 test('eight seasons keep the league balanced, and late picks reach the starting five', () => {
@@ -232,13 +237,13 @@ test('eight seasons keep the league balanced, and late picks reach the starting 
   for (let i = 0; i < 8; i++) {
     toOffseason(GM, state);
     GM.sim.startNewSeason();
-    topFive().fives.filter(p => p.draft?.year >= 2026 && (!p.draft.no || p.draft.no > 8)).forEach(p => late.add(p.id));
+    topFive().fives.filter(p => p.draft?.year >= 2026 && (!p.draft.no || p.draft.no > 30)).forEach(p => late.add(p.id));
   }
   assert(Math.abs(topFive().avg - first) < 5, `starters went from ${first} to ${topFive().avg}`);
-  assert(late.size >= 3, `${late.size} players taken after the first round started somewhere`);
+  assert(late.size >= 10, `${late.size} players taken after the first round started somewhere`);
   const unsigned = Math.max(...state.players.filter(p => !p.teamId && p.leftTeamId !== state.userTeamId).map(p => p.overall));
   assert(unsigned < 93, `a player rated ${unsigned} has no club`);
-  assert(state.players.length < 260, `${state.players.length} players in the league`);
+  assert(state.players.length < 640, `${state.players.length} players in the league`);
   assert(JSON.stringify(state).length < 2_000_000);
 });
 
@@ -260,7 +265,7 @@ test('you can shop your own pick on draft night, and the club that takes it is o
   assert.match(state.draft.log[0].text, /^Trade: you send/);
   assert.equal(GM.sim.shopPick(state, slot.pickId).length, 0, 'you cannot shop a pick you no longer own');
   GM.sim.runDraft(state, 'all');
-  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 24);
+  assert.equal(new Set(state.draft.order.map(o => o.playerId)).size, 60);
 });
 
 test('the main button never skips one of your picks', () => {

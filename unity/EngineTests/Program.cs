@@ -1,0 +1,67 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Bm.Match;
+
+// Usage: dotnet run -c Release -- <spec.json> [games]          averages over many games
+//        dotnet run -c Release -- <spec.json> check [games]    ratings, archetypes and orders all have to matter
+// The spec comes from the game itself (see scripts/export-match-specs.js), so the balance is checked on real rosters.
+static class Program
+{
+    static MatchSpec[] Load(string path) => JsonSerializer.Deserialize<MatchSpec[]>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true });
+
+    static MatchSpec Copy(MatchSpec spec) => JsonSerializer.Deserialize<MatchSpec>(JsonSerializer.Serialize(spec, new JsonSerializerOptions { IncludeFields = true }), new JsonSerializerOptions { IncludeFields = true });
+
+    static int Main(string[] args)
+    {
+        if (args.Length > 1 && args[1] == "check")
+        {
+            var pool = Load(args[0]);
+            return Checks.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 100);
+        }
+        int games = args.Length > 1 ? int.Parse(args[1]) : 60;
+        int count = Load(args[0]).Length;
+        var watch = Stopwatch.StartNew();
+        var sims = new MatchSim[games];
+        Parallel.For(0, games, () => Load(args[0]), (i, _, specs) =>
+        {
+            var spec = specs[i % count];
+            // Specs hold live tactics, so each game gets its own copy.
+            spec = Copy(spec);
+            spec.seed = i + 1;
+            var sim = new MatchSim(spec) { AutoCoach = true };
+            sim.SimToEnd();
+            sims[i] = sim;
+            return specs;
+        }, _ => { });
+        double Avg(Func<BoxLine, double> f) => sims.Sum(s => s.Sides.Sum(t => t.Roster.Sum(a => f(a.Box)))) / (games * 2.0);
+        double fga = Avg(b => b.fga), tpa = Avg(b => b.tpa);
+        Console.WriteLine($"{games} games in {watch.Elapsed.TotalSeconds:0.0}s, finished {sims.Count(s => s.Phase == Phase.Over)}");
+        Console.WriteLine($"PTS {Avg(b => b.pts):0.0}  FG {Avg(b => b.fgm):0.0}/{fga:0.0} {Avg(b => b.fgm) / fga:P1}  3P {Avg(b => b.tpm):0.0}/{tpa:0.0} {Avg(b => b.tpm) / tpa:P1}  FT {Avg(b => b.ftm):0.0}/{Avg(b => b.fta):0.0} {Avg(b => b.ftm) / Avg(b => b.fta):P1}");
+        Console.WriteLine($"OREB {Avg(b => b.oreb):0.0}  DREB {Avg(b => b.dreb):0.0}  AST {Avg(b => b.ast):0.0}  STL {Avg(b => b.stl):0.0}  BLK {Avg(b => b.blk):0.0}  TO {Avg(b => b.to):0.0}  PF {Avg(b => b.pf):0.0}  trips {sims.Average(s => s.Trip) / 2:0.0}  OT {sims.Count(s => s.Q > 4) * 100.0 / games:0}%");
+        foreach (var z in new[] { "rim", "mid", "three" })
+        {
+            var l = sims.SelectMany(s => s.Shots).Where(s => s.zone == z).ToList();
+            Console.WriteLine($"  {z,-6}{l.Count / (games * 2.0),6:0.0} a game, {l.Count(s => s.made) * 100.0 / Math.Max(1, l.Count):0.0}%");
+        }
+        Console.WriteLine($"timeouts a side {sims.Sum(s => s.Events.Count(e => e.type == "timeout")) / (games * 2.0):0.0}, most threes taken by a side {sims.Max(s => s.Sides.Max(t => t.Roster.Sum(a => a.Box.tpa)))}");
+        Console.WriteLine($"margin {sims.Average(s => Math.Abs(s.Margin(0))):0.0}, highest scorer avg {sims.Average(s => s.Sides.Max(t => t.Roster.Max(a => a.Box.pts))):0}, home wins {sims.Count(s => s.Margin(0) > 0) * 100.0 / games:0}%, better team wins {sims.Count(s => s.Margin(0) * (Strength(s, 0) - Strength(s, 1)) > 0) * 100.0 / games:0}%, wall seconds/game {sims.Average(s => s.Time) / 60:0} min");
+        var words = new[] { "picks off", "strips", "throws it away", "loses the handle", "charge", "Shot-clock" };
+        Console.WriteLine("turnovers: " + string.Join(", ", words.Select(w => $"{w} {sims.Sum(s => s.Events.Count(e => e.type == "turnover" && e.text.Contains(w))) / (games * 2.0):0.0}")));
+        double Gap(MatchSim s) => (Strength(s, 0) - Strength(s, 1)) / 240;
+        Console.WriteLine($"margin per point of team rating {sims.Sum(s => Gap(s) * s.Margin(0)) / sims.Sum(s => Gap(s) * Gap(s)):0.00}, typical rating gap {sims.Average(s => Math.Abs(Gap(s))):0.0}");
+        Console.WriteLine("per 36 by archetype: PTS, 3PA, rim FGA share, AST, REB, STL, BLK, TO");
+        foreach (var g in sims.SelectMany(s => s.Sides.SelectMany(t => t.Roster.Select(a => (s, a)))).Where(x => x.a.Box.min > 8).GroupBy(x => x.a.Archetype))
+        {
+            double min = g.Sum(x => x.a.Box.min) / 36;
+            double rim = g.Sum(x => x.s.Shots.Count(h => h.playerId == x.a.Spec.id && h.zone == "rim"));
+            Console.WriteLine($"  {g.Key,-15}{g.Sum(x => x.a.Box.pts) / min,6:0.0}{g.Sum(x => x.a.Box.tpa) / min,6:0.0}{rim / Math.Max(1, g.Sum(x => x.a.Box.fga)),6:P0}{g.Sum(x => x.a.Box.ast) / min,6:0.0}{g.Sum(x => x.a.Box.oreb + x.a.Box.dreb) / min,6:0.0}{g.Sum(x => x.a.Box.stl) / min,6:0.0}{g.Sum(x => x.a.Box.blk) / min,6:0.0}{g.Sum(x => x.a.Box.to) / min,6:0.0}");
+        }
+        return sims.All(s => s.Phase == Phase.Over) ? 0 : 1;
+    }
+
+    static double Strength(MatchSim s, int i) => s.Sides[i].Roster.Sum(a => a.Spec.overall * a.Spec.targetMin);
+}
