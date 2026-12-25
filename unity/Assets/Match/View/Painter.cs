@@ -181,7 +181,7 @@ namespace Bm.Match.View
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
-                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : "shoes"));
+                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : o.Who != null ? "people_shoe" : "shoes"));
                 if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
                 if (o.Who == null) continue;
                 b.SetTexture(oldTex, Picture(o.OldTex));

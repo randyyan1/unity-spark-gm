@@ -88,7 +88,9 @@ namespace Bm.Match
             Colours(team, home, out o.Kit, out o.Trim, out var print, out var edge);
             int luck = p.number * 7 + (p.last ?? "").Length;
             o.Bands = luck % 5 == 0 ? 3 : luck % 5 == 1 ? 1 : luck % 5 == 2 ? 2 : 0;
-            o.Shoe = home ? new Vector3(1.2f) : Vector3.Lerp(o.Kit, Vector3.One, 0.25f) * 1.1f;
+            // Most wear white or black with a touch of the club's colour, some go all in.
+            int taste = (p.number * 13 + (p.last ?? "").Length * 5) % 10;
+            o.Shoe = taste < 4 ? new Vector3(0.72f) : taste < 7 ? new Vector3(0.012f) : home ? o.Trim : o.Kit;
             int n = PrintSize;
             var t = new byte[n * n * 4];
             Vector3 ink = ToSrgb(print), rim = ToSrgb(edge);

@@ -71,7 +71,7 @@ namespace Bm.Match.EditorTools
             if (!assetPath.Contains("Match/Resources/Textures")) return;
             var t = (TextureImporter)assetImporter;
             string name = Path.GetFileNameWithoutExtension(assetPath);
-            t.sRGBTexture = name != "wood";
+            t.sRGBTexture = name != "wood" && name != "people_shoe";    // amounts, not colours
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.wrapMode = name == "wood" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;

@@ -11,7 +11,7 @@ namespace Bm.Match
     public static class Likeness
     {
         // Numbers on each corner that tell the shader what it is drawing; see Person.hlsl.
-        const int Skin = 10, Fur = 11, Locs = 12, BeardFur = 13, Jersey = 14, Shorts = 15;
+        const int Skin = 10, Fur = 11, Locs = 12, BeardFur = 13, Jersey = 14, Shorts = 15, Sneakers = 16;
 
         sealed class Cut { public float Stubble, Top, Side, Curl, Rows, Comb, Flat, Dense = 1; public int Layers; public string Card; public bool HasLocs; }
 
@@ -21,13 +21,13 @@ namespace Bm.Match
             ["bald"] = new Cut { Stubble = 0.12f },
             ["buzz"] = new Cut { Stubble = 0.85f, Top = 0.0042f, Side = 0.003f, Curl = 0.1f, Layers = 4 },
             ["fade"] = new Cut { Stubble = 0.9f, Top = 0.013f, Side = 0.0016f, Curl = 0.55f, Layers = 7 },
-            ["hightop"] = new Cut { Stubble = 0.9f, Top = 0.066f, Side = 0.0025f, Curl = 0.75f, Layers = 14, Flat = 1 },
-            ["afro"] = new Cut { Stubble = 0.95f, Top = 0.062f, Side = 0.044f, Curl = 0.95f, Layers = 14 },
-            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.034f, Side = 0.0035f, Curl = 1, Layers = 12, Dense = 0.95f },
+            ["hightop"] = new Cut { Stubble = 0.9f, Top = 0.05f, Side = 0.0025f, Curl = 0.75f, Layers = 11, Flat = 1 },
+            ["afro"] = new Cut { Stubble = 0.95f, Top = 0.062f, Side = 0.044f, Curl = 0.95f, Layers = 11 },
+            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.034f, Side = 0.0035f, Curl = 1, Layers = 10, Dense = 0.95f },
             ["crop"] = new Cut { Stubble = 0.75f, Top = 0.016f, Side = 0.007f, Curl = 0.2f, Layers = 8, Comb = 0.9f },
-            ["braids"] = new Cut { Stubble = 0.35f, Top = 0.0085f, Side = 0.0075f, Curl = 0.35f, Layers = 7, Rows = 3.9f },
+            ["braids"] = new Cut { Stubble = 0.8f, Top = 0.0085f, Side = 0.0075f, Curl = 0.35f, Layers = 7, Rows = 3.9f },
             ["dreads"] = new Cut { Stubble = 0.85f, Top = 0.012f, Side = 0.01f, Curl = 0.8f, Layers = 5, HasLocs = true },
-            ["quiff"] = new Cut { Stubble = 0.75f, Top = 0.03f, Side = 0.005f, Curl = 0.12f, Layers = 13, Comb = -0.9f },
+            ["quiff"] = new Cut { Stubble = 0.75f, Top = 0.03f, Side = 0.005f, Curl = 0.12f, Layers = 10, Comb = -0.9f },
             ["slick"] = new Cut { Stubble = 0.5f, Card = "Hair_short04" },
             ["swept"] = new Cut { Stubble = 0.5f, Card = "Hair_short01" },
         };
@@ -35,7 +35,7 @@ namespace Bm.Match
         /// <summary>Beard shade on the skin, then lengths on the jaw, the chin and the lip.</summary>
         static readonly Dictionary<string, float[]> facial = new Dictionary<string, float[]>
         {
-            ["stubble"] = new[] { 0.5f, 0, 0, 0 }, ["goatee"] = new[] { 0.4f, 0, 0.0055f, 0.0045f }, ["short"] = new[] { 0.75f, 0.0042f, 0.0058f, 0.0042f }, ["full"] = new[] { 0.85f, 0.0125f, 0.0165f, 0.0065f }
+            ["stubble"] = new[] { 0.5f, 0, 0, 0 }, ["goatee"] = new[] { 0.7f, 0, 0.0055f, 0.0045f }, ["short"] = new[] { 0.95f, 0.0042f, 0.0058f, 0.0042f }, ["full"] = new[] { 1f, 0.0125f, 0.0165f, 0.0065f }
         };
         static readonly float[] clean = { 0.06f, 0, 0, 0 };
 
@@ -111,15 +111,15 @@ namespace Bm.Match
             {
                 // Scalp and beard as distances from their edges, so the line stays crisp between corners.
                 float hair = Math.Max(-3, Math.Min(Mix(0.4f, 1, e[People.Fade][i]), Hairline(e, i, look.hairline) * 250));
-                float face = Math.Max(-3, Math.Min(1, Bearded(e, i, beard) * 130));
+                float face = Math.Max(-3, Math.Min(1, (Bearded(e, i, beard) + 0.003f) * 90));
                 float arm = 0;
                 for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == armR || skin.Bones[k] == armR + 1) arm += skin.Weights[k] / 255f;
                 bool head = at[i].Y > shoulder + 0.08f;
-                return new Vector4(Skin, head ? hair : -3, head ? face : arm, e[People.Sky][i]);
+                return new Vector4(Skin, head ? hair : -4, head ? face : arm, e[People.Sky][i]);
             });
             Wear(m, all, who, "Eyes", 1, detail);
             if (suit) { Wear(m, all, who, "Suit", 7, detail); Wear(m, all, who, "DressShoes", 8, detail); }
-            else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", 2, detail); }
+            else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", Sneakers, detail); }
             if (look.headband && !suit && detail != Detail.Faint) Band(m, all, who, skeleton.Find("Head"), at);
             return m;
         }
@@ -128,9 +128,12 @@ namespace Bm.Match
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
-            // Cloth carries centimetres to its cut edge and to the waistband; the shader trims it and draws the piping.
-            Append(m, p, detail, at, n, i => part < Jersey ? new Vector4(part, 0, 0, 1)
-                : new Vector4(part, p.Extra[0][i] * 100, p.Extra[1][i] * 100, part == Shorts ? 0.75f + 0.25f * Step(0.05f, 0.16f, MathF.Abs(at[i].X)) : 1));
+            var mid = Vector3.Zero;
+            if (name == "Eyes") { foreach (var v in at) mid += new Vector3(MathF.Abs(v.X), v.Y, v.Z); mid /= at.Length; }
+            // Cloth carries centimetres to its cut edge and to the waistband, and metres to the side seam; the shader draws the
+            // piping and the stripe. Eyes carry centimetres from their middle, so the lids can shade them.
+            Append(m, p, detail, at, n, i => part == Jersey || part == Shorts ? new Vector4(part, p.Extra[0][i] * 100, p.Extra[1][i] * 100, p.Extra[2][i])
+                : name == "Eyes" ? new Vector4(part, (MathF.Abs(at[i].X) - mid.X) * 100, (at[i].Y - mid.Y) * 100, 1) : new Vector4(part, 0, 0, 1));
         }
 
         /// <summary>Hair, beard, brows and lashes. They share one picture, people_hair.</summary>
@@ -141,22 +144,32 @@ namespace Bm.Match
             var look = who.Look;
             var cut = CutOf(look);
             Vector3 head = who.Joints[skeleton.Find("Head")];
-            if (cut.Layers > 0) Grow(m, all, who, head, all.Get("Scalp"), near ? cut.Layers : Math.Min(5, 2 + cut.Layers / 4), cut, null, detail);
+            if (cut.Rows > 0 && near) Plaits(m, all, who, head, skeleton.Find("Head"));
+            else if (cut.Layers > 0) Grow(m, all, who, head, all.Get("Scalp"), near ? cut.Layers : Math.Min(5, 2 + cut.Layers / 4), cut, null, detail);
             var beard = FacialOf(look);
             if (beard[2] > 0 && look.beardAmount > 0.15f) Grow(m, all, who, head, all.Get("Chin"), beard[1] > 0.01f ? (near ? 9 : 4) : near ? 5 : 3, null, beard, detail);
-            if (cut.Card != null) Cards(m, all, who, cut.Card, 0);
-            Cards(m, all, who, "Brows" + (Math.Max(0, Math.Min(5, look.brows)) + 1), -0.3f);
-            if (near) Cards(m, all, who, "Lashes", -0.92f);
+            if (cut.Card != null) Cards(m, all, who, head, cut.Card, 0);
+            Cards(m, all, who, head, "Brows" + (Math.Max(0, Math.Min(5, look.brows)) + 1), -0.3f);
+            if (near) Cards(m, all, who, head, "Lashes", -0.92f);
             if (cut.HasLocs) Strands(m, all, who, head, skeleton.Find("Head"), near);
             return m;
         }
 
-        static void Cards(PersonMesh m, People all, Person who, string name, float shade)
+        static void Cards(PersonMesh m, People all, Person who, Vector3 head, string name, float shade)
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
-            // Close to the face the cards take its light instead of their own.
-            Append(m, p, Detail.Full, at, n, i => new Vector4(9, shade, 0, 1));
+            if (shade == 0)
+            {
+                // Lit as one smooth head of hair, not card by card.
+                Vector3 middle = head + new Vector3(0, 0.055f, 0.005f);
+                for (int i = 0; i < n.Length; i++)
+                {
+                    var away = Vector3.Normalize(at[i] - middle);
+                    n[i] = Vector3.Normalize(n[i] * (Vector3.Dot(n[i], away) < 0 ? -0.25f : 0.25f) + away * 0.75f);
+                }
+            }
+            Append(m, p, Detail.Full, at, n, i => new Vector4(9, shade, 1, 1));
         }
 
         /// <summary>The same patch of skin many times over, each layer a little further out and a little thinner.</summary>
@@ -174,7 +187,7 @@ namespace Bm.Match
                 if (beard == null)
                 {
                     float grown = e[People.Fade][i], top = Step(0.25f, 0.85f, grown);
-                    float len = Mix(cut.Side, cut.Top, top * (1 - cut.Flat));
+                    float len = Mix(cut.Side * Mix(0.3f, 1, Step(0, 0.1f, grown)), cut.Top, top * (1 - cut.Flat));
                     way[i] = n[i] + new Vector3(0, MathF.Abs(cut.Comb) * 0.35f, cut.Comb) * 0.6f;
                     way[i] = Vector3.Normalize(way[i]);
                     if (cut.Flat > 0)
@@ -184,7 +197,7 @@ namespace Bm.Match
                         len = Mix(len, Math.Max(cut.Side, Math.Min(cut.Top * 1.6f, (crown + 0.03f - at[i].Y) / Math.Max(0.2f, way[i].Y))), Step(0.4f, 0.95f, grown));
                     }
                     zone[i] = Hairline(e, i, look.hairline);
-                    length[i] = len * Step(-0.004f, 0.012f, zone[i]);
+                    length[i] = len * (0.25f + 0.75f * Step(0, 0.026f, zone[i])) * Step(-0.005f, 0.004f, zone[i]);
                     if (look.headband)
                     {
                         // A headband presses the hair flat.
@@ -195,7 +208,7 @@ namespace Bm.Match
                 else
                 {
                     zone[i] = Bearded(e, i, beard);
-                    length[i] = look.beardAmount * Math.Max(Math.Max(beard[1] * Step(-0.003f, 0.02f, e[People.Beard][i]), beard[2] * Step(-0.002f, 0.012f, e[People.Goatee][i])), beard[3] * Step(-0.002f, 0.008f, e[People.Stache][i]));
+                    length[i] = look.beardAmount * Math.Max(Math.Max(beard[1] * Step(-0.004f, 0.026f, e[People.Beard][i]), beard[2] * Step(-0.003f, 0.016f, e[People.Goatee][i])), beard[3] * Step(-0.003f, 0.009f, e[People.Stache][i]));
                     way[i] = Vector3.Normalize(n[i] + new Vector3(0, -0.35f, 0.07f));
                 }
             }
@@ -237,64 +250,193 @@ namespace Bm.Match
             }
         }
 
-        /// <summary>Locs: tapered strands hanging from points spread over the scalp.</summary>
+        /// <summary>How far out the head and neck go in every direction from the middle of the head.</summary>
+        sealed class Reach
+        {
+            const int around = 40, up = 20;
+            readonly float[] grid = new float[around * (up + 1)];
+
+            public Reach(Vector3[] skin, Vector3 middle)
+            {
+                foreach (var v in skin)
+                {
+                    var d = v - middle;
+                    float far = d.Length();
+                    if (far > 0.2f || d.Y < -0.17f) continue;
+                    Cell(d / far, out float a, out float u);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int at = Math.Min(up, (int)u + k / 2) * around + ((int)a + k % 2) % around;
+                        grid[at] = Math.Max(grid[at], far);
+                    }
+                }
+            }
+
+            static void Cell(Vector3 d, out float a, out float u)
+            {
+                a = (MathF.Atan2(d.X, d.Z) / (2 * MathF.PI) + 1) * around;
+                u = MathF.Acos(Math.Max(-1, Math.Min(1, d.Y))) / MathF.PI * up;
+            }
+
+            public float At(Vector3 way)
+            {
+                Cell(way, out float a, out float u);
+                int i = (int)a, j = Math.Min(up - 1, (int)u);
+                float s = a - i, t = u - j;
+                float G(int q, int r) => grid[(j + r) * around + (i + q) % around];
+                return Mix(Mix(G(0, 0), G(1, 0), s), Mix(G(0, 1), G(1, 1), s), t);
+            }
+        }
+
+        /// <summary>One ring of a strand's surface, joined to the ring before it.</summary>
+        static void Ring(PersonMesh m, int bone, int sides, bool more, float loose, float open, Func<int, (Vector3 at, Vector3 n)> corner)
+        {
+            int start = m.P.Count;
+            for (int k = 0; k < sides; k++)
+            {
+                var (at, n) = corner(k);
+                m.P.Add(at);
+                m.N.Add(n);
+                m.Uv.Add(new Vector2(k / (float)sides, loose));
+                m.Bone.Add(new Vector4(bone, 0, 0, 0));
+                m.Weight.Add(new Vector4(1, 0, 0, 0));
+                m.Part.Add(new Vector4(Locs, loose, 0, open));
+                if (!more) continue;
+                int a0 = start + k, a1 = start + (k + 1) % sides;
+                m.T.Add(a0); m.T.Add(a1); m.T.Add(a0 + sides); m.T.Add(a1); m.T.Add(a1 + sides); m.T.Add(a0 + sides);
+            }
+        }
+
+        /// <summary>Locs: tapered strands that lie back over the head from points spread over the scalp, then hang.</summary>
         static void Strands(PersonMesh m, People all, Person who, Vector3 head, int bone, bool near)
         {
             var p = all.Get("Scalp");
-            Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
+            Vector3[] at = all.Place(p, who);
             var look = who.Look;
-            var roots = new List<int>();
+            Vector3 middle = head + new Vector3(0, 0.05f, 0.005f);
+            var reach = new Reach(all.Place(all.Get("Skin"), who), middle);
+            var roots = new List<Vector3>();
+            float apart = near ? 0.0155f : 0.0235f;
             for (int i = 0; i < at.Length; i++)
             {
-                if (Hairline(p.Extra, i, look.hairline) < 0.008f) continue;
+                if (Hairline(p.Extra, i, look.hairline) < 0.004f) continue;
+                var away = at[i] - middle;
+                if (away.Length() < 0.8f * reach.At(Vector3.Normalize(away))) continue; // the inside of the mouth
                 bool free = true;
-                foreach (int r in roots) if (Vector3.DistanceSquared(at[r], at[i]) < 0.0168f * 0.0168f) { free = false; break; }
-                if (free) roots.Add(i);
+                foreach (var r in roots) if (Vector3.DistanceSquared(r, at[i]) < apart * apart) { free = false; break; }
+                if (free) roots.Add(at[i]);
             }
-            int sides = near ? 6 : 3, steps = near ? 9 : 5;
+            int sides = near ? 5 : 3, steps = near ? 11 : 5;
             var luck = new Random(who.Joints.Length + (int)(head.Y * 1e5f) + look.brows * 31);
-            float R() => (float)luck.NextDouble();
-            float all_ = 0.1f + R() * 0.1f;
-            foreach (int i in roots)
+            float R() => (float)luck.NextDouble() - 0.5f;
+            float usual = 0.1675f + R() * 0.085f, parting = 0.012f * R();
+            foreach (var root in roots)
             {
-                int start = m.P.Count;
-                Vector3 r = at[i], nr = n[i], sway = new Vector3((R() - 0.5f) * 0.35f, 0, (R() - 0.5f) * 0.35f);
-                float front = Math.Max(0, r.Z - head.Z - 0.02f) * 9, over = Math.Max(0, nr.Y), side = r.X > 0.012f + 0.01f * R() ? 1 : -1;
-                // Leaves the scalp low and away from a side parting, falls clear of the face, then hangs.
-                var dir = new Vector3(nr.X * 0.9f + side * over * 0.75f, nr.Y * 0.3f, nr.Z * 0.7f - front * 0.55f - over * 0.25f);
-                float length = all_ * (0.85f + R() * 0.3f) * (1 + over * 0.5f), thick = (near ? 0.0046f : 0.006f) + R() * 0.0012f, spin = R() * 6;
-                Vector3 q = r - nr * 0.004f;
+                // Those from the crown lie over the ones below.
+                float high = Math.Max(0, (root.Y - middle.Y) / 0.12f), side = root.X > parting ? 1 : -1;
+                float length = usual * (1 + R() * 0.3f) * (1 + high * 0.35f), lie = 0.003f + high * 0.011f + (R() + 0.5f) * 0.004f;
+                float thick = (near ? 0.0051f : 0.0079f) + (R() + 0.5f) * 0.0013f, swayX = R() * 0.25f, swayZ = R() * 0.25f, spin = R() * 6;
+                Vector3 q = root, dir = Vector3.Zero;
                 for (int s = 0; s <= steps; s++)
                 {
-                    float t = s / (float)steps, wide = thick * (1 - 0.35f * t) * (0.94f + 0.12f * MathF.Sin(s * 2.4f + spin)) * (s == steps ? 0.45f : 1);
-                    var d = Vector3.Normalize(dir);
-                    var u = Vector3.Normalize(Vector3.Cross(d, MathF.Abs(d.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY));
-                    var v = Vector3.Cross(d, u);
-                    for (int k = 0; k < sides; k++)
+                    float t = s / (float)steps;
+                    var d = q - middle;
+                    // Away from the face first: outwards and back until it is past the temple, then straight down.
+                    float front = Math.Max(0, Math.Min(1, (d.Z + 0.015f) / 0.05f)), top = Math.Max(0, Math.Min(1, d.Y / 0.09f));
+                    var want = Vector3.Normalize(new Vector3(side * (0.25f * top + 0.55f * top * front) + swayX, -0.35f - 0.65f * (1 - front * top), -1.25f * front - 0.35f * top + swayZ));
+                    float keep = MathF.Pow(0.55f, 16f / steps);
+                    dir = s == 0 ? want : Vector3.Normalize(dir * keep + want * (1 - keep));
+                    var next = q + dir * (length / steps);
+                    // Slide over the head, the ears and the neck instead of through them.
+                    var outwards = next - middle;
+                    float far = outwards.Length(), clear = reach.At(outwards / far) + lie * Math.Min(1, 0.3f + t * 3);
+                    if (far < clear) next = middle + outwards * (clear / far);
+                    if (Vector3.DistanceSquared(next, q) > 1e-10f) dir = Vector3.Normalize(next - q);
+                    var u = Vector3.Normalize(Vector3.Cross(dir, MathF.Abs(dir.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY));
+                    var v = Vector3.Cross(dir, u);
+                    float wide = thick * (1 - 0.3f * t) * (0.93f + 0.14f * MathF.Sin(s * 2.4f + spin)) * (s == steps ? 0.4f : 1);
+                    var here = q;
+                    Ring(m, bone, sides, s < steps, Math.Max(0, t * 1.6f - 0.6f), 0.6f + 0.4f * t, k =>
                     {
                         float a = k * 2 * MathF.PI / sides;
                         Vector3 o = u * MathF.Cos(a) + v * MathF.Sin(a);
-                        m.P.Add(q + o * wide);
-                        m.N.Add(o);
-                        m.Uv.Add(new Vector2(k / (float)sides, t * length * 60));
-                        m.Bone.Add(new Vector4(bone, 0, 0, 0));
-                        m.Weight.Add(new Vector4(1, 0, 0, 0));
-                        m.Part.Add(new Vector4(Locs, 0, 0, 0.6f + 0.4f * t));
-                        if (s == steps) continue;
-                        int a0 = start + s * sides + k, a1 = start + s * sides + (k + 1) % sides;
-                        m.T.Add(a0); m.T.Add(a1); m.T.Add(a0 + sides); m.T.Add(a1); m.T.Add(a1 + sides); m.T.Add(a0 + sides);
-                    }
-                    q += d * (length / steps);
-                    // Slide round the head instead of through it.
-                    Vector3 c = q - head - new Vector3(0, 0.045f, 0.012f);
-                    float inside = new Vector3(c.X / 0.088f, c.Y / 0.118f, c.Z / 0.108f).Length();
-                    if (inside < 1.06f && q.Y > head.Y - 0.02f) q = head + new Vector3(0, 0.045f, 0.012f) + c * (1.06f / inside);
-                    else if (q.Y <= head.Y - 0.02f)
+                        return (here + o * wide, o);
+                    });
+                    q = next;
+                }
+            }
+        }
+
+        /// <summary>Cornrows: thin plaits that follow the head from the hairline to the nape and end in short tails.</summary>
+        static void Plaits(PersonMesh m, People all, Person who, Vector3 head, int bone)
+        {
+            const int rows = 19, sides = 5;
+            const float plait = 0.0115f;
+            var p = all.Get("Scalp");
+            Vector3[] at = all.Place(p, who);
+            var middle = head + new Vector3(0, 0.055f, 0.004f);
+            var ways = new List<(Vector3 way, float far, float hair)>();
+            for (int i = 0; i < at.Length; i++)
+            {
+                var d = at[i] - middle;
+                float far = d.Length();
+                if (far > 0.07f) ways.Add((d / far, far, Hairline(p.Extra, i, who.Look.hairline)));
+            }
+            var luck = new Random(who.Joints.Length + (int)(head.Y * 1e5f));
+            var path = new List<(Vector3 at, Vector3 n)>();
+            for (int r = 0; r < rows; r++)
+            {
+                float lean = ((r + 0.5f) / rows - 0.5f) * 2 * 1.72f;
+                path.Clear();
+                for (float a = 0.35f; a < 3; a += 0.06f)
+                {
+                    float c = MathF.Cos(a), s = MathF.Sin(a), far = 0, hair = 0, sum = 0;
+                    var way = new Vector3(s * MathF.Sin(lean), s * MathF.Cos(lean), c);
+                    foreach (var w in ways)
                     {
-                        float dx = q.X - head.X, dz = q.Z - head.Z + 0.012f, away = MathF.Sqrt(dx * dx + dz * dz);
-                        if (away < 0.076f) { q.X = head.X + dx / away * 0.076f; q.Z = head.Z - 0.012f + dz / away * 0.076f; }
+                        float near = Vector3.Dot(w.way, way);
+                        if (near < 0.985f) continue;
+                        float k = 1 / ((1.0003f - near) * (1.0003f - near));
+                        far += w.far * k;
+                        hair += w.hair * k;
+                        sum += k;
                     }
-                    dir = new Vector3(d.X * 0.72f + sway.X * 0.2f, d.Y * 0.72f - 0.42f, d.Z * 0.72f + sway.Z * 0.2f - (q.Z > head.Z + 0.06f ? 0.16f : 0));
+                    if (sum == 0 || hair / sum < 0.0015f)
+                    {
+                        if (path.Count > 3) break;
+                        path.Clear();
+                        continue;
+                    }
+                    path.Add((middle + way * (far / sum), way));
+                }
+                if (path.Count < 12) continue;      // too short to plait, by the ears
+                var last = path[path.Count - 1];
+                float tail = 0.03f + (float)luck.NextDouble() * 0.03f;
+                for (int k = 1; k <= 5; k++) path.Add((last.at - new Vector3(0, tail * k / 5, 0.004f * MathF.Sin(k / 2.5f)), last.n));
+                float total = 0;
+                for (int i = 1; i < path.Count; i++) total += Vector3.Distance(path[i].at, path[i - 1].at);
+                int steps = (int)(total / (plait / 3.4f)), on = 0;
+                float passed = 0, link = Vector3.Distance(path[1].at, path[0].at);
+                for (int j = 0; j <= steps; j++)
+                {
+                    float want = total * j / steps;
+                    while (on < path.Count - 2 && passed + link < want) { passed += link; on++; link = Vector3.Distance(path[on + 1].at, path[on].at); }
+                    float t = Math.Min(1, (want - passed) / Math.Max(1e-6f, link));
+                    Vector3 here = Vector3.Lerp(path[on].at, path[on + 1].at, t), outwards = Vector3.Normalize(Vector3.Lerp(path[on].n, path[on + 1].n, t));
+                    var along = Vector3.Normalize(path[on + 1].at - path[on].at);
+                    var across = Vector3.Normalize(Vector3.Cross(outwards, along));
+                    var up = Vector3.Cross(along, across);
+                    if (Vector3.Dot(up, outwards) < 0) up = -up;
+                    float end = Math.Min(1, Math.Min(j / 4f, (steps - j) / 5f + 0.25f));
+                    Ring(m, bone, sides, j < steps, 0, 0.75f, k =>
+                    {
+                        // Two strands crossing over: each side swells in turn.
+                        float w = k * 2 * MathF.PI / sides + 0.3f, side = MathF.Cos(w);
+                        float swell = 1 + 0.24f * MathF.Sin(want / plait * 2 * MathF.PI + (side > 0 ? 0 : MathF.PI)) * MathF.Abs(side) + 0.07f * MathF.Cos(want / plait * 4 * MathF.PI);
+                        var o = across * (side * 0.0064f) + up * (MathF.Sin(w) * 0.0046f + 0.0022f);
+                        var n = Vector3.Normalize(across * (side + 0.5f * MathF.Cos(want / plait * 2 * MathF.PI) * MathF.Abs(side)) + up * MathF.Sin(w));
+                        return (here + o * (swell * end), n);
+                    });
                 }
             }
         }

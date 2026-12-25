@@ -23,7 +23,7 @@ work = tempfile.mkdtemp()
 sys.argv = [str(MODELS), str(SRC), work]
 G = runpy.run_path(str(MODELS))
 REST, BW, J, FV, FUV, UV, BODY, FIELDS, Part, DM, NV = (G[k] for k in ('REST', 'BW', 'J', 'FV', 'FUV', 'UV', 'BODY', 'FIELDS', 'Part', 'DM', 'NV'))
-ix, in_group, split, direct = G['ix'], G['in_group'], G['split'], G['direct']
+ix, in_group, split, direct, OPEN = G['ix'], G['in_group'], G['split'], G['direct'], G['OPEN']
 menu = {p.name: p for p in G['parts']}
 
 # ---- the kit and suit already in the match ------------------------------------------
@@ -79,7 +79,7 @@ back = lambda p: p / DM * flip + FLOOR
 print('kit lines up to', round(np.abs(back(worn['Shoes']['pos']) - plain).max() * 100, 2), 'mm')
 
 body_ids = np.unique(BODY)
-tree = cKDTree(REST[body_ids])
+tree = cKDTree(OPEN[body_ids])  # the kit in bodies.bytes was made round open hands
 
 
 def tie(name):
@@ -90,7 +90,7 @@ def tie(name):
     w = 1 / (far + .02) ** 2
     w /= w.sum(1, keepdims=True)
     ref = body_ids[i]
-    q = Part(name, ref, w, pos - (REST[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
+    q = Part(name, ref, w, pos - (OPEN[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
     q.packed = (p['bones'], p['weights'])
     return q
 
@@ -138,17 +138,25 @@ def kit(name):
     """The menus' kit, whose edges are cut by distance instead of by its triangles. Printed the way the match prints it."""
     p = menu[name]
     q = Part(name, p.ref, p.w, p.off, p.uv.copy(), p.tris, dict(p.extra))
+    # Metres from the side seam share a corner with the occlusion, so nothing else is needed there.
+    q.extra = {k: p.extra[k] for k in ('edge', 'waist', 'seam')}
     if name == 'Jersey':
         old, pos = worn['Jersey']['pos'], into(p.at(REST))
         wide, lo, hi = np.abs(old[:, 0]).max(), old[:, 1].min(), old[:, 1].max()
         front = p.uv[:, 0] < .5
-        q.uv = np.stack([np.where(front, .25 - pos[:, 0] / wide * .25, .75 + pos[:, 0] / wide * .25), (pos[:, 1] - lo) / (hi - lo)], 1)
+        # A little narrower than the cloth it is printed on, so long names clear the straps and two figures clear the side stripes.
+        across = np.where(front, np.clip(.25 - pos[:, 0] / wide * .27, 0, .5), np.clip(.75 + pos[:, 0] / wide * .32, .5, 1))
+        q.uv = np.stack([across, (pos[:, 1] - lo) / (hi - lo)], 1)
     else:
-        q.bones = eased(p.at(REST), p.tris, q.bones)
+        # The waist stays as it was tied, or the jersey tucked into it would come through.
+        below = p.at(REST)[:, 1].max() - p.at(REST)[:, 1]
+        print('shorts from', round(float(p.at(REST)[:, 1].min()), 2), 'to', round(float(p.at(REST)[:, 1].max()), 2))
+        q.bones = eased(p.at(REST), p.tris, q.bones, np.clip((below - .7) / .8, 0, 1))
+        q.off = q.off + opened(p.at(REST), p.tris, np.clip((below - .7) / .8, 0, 1)) - p.at(REST)
     return q
 
 
-def eased(pos, tris, bones):
+def eased(pos, tris, bones, free):
     """Shares the pull of the two legs across the middle of the shorts, or the cloth crumples there in a deep crouch."""
     _, same = np.unique(np.round(pos, 4), axis=0, return_inverse=True)
     same = same.ravel()
@@ -157,13 +165,30 @@ def eased(pos, tris, bones):
     link = sparse.coo_matrix((np.ones(len(a) * 2), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
     link = sparse.diags(1 / np.asarray(link.sum(1)).ravel()) @ link
     first = np.unique(same, return_index=True)[1]
-    out, near = bones[first], np.exp(-(pos[first, 0] / .9) ** 2)[:, None]
-    for _ in range(40):
+    out, near = bones[first], (np.exp(-(pos[first, 0] / .9) ** 2) * free[first])[:, None]
+    for _ in range(200):
         out = out + (link @ out - out) * near * .8
     left, right = (G['NAMES'].index(n) for n in ('ThighL', 'ThighR'))
     share = np.clip(pos[first, 0] / 1.0 + .5, 0, 1)
     both = out[:, left] + out[:, right]
     out[:, left], out[:, right] = both * share, both * (1 - share)
+    return out[same]
+
+
+def opened(pos, tris, free):
+    """Takes the crumple out from between the legs, which shows as soon as a leg is lifted."""
+    spots, first, same = np.unique(np.round(pos, 4), axis=0, return_index=True, return_inverse=True)
+    same = same.ravel()
+    a, b = same[tris].ravel(), same[np.roll(tris, 1, 1)].ravel()
+    link = sparse.coo_matrix((np.ones(len(a) * 2), (np.r_[a, b], np.r_[b, a])), (len(spots),) * 2).tocsr()
+    link = sparse.diags(1 / np.asarray(link.sum(1)).ravel()) @ link
+    fork = spots[np.abs(spots[:, 0]) < .12][:, 1].min()
+    rise = spots[:, 1] - fork
+    near = (np.exp(-(spots[:, 0] / .4) ** 2) * np.clip((rise + .9) / .9, 0, 1) * free[first])[:, None]
+    out = spots
+    for _ in range(150):
+        out = out + (link @ out - out) * near
+    print('shorts opened by', round(float(np.linalg.norm(out - spots, axis=1).max()) * 100), 'mm at', round(float(fork), 2))
     return out[same]
 
 
@@ -177,15 +202,17 @@ def far_skin(name, source):
 
 
 def coarse(name, select):
-    p = G['patch'](name, select, 0, SKIN)
-    used = np.unique(p.tris)
-    return p if len(used) == len(p.uv) else p
+    """The body's own points under the hair or the beard. Many layers are grown from them, so they stay few."""
+    used, inv = np.unique(BODY[select[BODY].all(1)], return_inverse=True)
+    ref, w = direct(used)
+    q = inv.reshape(-1, 4)
+    return Part(name, ref, w, np.zeros((len(used), 3)), np.zeros((len(used), 2)), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), {k: FIELDS[k][used] for k in SKIN})
 
 
 hair_edge, beard_edge, X, Y = G['hair_edge'], G['beard_edge'], G['X'], G['Y']
 parts = [skin('Skin', bare), skin('SkinHands', suited), far_skin('FarSkin', 'Skin'), far_skin('FarSkinHands', 'SkinHands'),
-         coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.12) & (Y < 0)), menu['Eyes'],
-         kit('Jersey'), kit('Shorts'), *[tie(k) for k in ('Shoes', 'Suit', 'DressShoes')]]
+         coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.16) & (Y < .4)), menu['Eyes'],
+         kit('Jersey'), kit('Shorts'), menu['Shoes'], *[tie(k) for k in ('Suit', 'DressShoes')]]
 
 # ---- brows, lashes and longer hair, on one picture -----------------------------------
 TEX = Path(work) / 'textures'
@@ -260,6 +287,8 @@ for p in parts:
 print('people.bytes', round(sum(map(len, out)) / 1e6, 2), 'MB,', len(shapes), 'shapes,', len(need), 'body points')
 
 PIC = RES / 'Textures'
+# Amounts, not colours: shade, how much of the second colour, how much of the white sole.
+Image.open(TEX / 'shoes.webp').convert('RGB').transpose(Image.FLIP_TOP_BOTTOM).save(PIC / 'people_shoe.png')
 card.save(PIC / 'people_hair.png')
 for tone in ('dark', 'light'):
     for age in ('young', 'old'):

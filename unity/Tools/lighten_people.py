@@ -4,7 +4,8 @@
 
 Reads people.bytes and writes people_light.bytes: for every piece, a shorter list of triangles between the same corners.
 Edges are collapsed cheapest first (Garland and Heckbert's quadrics), always onto a corner that exists, so shapes, bones
-and pictures need no second copy. Corners on a texture seam move together, so no gaps open.
+and pictures need no second copy. Corners on a texture seam move together, so no gaps open. What the shader paints by
+distance (piping, waistband, side stripe) counts as extra dimensions, so those lines stay where they are.
 """
 import heapq
 import struct
@@ -13,9 +14,10 @@ from pathlib import Path
 
 import numpy as np
 
-# Share of the triangles kept: people in the wide view, then shadows and reflections.
-LIGHT = {'Jersey': 0.3, 'Shorts': 0.3, 'Suit': 0.22, 'Shoes': 0.28, 'DressShoes': 0.2, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
-FAINT = {'Jersey': 0.08, 'Shorts': 0.08, 'Suit': 0.06, 'Shoes': 0.08, 'DressShoes': 0.05, 'Eyes': 0.02, 'FarSkin': 0.45, 'FarSkinHands': 0.45}
+# Share of the triangles kept: up close, then people in the wide view, then shadows and reflections.
+FULL = {'Jersey': 0.26, 'Shorts': 0.26, 'Shoes': 0.25}
+LIGHT = {'Jersey': 0.07, 'Shorts': 0.07, 'Suit': 0.22, 'Shoes': 0.08, 'DressShoes': 0.2, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
+FAINT = {'Jersey': 0.0185, 'Shorts': 0.019, 'Suit': 0.06, 'Shoes': 0.022, 'DressShoes': 0.05, 'Eyes': 0.02, 'FarSkin': 0.45, 'FarSkinHands': 0.45}
 
 
 def pieces(d):
@@ -66,13 +68,30 @@ def reduce(name, at, tris, extra, share):
             around[spot[v]].add(i)
     # What the shader cuts by distance (a jersey's edge, a hairline) must stay where it is.
     keep = np.ones(len(spots))
+    space = where
     if name in ('Jersey', 'Shorts'):
         np.maximum.at(keep, spot, np.where(np.abs(extra[0]) < 0.012, 25, 1))
-    q = np.zeros((len(spots), 4, 4))
+        painted = np.zeros((len(spots), 3))
+        painted[spot] = np.stack([np.clip(e, 0, most) for e, most in zip(extra, (0.02, 0.05, 0.04))], 1)
+        space = np.concatenate([where, painted], 1)
+    dims = space.shape[1]
+    q = np.zeros((len(spots), dims + 1, dims + 1))
 
     def plane(n, p, weight):
-        v = np.append(n, -n @ p)
+        v = np.zeros(dims + 1)
+        v[:3], v[-1] = n, -n @ p
         return np.outer(v, v) * weight
+
+    def sheet(a, b, c, weight):
+        """How far a point is from the flat sheet through three others, in all dimensions."""
+        e = (b - a) / np.linalg.norm(b - a)
+        f = c - a - ((c - a) @ e) * e
+        f /= max(np.linalg.norm(f), 1e-12)
+        out = np.zeros((dims + 1, dims + 1))
+        out[:dims, :dims] = np.eye(dims) - np.outer(e, e) - np.outer(f, f)
+        out[:dims, dims] = out[dims, :dims] = (a @ e) * e + (a @ f) * f - a
+        out[dims, dims] = a @ a - (a @ e) ** 2 - (a @ f) ** 2
+        return out * weight
 
     edges = {}
     for t in faces.values():
@@ -81,8 +100,9 @@ def reduce(name, at, tris, extra, share):
         size = np.linalg.norm(n)
         if size < 1e-12:
             continue
+        flat = sheet(*(space[spot[v]] for v in t), size)
         for v in t:
-            q[spot[v]] += plane(n / size, a, size)
+            q[spot[v]] += flat
         for k in range(3):
             edge = tuple(sorted((spot[t[k]], spot[t[(k + 1) % 3]])))
             edges.setdefault(edge, []).append(n / size)
@@ -96,7 +116,7 @@ def reduce(name, at, tris, extra, share):
                 q[b] += plane(n / size, where[a], along @ along * 10)
 
     def cost(a, b):
-        p = np.append(where[b], 1)
+        p = np.append(space[b], 1)
         return (p @ (q[a] + q[b]) @ p + 1e-9 * ((where[a] - where[b]) ** 2).sum()) * keep[a]
 
     alive = np.ones(len(spots), bool)
@@ -156,10 +176,11 @@ def reduce(name, at, tris, extra, share):
 def main(folder):
     out = []
     for name, at, tris, extra in pieces((folder / 'people.bytes').read_bytes()):
-        for level, shares in enumerate((LIGHT, FAINT), 1):
+        less = tris                 # each level starts from the one before
+        for level, shares in enumerate((FULL, LIGHT, FAINT)):
             if name not in shares:
                 continue
-            less = reduce(name, at, tris, extra, shares[name])
+            less = reduce(name, at, less, extra, shares[name] * len(tris) / len(less))
             print(f'{name} {level}: {len(tris)} to {len(less)}')
             key = f'{name}:{level}'.encode()
             out.append(bytes([len(key)]) + key + struct.pack('<i', less.size) + less.astype('<u2').tobytes())
