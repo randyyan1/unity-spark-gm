@@ -59,10 +59,10 @@
 .day-strip .today.won span { color: #157a3a; font-weight: 600; }
 .day-strip .today.lost span { color: #b3242f; font-weight: 600; }
 
-.day-body { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; gap: 40px 52px; min-height: 0; }
+.day-body { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; align-content: start; gap: 26px 52px; min-height: 0; }
 .day-body h4 { margin-bottom: 12px; font: 600 16px/1.3 var(--copy); }
 .day-left { display: grid; gap: 22px; align-content: start; min-width: 0; }
-.day-left h4 { margin-bottom: -8px; }
+.day-league { grid-column: 1 / -1; min-width: 0; }
 
 .duel { position: relative; height: clamp(210px, 36vh, 360px); overflow: hidden; border-radius: 22px; background: #08080a; }
 .duel-side { position: absolute; top: 0; bottom: 0; width: 56%; display: flex; flex-direction: column; justify-content: space-between; padding: 22px 26px 24px; overflow: hidden; color: #fff; background: linear-gradient(168deg, color-mix(in oklab, var(--hue-a), var(--club) 35%) 0%, var(--club) 38%, color-mix(in oklab, var(--club), black 56%) 100%); }
@@ -126,7 +126,7 @@
   .day-head { gap: 30px; }
   .day-title { min-width: 168px; }
   .day-title h2 { font-size: 42px; }
-  .day-body { gap: 28px 34px; }
+  .day-body { gap: 18px 34px; }
   .day-left { gap: 16px; }
   .duel { height: 220px; }
   .duel-side { padding: 16px 20px 18px; }
@@ -134,6 +134,9 @@
   .duel-score { font-size: 82px; }
   .duel-ghost { font-size: 170px; }
   .duel-star { width: 176px; }
+  .day-in:has(.many) .duel { height: 176px; }
+  .day-in:has(.many) .duel-star { width: 150px; }
+  .day-scores.many { gap: 6px; }
   .day-lines > div { grid-template-columns: 92px minmax(0, 1fr); padding: 11px 0; }
   .day-news li { padding: 6px 0; }
 }

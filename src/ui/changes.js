@@ -42,8 +42,12 @@
     training: {
       read: () => ({ schedule: club().training.schedule, template: club().training.template, duty: !!GM.core.getState().duties.training }),
       write: (id, v) => {
+        const state = GM.core.getState();
         Object.assign(club().training, { schedule: v.schedule, template: v.template });
-        GM.core.getState().duties.training = v.duty;
+        state.duties.training = v.duty;
+        // An undone week was never a decision, so Study Forge should not learn from it.
+        const undone = d => d.type === 'training' && GM.data.TRAINING_TEMPLATES[d.choice] && d.season === state.season && d.day === state.dayOfYear;
+        state.decisionLog = (state.decisionLog || []).filter(d => !undone(d));
       },
       name: () => 'Weekly training',
       show: v => (v.template === 'custom' ? 'your own week' : GM.data.TRAINING_TEMPLATES[v.template]?.label || '')
@@ -101,7 +105,10 @@
     const found = list.find(c => c.key === key);
     if (!found) list.push({ key, before, club: state.userTeamId, year: state.draft?.year });
     const first = found ? found.before : before;
-    if (JSON.stringify(first) === JSON.stringify(readKey(key))) state.unconfirmed = list.filter(c => c.key !== key);
+    if (JSON.stringify(first) !== JSON.stringify(readKey(key))) return;
+    const [kind, id] = split(key);
+    KINDS[kind].write(id, first);
+    state.unconfirmed = list.filter(c => c.key !== key);
   }
 
   const label = c => {

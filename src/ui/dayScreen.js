@@ -85,7 +85,7 @@
       <span class="duel-ghost" aria-hidden="true">${team.short}</span>
       ${star ? `<span class="duel-star">${GM.ui.portrait(star)}</span>` : ''}
       <div><h3>${team.name.split(' ').pop()}</h3><small>${team.name.split(' ').slice(0, -1).join(' ')}</small></div>
-      <b class="duel-score">${score}</b>
+      <b class="duel-score">${score ?? ''}</b>
     </div>`;
   }
 
@@ -106,10 +106,10 @@
 
   const facts = lines => `<dl class="day-lines">${lines.map(([label, text]) => `<div><dt>${label}</dt><dd>${text}</dd></div>`).join('')}</dl>`;
 
-  function frame(title, note, stripHtml, left, right, bar) {
+  function frame(title, note, stripHtml, left, right, below, bar) {
     return `<div class="day-in">
       <header class="day-head"><div class="day-title"><h2>${title}</h2><p>${note}</p></div>${stripHtml}</header>
-      <div class="day-body"><section class="day-left">${left}</section><section class="day-right">${right}</section></div>
+      <div class="day-body"><section class="day-left">${left}</section><section class="day-right">${right}</section>${below ? `<section class="day-league">${below}</section>` : ''}</div>
       ${bar}
     </div>`;
   }
@@ -127,9 +127,10 @@
       newSeason ? 'A new season' : seasonNote(state),
       strip(state, !!match),
       newSeason
-        ? '<div class="duel idle"><h3>The league is getting ready</h3><p>Contracts are settled, everyone is a year older and the schedule is out.</p></div>'
-        : `${duel(state, match)}${match && report.matchNote ? `<p class="day-note">${report.matchNote}</p>` : ''}${results.length ? `<h4>Around the league</h4>${scores(results)}` : ''}`,
+        ? `${duel(state, GM.sim.nextUserMatch(state))}<p class="day-note">Contracts are settled, everyone is a year older and the schedule is out. This is your opening night.</p>`
+        : `${duel(state, match)}${match && report.matchNote ? `<p class="day-note">${report.matchNote}</p>` : ''}`,
       facts(report.lines),
+      results.length ? `<h4>Around the league</h4>${scores(results)}` : '',
       GM.ui.loadBar(newSeason ? 'Closing the books on last season' : 'Morning practice', 4)
     ), done);
 
@@ -176,7 +177,7 @@
     const news = [];
     let latest = null;
     let stopped = false;
-    const el = show(frame('', '', '<div class="day-strip-box"></div>', '<div class="day-game"></div><div class="day-form"></div>', '<h4>Along the way</h4><ul class="day-news"></ul>',
+    const el = show(frame('', '', '<div class="day-strip-box"></div>', '<div class="day-game"></div><div class="day-form"></div>', '<h4>Along the way</h4><ul class="day-news"></ul>', '',
       GM.ui.loadBar(run.holiday ? 'Your staff are in charge' : 'Days are passing', 0, '<button class="btn btn-plain"><span>Stop here</span></button>')), done, () => { stopped = true; });
     el.style.setProperty('--slide', `${Math.round(pace * 0.8)}ms`);
     const put = (sel, html) => { el.querySelector(sel).innerHTML = html; };

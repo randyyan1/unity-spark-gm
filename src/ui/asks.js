@@ -151,7 +151,7 @@
     return {
       title: `Hire ${c.name}?`,
       note: old ? `${old.name} leaves, and you pay off what is left on that contract.` : '',
-      rows: [['Job', GM.data.STAFF_ROLES[c.role].label], ['Rating', old ? `${c.rating}, now ${old.rating}` : c.rating], ['Wage', `$${c.wage}M a year`], payoff ? ['Pay-off', `$${payoff}M`] : null].filter(Boolean),
+      rows: [['Job', GM.data.STAFF_ROLES[c.role].label], ['Rating', old ? `${c.rating}, you have ${old.rating}` : c.rating], ['Wage', `$${c.wage}M a year`], payoff ? ['Pay-off', `$${payoff}M`] : null].filter(Boolean),
       yes: 'Hire'
     };
   }
@@ -218,7 +218,7 @@
       ? { title: `Remove ${name(id)} from your shortlist?`, yes: 'Remove' }
       : { title: `Add ${name(id)} to your shortlist?`, note: 'Free scouts look at your shortlist first.', yes: 'Add' }),
     pitchPlayer: askPitch,
-    addRequirement: () => ({ title: 'Send this requirement to every club?', note: `You are looking for a ${chosen('req-pos')} rated ${value('req-ovr')} or better, ${value('req-age')} or younger, up to $${value('req-salary')}M.`, yes: 'Send it' }),
+    addRequirement: () => ({ title: 'Send this requirement to every club?', note: 'Clubs come to you when they have a match.', rows: [['Position', chosen('req-pos')], ['Rating', `${value('req-ovr')} or better`], ['Age', `${value('req-age')} or younger`], ['Wage', `Up to $${value('req-salary')}M`]], yes: 'Send it' }),
     removeRequirement: () => ({ title: 'Withdraw this requirement?', note: 'Clubs and scouts stop looking for a match.', yes: 'Withdraw', tone: 'danger' }),
 
     toggleLeagueAssign: askLeague,
@@ -267,7 +267,7 @@
       return p && { title: `Promise to ${low(p.label)}?`, note: `Keeping it adds ${p.lift} to your job security. Breaking it costs ${p.lift + 1}.`, yes: 'Promise it' };
     },
     applyOpponentPlan: () => ({ title: 'Use this plan for the next game?', note: 'It replaces the match plan you have now.', yes: 'Use the plan' }),
-    spendManagerPoint: key => ({ title: `Spend a point on ${low(GM.data.MANAGER_ATTRS[key].label)}?`, note: `You have ${plural(S().manager.points, 'point')}. Spent points cannot be moved.`, yes: 'Spend the point' }),
+    spendManagerPoint: key => ({ title: `Spend a point on ${GM.data.MANAGER_ATTRS[key].label.toLowerCase()}?`, note: `You have ${plural(S().manager.points, 'point')}. Spent points cannot be moved.`, yes: 'Spend the point' }),
     startManagerCourse: () => ({ title: 'Ask the club for an executive course?', note: 'It takes 40 days, costs the club $1M and earns you 2 points.', yes: 'Ask for it' }),
     finishJobInterview: teamId => ({ title: 'Finish the interview?', note: `If the ${team(teamId).name} say yes, you take the job straight away.`, yes: 'Finish', no: 'Go back', big: true }),
     takeNewJob: askJob,
@@ -309,7 +309,8 @@
       if (question && (!question.title || (GM.ui.confirmLevel() === 'big' && !question.big))) question = null;
       if (MOVES_TIME.has(action)) question = settle(question, action);
       if (!question) return go();
-      const control = document.activeElement;
+      // The list or slider that was changed, so a no can put it back.
+      const control = window.event?.target || document.activeElement;
       GM.ui.confirm({ ...question, onYes: go, onNo: () => GM.ui.putBack(control) });
       return undefined;
     };
