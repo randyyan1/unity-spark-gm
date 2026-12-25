@@ -37,33 +37,6 @@ jobs:
       - name: Check the signature
         run: codesign --verify --deep --strict --verbose=2 "dist/mac/Unity Spark GM.app"
 
-      - name: Keep the unchecked file (temporary)
-        uses: actions/upload-artifact@v4
-        with:
-          name: unchecked-macos
-          path: dist/*.dmg
-          retention-days: 2
-
-      - name: See what macOS says about a downloaded copy (temporary)
-        continue-on-error: true
-        run: |
-          mkdir -p dist/check
-          spctl --status || true
-          sudo spctl --global-enable || true
-          spctl --status || true
-          mark="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
-          cp dist/*.dmg ~/Downloads/game.dmg
-          xattr -w com.apple.quarantine "$mark" ~/Downloads/game.dmg
-          open ~/Downloads/game.dmg; sleep 25
-          ls -la /Volumes
-          screencapture -x dist/check/0-disk-image.png
-          ditto "/Volumes/Unity Spark GM"*/"Unity Spark GM.app" "/Applications/Unity Spark GM.app"
-          xattr -r -w com.apple.quarantine "$mark" "/Applications/Unity Spark GM.app"
-          spctl --assess --type execute -vv "/Applications/Unity Spark GM.app" || true
-          open "/Applications/Unity Spark GM.app" || true; sleep 25
-          screencapture -x dist/check/0-first-open.png
-          pgrep -fl "Unity Spark GM" || true
-
       - name: Play it on this Mac
         run: |
           npm install --no-save playwright-core@1.66.1
