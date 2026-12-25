@@ -211,9 +211,12 @@
         }
         const asking = marketSalary(p);
         const rising = p.age < 26 && p.pa >= p.overall + 4;
-        const affordable = aiClub && getWageRoom(p.teamId) + (p.salary || 0) >= asking;
-        if (affordable && Math.random() < (rising ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
-          p.salary = asking;
+        // Clubs stretch for their own young starters, so a late pick who blooms is not lost when the first deal ends.
+        const homegrown = p.age < 28 && p.overall >= 78;
+        const room = aiClub ? getWageRoom(p.teamId) + (p.salary || 0) : 0;
+        const affordable = aiClub && room >= asking * (homegrown ? 0.3 : 1);
+        if (affordable && Math.random() < (rising || homegrown ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
+          p.salary = Number(Math.min(asking, Math.max(room, asking * 0.6)).toFixed(1));
           p.contractYears = 1 + Math.floor(Math.random() * 3);
           return;
         }
