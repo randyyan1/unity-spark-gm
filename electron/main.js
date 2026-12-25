@@ -159,7 +159,8 @@ function createWindow() {
               var main = document.getElementById('main-content');
               var bodyBg = getComputedStyle(document.body).backgroundColor;
               var desktopApi = !!(window.desktopAPI && window.desktopAPI.isDesktop);
-              var titleRendered = !!(main && main.innerText.includes('Front Office'));
+              var title = main && main.querySelector('.page-head h2');
+              var titleRendered = !!title && title.textContent === 'Home';
               var navCount = document.querySelectorAll('#nav-container button').length;
               var navExpected = window.GM && GM.data ? GM.data.NAV_GROUPS.length : null;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;

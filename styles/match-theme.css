@@ -17,6 +17,7 @@
 #match-view :is(.mv-plays, .mv-note, .mv-row, .mv-opp, .mv-pick, .mv-talks) button { border-radius: var(--r-sm); }
 #match-view .mv-bug { border-radius: var(--r-md); }
 #match-view :is(.mv-btn, .mv-seg button, .mv-tabs button, .mv-plays button, .mv-timeout) { font-family: inherit; font-size: 13.5px; font-weight: 500; }
+#match-view .mv-seg.wide button { padding-left: 4px; padding-right: 4px; font-size: 13px; letter-spacing: -0.01em; }
 #match-view .mv-btn.go, #match-view .mv-plays button.on { color: var(--accent-ink) !important; }
 #match-view :is(h4, .mv-panel header h3) { font: 600 14.5px/1.3 var(--copy); }
 #match-view h4 small { font: 500 13px var(--copy); }

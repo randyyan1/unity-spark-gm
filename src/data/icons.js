@@ -31,7 +31,7 @@
     { id: 'calendar', label: 'Calendar', icon: SVG_ICONS.calendar },
     { id: 'socials', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
     { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
-    { id: 'tactics', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
+    { id: 'tactics', label: 'Tactics', icon: SVG_ICONS.clipboard },
     { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
     { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
     { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },

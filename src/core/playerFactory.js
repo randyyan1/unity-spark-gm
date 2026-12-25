@@ -26,7 +26,6 @@
     nationality = 'USA',
     isProspect = false
   }) {
-    const { BADGE_CATALOG } = GM.data;
     const { nextId, clamp, randName, sampleHeightCm } = GM.core;
 
     const buckets = {
@@ -59,10 +58,7 @@
       overall,
       pa,
       heightCm,
-      badges: [
-        { id: BADGE_CATALOG[Math.floor(Math.random() * 4)].id, tier: 1 },
-        { id: BADGE_CATALOG[4 + Math.floor(Math.random() * 4)].id, tier: 1 }
-      ],
+      badges: [],
       badgeTokens: isProspect ? 1 : 2,
       injury: null,
       injuryCapLoss: { physical: 0, technical: 0 },
@@ -83,6 +79,7 @@
     if (isProspect && GM.newgen) {
       GM.newgen.shapeProspect(player, { baseOvr, state: GM.core.peekState ? GM.core.peekState() : null });
     }
+    GM.core.giveBadges(player);
     return player;
   }
 

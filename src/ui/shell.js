@@ -89,9 +89,7 @@
         <span class="club-ghost" aria-hidden="true">${team.short}</span>
         <button class="club-mark" onclick="GM.actions.openTeamPage('${team.id}')" aria-label="Open ${team.name}">${team.short}</button>
         <div class="club-record"><b>${team.w}-${team.l}</b><span id="sidebar-season-label">Season ${state.season}, day ${state.dayOfYear}</span></div>
-        <select class="club-pick" aria-label="Your club" onchange="GM.actions.setUserTeam(this.value)">
-          ${state.teams.map(t => (t.id === team.id ? `<option value="${t.id}" selected>${t.name}</option>` : `<option value="${t.id}">${t.name} (${t.w}-${t.l})</option>`)).join('')}
-        </select>
+        <button class="club-pick" onclick="GM.ui.openClubPicker()" aria-label="${team.name}, change club">${team.name}${ARROW('m8 10 4 4 4-4')}</button>
       `;
     }
 
@@ -105,9 +103,8 @@
 
   // ---- top bar --------------------------------------------------------------
 
-  function nextGame(state) {
-    const next = GM.sim.nextUserMatch ? GM.sim.nextUserMatch(state) : null;
-    if (!next || !next.homeId) return '';
+  function nextGame(state, next) {
+    if (!next) return '';
     const home = next.homeId === state.userTeamId;
     return `<button class="next-game" onclick="GM.actions.setNav('calendar')"><small>Next game</small><span>${home ? 'vs' : 'at'} ${GM.core.getTeam(home ? next.awayId : next.homeId).name}</span></button>`;
   }
@@ -117,6 +114,10 @@
     const state = GM.core.getState();
     const header = document.getElementById('top-header');
     if (!header) return;
+    const next = GM.sim.nextUserMatch(state);
+    const games = state.phaseIndex === 6 ? `Season ${state.season} is over`
+      : state.phaseIndex === 5 && state.playoffs ? (next ? next.label : state.playoffs.name)
+        : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 
     header.innerHTML = `
       <button class="icon-btn menu-btn" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">${ARROW('M4 7h16M4 12h16M4 17h16')}</button>
@@ -128,10 +129,10 @@
         <input id="finder-input" type="search" autocomplete="off" placeholder="Find a player, club or screen" aria-label="Find a player, club or screen" oninput="GM.ui.find(this.value)" onkeydown="GM.ui.findKey(event)" onblur="GM.ui.findClose()" />
         <div id="finder-results" class="finder-results hidden"></div>
       </div>
-      <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>Game ${state.gamesPlayed} of ${CBA.REG_GAMES}</span></div>
-      ${nextGame(state)}
+      <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>${games}</span></div>
+      ${nextGame(state, next)}
       <div class="go">
-        <button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>
+        ${next ? '<button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>' : ''}
         <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
         <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.data.DRAFT_STAGES[state.draft.stage].next : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
@@ -201,7 +202,20 @@
     `);
   }
 
+  /** Choosing a club here is the confirmation, so a stray click on the side menu never changes your job. */
+  function openClubPicker() {
+    const state = GM.core.getState();
+    GM.ui.showModal(`
+      ${GM.ui.modalHead('Choose your club', 'You take over the club you pick straight away, with its squad, money and results so far.')}
+      <div class="clubs">${state.teams.map(t => `
+        <button class="club-tile" style="${GM.ui.clubVars(t.id)}" onclick="GM.actions.closeModal(); GM.actions.setUserTeam('${t.id}')" ${t.id === state.userTeamId ? 'disabled' : ''}>
+          <b>${t.short}</b><span>${t.name}</span><small>${t.id === state.userTeamId ? 'Your club now' : `${t.w}-${t.l}`}</small>
+        </button>`).join('')}</div>
+    `);
+  }
+
   Object.assign(GM.ui, {
+    openClubPicker,
     toggleSidebar,
     renderSidebar,
     openGroup,
