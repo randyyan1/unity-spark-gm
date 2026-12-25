@@ -64,11 +64,15 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           npm install --no-save playwright-core@1.66.1
-          $setup = Start-Process 'dist/Unity Spark GM Setup.exe' -ArgumentList '/S', '/currentuser', '/D=C:\bm' -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "The installer failed: $($setup.ExitCode)" }
-          Get-ChildItem "$env:USERPROFILE\Desktop\*.lnk" | Select-Object Name
-          (Get-Item 'C:\bm\Unity Spark GM.exe').VersionInfo | Format-List ProductName, FileDescription, FileVersion
-          node scripts/check-desktop.js 'C:\bm\Unity Spark GM.exe' dist/check
+          # An installer that reads memory it shouldn't only crashes now and then, so one good run proves little.
+          foreach ($try in 1..3) {
+            $setup = Start-Process 'dist/Unity Spark GM Setup.exe' -ArgumentList '/S', '/currentuser' -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "The installer failed on try ${try}: $($setup.ExitCode)" }
+          }
+          $shortcut = Get-Item "$env:USERPROFILE\Desktop\Unity Spark GM.lnk"
+          $game = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut.FullName).TargetPath
+          (Get-Item $game).VersionInfo | Format-List ProductName, FileDescription, FileVersion, FileName
+          node scripts/check-desktop.js $game dist/check
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Start the single-file version
