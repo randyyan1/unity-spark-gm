@@ -1,0 +1,93 @@
+(function (GM) {
+  'use strict';
+
+  GM.sim = GM.sim || {};
+
+  const { exp, random, round, sqrt, log, cos, PI } = Math;
+  const gauss = () => sqrt(-2 * log(1 - random())) * cos(2 * PI * random());
+
+  // Badges that add to a stat. Whole categories count for points, single badges for the rest.
+  const POINT_CATS = ['Shooting', 'Finishing'];
+  const REBOUND_BADGES = ['rebound_chaser', 'putback_boss'];
+  const ASSIST_BADGES = ['dime_dropper', 'floor_general'];
+
+  function badgeLift(p, counts) {
+    const def = GM.core.badgeDef || (id => GM.data.BADGE_CATALOG.find(b => b.id === id));
+    const tiers = (p.badges || []).reduce((sum, b) => sum + (counts(b.id, def(b.id)?.cat) ? b.tier || 0 : 0), 0);
+    return 1 + tiers * 0.03;
+  }
+
+  /** How much of the offense, the glass and the passing runs through a player for each minute on the floor. */
+  function usageOf(p) {
+    const a = GM.core.attributesFor(p);
+    // Nobody scores in five ways, so a scorer is judged on the three things they do best.
+    const scoring = [a.three, a.mid, a.close, a.layup, a.dunk].sort((x, y) => y - x).slice(0, 3);
+    const skill = GM.core.avg(scoring) * 0.45 + (p.overall || 70) * 0.55;
+    return {
+      pts: exp((skill - 80) / 13) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
+      reb: exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
+      ast: exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13) * badgeLift(p, id => ASSIST_BADGES.includes(id))
+    };
+  }
+
+  /** Splits a team total into whole numbers that add up to it. */
+  function split(total, weights) {
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const exact = weights.map(w => (w / sum) * total);
+    const out = exact.map(Math.floor);
+    const left = total - out.reduce((a, b) => a + b, 0);
+    exact.map((v, i) => [v - out[i], i]).sort((x, y) => y[0] - x[0]).slice(0, left).forEach(([, i]) => { out[i] += 1; });
+    return out;
+  }
+
+  /** Even on a poor team the ball has to be shared, so past 1.6 times the average a scorer's extra load counts for less. */
+  function capLoad(usage, mins) {
+    const mean = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) / (mins.reduce((a, b) => a + b, 0) || 1) || 1;
+    usage.forEach(u => {
+      const load = u.pts / mean;
+      u.pts = load <= 1.6 ? load : 1.6 + (load - 1.6) * 0.35;
+    });
+  }
+
+  /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
+  function simBoxScore({ players, minutesById }, score) {
+    const mins = players.map(p => minutesById[p.id] || 12);
+    const usage = players.map(usageOf);
+    capLoad(usage, mins);
+    const lines = {};
+    const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
+    const pts = share('pts', score, 0.3);
+    const reb = share('reb', round(43 + gauss() * 5), 0.32);
+    const ast = share('ast', round(score * 0.235 + gauss() * 3), 0.35);
+    const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
+    players.forEach((p, i) => {
+      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], expected: (usage[i].pts * mins[i] / load) * score };
+    });
+    return lines;
+  }
+
+  /** The same shape for a game the user coached, taken from what happened on the floor. */
+  function liveBoxScore({ players, minutesById }, score, box) {
+    const lines = simBoxScore({ players, minutesById }, score);
+    players.forEach(p => {
+      const b = box[p.id];
+      Object.assign(lines[p.id], { min: round(b.min), pts: b.pts, reb: b.oreb + b.dreb, ast: b.ast });
+    });
+    return lines;
+  }
+
+  function lineText(line) {
+    const { plural } = GM.core;
+    const parts = [['pts', 'point'], ['reb', 'rebound'], ['ast', 'assist']]
+      .filter(([key]) => key === 'pts' || line[key])
+      .map(([key, word]) => plural(line[key], word));
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  }
+
+  /** The best line in a team's box score as [playerId, line]. */
+  function topLine(lines) {
+    return Object.entries(lines).sort(([, a], [, b]) => b.pts + b.reb * 0.8 + b.ast * 1.1 - a.pts - a.reb * 0.8 - a.ast * 1.1)[0];
+  }
+
+  Object.assign(GM.sim, { gauss, simBoxScore, liveBoxScore, topLine, lineText });
+})(window.GM = window.GM || {});

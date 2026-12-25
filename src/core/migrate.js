@@ -68,7 +68,7 @@
       objectives: [
         { id: 'wins', title: `Win ${winsTarget} games`, metric: 'wins', target: winsTarget },
         { id: 'payroll', title: 'Keep payroll inside the wage budget', metric: 'payroll', target: team.finances?.wageBudget || 165 },
-        { id: 'chem', title: 'Hold chemistry at 72+', metric: 'chemistry', target: 72 },
+        { id: 'chem', title: 'Keep chemistry at 72% or better', metric: 'chemistry', target: 72 },
         { id: 'cash', title: 'Keep operating cash above $8M', metric: 'cash', target: 8 }
       ]
     };
@@ -81,6 +81,7 @@
 
     players.forEach(p => ensurePlayer(p, { ownRoster: p.teamId === state.userTeamId }));
     extras.forEach(p => ensurePlayer(p));
+    GM.core.ensureNumbers(state);
 
     (state.teams || []).forEach(t => ensureTeam(t, players));
 
@@ -96,7 +97,9 @@
     if (!state.ui.foTab) state.ui.foTab = 'trade';
     if (!state.ui.calendarSpan) state.ui.calendarSpan = 14;
     if (GM.neural && typeof GM.neural.ensureNet === 'function') GM.neural.ensureNet(state);
-    if (GM.bridge && typeof GM.bridge.applySignalsToNet === 'function') GM.bridge.applySignalsToNet(state);
+    if (GM.newgen) GM.newgen.ensureProspects(state);
+    if (GM.interviews) GM.interviews.ensurePress(state);
+    delete state.bridgeExport;
 
     (state.scouts || []).forEach(sc => {
       if (sc.targetId === undefined) sc.targetId = null;
@@ -109,6 +112,7 @@
     if (GM.bridge && typeof GM.bridge.applySignalsToNet === 'function') {
       GM.bridge.applySignalsToNet(state);
     }
+    if (GM.sim && typeof GM.sim.ensureSystems === 'function') GM.sim.ensureSystems(state);
     return state;
   }
 

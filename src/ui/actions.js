@@ -23,6 +23,14 @@
   }
 
   function resetCareerConfirm() {
+    GM.ui.showModal(`
+      ${GM.ui.modalHead('Start a new career?', 'This erases your current save. It cannot be undone.')}
+      <div class="modal-foot confirm">${GM.ui.button('Keep my career', 'GM.actions.closeModal()')}${GM.ui.button('Erase and start over', 'GM.actions.resetCareer()', 'danger')}</div>
+    `);
+  }
+
+  function resetCareer() {
+    GM.ui.closeModal();
     GM.core.resetState();
     GM.ui.renderAll();
     GM.ui.showToast('Started a fresh GM career.');
@@ -30,40 +38,42 @@
 
   function setUserTeam(teamId) {
     const state = GM.core.getState();
-    state.userTeamId = teamId;
-    state.ui.selectedTeamId = teamId;
-    if (state.trade.partnerId === teamId) {
-      const nextPartner = state.teams.find(t => t.id !== teamId);
-      state.trade.partnerId = nextPartner ? nextPartner.id : teamId;
-      state.trade.outIds = [];
-      state.trade.inIds = [];
-    }
+    const freshCareer = state.season === 1 && state.gamesPlayed === 0;
+    const result = GM.sim.takeNewJob(teamId);
+    // Choosing a club before the first game is not a mid-season rescue job, so the board judges you as normal.
+    if (result.ok && freshCareer) state.job.hiredSeason = null;
     GM.core.saveState();
     GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function advanceDay() {
-    const res = GM.sim.advanceDay();
-    GM.ui.renderAll();
-    if (res && res.message) GM.ui.showToast(res.message);
+    const state = GM.core.getState();
+    if (state.phaseIndex === 6 && state.draft.stage !== 'done' && state.job?.status !== 'fired') return GM.actions.stepDraft();
+    if (state.phaseIndex === 6 && state.job?.status !== 'fired' && GM.ui.openExpiringReminder()) return;
+    runDay();
   }
 
-  function setHomeSub(sub) {
+  /** Plays one day, then opens the season review if that day ended the season. */
+  function runDay(options) {
     const state = GM.core.getState();
-    state.ui.homeSub = sub;
+    const before = state.phaseIndex;
+    const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
+    if (before === 5 && state.phaseIndex === 6) GM.ui.openSeasonReview();
+    else if (res && res.message) GM.ui.showToast(res.message);
+    return res;
+  }
+
+  /** The reminder's own button: the user has seen who leaves and goes ahead. */
+  function startNextSeason() {
+    GM.ui.closeModal();
+    runDay();
   }
 
   function setSocialFilter(filter) {
     const state = GM.core.getState();
     state.ui.socialFilter = filter;
-    GM.ui.renderAll();
-  }
-
-  function markAllSocialsRead() {
-    const state = GM.core.getState();
-    state.socials.forEach(x => { x.unread = false; });
-    GM.core.saveState();
     GM.ui.renderAll();
   }
 
@@ -80,7 +90,7 @@
     p.league = p.league === 'NBA' ? 'GLEAGUE' : 'NBA';
     GM.core.saveState();
     GM.ui.renderAll();
-    GM.ui.showToast(`${p.name} moved to ${p.league}.`);
+    GM.ui.showToast(p.league === 'NBA' ? `${p.name} is back with the first team.` : `${p.name} joins ${GM.core.getUserTeam().gName}.`);
   }
 
   function setTactic(field, value) {
@@ -104,47 +114,24 @@
     if (p) {
       p.trainingFocus = focus;
       GM.core.saveState();
-      GM.ui.showToast(`${p.name} focus: ${focus}`);
+      GM.ui.showToast(`${p.name} will work on ${focus.toLowerCase()} in training.`);
     }
   }
 
-  function upgradePlayerBadge(id) {
-    const { BADGE_CATALOG, BADGE_TIERS } = GM.data;
-    const state = GM.core.getState();
-    const p = state.players.find(x => x.id === id);
-    if (!p || (p.badgeTokens || 0) <= 0) return;
-
-    p.badges = p.badges || [];
-    let targetBadge = null;
-    if (!p.badges.length) {
-      targetBadge = { id: BADGE_CATALOG[0].id, tier: 1 };
-      p.badges.push(targetBadge);
-    } else {
-      targetBadge = p.badges.find(b => (b.tier || 0) < 4) || null;
-      if (!targetBadge) {
-        GM.ui.showToast(`${p.name}'s badges are already maxed at HOF!`);
-        return;
-      }
-      targetBadge.tier = Math.min(4, (targetBadge.tier || 1) + 1);
-    }
-
-    p.badgeTokens -= 1;
-    GM.core.saveState();
+  function upgradePlayerBadge(id, badgeId) {
+    const result = GM.sim.spendBadgeToken(id, badgeId);
     GM.ui.renderAll();
-    GM.ui.showToast(`Upgraded ${p.name}'s badge to ${BADGE_TIERS[targetBadge.tier]}!`);
+    GM.ui.showToast(result.message);
+  }
+
+  function setBadgeFocus(id, badgeId) {
+    const result = GM.sim.setBadgeFocus(id, badgeId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function addPromise() {
-    const state = GM.core.getState();
-    state.promises.push({
-      id: GM.core.nextId(),
-      title: 'Win 50 Games',
-      target: 50,
-      current: GM.core.getUserTeam().w,
-      status: 'Active'
-    });
-    GM.core.saveState();
-    GM.ui.renderAll();
+    GM.ui.openPromisePicker();
   }
 
   function openCompTab(tab) {
@@ -165,7 +152,11 @@
   function simulateFIBA(tourneyId) {
     const result = GM.sim.simulateFIBATournament(tourneyId);
     if (result.status === 'already_completed') {
-      GM.ui.showToast(`${result.tournament.name} has already been completed this season.`);
+      GM.ui.showToast(`${result.tournament.name} has already been played this summer.`);
+      return;
+    }
+    if (result.status === 'not_open') {
+      GM.ui.showToast(`${result.tournament.title} is played in the summer, after the NBA season.`);
       return;
     }
     GM.ui.renderAll();
@@ -173,10 +164,15 @@
   }
 
   function runScoutTick() {
-    GM.sim.advanceScouting();
-    GM.core.saveState();
+    const result = GM.sim.runScoutTick();
     GM.ui.renderAll();
-    GM.ui.showToast('Scouts filed new reports.');
+    GM.ui.showToast(result.message);
+  }
+
+  function sendScoutTo(playerId) {
+    const result = GM.sim.sendScoutTo(playerId);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
   }
 
   function setTradePartner(partnerId) {
@@ -195,52 +191,57 @@
 
   function executeTrade() {
     const result = GM.sim.executeTrade();
-    if (!result.ok) {
-      GM.ui.showToast(result.message);
+    if (result.ok) GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+    return result;
+  }
+
+  function exportLinkFile() {
+    const blob = new Blob([JSON.stringify(GM.bridge.collectExport())], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'bm-signals.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function importLinkFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 256 * 1024) {
+      GM.ui.showToast('That is not a Study Forge link file.');
       return;
     }
-    GM.ui.renderAll();
-    GM.ui.showToast(result.message);
-  }
-
-  function answerPress(tone) {
-    const { getState, getUserTeam, clamp, pushSocial, saveState } = GM.core;
-    const state = getState();
-    if (tone === 'passionate') {
-      state.fanApproval = clamp(state.fanApproval + 4, 1, 99);
-      state.mediaRep = clamp(state.mediaRep + 1, 1, 99);
-    } else if (tone === 'accountable' || tone === 'future') {
-      state.mediaRep = clamp(state.mediaRep + 3, 1, 99);
-      getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 2, 1, 99);
-    } else {
-      state.mediaRep = clamp(state.mediaRep + 4, 1, 99);
-      getUserTeam().ownerPatience = clamp(getUserTeam().ownerPatience + 3, 1, 99);
-    }
-    state.lastInterview = { tone, day: state.dayOfYear, fanApproval: state.fanApproval, mediaRep: state.mediaRep };
-    pushSocial({
-      type: 'mail',
-      author: 'Press Pool',
-      tag: 'QUOTED',
-      title: `GM ${tone === 'passionate' ? 'Challenges Rivals' : 'Stays Composed'}`,
-      body: 'Media reaction posted after podium remarks.'
+    file.text().then(text => {
+      const result = GM.bridge.importText(text);
+      GM.ui.renderAll();
+      GM.ui.showToast(result.message);
     });
-    saveState();
-    GM.ui.closeModal();
-    GM.ui.renderAll();
-    GM.ui.showToast('Press conference logged.');
   }
 
-  function finishLiveMatch(homeId, awayId) {
-    const { message } = GM.match.finishLiveMatch(homeId, awayId);
+  function openMatch() {
     GM.ui.closeModal();
-    GM.ui.renderAll();
-    GM.ui.showToast(message);
+    GM.ui.matchView.open();
+  }
+
+  /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
+  function finishCoachedMatch(live) {
+    runDay({ liveMatch: live });
   }
 
   function setInboxFilter(filter) {
     const state = GM.core.getState();
     state.ui.inboxFilter = filter;
     GM.ui.renderAll();
+  }
+
+  function openInboxItem(id) {
+    const state = GM.core.getState();
+    const item = (state.inbox || []).find(m => m.id === id);
+    if (item) item.unread = false;
+    if (state.ui.view !== 'inbox') state.ui.inboxFilter = 'all';
+    state.ui.inboxOpen = id;
+    setNav('inbox');
   }
 
   function markAllInboxRead() {
@@ -254,6 +255,7 @@
     const result = GM.sim.respondToOffer(offerId, accept === true || accept === 'true');
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
+    return result;
   }
 
   function setMatchPlan(field, value) {
@@ -274,6 +276,7 @@
     if (row) row.minutes = Math.max(0, Math.min(42, Number(minutes) || 0));
     else ut.tactics.rotation.push({ playerId, minutes: Math.max(0, Math.min(42, Number(minutes) || 0)) });
     const p = roster.find(x => x.id === playerId);
+    GM.actions.takeOverDuty('rotation');
     if (p) p.targetMpg = Math.max(0, Math.min(42, Number(minutes) || 0));
     GM.core.saveState();
     GM.ui.renderAll();
@@ -296,15 +299,6 @@
     GM.ui.openContractTalks(playerId);
   }
 
-  function submitContractOffer(playerId) {
-    const years = document.getElementById('contract-years')?.value;
-    const salary = document.getElementById('contract-salary')?.value;
-    const result = GM.sim.offerContract(playerId, years, salary);
-    GM.ui.closeModal();
-    GM.ui.renderAll();
-    GM.ui.showToast(result.message);
-  }
-
   function takeNewJob(teamId) {
     const result = GM.sim.takeNewJob(teamId);
     GM.ui.renderAll();
@@ -316,28 +310,33 @@
     setNav,
     setFontPref,
     resetCareerConfirm,
+    resetCareer,
     setUserTeam,
     advanceDay,
-    setHomeSub,
+    startNextSeason,
     setSocialFilter,
-    markAllSocialsRead,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,
     setPace,
     setTrainingFocus,
     upgradePlayerBadge,
+    setBadgeFocus,
     addPromise,
     openCompTab,
     setCompTab,
     simulateFIBA,
     runScoutTick,
+    sendScoutTo,
     setTradePartner,
     toggleTradePick,
     executeTrade,
-    answerPress,
-    finishLiveMatch,
+    openMatch,
+    finishCoachedMatch,
+    exportLinkFile,
+    importLinkFile,
     setInboxFilter,
+    openInboxItem,
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,
@@ -345,14 +344,20 @@
     assignScout,
     setFoTab,
     openContractTalks,
-    submitContractOffer,
     takeNewJob,
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,
     openPlayerModal: GM.ui.openPlayerModal,
+    openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,
-    openQuickSimModal: GM.ui.openQuickSimModal,
-    openLiveMatchModal: GM.ui.openLiveMatchModal
+    startPress: GM.ui.startPress,
+    answerPress: GM.ui.answerPress,
+    delegatePress: GM.ui.delegatePress,
+    skipPress: GM.ui.skipPress,
+    openProspectInterview: GM.ui.openProspectInterview,
+    askProspect: GM.ui.askProspect,
+    openQuickSimModal: GM.ui.openQuickSimModal
   });
+  GM.playLog.instrument(GM.actions);
 })(window.GM = window.GM || {});

@@ -4,6 +4,13 @@
   GM.data = GM.data || {};
 
   const SVG_ICONS = {
+    star: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2Z"/></svg>',
+    heart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>',
+    target: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+    chart: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
+    eye: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    building: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="16" height="18" x="4" y="3" rx="1"/><path d="M9 8h1M14 8h1M9 12h1M14 12h1M10 21v-4h4v4"/></svg>',
+    user: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     home: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-10.5Z"/></svg>',
     mail: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
     users: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -24,15 +31,26 @@
     { id: 'calendar', label: 'Calendar', icon: SVG_ICONS.calendar },
     { id: 'socials', label: 'Socials & Mail', badge: 'unread', icon: SVG_ICONS.mail },
     { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
-    { id: 'tactics', label: 'Tactics & 2K', icon: SVG_ICONS.clipboard },
+    { id: 'tactics', label: 'Tactics', icon: SVG_ICONS.clipboard },
     { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
     { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
     { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
     { id: 'scouting', label: 'Scouting', icon: SVG_ICONS.search },
-    { id: 'staff', label: 'Staff & Chemistry', icon: SVG_ICONS.briefcase },
-    { id: 'frontoffice', label: 'Front Office & Trades', icon: SVG_ICONS.repeat }
+    { id: 'draft', label: 'Draft', badge: 'draft', icon: SVG_ICONS.star },
+    { id: 'staff', label: 'Staff & Chemistry', badge: 'concerns', icon: SVG_ICONS.briefcase },
+    { id: 'frontoffice', label: 'Front Office & Trades', icon: SVG_ICONS.repeat },
+    { id: 'club', label: 'Club & Career', icon: SVG_ICONS.building }
   ];
 
-  GM.data.SVG_ICONS = SVG_ICONS;
-  GM.data.NAV_ITEMS = NAV_ITEMS;
+  // The side menu. Every screen above belongs to exactly one group, and the page title switches between them.
+  const NAV_GROUPS = [
+    { id: 'home', label: 'Home', note: 'Inbox, socials', icon: SVG_ICONS.home, screens: ['home', 'inbox', 'socials'] },
+    { id: 'squad', label: 'Squad', note: 'Training, staff', icon: SVG_ICONS.users, screens: ['squad', 'training', 'staff'] },
+    { id: 'tactics', label: 'Tactics', note: 'Rotation, match plan', icon: SVG_ICONS.clipboard, screens: ['tactics'] },
+    { id: 'season', label: 'Season', note: 'Calendar, competitions', icon: SVG_ICONS.trophy, screens: ['calendar', 'competitions'] },
+    { id: 'recruitment', label: 'Recruitment', note: 'Scouting, draft, trades', icon: SVG_ICONS.search, screens: ['scouting', 'draft', 'frontoffice'] },
+    { id: 'club', label: 'Club', note: 'Career, promises', icon: SVG_ICONS.building, screens: ['club', 'promises'] }
+  ];
+
+  Object.assign(GM.data, { SVG_ICONS, NAV_ITEMS, NAV_GROUPS });
 })(window.GM = window.GM || {});

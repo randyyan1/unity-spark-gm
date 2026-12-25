@@ -1,0 +1,195 @@
+(function (GM) {
+  'use strict';
+
+  GM.sim = GM.sim || {};
+
+  const BUCKETS = ['shooting', 'technical', 'iq', 'physical'];
+  const FOCUS_BUCKET = { Shooting: 'shooting', Playmaking: 'technical', Defense: 'iq', Conditioning: 'physical' };
+  const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'trainer' };
+  const BASE_GAIN = 0.016;
+
+  function cloneTemplate(id) {
+    return GM.data.TRAINING_TEMPLATES[id].days.map(day => day.slice());
+  }
+
+  function ensureTraining(state) {
+    state.teams.forEach(team => {
+      if (!team.training) team.training = { template: 'balanced', schedule: cloneTemplate('balanced'), mentoring: [] };
+      const t = team.tactics;
+      if (!t.familiarity) t.familiarity = { offense: {}, defense: {} };
+      if (t.familiarity.offense[t.offense] == null) t.familiarity.offense[t.offense] = state.season === 1 && state.gamesPlayed === 0 ? 65 : 25;
+      if (t.familiarity.defense[t.defense] == null) t.familiarity.defense[t.defense] = state.season === 1 && state.gamesPlayed === 0 ? 65 : 25;
+    });
+  }
+
+  function familiarityOf(team) {
+    const t = team.tactics || {};
+    const f = t.familiarity;
+    if (!f) return 65;
+    return ((f.offense[t.offense] == null ? 25 : f.offense[t.offense]) + (f.defense[t.defense] == null ? 25 : f.defense[t.defense])) / 2;
+  }
+
+  function ageFactor(age) {
+    if (age <= 21) return 1.6;
+    if (age <= 24) return 1.2;
+    if (age <= 27) return 0.7;
+    if (age <= 30) return 0.3;
+    return 0.1;
+  }
+
+  function growthFactor(state, team, p, bucket) {
+    const { clamp } = GM.core;
+    const coach = team.staff?.[COACH_FOR[bucket]]?.rating || team.staff?.headCoach?.rating || 76;
+    const facility = 1 + ((p.league === 'GLEAGUE' ? team.facilities?.youth : team.facilities?.training) || 5) * 0.03 - 0.15;
+    const manager = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.development || 10) - 10) * 0.015 : 1;
+    // A generated prospect's growth value already includes their work habits.
+    const attitude = p.newgen?.growth == null
+      ? 0.6 + GM.core.ensurePersonality(p).professionalism * 0.04
+      : clamp(p.newgen.growth, 0.6, 1.5);
+    return ageFactor(p.age) * (0.75 + (coach - 65) * 0.012) * facility * manager * attitude;
+  }
+
+  function develop(p, bucket, amount) {
+    p.dev = p.dev || {};
+    p.dev[bucket] = (p.dev[bucket] || 0) + amount;
+    if (p.dev[bucket] < 1) return;
+    p.dev[bucket] -= 1;
+    if (p.overall >= p.pa) return;
+    p.buckets[bucket] = GM.core.clamp((p.buckets[bucket] || 70) + 1, 40, 99);
+    p.overall = GM.core.computeOverall(p.buckets, p.archetype);
+    p.seasonGain = (p.seasonGain || 0) + 1;
+  }
+
+  function trainDay(state, team) {
+    const { clamp } = GM.core;
+    const { TRAINING_SESSIONS } = GM.data;
+    const day = (team.training.schedule[state.dayOfYear % 7] || []).map(id => TRAINING_SESSIONS[id]).filter(Boolean);
+    const load = day.reduce((s, x) => s + x.load, 0);
+    const roster = state.players.filter(p => p.teamId === team.id);
+
+    roster.forEach(p => {
+      if (p.injury) return;
+      const q = GM.core.ensurePersonality(p);
+      p.fitness = clamp((p.fitness || 90) - load * 0.7, 40, 100);
+      const today = 5 + q.professionalism * 0.11 + (p.morale - 60) * 0.015 + (p.fitness - 75) * 0.012 + (Math.random() - 0.5) * 2.4;
+      p.trainRating = Number(clamp((p.trainRating || 6.6) * 0.9 + today * 0.1, 3, 10).toFixed(2));
+      const quality = 0.7 + (p.trainRating - 5) * 0.18;
+      day.forEach(session => {
+        Object.entries(session.gains).forEach(([bucket, w]) => {
+          develop(p, bucket, BASE_GAIN * w * quality * growthFactor(state, team, p, bucket));
+        });
+      });
+      const focus = FOCUS_BUCKET[p.trainingFocus];
+      if (focus) develop(p, focus, BASE_GAIN * 0.6 * quality * growthFactor(state, team, p, focus));
+      else BUCKETS.forEach(b => develop(p, b, BASE_GAIN * 0.15 * quality * growthFactor(state, team, p, b)));
+      if (p.trainingFocus === 'Conditioning') p.fitness = clamp(p.fitness + 0.8, 40, 100);
+    });
+
+    const tactics = team.tactics;
+    const assistant = 0.7 + ((team.staff?.assistant?.rating || 76) - 60) * 0.02;
+    const brain = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.tactics || 10) - 10) * 0.03 : 1;
+    ['offense', 'defense'].forEach(side => {
+      const known = tactics.familiarity[side];
+      const active = tactics[side];
+      const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain + 0.25;
+      Object.keys(known).forEach(key => {
+        if (key !== active) known[key] = Number(Math.max(10, known[key] - 0.15).toFixed(2));
+      });
+      const now = known[active] == null ? 25 : known[active];
+      known[active] = Number(clamp(now + gain * (1 - now / 115) - 0.12, 5, 100).toFixed(2));
+    });
+    const bond = day.reduce((s, x) => s + (x.cohesion || 0), 0);
+    if (bond) team.dynamics.cohesion = clamp(team.dynamics.cohesion + bond, 5, 100);
+  }
+
+  function runMentoring(state) {
+    if (state.dayOfYear % 7 !== 0) return;
+    state.teams.forEach(team => {
+      team.training.mentoring = team.training.mentoring.filter(g => {
+        const mentor = state.players.find(p => p.id === g.mentorId && p.teamId === team.id);
+        g.menteeIds = g.menteeIds.filter(id => state.players.some(p => p.id === id && p.teamId === team.id));
+        if (!mentor || !g.menteeIds.length) return false;
+        g.menteeIds.forEach(id => {
+          const mentee = state.players.find(p => p.id === id);
+          ['professionalism', 'determination', 'temperament', 'leadership'].forEach(key => {
+            const gap = mentor.personality[key] - mentee.personality[key];
+            const chance = 0.05 + mentor.personality.leadership * 0.008;
+            if (gap && Math.random() < chance) mentee.personality[key] += Math.sign(gap);
+          });
+        });
+        return true;
+      });
+    });
+  }
+
+  function applyTrainingTick(state) {
+    ensureTraining(state);
+    GM.sim.ensureSquadFields(state);
+    state.teams.forEach(team => trainDay(state, team));
+    runMentoring(state);
+  }
+
+  /** Daily recovery closes a share of the gap to full fitness, so heavy minutes settle at a level instead of the floor. */
+  function recoverCondition(state) {
+    const { clamp } = GM.core;
+    state.players.forEach(p => {
+      if (!p.teamId) return;
+      const team = state.teams.find(t => t.id === p.teamId);
+      const trainer = team?.staff?.trainer?.rating || 78;
+      const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
+      const now = p.fitness == null ? 90 : p.fitness;
+      p.fitness = clamp(now + (100 - now) * share, 40, 100);
+      p.form = clamp((p.form || 74) + (74 - (p.form || 74)) * 0.08, 40, 99);
+    });
+  }
+
+  function injuryRisk(p) {
+    let risk = 1;
+    if ((p.fitness || 90) < 68) risk += 0.7;
+    risk += Math.max(0, p.age - 30) * 0.08;
+    risk += (GM.core.hash01(`${p.id}:injury`) - 0.5) * 0.6;
+    risk += Math.max(0, (p.avgMin || 0) - 33) * 0.05;
+    return { value: risk, label: risk >= 1.7 ? 'High' : risk >= 1.25 ? 'Increased' : 'Low' };
+  }
+
+  function setTrainingSlot(day, slot, sessionId) {
+    if (!GM.data.TRAINING_SESSIONS[sessionId]) return;
+    const team = GM.core.getUserTeam();
+    team.training.schedule[day][slot] = sessionId;
+    team.training.template = 'custom';
+    GM.core.saveState();
+  }
+
+  function setTrainingTemplate(id, team = GM.core.getUserTeam()) {
+    if (!GM.data.TRAINING_TEMPLATES[id]) return;
+    team.training.template = id;
+    team.training.schedule = cloneTemplate(id);
+  }
+
+  function setMentor(mentorId, menteeId) {
+    const team = GM.core.getUserTeam();
+    const groups = team.training.mentoring;
+    groups.forEach(g => { g.menteeIds = g.menteeIds.filter(id => id !== menteeId); });
+    if (mentorId && mentorId !== menteeId) {
+      const found = groups.find(g => g.mentorId === mentorId);
+      if (found && found.menteeIds.length >= 3) return { ok: false, message: 'A mentor can take three players at most.' };
+      if (found) found.menteeIds.push(menteeId);
+      else groups.push({ mentorId, menteeIds: [menteeId] });
+    }
+    team.training.mentoring = groups.filter(g => g.menteeIds.length);
+    GM.core.logDecision('training', 'mentoring', {});
+    GM.core.saveState();
+    return { ok: true, message: mentorId ? 'Mentoring group updated.' : 'Mentoring ended.' };
+  }
+
+  Object.assign(GM.sim, {
+    ensureTraining,
+    familiarityOf,
+    applyTrainingTick,
+    recoverCondition,
+    injuryRisk,
+    setTrainingSlot,
+    setTrainingTemplate,
+    setMentor
+  });
+})(window.GM = window.GM || {});

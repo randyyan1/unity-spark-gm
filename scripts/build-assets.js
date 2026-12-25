@@ -8,6 +8,8 @@ const FONTS_OUT_DIR = path.join(ROOT, 'styles', 'fonts');
 const FONTS_CSS_OUT = path.join(ROOT, 'styles', 'fonts.css');
 
 const PACKAGES = [
+  { name: '@fontsource/barlow', weights: [400, 500, 600, 700] },
+  { name: '@fontsource/barlow-condensed', weights: [500, 600, 700, 800, '600-italic', '700-italic', '800-italic'] },
   { name: '@fontsource/inter', weights: [400, 500, 600, 700, 800] },
   { name: '@fontsource/lexend', weights: [400, 500, 600, 700, 800] }
 ];
@@ -72,4 +74,20 @@ function collectFontCss() {
   console.log(`Bundled ${copiedCount} font files into styles/fonts/ and wrote styles/fonts.css (${chunks.length} @font-face rules).`);
 }
 
+/** The app loads plain scripts from file://, where ES modules are blocked, so three.js ships as one global. */
+function bundleThree() {
+  const outfile = path.join(ROOT, 'vendor', 'three.js');
+  require('esbuild').buildSync({
+    entryPoints: [path.join(__dirname, 'three-entry.js')],
+    outfile,
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    globalName: 'THREE',
+    legalComments: 'inline'
+  });
+  console.log(`Bundled three.js into vendor/three.js (${Math.round(fs.statSync(outfile).size / 1024)} KB).`);
+}
+
 collectFontCss();
+bundleThree();

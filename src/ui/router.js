@@ -5,30 +5,41 @@
 
   function renderAll() {
     const state = GM.core.getState();
-    document.body.classList.toggle('font-lexend', state.ui.font === 'lexend');
-
-    GM.ui.renderSidebar();
-    GM.ui.renderTopHeader();
+    if (state.ui.look !== 2) {
+      // Saves from before this look carry an older default font. Move them once and keep any later choice.
+      if (!state.ui.look || state.ui.font === 'barlow') state.ui.font = 'lexend';
+      state.ui.look = 2;
+    }
+    ['inter', 'barlow'].forEach(f => document.body.classList.toggle(`font-${f}`, state.ui.font === f));
 
     const main = document.getElementById('main-content');
     if (!main) return;
+    GM.ui.applyTheme();
 
     const viewFn = GM.views[state.ui.view] || GM.views.home;
+    const moved = main.dataset.view !== state.ui.view;
+    const top = main.scrollTop;
+    main.dataset.view = state.ui.view;
     main.innerHTML = viewFn ? viewFn() : '';
+    // After the page, because opening the inbox or the feed changes the unread counts.
+    GM.ui.renderSidebar();
+    GM.ui.renderTopHeader();
 
     if (state.job?.status === 'fired') {
       const openings = state.teams.filter(t => t.id !== state.userTeamId).slice(0, 3);
       main.innerHTML = `
-        <div class="p-6 rounded-2xl bg-obs-panel border border-rose-500/40 space-y-4">
-          <h2 class="text-xl font-lexend font-bold text-white">The board dismissed you</h2>
-          <p class="text-sm text-slate-300">Job security hit the floor. Take another opening or start a new career.</p>
-          <div class="flex flex-wrap gap-2">
-            ${openings.map(t => `<button onclick="GM.actions.takeNewJob('${t.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Join ${t.name}</button>`).join('')}
-            <button onclick="GM.actions.resetCareerConfirm()" class="px-3.5 py-2 rounded-xl bg-obs-card border border-obs-border text-xs font-semibold text-slate-200">New Career</button>
+        <section class="fired">
+          <h2>The board dismissed you</h2>
+          <p>Job security hit the floor. Take another opening or start a new career.</p>
+          <div class="tools">
+            ${openings.map(t => GM.ui.button(`Join ${t.name}`, `GM.actions.takeNewJob('${t.id}')`, 'primary')).join('')}
+            ${GM.ui.button('New Career', 'GM.actions.resetCareerConfirm()')}
           </div>
-        </div>
+        </section>
       ` + main.innerHTML;
     }
+    GM.ui.restoreSorts(main);
+    main.scrollTop = moved ? 0 : top;
   }
 
   GM.ui.renderAll = renderAll;

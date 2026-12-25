@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+
+namespace Bm.Match
+{
+    /// <summary>What a body is doing on top of running, standing or dribbling. The renderer has a clip or pose for each.</summary>
+    public enum Act
+    {
+        None, Pass, LobPass, Catch,
+        JumpShot, StepbackShot, Fade, Hook, Layup, Euro, Floater, Reverse, DunkOne, DunkTwo, AlleyOop, FreeThrow,
+        Crossover, BetweenLegs, BehindBack, Spin, Hesitation, Stepback, PostBack,
+        Contest, Block, Reach, Rebound, Tip, Screen, BoxOut, Stumble, Fall, Celebrate, Frustrated, Point
+    }
+
+    [Serializable]
+    public class BoxLine
+    {
+        public string id;
+        public string teamId;
+        public float min;
+        public int pts, fgm, fga, tpm, tpa, ftm, fta, oreb, dreb, ast, stl, blk, to, pf, pm;
+    }
+
+    /// <summary>One player in the match: the ratings that never change, the body on the floor, and the night they are having.</summary>
+    public sealed class Agent
+    {
+        public readonly PlayerSpec Spec;
+        public readonly Side Team;
+        public readonly BoxLine Box;
+        public readonly float HeightFt;
+        readonly Dictionary<string, int> badges = new Dictionary<string, int>();
+
+        public Vec2 Pos, Vel, Target, Look;
+        public float Heading, Effort = 0.6f, Height;
+        public Act Act;
+        public float ActTime, ActLength;
+        public bool Stance;
+
+        public float Energy, Confidence, HoldUntil;
+        public bool FouledOut;
+
+        // What this player believes and intends right now.
+        public float DecideAt, StunUntil, Hunch, HunchUntil, LookUntil, HelpUntil, CutUntil, ScreenUntil;
+        public Vec2 Seen;
+        public Vec2 Spot;
+        public Agent Man;
+
+        public Agent(PlayerSpec spec, Side team)
+        {
+            Spec = spec;
+            Team = team;
+            Box = new BoxLine { id = spec.id, teamId = team.Spec.id };
+            HeightFt = spec.heightCm / 30.48f;
+            Energy = M.Clamp(spec.energy, 45, 100);
+            Confidence = M.Clamp(spec.confidence, 20, 80);
+            if (spec.badges != null) foreach (var b in spec.badges) badges[b.id] = b.tier;
+        }
+
+        public string Last => Spec.last;
+        public string Archetype => Spec.archetype;
+        public Ratings Rt => Spec.ratings;
+        public int Badge(string id) => badges.TryGetValue(id, out int tier) ? tier : 0;
+        /// <summary>
+        /// A badge's pull on play, in tiers. Past a handful, each extra badge makes a player more varied
+        /// rather than simply better, so a star with eight Golds is not unstoppable.
+        /// </summary>
+        public float Perk(string id)
+        {
+            int tier = Badge(id);
+            if (tier == 0) return 0;
+            if (perkShare == 0)
+            {
+                int sum = 0;
+                foreach (int t in badges.Values) sum += t;
+                perkShare = sum <= 5 ? 1 : (5 + (sum - 5) * 0.15f) / sum;
+            }
+            return tier * perkShare;
+        }
+        float perkShare;
+
+        public bool Big => Spec.pos == "C" || Spec.pos == "PF";
+        public bool Busy => Act != Act.None && ActTime < ActLength;
+        public bool OnFloor => Team.IndexOnFloor(this) >= 0;
+
+        /// <summary>Tired legs, form on the night and a takeover all move the rating the player performs at.</summary>
+        public float Skill(float rating)
+        {
+            float tired = Energy >= 70 ? 0 : (70 - Energy) * 0.32f;
+            return M.R(rating - tired + (Confidence - 50) * 0.05f + Spec.takeover);
+        }
+
+        public float TopSpeed => (16.5f + 10.5f * M.R(Rt.speed)) * (0.8f + 0.2f * M.Clamp01(Energy / 75f));
+        public float Accel => 20f + 22f * M.R(Rt.agility);
+        /// <summary>How high the fingertips get on a full jump, in feet.</summary>
+        public float Reach => HeightFt * 1.33f + 1.7f + 1.5f * M.R(Rt.vertical);
+        /// <summary>How much a defence has to respect this player's jumper, 0 to 1.</summary>
+        public float Gravity => M.Clamp01((Skill(Rt.three) - 0.3f) * 1.6f + Badge("limitless_range") * 0.05f + Badge("deadeye") * 0.03f);
+        public float Playmaking => (Rt.handle * 0.45f + Rt.pass * 0.3f + Rt.vision * 0.25f)
+            + (Archetype == "Floor General" ? 9 : Archetype == "Shot Creator" ? 4 : Archetype == "Rim Runner" ? -8 : 0);
+
+        public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; }
+    }
+
+    /// <summary>One team's match state.</summary>
+    public sealed class Side
+    {
+        public readonly TeamSpec Spec;
+        public readonly int Index;
+        public readonly Dictionary<string, Agent> Players = new Dictionary<string, Agent>();
+        public readonly List<Agent> Roster = new List<Agent>();
+        public readonly Agent[] Five = new Agent[5];
+        public readonly Tactics Tactics;
+        public readonly List<int> ByQuarter = new List<int>();
+        public readonly List<SubOrder> Queue = new List<SubOrder>();
+        public readonly Dictionary<string, string> Matchups = new Dictionary<string, string>();
+        public readonly Dictionary<string, int> ShoutsUsed = new Dictionary<string, int>();
+
+        public bool Ai;
+        public int Score, Fouls, Timeouts = 7, Run;
+        public float Momentum, EffortBoost, Calm, EffectUntil, ShoutReadyAt, LastTimeoutAt = -999;
+        public string FocusId = "", DoubleId = "", PlayType = "auto", PlayTargetId = "";
+        public bool KeepPlay;
+
+        public Side(TeamSpec spec, int index)
+        {
+            Spec = spec;
+            Index = index;
+            Tactics = spec.tactics ?? new Tactics();
+            foreach (var p in spec.players)
+            {
+                var a = new Agent(p, this);
+                Players[p.id] = a;
+                Roster.Add(a);
+            }
+            for (int i = 0; i < 5; i++) Five[i] = Players[spec.starters[i]];
+        }
+
+        public int IndexOnFloor(Agent a) => Array.IndexOf(Five, a);
+        public Agent Find(string id) => !string.IsNullOrEmpty(id) && Players.TryGetValue(id, out var a) ? a : null;
+        public Agent FindOnFloor(string id) { var a = Find(id); return a != null && a.OnFloor ? a : null; }
+    }
+
+    public struct SubOrder { public string outId, inId; }
+}

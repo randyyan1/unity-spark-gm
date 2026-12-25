@@ -11,25 +11,23 @@
     C: [208, 224]
   };
 
-  const BADGE_CATALOG = [
-    { id: 'limitless_range', label: 'Limitless Range', cat: 'Shooting', minAttr: 82, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'deadeye', label: 'Deadeye', cat: 'Shooting', minAttr: 76, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'ankle_breaker', label: 'Ankle Breaker', cat: 'Playmaking', minAttr: 78, minHeightCm: 0, maxHeightCm: 211 },
-    { id: 'dime_dropper', label: 'Dime Dropper', cat: 'Playmaking', minAttr: 75, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'posterizer', label: 'Posterizer', cat: 'Finishing', minAttr: 77, minHeightCm: 190, maxHeightCm: 999 },
-    { id: 'challenger', label: 'Challenger', cat: 'Defense', minAttr: 74, minHeightCm: 0, maxHeightCm: 999 },
-    { id: 'anchor_rim', label: 'Paint Protector', cat: 'Defense', minAttr: 76, minHeightCm: 203, maxHeightCm: 999 },
-    { id: 'rebound_chaser', label: 'Rebound Chaser', cat: 'Defense', minAttr: 73, minHeightCm: 198, maxHeightCm: 999 }
-  ];
-
-  const BADGE_TIERS = ['None', 'Bronze', 'Silver', 'Gold', 'HOF'];
-
+  // `days` is the shortest and longest layoff, `share` how often it happens compared with the others.
   const INJURY_TYPES = [
-    { name: 'Ankle Sprain', days: 10, physCapHit: 0, risk: 'Low' },
-    { name: 'Hamstring Strain', days: 18, physCapHit: 1, risk: 'Med' },
-    { name: 'Knee Tendinitis', days: 24, physCapHit: 1, risk: 'Med' },
-    { name: 'Achilles / ACL Tear', days: 90, physCapHit: 4, risk: 'Severe' }
+    { name: 'Ankle Sprain', days: [3, 9], share: 26, physCapHit: 0 },
+    { name: 'Sore Knee', days: [2, 6], share: 16, physCapHit: 0 },
+    { name: 'Back Spasms', days: [2, 5], share: 12, physCapHit: 0 },
+    { name: 'Hamstring Strain', days: [6, 14], share: 13, physCapHit: 0 },
+    { name: 'Groin Strain', days: [5, 11], share: 9, physCapHit: 0 },
+    { name: 'Calf Strain', days: [5, 12], share: 9, physCapHit: 0 },
+    { name: 'Broken Finger', days: [12, 20], share: 6, physCapHit: 0 },
+    { name: 'Stress Fracture', days: [22, 34], share: 4, physCapHit: 1 },
+    { name: 'Torn Meniscus', days: [26, 42], share: 3, physCapHit: 2 },
+    { name: 'ACL Tear', days: [80, 120], share: 1, physCapHit: 4 },
+    { name: 'Achilles Tear', days: [90, 130], share: 1, physCapHit: 5 }
   ];
+
+  // Seasons are named after the year they end in: 2026-27 is 2027.
+  const FIRST_YEAR = 2027;
 
   const CBA = {
     REG_GAMES: 82,
@@ -60,13 +58,12 @@
   const CRASH_BOARDS = ['Get Back', 'Balanced', 'Crash'];
   const THREE_VOLUME = ['Low', 'Balanced', 'High'];
   const DEF_INTENSITY = ['Conservative', 'Balanced', 'Aggressive'];
-  const INBOX_CATEGORIES = ['result', 'injury', 'board', 'offer', 'scout', 'contract', 'finance'];
+  const INBOX_CATEGORIES = ['result', 'injury', 'board', 'offer', 'scout', 'contract', 'finance', 'squad', 'awards', 'draft'];
 
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,
-    BADGE_CATALOG,
-    BADGE_TIERS,
     INJURY_TYPES,
+    FIRST_YEAR,
     CBA,
     PHASES,
     OWNER_ARCHETYPES,

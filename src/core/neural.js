@@ -124,13 +124,6 @@
     return fw;
   }
 
-  function fallbackPick(list, seedText) {
-    if (!list.length) return null;
-    let h = 0;
-    String(seedText || '').split('').forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
-    return list[h % list.length];
-  }
-
   function shapePlayer(player, opts = {}) {
     try {
       const fw = runNet({
@@ -156,67 +149,139 @@
     }
   }
 
-  function pickInterview(candidates) {
+  // Orders press questions: editorial weight first, nudged by the matrix so careers do not all sound alike.
+  function rankQuestions(candidates) {
+    let probs = [];
     try {
-      const fw = runNet({ channel: 'interview' });
-      const ranked = candidates
-        .map((c, idx) => ({ c, score: (c.weight || 50) + (fw.probs[idx % OUT_DIM] || 0) * 40 + (fw.gmGated[1] || 0) * 8 }))
-        .sort((a, b) => b.score - a.score);
-      return ranked[0].c;
+      probs = runNet({ channel: 'interview' }).probs;
     } catch (err) {
-      return [...candidates].sort((a, b) => (b.weight || 0) - (a.weight || 0))[0];
+      /* editorial weight alone */
     }
+    return candidates
+      .map((c, idx) => ({ c, score: c.weight + (probs[idx % OUT_DIM] || 0) * 40 }))
+      .sort((a, b) => b.score - a.score)
+      .map(x => x.c);
   }
 
-  function interviewChoices() {
-    const fallback = [
-      { id: 'passionate', label: '[Passionate]', text: 'We are building a powerhouse from top to bottom!' },
-      { id: 'calm', label: '[Calm]', text: 'Steady development, strong coaching trust, and smart cap management.' }
-    ];
-    try {
-      const fw = runNet({ channel: 'interview' });
-      const extra = fw.gmGated[2] > 0
-        ? { id: 'accountable', label: '[Accountable]', text: 'That result is on the staff and me. We will fix the rotation and the habits.' }
-        : { id: 'future', label: '[Long View]', text: 'The standard is the same in October and April: develop people and protect the budget.' };
-      return fw.pick % 2 === 0 ? [fallback[0], fallback[1], extra] : [fallback[1], extra, fallback[0]];
-    } catch (err) {
-      return fallback;
+  // The answer head learns which kind of answer this person gives to which kind of question.
+  // It is the only part of the net that trains, and it is used only once it beats a plain frequency count.
+  const HEAD_LR = 0.12;
+  const HEAD_L2 = 0.0005;
+  const HEAD_MIN = 12;
+
+  function ensureAnswerHead(net, answers, inputDim) {
+    const h = net.answerHead;
+    const valid = h && Array.isArray(h.W) && h.W.length === answers.length && h.W.every(r => Array.isArray(r) && r.length === inputDim && r.every(Number.isFinite));
+    if (!valid) {
+      net.answerHead = {
+        W: answers.map(() => new Array(inputDim).fill(0)),
+        b: answers.map(() => 0),
+        counts: answers.map(() => 0),
+        n: 0,
+        hit: 0.25,
+        baseHit: 0.25
+      };
     }
+    return net.answerHead;
   }
 
-  function composeSocial(kind, ctx = {}) {
-    const state = (GM.core.peekState && GM.core.peekState()) || { fanApproval: 65, dayOfYear: 1, userTeamId: null, teams: [] };
-    const ut = (state.teams || []).find(t => t.id === state.userTeamId) || { short: 'BM', city: 'Home', w: 0, l: 0 };
-    const star = ctx.star;
-    const templates = kind === 'fan'
-      ? [
-          `${ut.short} fans want cleaner late-game offense after a ${ut.w}-${ut.l} start.`,
-          `${star ? star.name : 'The core'} is the timeline topic tonight. Fitness and minutes are the argument.`,
-          `Road chatter: can ${ut.city} keep the wage bill calm and still contend?`,
-          `Supporters liked the last rotation tweak. They want the bench to keep crashing the glass.`,
-          `A skeptical fan wants a clearer board update before the next homestand.`
-        ]
-      : [
-          `Board desk: keep chemistry honest and the cash line above the floor.`,
-          `Medical note copied to the GM inbox after the latest workload check.`,
-          `Cap office reminder: extensions still have to fit the wage budget.`
-        ];
+  function answerInput(topicIdx, topicCount, mood) {
+    const fw = runNet({ channel: 'interview' });
+    const topic = new Array(topicCount).fill(0);
+    topic[topicIdx] = 1;
+    return fw.gmGated.concat(fw.h2.map(v => clamp(v, -1, 1)), topic, [clamp(mood, -1, 1)]);
+  }
+
+  function headProbs(head, x) {
+    const logits = head.W.map((row, k) => head.b[k] + row.reduce((s, w, i) => s + w * x[i], 0));
+    const top = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - top));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    return exps.map(v => v / sum);
+  }
+
+  const argmax = list => list.indexOf(Math.max(...list));
+
+  function predictAnswer(answers, topicIdx, topicCount, mood) {
+    const net = ensureNet();
+    const x = answerInput(topicIdx, topicCount, mood);
+    const head = ensureAnswerHead(net, answers, x.length);
+    const trusted = head.n >= HEAD_MIN && head.hit > head.baseHit;
+    const total = head.counts.reduce((a, b) => a + b, 0);
+    const base = head.counts.map(c => (c + 1) / (total + answers.length));
+    const probs = trusted ? headProbs(head, x) : base;
+    const idx = argmax(probs);
+    return { answer: answers[idx], confidence: total >= 4 ? probs[idx] : 0, trusted, samples: head.n };
+  }
+
+  function learnAnswer(answers, topicIdx, topicCount, mood, chosen) {
+    const target = answers.indexOf(chosen);
+    if (target < 0) return;
+    const x = answerInput(topicIdx, topicCount, mood);
+    const head = ensureAnswerHead(ensureNet(), answers, x.length);
+    const probs = headProbs(head, x);
+    head.hit = head.hit * 0.92 + (argmax(probs) === target ? 0.08 : 0);
+    head.baseHit = head.baseHit * 0.92 + (argmax(head.counts) === target ? 0.08 : 0);
+    head.W.forEach((row, k) => {
+      const err = (k === target ? 1 : 0) - probs[k];
+      for (let i = 0; i < row.length; i++) row[i] = clamp(row[i] + HEAD_LR * (err * x[i] - HEAD_L2 * row[i]), -4, 4);
+      head.b[k] = clamp(head.b[k] + HEAD_LR * err, -4, 4);
+    });
+    head.counts[target] += 1;
+    head.n += 1;
+  }
+
+  /** Words for the brackets in a fan post. Anything unknown stays out, so posts that need it are skipped. */
+  function fanWords(state, team) {
+    const roster = state.players.filter(p => p.teamId === team.id && p.league === 'NBA').sort((a, b) => b.overall - a.overall);
+    const last = (GM.sim.userResults ? GM.sim.userResults(state) : []).slice(-1)[0];
+    const run = Math.max(roster[0]?.hotStreak || 0, roster[0]?.coldStreak || 0);
+    const games = team.w + team.l;
+    const winPct = games ? team.w / games : 0.5;
+    return {
+      mood: winPct >= 0.62 ? 'flying' : winPct <= 0.4 ? 'falling' : 'steady',
+      vars: {
+        city: team.city,
+        short: team.short,
+        nick: team.name.split(' ').pop(),
+        record: games ? `${team.w}-${team.l}` : null,
+        streak: run >= 3 && (roster[0].hotStreak >= 3) === (winPct >= 0.5) ? run : null,
+        star: roster[0]?.name,
+        second: roster[1]?.name,
+        kid: roster.find(p => p.age <= 22)?.name,
+        opp: last ? GM.core.getTeam(last.oppId).name.split(' ').pop() : null
+      }
+    };
+  }
+
+  const fillBlanks = (text, vars) => text.replace(/\{(\w+)\}/g, (m, key) => (vars[key] == null ? m : String(vars[key])));
+
+  /** One fan post: who wrote it and what they said. The network leans towards a post, and nothing repeats until ten others have run. */
+  function composeSocial(state) {
+    const team = state.teams.find(t => t.id === state.userTeamId) || state.teams[0];
+    const { mood, vars } = fanWords(state, team);
+    const recent = state.fanPostsUsed || [];
+    const ready = GM.data.FAN_POSTS[mood].filter(text => !/\{/.test(fillBlanks(text, vars)));
+    const fresh = ready.filter(text => !recent.includes(text));
+    const pool = fresh.length ? fresh : ready;
+    let lean = 0;
     try {
-      const fw = runNet({ channel: 'social', star, ovr: star?.overall, morale: star?.morale });
-      const idx = Math.abs(fw.pick) % templates.length;
-      const heat = fw.gmGated[2] > 0.15 ? ' The replies are loud.' : ' The room is measured.';
-      return templates[idx] + heat;
+      lean = Math.abs(runNet({ channel: 'social', ovr: team.prestige, morale: state.fanApproval }).pick);
     } catch (err) {
-      return fallbackPick(templates, `${state.dayOfYear}-${kind}`) || templates[0];
+      lean = 0;
     }
+    const text = pool[(lean + (state.dayOfYear || 0)) % pool.length];
+    state.fanPostsUsed = [text, ...recent].slice(0, 10);
+    const account = GM.data.FAN_ACCOUNTS[(state.dayOfYear || 0) % GM.data.FAN_ACCOUNTS.length];
+    return { author: fillBlanks(account.author, vars), handle: fillBlanks(account.handle, vars).toLowerCase(), body: fillBlanks(text, vars) };
   }
 
   function scoutJudgment(player, scout) {
     try {
       const fw = runNet({ channel: 'scout', ovr: player.overall, age: player.age, knowledge: player.scoutKnowledge });
-      const lean = fw.gmGated[3] > 0 ? 'upside lean' : 'role lean';
+      const lean = fw.gmGated[3] > 0 ? 'an upside pick' : 'a role player';
       const conf = Math.round(55 + (fw.probs[3] || 0.2) * 40);
-      return `${scout.name} reads ${player.name} as a ${lean} (${conf}% confidence).`;
+      return `${scout.name} reads ${player.name} as ${lean} (${conf}% confidence).`;
     } catch (err) {
       return `${scout.name} filed a standard look on ${player.name}.`;
     }
@@ -240,8 +305,9 @@
     forward,
     runNet,
     shapePlayer,
-    pickInterview,
-    interviewChoices,
+    rankQuestions,
+    predictAnswer,
+    learnAnswer,
     composeSocial,
     scoutJudgment,
     contractLean

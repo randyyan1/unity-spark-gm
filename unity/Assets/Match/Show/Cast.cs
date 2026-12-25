@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Bm.Match
+{
+    /// <summary>Anyone who can be drawn: a player, or a coach.</summary>
+    public sealed class Actor
+    {
+        public Performer Body;
+        public Agent Player;                // null for coaches
+        public Outfit Outfit;
+        public string Name = "";
+        public bool Near;                   // worth a shadow and a reflection
+        public Walker Walk;
+    }
+
+    /// <summary>Moves someone who is not in play: strolls or jogs to a place, turns, and stops there.</summary>
+    public sealed class Walker
+    {
+        public Vector2 At, Speed, Goal;
+        public float Yaw, Face, Top = 1.6f;
+        /// <summary>Points to pass on the way to the goal, in order.</summary>
+        public readonly List<Vector2> Via = new List<Vector2>();
+        public bool There => Via.Count == 0 && Vector2.Distance(At, Goal) < 0.12f;
+
+        public static float Turn(float from, float to)
+        {
+            float d = (to - from) % (2 * MathF.PI);
+            if (d > MathF.PI) d -= 2 * MathF.PI;
+            if (d < -MathF.PI) d += 2 * MathF.PI;
+            return d;
+        }
+
+        void Step(ref Vector2 at, ref Vector2 speed, ref float yaw, ref int next, float dt)
+        {
+            while (next < Via.Count && Vector2.Distance(at, Via[next]) < 0.3f) next++;
+            bool passing = next < Via.Count;
+            Vector2 to = (passing ? Via[next] : Goal) - at;
+            float d = to.Length(), face = Face;
+            // Points on the way are rounded at a jog; only the last one is a stop.
+            Vector2 want = d < 0.05f ? Vector2.Zero : to / d * Math.Min(Top, MathF.Sqrt(2 * 2.2f * (passing ? d + 0.6f : d)));
+            Vector2 dv = want - speed;
+            float max = 4.5f * dt, n = dv.Length();
+            speed += n <= max ? dv : dv * (max / n);
+            at += speed * dt;
+            float look = speed.Length() > 0.7f && (passing || d > 0.5f) ? MathF.Atan2(speed.X, speed.Y) : face;
+            yaw += Math.Max(-5 * dt, Math.Min(5 * dt, Turn(yaw, look)));
+        }
+
+        public void Update(Performer p, float now, float dt, Act act = Act.None, float actStart = 0, float actLength = 0)
+        {
+            int next = 0;
+            Step(ref At, ref Speed, ref Yaw, ref next, dt);
+            Via.RemoveRange(0, next);
+            next = 0;
+            var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength };
+            Vector2 a = At, s = Speed;
+            float y = Yaw;
+            for (int k = 0; k < 12; k++)
+            {
+                Step(ref a, ref s, ref y, ref next, 0.05f);
+                if (k == 3) { c.Ahead1 = a; c.Yaw1 = y; }
+                if (k == 7) { c.Ahead2 = a; c.Yaw2 = y; }
+                if (k == 11) { c.Ahead3 = a; c.Yaw3 = y; }
+            }
+            c.Tags = Speed.Length() < 0.5f && There ? MotionLibrary.Idle : MotionLibrary.Run;
+            p.Lift = 0;
+            p.Update(c, dt);
+        }
+    }
+
+    public enum Gesture { None, Point, Clap, Arms, Hands, Fists, Palms, Up, Both }
+
+    /// <summary>Arm gestures for people off the ball, eased in and out.</summary>
+    public sealed class Gesturer
+    {
+        Gesture kind;
+        float start, length;
+        Vector3 target;
+        public bool Busy(float now) => now < start + length;
+        public void Do(Gesture g, float now, float seconds, Vector3 at = default) { kind = g; start = now; length = seconds; target = at; }
+
+        public void Apply(Performer p, float now)
+        {
+            float t = now - start;
+            if (kind == Gesture.None || t < 0 || t > length) return;
+            float w = Math.Max(0, Math.Min(1, Math.Min(t / 0.25f, (length - t) / 0.3f)));
+            Vector3 chest = p.Chest, f = p.Forward, r = new Vector3(f.Z, 0, -f.X);
+            float s = p.Scale;
+            switch (kind)
+            {
+                case Gesture.Point:
+                    Vector3 d = target - chest;
+                    d.Y = Math.Max(-0.1f, Math.Min(0.35f, d.Y));
+                    p.Reach(true, chest + r * (p.Lefty ? -0.2f : 0.2f) + Vector3.Normalize(new Vector3(d.X, 0, d.Z)) * 0.75f * s + new Vector3(0, 0.12f + 0.04f * MathF.Sin(t * 9), 0), w);
+                    break;
+                case Gesture.Clap:
+                    float gap = 0.05f + 0.13f * MathF.Abs(MathF.Sin(t * 8.5f));
+                    p.Reach(true, chest + f * 0.36f * s + r * (p.Lefty ? -gap : gap) - new Vector3(0, 0.05f, 0), w);
+                    p.Reach(false, chest + f * 0.36f * s + r * (p.Lefty ? gap : -gap) - new Vector3(0, 0.05f, 0), w);
+                    break;
+                case Gesture.Arms:      // folded
+                    p.Reach(true, chest + f * 0.24f * s + r * (p.Lefty ? 0.13f : -0.13f) - new Vector3(0, 0.12f, 0), w);
+                    p.Reach(false, chest + f * 0.27f * s + r * (p.Lefty ? -0.13f : 0.13f) - new Vector3(0, 0.17f, 0), w);
+                    break;
+                case Gesture.Hands:     // out wide: what was that
+                    p.Reach(true, chest + f * 0.25f * s + r * (p.Lefty ? -0.55f : 0.55f) + new Vector3(0, 0.02f, 0), w);
+                    p.Reach(false, chest + f * 0.25f * s + r * (p.Lefty ? 0.55f : -0.55f) + new Vector3(0, 0.02f, 0), w);
+                    break;
+                case Gesture.Fists:
+                    p.Reach(true, chest + f * 0.2f * s + r * (p.Lefty ? -0.28f : 0.28f) + new Vector3(0, 0.42f + 0.1f * MathF.Sin(t * 13), 0), w);
+                    p.Reach(false, chest + f * 0.2f * s + r * (p.Lefty ? 0.28f : -0.28f) + new Vector3(0, 0.38f + 0.1f * MathF.Sin(t * 13 + 1), 0), w);
+                    break;
+                case Gesture.Up:        // a foul, or a three on its way
+                    p.Reach(true, chest + f * 0.06f * s + r * (p.Lefty ? -0.2f : 0.2f) + new Vector3(0, 0.85f * s, 0), w);
+                    break;
+                case Gesture.Both:      // it counts for three
+                    p.Reach(true, chest + f * 0.08f * s + r * (p.Lefty ? -0.24f : 0.24f) + new Vector3(0, 0.85f * s, 0), w);
+                    p.Reach(false, chest + f * 0.08f * s + r * (p.Lefty ? 0.24f : -0.24f) + new Vector3(0, 0.85f * s, 0), w);
+                    break;
+                case Gesture.Palms:     // settle down
+                    float press = 0.05f * MathF.Sin(t * 5);
+                    p.Reach(true, chest + f * 0.45f * s + r * (p.Lefty ? -0.2f : 0.2f) + new Vector3(0, -0.08f + press, 0), w);
+                    p.Reach(false, chest + f * 0.45f * s + r * (p.Lefty ? 0.2f : -0.2f) + new Vector3(0, -0.08f + press, 0), w);
+                    break;
+            }
+        }
+    }
+}

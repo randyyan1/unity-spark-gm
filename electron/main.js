@@ -1,54 +1,43 @@
 'use strict';
 
 const path = require('path');
-const fs = require('fs');
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { readSignalFile, writeSignalFile } = require('./signalFiles');
+const unityMatch = require('./unityMatch');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
 
 let mainWindow = null;
 
-function bmExportDir() {
-  return path.join(app.getPath('userData'), 'exports');
-}
-
+// Study Forge reads this file. The game never writes anywhere else on its behalf.
 function bmExportPath() {
-  return path.join(bmExportDir(), 'bm-signals.json');
+  return path.join(app.getPath('userData'), 'exports', 'bm-signals.json');
 }
 
-function readOptionalStudyForgeSignals() {
-  const candidates = [
-    path.join(app.getPath('userData'), 'imports', 'study-forge-signals.json'),
-    path.join(__dirname, '..', 'data', 'study-forge-signals.json')
-  ];
-  for (const file of candidates) {
-    try {
-      if (fs.existsSync(file)) {
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
-      }
-    } catch (err) {
-      /* optional import: ignore unreadable files */
-    }
-  }
-  return null;
+function studyForgeExportPath() {
+  return path.join(app.getPath('appData'), 'StudyForge', 'exports', 'study-forge-signals.json');
 }
 
 function registerBridgeIpc() {
+  ipcMain.on('bm-unity-match-url', (event) => {
+    // The smoke test plays a whole game in one go, which only the built-in engine can do.
+    event.returnValue = isSmokeTest ? null : unityMatch.url();
+  });
   ipcMain.on('bm-read-sf-signals', (event) => {
-    event.returnValue = readOptionalStudyForgeSignals();
+    event.returnValue = readSignalFile(studyForgeExportPath());
   });
   ipcMain.on('bm-write-signals', (event, payload) => {
+    if (isSmokeTest) {
+      event.returnValue = { ok: true, path: '' };
+      return;
+    }
     try {
-      fs.mkdirSync(bmExportDir(), { recursive: true });
-      fs.writeFileSync(bmExportPath(), JSON.stringify(payload, null, 2));
+      writeSignalFile(bmExportPath(), payload);
       event.returnValue = { ok: true, path: bmExportPath() };
     } catch (err) {
       event.returnValue = { ok: false, error: String(err) };
     }
-  });
-  ipcMain.on('bm-signal-export-path', (event) => {
-    event.returnValue = bmExportPath();
   });
 }
 
@@ -175,11 +164,13 @@ function createWindow() {
               var main = document.getElementById('main-content');
               var bodyBg = getComputedStyle(document.body).backgroundColor;
               var desktopApi = !!(window.desktopAPI && window.desktopAPI.isDesktop);
-              var titleRendered = !!(main && main.innerText.includes('Front Office'));
+              var title = main && main.querySelector('.page-head h2');
+              var titleRendered = !!title && title.textContent === 'Home';
               var navCount = document.querySelectorAll('#nav-container button').length;
+              var navExpected = window.GM && GM.data ? GM.data.NAV_GROUPS.length : null;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
-              var interview = window.GM && GM.neural ? GM.neural.interviewChoices().length : 0;
+              var interview = window.GM && GM.interviews ? GM.interviews.startConference('general').questions.length : 0;
               var fan = window.GM && GM.neural ? GM.neural.composeSocial('fan', { star: GM.core.getState().players[0] }) : '';
               var bridge = window.GM && GM.bridge ? GM.bridge.status() : null;
               if (window.GM && GM.actions) {
@@ -192,13 +183,26 @@ function createWindow() {
               }
               var dayAfterAdvance = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var exportPayload = window.GM && GM.bridge ? GM.bridge.exportSignals() : null;
+              var match = null;
+              if (window.GM && GM.ui.matchView) {
+                var playedBefore = GM.core.getState().gamesPlayed;
+                GM.actions.openMatch();
+                var court = GM.ui.matchView.session.court.kind;
+                GM.ui.matchView.run('tip');
+                for (var i = 0; i < 40; i++) GM.ui.matchView.step(0.05);
+                var onCourt = GM.ui.matchView.session.playback.frame().players.length;
+                GM.ui.matchView.run('skip:end');
+                GM.ui.matchView.run('finish');
+                match = { court: court, onCourt: onCourt, played: GM.core.getState().gamesPlayed - playedBefore };
+              }
               if (window.GM && GM.actions) {
-                GM.actions.resetCareerConfirm();
+                GM.actions.resetCareer();
               }
               return {
                 desktopApi: desktopApi,
                 titleRendered: titleRendered,
                 navCount: navCount,
+                navExpected: navExpected,
                 tailwindLoaded: bodyBg,
                 dayBefore: dayBefore,
                 dayAfterAdvance: dayAfterAdvance,
@@ -206,7 +210,8 @@ function createWindow() {
                 interview: interview,
                 fan: fan,
                 bridge: bridge,
-                exportAvg: exportPayload && exportPayload.roster
+                match: match,
+                exportSchema: exportPayload && exportPayload.schema
               };
             })();
           `);
@@ -215,12 +220,15 @@ function createWindow() {
           const passed =
             payload.desktopApi === true &&
             payload.titleRendered === true &&
-            payload.navCount === 12 &&
+            payload.navCount > 0 &&
+            payload.navCount === payload.navExpected &&
             payload.dayAfterAdvance === 2 &&
             payload.neuralTagged > 0 &&
             payload.interview >= 2 &&
             !!payload.fan &&
             payload.bridge && payload.bridge.present === true &&
+            payload.match && payload.match.onCourt >= 10 && payload.match.played === 1 &&
+            payload.exportSchema === 'bm-signals/2' &&
             payload.errors.length === 0;
 
           console.log(`SMOKE_RESULT:${JSON.stringify(payload)}`);
@@ -246,6 +254,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'index.html'));
 }
 
+unityMatch.registerScheme();
+
 const gotLock = isSmokeTest ? true : app.requestSingleInstanceLock();
 
 if (!gotLock) {
@@ -259,6 +269,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    unityMatch.serve();
     registerBridgeIpc();
     buildAppMenu();
     createWindow();

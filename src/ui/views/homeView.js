@@ -3,145 +3,124 @@
 
   GM.views = GM.views || {};
 
+  const topEight = teamId => GM.core.avg(GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8));
+  const starOf = teamId => GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
+
+  /** Next game as a split poster: your star on the left, theirs on the right. */
+  function matchup(state, ut) {
+    const { clubVars, ovr } = GM.ui;
+    const next = GM.sim.nextUserMatch(state);
+    if (!next) {
+      return `
+        <section class="mu mu-idle">
+          <div class="mu-copy"><h3>${state.phaseIndex === 6 ? 'The offseason is open' : 'No game for you today'}</h3>
+          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'Advance the day to keep the season moving.'}</p>
+          <div class="mu-actions"><button class="btn btn-big btn-primary" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Advance 1 Day'}</span></button></div></div>
+        </section>`;
+    }
+    const home = next.homeId === ut.id;
+    const opp = GM.core.getTeam(home ? next.awayId : next.homeId);
+    const side = (team, cls) => {
+      const star = starOf(team.id);
+      return `
+        <div class="mu-side ${cls}" style="${clubVars(team.id)}">
+          <span class="mu-ghost" aria-hidden="true">${team.short}</span>
+          ${star ? `<div class="mu-star">${GM.figure.stage(star)}</div>` : ''}
+          <div class="mu-team">
+            <b>${team.name.split(' ').pop()}</b>
+            <span>${team.name.split(' ').slice(0, -1).join(' ')}, ${team.w}-${team.l}</span>
+            ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(GM.ui.knownRating(star))}</button>` : ''}
+          </div>
+        </div>`;
+    };
+    return `
+      <section class="mu">
+        ${side(ut, 'left')}${side(opp, 'right')}
+        <div class="mu-bar">
+          <div><b>${next.label}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
+          <div class="mu-actions">
+            <button class="btn btn-big btn-primary" onclick="GM.actions.openMatch()"><span>Coach Next Match</span></button>
+            <button class="btn btn-big btn-plain" onclick="GM.actions.advanceDay()"><span>Advance 1 Day</span></button>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function news(state) {
+    const items = (state.inbox || []).slice(0, 5);
+    return GM.ui.card('Inbox', `<div class="mail-list">${items.map(m => `
+      <button class="mail ${m.unread ? 'unread' : ''}" onclick="GM.actions.openInboxItem('${m.id}')">
+        <b>${m.title || 'Update'}</b><span>${m.body || ''}</span>
+      </button>`).join('') || GM.ui.empty('Nothing new.')}</div>`, '<button class="link" onclick="GM.actions.setNav(\'inbox\')">Open Inbox</button>');
+  }
+
+  function standings(state) {
+    const rows = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
+    return GM.ui.card('Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
+      i + 1,
+      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${t.name.split(' ').pop()}</span></button>`,
+      t.w,
+      t.l,
+      `${t.ptsFor - t.ptsAgainst > 0 ? '+' : ''}${t.ptsFor - t.ptsAgainst}`
+    ]), '', rows.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
+  }
+
+  function squadWatch(players) {
+    const { chipPlayer, tag, row } = GM.ui;
+    const items = [];
+    players.forEach(p => {
+      const heat = GM.core.takeoverOf(p);
+      if (p.injury) items.push([p, tag(`${p.injury.name}, ${p.injury.daysLeft} days`, 'bad')]);
+      else if (p.wantsOut) items.push([p, tag('Wants out', 'bad')]);
+      else if (heat.active) items.push([p, tag(`Takeover: ${heat.name}`, 'info')]);
+      else if (p.morale < 58) items.push([p, GM.ui.moodTag(p)]);
+      else if (p.fitness < 66) items.push([p, tag(`Fitness ${Math.round(p.fitness)}`, 'warn')]);
+    });
+    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(`<div class="person">${GM.ui.face(p)}<div>${chipPlayer(p)}</div></div>`, mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
+  }
+
   function viewHome() {
     const { OWNER_ARCHETYPES, CBA } = GM.data;
-    const { getState, getUserTeam, getTeamPlayers, getTeamPayroll, computeTeamChemistry, avg } = GM.core;
-    const { chipGLeague, chipComp, chipPromise } = GM.ui;
+    const { getState, getUserTeam, getTeamPlayers, getTeamPayroll, computeTeamChemistry } = GM.core;
+    const { chipGLeague, chipPromise, card, row, tag, button, meter, statBand, empty } = GM.ui;
 
     const state = getState();
-    const sub = state.ui.homeSub || 'overview';
     const ut = getUserTeam();
+    const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
+    const press = state.press && state.press.pending;
+    const tools = button(press ? 'Press Room (media waiting)' : 'Press Room', 'GM.actions.openPressConference()', press ? 'primary' : 'plain');
+
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
-    const next = GM.sim.nextUserFixture ? GM.sim.nextUserFixture(state) : null;
+    const payroll = getTeamPayroll(ut.id);
     const cash = ut.finances?.cash;
-    const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
-    const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
-    const teamOvr = avg(
-      players
-        .sort((a, b) => b.overall - a.overall)
-        .slice(0, 8)
-        .map(p => p.overall)
-    );
+    const objectives = state.board?.objectives || [];
 
-    const subBar = `
-      <div class="flex flex-wrap gap-2 mb-4">
-        ${[['overview', 'Overview'], ['mail', 'Mail'], ['socials', 'Socials']].map(([k, lbl]) => `
-          <button onclick="GM.actions.setHomeSub('${k}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${sub === k ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-obs-panel text-slate-300 border-obs-border hover:bg-obs-card'}">${lbl}</button>
-        `).join('')}
-      </div>
-    `;
-
-    if (sub === 'mail') {
-      state.ui.socialFilter = 'mail';
-      return subBar + GM.views.socials();
-    }
-    if (sub === 'socials') {
-      state.ui.socialFilter = 'fan';
-      return subBar + GM.views.socials();
-    }
-
-    return subBar + `
-      <div class="space-y-5">
-        <div class="p-5 rounded-2xl bg-gradient-to-r from-obs-panel via-obs-card to-obs-panel border border-obs-border flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">${owner.label} • Prestige ${ut.prestige}</div>
-            <h2 class="text-2xl font-lexend font-bold text-white">${ut.name} Front Office</h2>
-            <div class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-2">
-              <span>Affiliate: ${chipGLeague(ut)}</span>
-              <span>• ${chipComp('NBA Standings', 'nba')}</span>
-              <span>• ${chipComp('FIBA 2027', 'international')}</span>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="GM.actions.openLiveMatchModal()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Play Live 2D Match</button>
-            <button onclick="GM.actions.advanceDay()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Advance 1 Day</button>
-            <button onclick="GM.actions.openPressConference()" class="px-3.5 py-2 rounded-xl bg-obs-bg hover:bg-obs-border border border-obs-border text-white font-semibold text-xs">Press Conference (Matrix)</button>
-          </div>
+    return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
+      <div class="split wide-left">${matchup(state, ut)}${news(state)}</div>
+      ${statBand([
+        [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Effective overall (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus} from chemistry)`],
+        [`${chem.chemistry}%`, `Chemistry (players develop ${chem.devSpeedMult}x)`, '', meter(chem.chemistry)],
+        [`${ut.ownerPatience}%`, 'Owner patience and job security', '', meter(ut.ownerPatience)],
+        [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
+        [`$${payroll}M`, `Payroll, tax line $${CBA.LUXURY_TAX}M`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
+        [`$${cash == null ? 0 : cash}M`, `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
+      ])}
+      <div class="split thirds">
+        ${standings(state)}
+        <div class="stack">
+          ${card('Staff advice', GM.sim.backroomAdvice().slice(0, 3).map(t => row(`<b>${t.from}</b><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call))).join('') || empty('Your staff have nothing to raise today.'))}
+          ${squadWatch(players)}
         </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-2xl font-extrabold text-white">${(teamOvr + chem.courtOvrBonus).toFixed(1)}</div>
-            <div class="text-[11px] text-slate-400">EFFECTIVE OVR (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus})</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-2xl font-extrabold text-amber-300">${ut.ownerPatience}%</div>
-            <div class="text-[11px] text-slate-400">Owner Patience</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-2xl font-extrabold text-emerald-400">${chem.chemistry}%</div>
-            <div class="text-[11px] text-slate-400">Chemistry (${chem.devSpeedMult}x)</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-2xl font-extrabold text-sky-300">${state.fanApproval}%</div>
-            <div class="text-[11px] text-slate-400">Fan Approval</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-2xl font-extrabold text-white">$${getTeamPayroll(ut.id)}M</div>
-            <div class="text-[11px] text-slate-400">Payroll / $${CBA.LUXURY_TAX}M</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-xs text-slate-400">Job Security</div>
-            <div class="text-lg font-bold text-amber-300">${ut.ownerPatience}%</div>
-            <div class="text-[11px] text-slate-400">${(state.board?.objectives || []).map(o => o.title).slice(0, 2).join(' • ')}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-xs text-slate-400">Next Fixture</div>
-            <div class="text-lg font-bold text-white">${next ? `${GM.core.getTeam(next.homeId).short} vs ${GM.core.getTeam(next.awayId).short}` : 'See calendar'}</div>
-            <button onclick="GM.actions.setNav('calendar')" class="text-[11px] text-sky-400 font-semibold">Open Calendar →</button>
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border">
-            <div class="text-xs text-slate-400">Cash / Wage Room</div>
-            <div class="text-lg font-bold text-emerald-300">$${cash == null ? '—' : cash}M • $${room}M</div>
-            <button onclick="GM.actions.setFoTab('finance'); GM.actions.setNav('frontoffice')" class="text-[11px] text-sky-400 font-semibold">Open Finances →</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="font-lexend font-bold text-sm text-white">Active Promises</h3>
-              ${chipPromise('Open Hub →')}
-            </div>
-            ${state.promises.slice(0, 3).map(pr => `
-              <div class="p-3 rounded-xl bg-obs-card border border-obs-border flex items-center justify-between text-xs">
-                <span class="font-semibold text-white">${pr.title} (${pr.current}/${pr.target})</span>
-                <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold">${pr.status}</span>
-              </div>
-            `).join('') || '<div class="text-xs text-slate-400">No active promises.</div>'}
-          </div>
-
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="font-lexend font-bold text-sm text-white">Recent Social Buzz & Mail</h3>
-              <button onclick="GM.actions.setNav('inbox')" class="text-xs font-semibold text-sky-400 hover:text-sky-300">Open Inbox →</button>
-            </div>
-            ${(state.inbox || []).slice(0, 2).map(s => `
-              <div class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs space-y-1">
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-white">${s.title || 'Inbox'}</span>
-                  <span class="px-2 py-0.5 rounded bg-obs-bg text-amber-300 text-[10px] font-bold">${s.category || 'board'}</span>
-                </div>
-                <div class="text-slate-300">${s.body}</div>
-              </div>
-            `).join('')}
-            ${state.socials.slice(0, 2).map(s => `
-              <div class="p-3 rounded-xl bg-obs-card border border-obs-border text-xs space-y-1">
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-white">${s.author}</span>
-                  <span class="px-2 py-0.5 rounded bg-obs-bg text-amber-300 text-[10px] font-bold">${s.tag || 'INFO'}</span>
-                </div>
-                <div class="text-slate-300">${s.body}</div>
-              </div>
-            `).join('')}
-          </div>
+        <div class="stack">
+          ${card('Board and promises', `
+            ${objectives.map(GM.ui.objectiveRow).join('')}
+            ${state.promises.filter(pr => pr.status === 'Active' || pr.season === state.season).slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
+          `, chipPromise('Open Promises'))}
+          ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span>${s.title ? `<div>${s.title}</div>` : ''}<div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}
         </div>
       </div>
-    `;
+    `);
   }
 
   GM.views.home = viewHome;

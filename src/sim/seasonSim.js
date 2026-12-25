@@ -7,9 +7,19 @@
     const { getState, getUserTeam, computeOverall, clamp, saveState, defaultBoard, pushInbox } = GM.core;
     const state = getState();
 
+    // Staff settle whatever is left of the draft before contracts and birthdays roll over.
+    GM.sim.finishDraft(state);
+    GM.sim.finishSummerTournaments(state);
+    GM.sim.runSeasonEnd(state);
+    // Only players lost this summer are held back from other clubs, so older cases can move on.
+    state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
+    if (GM.sim.runOffseasonRosters) GM.sim.runOffseasonRosters(state);
+
+    GM.sim.healOverSummer(state);
 
     state.season += 1;
+    state.ui.calendarPage = '';
     state.year += 1;
     state.dayOfYear = 1;
     state.phaseIndex = 0;
@@ -20,6 +30,7 @@
     state.tradeOffers = [];
 
     state.teams.forEach(t => {
+      t.lastWins = t.w;
       t.w = 0;
       t.l = 0;
       t.gw = 0;
@@ -39,23 +50,27 @@
       p.pts = 0;
       p.reb = 0;
       p.ast = 0;
+      p.farm = null;
+      p.post = null;
       p.fitness = 92;
       p.form = 74;
       if (p.age < p.peakAge && p.overall < p.pa) {
-        const delta = Math.random() < 0.65 ? 1 : 0;
+        const delta = GM.newgen.yearlyGrowth(p);
         if (delta > 0) {
           bucketKeys.forEach(k => {
-            p.buckets[k] = clamp((p.buckets[k] || 70) + 1, 40, 99);
+            p.buckets[k] = clamp((p.buckets[k] || 70) + delta, 40, 99);
           });
           p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, p.pa);
         }
         p.lastDelta = delta;
-      } else if (p.age > p.peakAge + 4) {
+      } else if (p.age > p.peakAge + 3 || p.age >= 32) {
+        // Decline starts around 30 and speeds up in the mid-thirties, which is what opens places for young players.
+        const drop = p.age >= 37 ? 4 : p.age >= 34 ? 3 : p.age >= 32 ? 2 : 1;
         bucketKeys.forEach(k => {
-          p.buckets[k] = clamp((p.buckets[k] || 70) - 1, 40, 99);
+          p.buckets[k] = clamp((p.buckets[k] || 70) - drop, 40, 99);
         });
         p.overall = clamp(computeOverall(p.buckets, p.archetype), 55, 99);
-        p.lastDelta = -1;
+        p.lastDelta = -drop;
       } else {
         p.lastDelta = 0;
       }
@@ -70,21 +85,30 @@
 
     state.gmCarouselLog.unshift({
       year: state.year,
-      text: `Season ${state.season} tipped off for ${ut.name}.`
+      text: `The ${GM.core.seasonName()} season tips off for the ${ut.name}.`
     });
     if (pushInbox) {
       pushInbox({
         category: 'board',
-        title: `Season ${state.season} board card`,
-        body: (state.board.objectives || []).map(o => o.title).join(' • ')
+        title: `What the board wants in ${GM.core.seasonName()}`,
+        body: `${(state.board.objectives || []).map(o => o.title).join('. ')}.`
       });
     }
 
+    GM.sim.runSeasonStart(state);
     saveState();
-    return { type: 'new_season', message: `Season ${state.season} (${state.year}) initialized!` };
+    return { type: 'new_season', message: `The ${GM.core.seasonName()} season is here. Opening night is next.` };
   }
 
-  function playScheduledRound(state) {
+  /** Uses the coached result when this is the game the user just played, otherwise sims it. */
+  function playGame(homeId, awayId, { liveMatch = null, isPlayoff = false } = {}) {
+    if (liveMatch && liveMatch.homeId === homeId && liveMatch.awayId === awayId) {
+      return GM.sim.commitLiveGame(liveMatch, { isPlayoff });
+    }
+    return GM.sim.simGamePair(homeId, awayId, { isPlayoff });
+  }
+
+  function playScheduledRound(state, liveMatch) {
     GM.sim.ensureSchedule(state);
     const roundNumber = state.gamesPlayed + 1;
     const round = GM.sim.getRound(state, roundNumber);
@@ -92,9 +116,9 @@
     if (round) {
       round.games.forEach(g => {
         if (g.played) return;
-        const res = GM.sim.simGamePair(g.homeId, g.awayId);
-        results.push(res);
+        results.push(playGame(g.homeId, g.awayId, { liveMatch }));
       });
+      GM.sim.playGLeagueRound(state, roundNumber, round.games);
       GM.sim.markRoundPlayed(state, roundNumber, results);
     } else {
       const shuffled = [...state.teams].sort(() => Math.random() - 0.5);
@@ -105,20 +129,9 @@
     return results;
   }
 
-  function advanceDay() {
-    const { CBA, PHASES, INJURY_TYPES } = GM.data;
-    const {
-      getState,
-      getUserTeam,
-      getTeamPlayers,
-      computeOverall,
-      computeTeamChemistry,
-      clamp,
-      formatHeight,
-      pushSocial,
-      pushInbox,
-      saveState
-    } = GM.core;
+  function advanceDay({ liveMatch = null } = {}) {
+    const { CBA } = GM.data;
+    const { getState, getUserTeam, pushSocial, pushInbox, saveState } = GM.core;
     const state = getState();
 
     if (state.job?.status === 'fired') {
@@ -129,6 +142,7 @@
       return startNewSeason();
     }
 
+    if (GM.sim.fillRosters) GM.sim.fillRosters(state, { includeUser: true });
     if (state.phaseIndex === 0) state.phaseIndex = 1;
     state.dayOfYear = (state.dayOfYear || 1) + 1;
 
@@ -136,110 +150,29 @@
     if (GM.sim.applyTrainingTick) GM.sim.applyTrainingTick(state);
     if (GM.sim.expireTradeOffers) GM.sim.expireTradeOffers(state);
 
-    state.players.forEach(p => {
-      if (!p.teamId) return;
-      if (p.injury) {
-        p.injury.daysLeft -= 1;
-        if (p.injury.daysLeft <= 0) {
-          pushSocial({
-            type: 'mail',
-            author: 'Medical Staff',
-            tag: 'CLEARED',
-            title: `${p.name} Cleared to Return`,
-            body: `${p.name} (${formatHeight(p.heightCm)}) has recovered from ${p.injury.name}.`,
-            entityType: 'player',
-            entityId: p.id
-          });
-          if (p.teamId === state.userTeamId && pushInbox) {
-            pushInbox({
-              category: 'injury',
-              title: `${p.name} cleared`,
-              body: `${p.name} is available again after ${p.injury.name}.`,
-              entityType: 'player',
-              entityId: p.id
-            });
-          }
-          p.injury = null;
-          p.fitness = clamp((p.fitness || 70) + 8, 40, 100);
-        }
-      } else {
-        const fitnessRisk = (p.fitness || 90) < 68 ? 1.7 : 1;
-        const intensity = 1;
-        if (Math.random() < 0.0022 * fitnessRisk * intensity) {
-          const inj = INJURY_TYPES[Math.floor(Math.random() * INJURY_TYPES.length)];
-          p.injury = { name: inj.name, daysLeft: inj.days, capHit: inj.physCapHit };
-          p.buckets.physical = clamp(p.buckets.physical - inj.physCapHit);
-          p.overall = computeOverall(p.buckets, p.archetype);
-          if (p.teamId === state.userTeamId) {
-            pushSocial({
-              type: 'mail',
-              author: 'Medical Staff',
-              tag: 'INJURY',
-              title: `${p.name} Injured (${inj.name})`,
-              body: `Expected out ${inj.days} days.`,
-              entityType: 'player',
-              entityId: p.id
-            });
-            if (pushInbox) {
-              pushInbox({
-                category: 'injury',
-                title: `${p.name} injured`,
-                body: `${inj.name}. Expected out ${inj.days} days.`,
-                entityType: 'player',
-                entityId: p.id
-              });
-            }
-          }
-        }
-      }
-    });
+    GM.sim.runInjuryDay(state);
 
     const ut = getUserTeam();
     if (state.phaseIndex >= 1 && state.phaseIndex <= 3 && state.gamesPlayed < CBA.REG_GAMES) {
-      playScheduledRound(state);
+      playScheduledRound(state, liveMatch);
       state.gamesPlayed += 1;
       if (state.meetingCooldown > 0) state.meetingCooldown -= 1;
 
-      state.promises.forEach(pr => {
-        if (pr.status !== 'Active') return;
-        if (pr.title.includes('Playoffs')) pr.current = ut.w;
-        if (pr.title.includes('Chemistry')) pr.current = computeTeamChemistry(ut, getTeamPlayers(ut.id, 'NBA')).chemistry;
-        if (pr.current >= pr.target) pr.status = 'Fulfilled';
-      });
+      GM.sim.updateTeamPromises(state);
 
       GM.sim.advanceScouting();
       if (GM.sim.maybeGenerateTradeOffer) GM.sim.maybeGenerateTradeOffer(state);
       if (GM.sim.reviewBoard) GM.sim.reviewBoard(state, null);
 
-      if (state.gamesPlayed % 8 === 0) {
-        const star = getTeamPlayers(ut.id, 'NBA').sort((a, b) => b.overall - a.overall)[0];
-        const fanBody = GM.neural && GM.neural.composeSocial
-          ? GM.neural.composeSocial('fan', { star })
-          : `Day ${state.dayOfYear} (${ut.w}-${ut.l}): ${star ? `${star.name} [${formatHeight(star.heightCm)}]` : 'Core'} is trending on timelines.`;
-        pushSocial({
-          type: 'fan',
-          author: `${ut.short} Hoops Pod`,
-          handle: `@${ut.short.toLowerCase()}Pod`,
-          tag: 'FAN BUZZ',
-          body: fanBody,
-          entityType: 'player',
-          entityId: star?.id,
-          canReply: true
+      if (state.gamesPlayed % 5 === 0) {
+        pushSocial({ type: 'fan', tag: 'FAN BUZZ', ...GM.neural.composeSocial(state) });
+      }
+      if (state.gamesPlayed % 20 === 0 && ut.finances) {
+        pushInbox({
+          category: 'finance',
+          title: 'Finance desk update',
+          body: `The club has $${Math.round(ut.finances.cash)}M in cash and $${GM.sim.getWageRoom(ut.id)}M of wage room. Income so far this season is $${Math.round(ut.finances.incomeYtd)}M.`
         });
-        if (pushInbox) {
-          pushInbox({
-            category: 'board',
-            title: 'Fan desk note',
-            body: fanBody
-          });
-        }
-        if (pushInbox && ut.finances) {
-          pushInbox({
-            category: 'finance',
-            title: 'Finance desk update',
-            body: `Cash $${ut.finances.cash}M • Wage room $${GM.sim.getWageRoom(ut.id)}M • Income YTD $${ut.finances.incomeYtd}M.`
-          });
-        }
       }
 
       if (state.gamesPlayed >= CBA.REG_GAMES) {
@@ -249,25 +182,41 @@
           pushInbox({
             category: 'board',
             title: 'Playoffs are set',
-            body: `${ut.name} finished the regular season ${ut.w}-${ut.l}.`
+            body: playoffBrief(state, ut)
           });
         }
-      } else if (state.gamesPlayed >= 58 && state.phaseIndex < 3) {
-        state.phaseIndex = 3;
-      } else if (state.gamesPlayed >= 52 && state.phaseIndex < 2) {
-        state.phaseIndex = 2;
+      } else {
+        state.phaseIndex = state.gamesPlayed >= 58 ? 3 : state.gamesPlayed >= 28 ? 2 : 1;
       }
     } else if (state.phaseIndex === 5 && state.playoffs) {
-      GM.sim.advancePlayoffsDay();
+      GM.sim.advancePlayoffsDay(liveMatch);
     } else if (state.phaseIndex === 0 || state.gamesPlayed >= CBA.REG_GAMES) {
       GM.sim.advanceScouting();
     }
 
+    GM.sim.runDailySystems(state);
     saveState();
-    return {
-      type: 'day',
-      message: `Day ${state.dayOfYear} • ${PHASES[state.phaseIndex]} • Gm ${state.gamesPlayed}/${CBA.REG_GAMES}`
-    };
+    return { type: 'day', message: dayMessage(state) };
+  }
+
+  function playoffBrief(state, ut) {
+    const next = GM.sim.nextUserMatch(state);
+    // A dismissed GM has no next game.
+    if (!next) return 'The regular season is over and the playoffs begin.';
+    const opp = GM.core.getTeam(next.homeId === ut.id ? next.awayId : next.homeId);
+    const seed = state.playoffs.seeds.indexOf(ut.id) + 1;
+    return `You finished ${ut.w}-${ut.l} and go in as the No. ${seed} seed. You open against the ${opp.name}, best of seven. The better seed hosts games 1, 2, 5 and 7.`;
+  }
+
+  /** What happened to the user's team today, in one line. */
+  function dayMessage(state) {
+    const ut = GM.core.getUserTeam();
+    const last = state.lastMatch;
+    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : state.phaseIndex === 5 ? GM.sim.playoffNews(state) : 'Your team did not play today.';
+    const home = last.homeId === ut.id;
+    const [mine, theirs] = home ? [last.hScore, last.aScore] : [last.aScore, last.hScore];
+    const opp = GM.core.getTeam(home ? last.awayId : last.homeId);
+    return `${mine > theirs ? 'Won' : 'Lost'} ${mine}-${theirs} ${home ? 'against' : 'at'} the ${opp.name}.`;
   }
 
   function simGames() {
@@ -278,6 +227,7 @@
     startNewSeason,
     advanceDay,
     simGames,
+    playGame,
     playScheduledRound
   });
 })(window.GM = window.GM || {});

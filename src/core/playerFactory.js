@@ -16,6 +16,21 @@
     return Math.round(clamp(val, 55, 99));
   }
 
+  // How often each archetype turns up at a position. A center who plays like a point guard is rare, not one in five.
+  const POSITION_ARCHETYPES = {
+    PG: { 'Floor General': 48, 'Shot Creator': 38, '3&D Wing': 12, 'Rim Runner': 2 },
+    SG: { 'Shot Creator': 46, '3&D Wing': 38, 'Floor General': 14, 'Rim Runner': 2 },
+    SF: { '3&D Wing': 48, 'Shot Creator': 30, 'Rim Runner': 12, 'Two-Way Anchor': 5, 'Floor General': 5 },
+    PF: { 'Rim Runner': 32, 'Two-Way Anchor': 32, '3&D Wing': 24, 'Shot Creator': 12 },
+    C: { 'Two-Way Anchor': 52, 'Rim Runner': 42, 'Shot Creator': 4, 'Floor General': 2 }
+  };
+
+  function archetypeFor(pos) {
+    const odds = Object.entries(POSITION_ARCHETYPES[pos] || POSITION_ARCHETYPES.SF);
+    let roll = Math.random() * 100;
+    return (odds.find(([, share]) => (roll -= share) < 0) || odds[0])[0];
+  }
+
   function createPlayer({
     teamId,
     league = 'NBA',
@@ -26,7 +41,6 @@
     nationality = 'USA',
     isProspect = false
   }) {
-    const { BADGE_CATALOG } = GM.data;
     const { nextId, clamp, randName, sampleHeightCm } = GM.core;
 
     const buckets = {
@@ -41,7 +55,7 @@
 
     const player = {
       id: nextId(),
-      name: randName(),
+      name: randName(nationality),
       pos,
       archetype,
       age,
@@ -59,10 +73,7 @@
       overall,
       pa,
       heightCm,
-      badges: [
-        { id: BADGE_CATALOG[Math.floor(Math.random() * 4)].id, tier: 1 },
-        { id: BADGE_CATALOG[4 + Math.floor(Math.random() * 4)].id, tier: 1 }
-      ],
+      badges: [],
       badgeTokens: isProspect ? 1 : 2,
       injury: null,
       injuryCapLoss: { physical: 0, technical: 0 },
@@ -80,11 +91,16 @@
     if (GM.neural && typeof GM.neural.shapePlayer === 'function') {
       GM.neural.shapePlayer(player, { baseOvr });
     }
+    if (isProspect && GM.newgen) {
+      GM.newgen.shapeProspect(player, { baseOvr, state: GM.core.peekState ? GM.core.peekState() : null });
+    }
+    GM.core.giveBadges(player);
     return player;
   }
 
   Object.assign(GM.core, {
     computeOverall,
+    archetypeFor,
     createPlayer
   });
 })(window.GM = window.GM || {});
