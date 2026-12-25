@@ -133,7 +133,31 @@ namespace Bm.Match
             }
         }
 
-        public void Restart() { started = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; }
+        public void Restart() { started = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
+
+        float landed, landSpeed, lastLift, liftFall;
+
+        /// <summary>
+        /// Coming down from a hop or a dunk, the knees give and the hips sink, then come back up, instead of the
+        /// body stopping dead on the floor. The planted feet hold, so the legs bend to take it.
+        /// </summary>
+        void Land(float dt)
+        {
+            if (dt <= 0.0005f) return;
+            float falling = (lastLift - Lift) / dt;
+            if (falling > 0) liftFall = Math.Max(liftFall, falling);
+            if (lastLift > 0.03f && Lift <= 0.02f) landSpeed -= Math.Min(1.4f, 0.35f + liftFall * 0.45f);
+            if (Lift > lastLift || Lift < 0.005f) liftFall = Lift < 0.005f ? 0 : liftFall;
+            lastLift = Lift;
+            for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+            {
+                float h = Math.Min(left, 0.01f);
+                landSpeed += (-landed * 150 - landSpeed * 15) * h;
+                landed += landSpeed * h;
+            }
+            landed = Math.Max(-0.12f, Math.Min(0.02f, landed));
+            Pose.Hips.Y += landed / Scale;
+        }
 
         /// <summary>
         /// Seated on something: hips on the seat, feet flat in front, upper body still breathing with a captured
@@ -242,6 +266,7 @@ namespace Bm.Match
             Yaw += spin;
             Pose.Solve(body, rest);
             Pose.Hips.Y += Lift / Scale;
+            Land(dt);
             Weigh(c, dt);
             Tumble(c, dt);
             Pose.Solve(body, rest);
@@ -450,7 +475,9 @@ namespace Bm.Match
             hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 9)));
             if (hold <= 0) return;
             if (!keep) at = Vector3.Lerp(at, now, Math.Min(1, dt * 12));
-            at.Y = now.Y;
+            // A foot that has to catch up with the body steps there, lifted in a small arc, instead of sliding
+            // across the floor.
+            at.Y = now.Y + (keep ? 0 : 0.28f * hold * (1 - hold) * Math.Min(1, drift / 0.2f));
             var turn = Pose.World[foot];
             Pose.Reach(body, rest, foot - 2, ToBody(at), hold);
             Pose.World[foot] = turn;

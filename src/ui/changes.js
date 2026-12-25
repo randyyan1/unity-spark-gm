@@ -24,6 +24,12 @@
       name: id => ({ crashBoards: 'Crash boards', threeVolume: 'Three-point volume', defIntensity: 'Defensive intensity', restStars: 'Rest stars' }[id] || id),
       show: v => (v === true ? 'yes' : v === false ? 'no' : v)
     },
+    philosophy: {
+      read: () => { const t = club().tactics; return { offense: t.offense, defense: t.defense, pace: t.pace, matchPlan: t.matchPlan || GM.core.defaultMatchPlan() }; },
+      write: (id, v) => { Object.assign(club().tactics, v); },
+      name: () => 'Philosophy',
+      show: v => `${v.offense} and ${v.defense}`
+    },
     minutes: {
       read: () => ({
         rotation: club().tactics.rotation || [],
@@ -76,7 +82,8 @@
     setTactic: field => `tactic:${field}`,
     setPace: () => 'tactic:pace',
     setMatchPlan: field => `plan:${field}`,
-    setRotationMinutes: () => 'minutes:',
+    setMinuteRole: () => 'minutes:',
+    setPhilosophy: () => 'philosophy:',
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,
@@ -170,11 +177,8 @@
       const before = readKey(key);
       const result = original.apply(this, args);
       note(key, before);
-      // The tempo slider reports every step while it is being dragged. Only the last one counts.
-      if (name !== 'setPace' || args[1]) {
-        GM.core.saveState();
-        draw();
-      }
+      GM.core.saveState();
+      draw();
       return result;
     };
     watched.now = original;
