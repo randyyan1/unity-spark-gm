@@ -67,6 +67,14 @@
     return steps;
   }
 
+  /**
+   * Photos are drawn only for pictures on screen. An invisible strip of every player's face during the
+   * intro gets them drawn in time for the starters and for the fans' signs later.
+   */
+  function warmFaces(m) {
+    return m.sides.map(side => Object.values(side.players).map(p => `<span>${face(p)}</span>`).join('')).join('');
+  }
+
   /** A camera for each part of the intro, from the cameras the Unity match already has. */
   const CAMERA_FOR = { welcome: 'broadcast', anthem: 'courtside', visitors: 'baseline', callout: 'courtside', starter: 'coach', tip: 'broadcast' };
 
@@ -134,6 +142,7 @@
       <div class="sh-intro-wrap sh-step-${step.kind}" style="--c1:${c1};--c2:${c2}">
         <div class="sh-lights"></div>
         ${body}
+        <div class="sh-warm" aria-hidden="true">${warmFaces(m)}</div>
         <footer class="sh-foot"><span class="sh-steps">${steps.map((_, i) => `<i class="${i === index ? 'on' : i < index ? 'done' : ''}"></i>`).join('')}</span>
           <button class="mv-btn" data-do="intro:next">Next</button><button class="mv-btn go" data-do="intro:skip">Skip intro</button></footer>
       </div>`;
@@ -186,7 +195,7 @@
     const skin2 = SKINS[Math.floor(r() * SKINS.length)];
     const [c1, c2] = colors;
     return `
-      <g class="sh-friend"><path d="M1130 900 C1120 760 1170 690 1250 690 C1330 690 1380 760 1370 900 Z" fill="${c2}" stroke="${c1}" stroke-width="10"/>
+      <g class="sh-friend"><circle cx="1128" cy="522" r="24" fill="${skin2}"/><circle cx="1372" cy="522" r="24" fill="${skin2}"/><path d="M1130 900 C1120 760 1170 690 1250 690 C1330 690 1380 760 1370 900 Z" fill="${c2}" stroke="${c1}" stroke-width="10"/>
         <rect x="1135" y="520" width="34" height="190" rx="17" fill="${skin2}" transform="rotate(-22 1150 700)"/><rect x="1335" y="520" width="34" height="190" rx="17" fill="${skin2}" transform="rotate(22 1350 700)"/>
         <circle cx="1250" cy="620" r="62" fill="${skin2}"/><path d="M1190 600 Q1250 530 1312 600 Q1300 560 1250 552 Q1200 560 1190 600Z" fill="${HAIR[(seed >> 3) % HAIR.length]}"/>
         <ellipse cx="1250" cy="648" rx="20" ry="14" fill="#5a1d1d"/></g>
@@ -196,6 +205,7 @@
         <text x="720" y="850" text-anchor="middle" font-size="120" font-weight="800" fill="${c2}" font-family="Barlow Condensed, sans-serif">${number}</text>
         <rect x="560" y="330" width="44" height="340" rx="22" fill="${skin}" transform="rotate(-8 582 660)"/>
         <rect x="836" y="330" width="44" height="340" rx="22" fill="${skin}" transform="rotate(8 858 660)"/>
+        <circle cx="586" cy="338" r="30" fill="${skin}"/><circle cx="854" cy="338" r="30" fill="${skin}"/>
         <circle cx="720" cy="560" r="78" fill="${skin}"/>
         <path d="M644 540 Q720 450 798 540 Q790 490 720 478 Q650 490 644 540Z" fill="${hair}"/>
         <ellipse cx="720" cy="592" rx="24" ry="17" fill="#5a1d1d"/>
@@ -203,20 +213,23 @@
       </g>`;
   }
 
-  function fanCamHtml({ player, box, colors, teamName, city, seed }) {
+  /**
+   * A cut to a fan's sign. With live set, the 3D arena behind shows through, blurred, as the real crowd;
+   * otherwise a drawn crowd fills the frame.
+   */
+  function fanCamHtml({ player, box, colors, teamName, city, seed, live = false }) {
     const sign = signFor(player, box, city, seed);
     const last = player.last || player.name;
     return `
-      <div class="sh-fancam" style="--c1:${colors[0]};--c2:${colors[1]}">
+      <div class="sh-fancam ${live ? 'live' : ''}" style="--c1:${colors[0]};--c2:${colors[1]}">
         <div class="sh-fancam-stage">
           <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
             <defs><filter id="sh-blur"><feGaussianBlur stdDeviation="5"/></filter>
               <radialGradient id="sh-spot" cx="45%" cy="45%" r="70%"><stop offset="0" stop-color="#3b3f52"/><stop offset="1" stop-color="#07080d"/></radialGradient></defs>
-            <rect width="1600" height="900" fill="url(#sh-spot)"/>
-            <g filter="url(#sh-blur)">${crowdSvg(colors, seed)}</g>
-            ${fanSvg(colors, seed, player.number)}
+            ${live ? '' : `<rect width="1600" height="900" fill="url(#sh-spot)"/><g filter="url(#sh-blur)">${crowdSvg(colors, seed)}</g>`}
+            ${live ? '' : fanSvg(colors, seed, player.number)}
           </svg>
-          <div class="sh-sign ${sign.withFace ? 'face' : ''}">${sign.withFace ? `<span class="sh-sign-face">${face(player)}</span>` : ''}<b>${esc(sign.text)}</b></div>
+          <div class="sh-sign ${sign.withFace ? 'face' : ''}" style="--skin:${SKINS[seed % SKINS.length]}">${sign.withFace ? `<span class="sh-sign-face">${face(player)}</span>` : ''}<b>${esc(sign.text)}</b>${live ? '<i class="sh-grip l"></i><i class="sh-grip r"></i>' : ''}</div>
         </div>
         <span class="sh-bug">FAN CAM</span>
         <div class="sh-lower"><b>${esc(teamName)} fans</b><span>${esc(last)} has the building rocking</span></div>

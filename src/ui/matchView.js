@@ -98,7 +98,7 @@
     if (s.court) s.court.dispose();
     if (s.unity) s.unity.dispose();
     const host = root();
-    host.classList.remove('unity', 'huddle', 'over', 'intro');
+    host.classList.remove('unity', 'huddle', 'over', 'intro', 'fancam');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     host.removeEventListener('input', onInput);
@@ -590,8 +590,16 @@
     if (!player) return;
     const team = GM.core.getTeam(m.sides[side].id) || {};
     s.fanAt = now;
-    s.fanCam = GM.ui.matchShow.fanCamHtml({ player, box: m.box[player.id], colors: s.colors[side], teamName: m.sides[side].name, city: team.city || m.sides[side].name, seed: GM.ui.matchShow.hash(player.id + now) });
-    s.fanTimer = setTimeout(() => { if (!s) return; s.fanCam = null; refresh(); }, 3200);
+    const live = !!s.unity && s.loaded >= 1;
+    s.fanCam = GM.ui.matchShow.fanCamHtml({ player, box: m.box[player.id], colors: s.colors[side], teamName: m.sides[side].name, city: team.city || m.sides[side].name, seed: GM.ui.matchShow.hash(player.id + now), live });
+    // In Unity the camera turns to the stands, so the real crowd is behind the fan.
+    if (live) s.unity.send('camera', 'courtside');
+    s.fanTimer = setTimeout(() => {
+      if (!s) return;
+      s.fanCam = null;
+      if (s.unity && s.loaded >= 1) s.unity.send('camera', s.camera);
+      refresh();
+    }, 3400);
     refresh();
   }
 
@@ -760,6 +768,7 @@
     el('mv-overlay').classList.toggle('open', !!s.overlay && s.overlay !== 'intro');
     root().classList.toggle('huddle', inHuddle());
     root().classList.toggle('intro', s.overlay === 'intro');
+    root().classList.toggle('fancam', !!s.fanCam);
     root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
