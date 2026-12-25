@@ -18,3 +18,6 @@ The jersey, shorts and piping are cut from the body mesh by `build_bodies.py`. T
 `Assets/Match/Motion/BodyData.cs` and `MotionData.cs`; `body.js` reads bodies for the browser.
 
 The CMU data was created with funding from NSF EIA-0196217.
+
+`lighten_people.py` writes `people_light.bytes`: fewer triangles for the wide view, shadows and reflections. Run it again
+whenever `build_people.py` has made a new `people.bytes`, because its lists point at that file's corners.

@@ -148,7 +148,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float hollow = lerp(1, max(ao, 0.55), 0.38), follicle = Grain(i.rest * 1500, width * 1500);
         c = _SkinTint.rgb * sheet * float3(hollow, hollow * hollow, hollow * hollow);
         float scalp = saturate(i.part.y + (Grain(i.rest * 900, width * 900) - 0.5) * 0.8) * _Look.z * (0.62 + 0.5 * follicle) * (1 - arm);
-        c = lerp(c, lerp(_HairTint.rgb, 0.42, _Age.y * step(follicle, 0.5)), min(scalp, 0.94));
+        c = lerp(c, lerp(_HairTint.rgb, 0.42, _Age.y * lerp(step(follicle, 0.5), 0.6, saturate(length(fwidth(i.rest)) * 1800 - 0.4))), min(scalp, 0.94));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.8) * _Look.x * (1 - arm);
         c = lerp(c, c * 0.45 + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * 0.3, saturate(jaw * (0.35 + 0.65 * follicle)));
         float sleeve = step(0.5, i.part.z) * _Look.y * arm;
@@ -234,6 +234,8 @@ float4 HairFrag(PersonOut i) : SV_Target
         clip(min(clump * row - need, (edge * i.part.w - 0.06 - fine * 0.62) * 0.6) + 0.02);
         float grey = part == 13 ? _Age.z : _Age.y, salt = Noise3(float3(i.uv * float2(2600, 900), part));
         float silver = smoothstep(-0.3, 0.3, grey * 1.15 - salt) * smoothstep(0, 0.12, grey);
+        // Single grey hairs blend into one shade once they are finer than a pixel.
+        silver = lerp(silver, saturate(grey * 1.1), saturate(width * 1800 - 0.4));
         tone = lerp(tone * (0.75 + 0.6 * fine), float3(0.30, 0.29, 0.28) * (0.7 + 0.5 * fine), silver * 0.6) * lerp(0.4, 1.15, pow(layer, 0.8)) * lerp(1, row, 0.5) * lerp(1, 0.7 + 0.6 * clump, curly);
         ao = 0.45 + 0.55 * layer;
         t = 0.4545;

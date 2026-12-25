@@ -48,7 +48,11 @@ namespace Bm.Match.View
             eye.allowMSAA = true;
             bodies = new BodyData(Resources.Load<TextAsset>("bodies").bytes);
             var people = Resources.Load<TextAsset>("people");
-            if (people != null) bodies.Skeleton.People = new People(people.bytes, bodies.Skeleton);
+            if (people != null)
+            {
+                bodies.Skeleton.People = new People(people.bytes, bodies.Skeleton);
+                bodies.Skeleton.People.Lighten(Resources.Load<TextAsset>("people_light").bytes);
+            }
             motion = new MotionLibrary(Resources.Load<TextAsset>("motion").bytes, bodies.Skeleton);
             letters = new Letters(Resources.Load<TextAsset>("letters").bytes);
             speakers = new Speakers(gameObject);

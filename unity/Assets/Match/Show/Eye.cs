@@ -69,9 +69,9 @@ namespace Bm.Match
                     Vector3 view = stand + new Vector3(MathF.Sin(aim), 0, MathF.Cos(aim)) * 9;
                     view.Y = 1.42f - Math.Max(0, 6 - far) * 0.07f + Math.Max(0, tall) * 0.22f;
                     float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11));
-                    if (cut) { pan = view; zoomed = 48 - 9 * narrow; }
+                    if (cut) { pan = view; zoomed = 48 - 15 * narrow; }
                     pan += (view - pan) * (1 - MathF.Exp(-dt * 4.5f));
-                    zoomed += (48 - 9 * narrow - zoomed) * (1 - MathF.Exp(-dt * 1.2f));
+                    zoomed += (48 - 15 * narrow - zoomed) * (1 - MathF.Exp(-dt * 1.2f));
                     eye.Set(stand, pan, zoomed);
                     break;
                 case Views.Low:

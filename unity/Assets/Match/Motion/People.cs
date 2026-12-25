@@ -14,6 +14,8 @@ namespace Bm.Match
         public int Build;
     }
 
+    public enum Detail { Full, Light, Faint }
+
     /// <summary>
     /// Everything Tools/build_people.py wrote: one body whose points can be moved by shapes for build, ancestry, age and
     /// the face, and the skin, hair and clothes tied to it. The menus use the same body, so a player looks the same in both.
@@ -29,6 +31,9 @@ namespace Bm.Match
             public Vector2[] Uv;
             public byte[] Bones, Weights;
             public int[] Triangles;
+            internal readonly int[][] Lighter = new int[3][];
+            /// <summary>The triangles for this much detail: as made, for the wide view, or for shadows and reflections.</summary>
+            public int[] At(Detail d) => Lighter[(int)d] ?? (d == Detail.Faint ? Lighter[(int)Detail.Light] : null) ?? Triangles;
             public ushort[] Ref;
             public float[] Mix;
             public Vector3[] Off;
@@ -101,6 +106,21 @@ namespace Bm.Match
                     p.Same[k] = first;
                 }
                 pieces[p.Name] = p;
+            }
+        }
+
+        /// <summary>Takes in the shorter lists of triangles that Tools/lighten_people.py wrote.</summary>
+        public void Lighten(byte[] d)
+        {
+            int o = 4;
+            for (int i = BitConverter.ToInt32(d, 0); i > 0; i--)
+            {
+                string[] name = Encoding.UTF8.GetString(d, o + 1, d[o]).Split(':');
+                o += 1 + d[o];
+                var t = new ushort[BitConverter.ToInt32(d, o)];
+                Buffer.BlockCopy(d, o + 4, t, 0, t.Length * 2);
+                o += 4 + t.Length * 2;
+                Get(name[0]).Lighter[int.Parse(name[1])] = Array.ConvertAll(t, x => (int)x);
             }
         }
 

@@ -17,7 +17,7 @@ namespace Bm.Match.View
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
             oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
 
-        sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
+        sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
         bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
 
         readonly Show show;
@@ -153,8 +153,9 @@ namespace Bm.Match.View
             Mesh Get(string key, System.Func<PersonMesh> build) { if (!meshes.TryGetValue(key, out var m)) meshes[key] = m = Keep(Convert.Person(build())); return m; }
             d = new Dressed
             {
-                Body = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, false))) : Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
-                Hair = o.Who != null ? Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, o.Who, data.Skeleton, false))) : o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
+                Body = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, Match.Detail.Light))) : Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
+                Hair = o.Who != null ? Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, o.Who, data.Skeleton, Match.Detail.Light))) : o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
+                Faint = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, Match.Detail.Faint))) : null,
                 Block = new MaterialPropertyBlock(),
                 Mirror = new MaterialPropertyBlock(),
                 Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
@@ -203,11 +204,19 @@ namespace Bm.Match.View
             {
                 if (tailored) return;
                 tailored = true;
-                d.NearBody = Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, true)));
-                d.NearHair = Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, true)));
+                d.NearBody = Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, Match.Detail.Full)));
+                d.NearHair = Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
             }
             body = d.NearBody;
             head = d.NearHair;
+        }
+
+        readonly Plane[] sight = new Plane[6];
+        /// <summary>Whether any of this person, or their reflection in the floor, can be in the picture.</summary>
+        bool Seen(Actor a)
+        {
+            Vector3 chest = Convert.V(a.Body.Chest);
+            return GeometryUtility.TestPlanesAABB(sight, new Bounds(new Vector3(chest.x, 0, chest.z), new Vector3(3, 2 * chest.y + 3, 3)));
         }
 
         static readonly Bounds everywhere = new Bounds(Vector3.zero, Vector3.one * 400);
@@ -233,15 +242,17 @@ namespace Bm.Match.View
             Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
 
             tailored = false;
+            GeometryUtility.CalculateFrustumPlanes(camera, sight);
             foreach (var a in show.Actors)
             {
+                if (!Seen(a)) continue;
                 var d = Dress(a);
                 Detail(a, d, out var body, out var head);
                 Draw(body, person, d.Block);
                 if (head != null) Draw(head, hair, d.Block);
                 if (Quality < 1 || !a.Near) continue;
-                Draw(d.Body, mirror, d.Mirror);
-                if (d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
+                Draw(d.Faint ?? d.Body, mirror, d.Mirror);
+                if (Quality == 2 && d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
             }
             Draw(setMesh, set);
             Draw(crowdMesh, crowd, null, 0);
@@ -279,7 +290,7 @@ namespace Bm.Match.View
                 d.Mirror.SetVector(look, d.Look);
                 d.Block.SetVector(sway, cloth);
                 d.Mirror.SetVector(sway, cloth);
-                if (a.Near) shadowDraws.DrawMesh(d.Body, Matrix4x4.identity, shadow, 0, 0, d.Block);
+                if (a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 3) shadowDraws.DrawMesh(d.Faint ?? d.Body, Matrix4x4.identity, shadow, 0, 0, d.Block);
             }
             Graphics.ExecuteCommandBuffer(shadowDraws);
         }

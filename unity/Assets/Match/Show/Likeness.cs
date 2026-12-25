@@ -5,8 +5,8 @@ using System.Numerics;
 namespace Bm.Match
 {
     /// <summary>
-    /// Dresses one Person: their own skin, face, hair and beard, and the kit on top. `near` is the detailed version for
-    /// close cameras; the light one is for the broadcast view. The cuts and beards are the same as src/figure/figure.js.
+    /// Dresses one Person: their own skin, face, hair and beard, and the kit on top. Full detail is for
+    /// close cameras, light for the broadcast view, faint for shadows and reflections. The cuts and beards are the same as src/figure/figure.js.
     /// </summary>
     public static class Likeness
     {
@@ -77,34 +77,37 @@ namespace Bm.Match
 
         // ---- meshes -----------------------------------------------------------------------------
 
-        static int Append(PersonMesh m, People.Piece p, Vector3[] at, Vector3[] n, Func<int, Vector4> part, Func<int, Vector2> uv = null)
+        /// <summary>Adds the triangles of a piece, and only the corners they use.</summary>
+        static void Append(PersonMesh m, People.Piece p, Detail detail, Vector3[] at, Vector3[] n, Func<int, Vector4> part)
         {
-            int first = m.P.Count;
-            for (int i = 0; i < p.Count; i++)
+            var place = new int[p.Count];
+            foreach (int i in p.At(detail))
             {
-                m.P.Add(at[i]);
-                m.N.Add(n[i]);
-                m.Uv.Add(uv == null ? p.Uv[i] : uv(i));
-                m.Bone.Add(new Vector4(p.Bones[i * 4], p.Bones[i * 4 + 1], p.Bones[i * 4 + 2], p.Bones[i * 4 + 3]));
-                m.Weight.Add(new Vector4(p.Weights[i * 4], p.Weights[i * 4 + 1], p.Weights[i * 4 + 2], p.Weights[i * 4 + 3]) / 255f);
-                m.Part.Add(part(i));
+                if (place[i] == 0)
+                {
+                    m.P.Add(at[i]);
+                    m.N.Add(n[i]);
+                    m.Uv.Add(p.Uv[i]);
+                    m.Bone.Add(new Vector4(p.Bones[i * 4], p.Bones[i * 4 + 1], p.Bones[i * 4 + 2], p.Bones[i * 4 + 3]));
+                    m.Weight.Add(new Vector4(p.Weights[i * 4], p.Weights[i * 4 + 1], p.Weights[i * 4 + 2], p.Weights[i * 4 + 3]) / 255f);
+                    m.Part.Add(part(i));
+                    place[i] = m.P.Count;
+                }
+                m.T.Add(place[i] - 1);
             }
-            return first;
         }
 
-        static void Faces(PersonMesh m, People.Piece p, int first) { foreach (int t in p.Triangles) m.T.Add(first + t); }
-
-        public static PersonMesh Dress(People all, Person who, Skeleton skeleton, bool suit, bool near)
+        public static PersonMesh Dress(People all, Person who, Skeleton skeleton, bool suit, Detail detail)
         {
             var m = new PersonMesh();
             var look = who.Look;
-            var skin = all.Get((near ? "Skin" : "FarSkin") + (suit ? "Hands" : ""));
+            var skin = all.Get((detail == Detail.Full ? "Skin" : "FarSkin") + (suit ? "Hands" : ""));
             Vector3[] at = all.Place(skin, who), n = People.Normals(skin, at);
             int armR = skeleton.Find("ArmR");
             var e = skin.Extra;
             var beard = FacialOf(look);
             float shoulder = who.Joints[armR].Y;
-            Faces(m, skin, Append(m, skin, at, n, i =>
+            Append(m, skin, detail, at, n, i =>
             {
                 // Scalp and beard as distances from their edges, so the line stays crisp between corners.
                 float hair = Math.Max(-3, Math.Min(Mix(0.4f, 1, e[People.Fade][i]), Hairline(e, i, look.hairline) * 250));
@@ -113,33 +116,34 @@ namespace Bm.Match
                 for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == armR || skin.Bones[k] == armR + 1) arm += skin.Weights[k] / 255f;
                 bool head = at[i].Y > shoulder + 0.08f;
                 return new Vector4(Skin, head ? hair : -3, head ? face : arm, e[People.Sky][i]);
-            }));
-            Wear(m, all, who, "Eyes", 1);
-            if (suit) { Wear(m, all, who, "Suit", 7); Wear(m, all, who, "DressShoes", 8); }
-            else { Wear(m, all, who, "Jersey", Jersey); Wear(m, all, who, "Shorts", Shorts); Wear(m, all, who, "Shoes", 2); }
-            if (look.headband && !suit) Band(m, all, who, skeleton.Find("Head"), at);
+            });
+            Wear(m, all, who, "Eyes", 1, detail);
+            if (suit) { Wear(m, all, who, "Suit", 7, detail); Wear(m, all, who, "DressShoes", 8, detail); }
+            else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", 2, detail); }
+            if (look.headband && !suit && detail != Detail.Faint) Band(m, all, who, skeleton.Find("Head"), at);
             return m;
         }
 
-        static void Wear(PersonMesh m, People all, Person who, string name, int part)
+        static void Wear(PersonMesh m, People all, Person who, string name, int part, Detail detail)
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
             // Cloth carries centimetres to its cut edge and to the waistband; the shader trims it and draws the piping.
-            Faces(m, p, Append(m, p, at, n, i => part < Jersey ? new Vector4(part, 0, 0, 1)
-                : new Vector4(part, p.Extra[0][i] * 100, p.Extra[1][i] * 100, part == Shorts ? 0.75f + 0.25f * Step(0.05f, 0.16f, MathF.Abs(at[i].X)) : 1)));
+            Append(m, p, detail, at, n, i => part < Jersey ? new Vector4(part, 0, 0, 1)
+                : new Vector4(part, p.Extra[0][i] * 100, p.Extra[1][i] * 100, part == Shorts ? 0.75f + 0.25f * Step(0.05f, 0.16f, MathF.Abs(at[i].X)) : 1));
         }
 
         /// <summary>Hair, beard, brows and lashes. They share one picture, people_hair.</summary>
-        public static PersonMesh HairOf(People all, Person who, Skeleton skeleton, bool near)
+        public static PersonMesh HairOf(People all, Person who, Skeleton skeleton, Detail detail)
         {
+            bool near = detail == Detail.Full;
             var m = new PersonMesh();
             var look = who.Look;
             var cut = CutOf(look);
             Vector3 head = who.Joints[skeleton.Find("Head")];
-            if (cut.Layers > 0) Grow(m, all, who, head, all.Get("Scalp"), near ? cut.Layers : Math.Min(5, 2 + cut.Layers / 4), cut, null);
+            if (cut.Layers > 0) Grow(m, all, who, head, all.Get("Scalp"), near ? cut.Layers : Math.Min(5, 2 + cut.Layers / 4), cut, null, detail);
             var beard = FacialOf(look);
-            if (beard[2] > 0 && look.beardAmount > 0.15f) Grow(m, all, who, head, all.Get("Chin"), beard[1] > 0.01f ? (near ? 9 : 4) : near ? 5 : 3, null, beard);
+            if (beard[2] > 0 && look.beardAmount > 0.15f) Grow(m, all, who, head, all.Get("Chin"), beard[1] > 0.01f ? (near ? 9 : 4) : near ? 5 : 3, null, beard, detail);
             if (cut.Card != null) Cards(m, all, who, cut.Card, 0);
             Cards(m, all, who, "Brows" + (Math.Max(0, Math.Min(5, look.brows)) + 1), -0.3f);
             if (near) Cards(m, all, who, "Lashes", -0.92f);
@@ -152,11 +156,11 @@ namespace Bm.Match
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
             // Close to the face the cards take its light instead of their own.
-            Faces(m, p, Append(m, p, at, n, i => new Vector4(9, shade, 0, 1)));
+            Append(m, p, Detail.Full, at, n, i => new Vector4(9, shade, 0, 1));
         }
 
         /// <summary>The same patch of skin many times over, each layer a little further out and a little thinner.</summary>
-        static void Grow(PersonMesh m, People all, Person who, Vector3 head, People.Piece p, int layers, Cut cut, float[] beard)
+        static void Grow(PersonMesh m, People all, Person who, Vector3 head, People.Piece p, int layers, Cut cut, float[] beard, Detail detail)
         {
             var look = who.Look;
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at), way = new Vector3[at.Length];
@@ -196,9 +200,10 @@ namespace Bm.Match
                 }
             }
             var faces = new List<int>();
-            for (int i = 0; i < p.Triangles.Length; i += 3)
+            int[] corners = p.At(detail);
+            for (int i = 0; i < corners.Length; i += 3)
             {
-                int a = p.Triangles[i], b = p.Triangles[i + 1], c = p.Triangles[i + 2];
+                int a = corners[i], b = corners[i + 1], c = corners[i + 2];
                 if (Math.Max(zone[a], Math.Max(zone[b], zone[c])) > -0.002f && Math.Max(length[a], Math.Max(length[b], length[c])) > 0.0004f) { faces.Add(a); faces.Add(b); faces.Add(c); }
             }
             // Only the corners that are used, so a small beard stays small.
