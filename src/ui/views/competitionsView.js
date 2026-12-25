@@ -3,64 +3,46 @@
 
   GM.views = GM.views || {};
 
-  function viewCompetitions() {
-    const { FIBA_TOURNAMENTS } = GM.data;
-    const { getState } = GM.core;
-    const { chipGLeague } = GM.ui;
+  function standingsTab(state) {
+    const { card, table, clubCell, chipGLeague } = GM.ui;
+    const list = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
+    const lead = list[0].w - list[0].l;
+    const games = t => t.w + t.l;
+    const per = (v, t) => (games(t) ? (v / games(t)).toFixed(1) : '0.0');
+    return card('NBA Standings', table(['#', 'Team', 'W', 'L', 'Win %', 'Behind', 'Scored', 'Allowed', 'Diff', 'Affiliate'], list.map((t, i) => {
+      const diff = games(t) ? (t.ptsFor - t.ptsAgainst) / games(t) : 0;
+      return [
+        i + 1,
+        clubCell(t),
+        `<b>${t.w}</b>`,
+        t.l,
+        games(t) ? (t.w / games(t)).toFixed(3) : '.000',
+        i ? ((lead - (t.w - t.l)) / 2).toFixed(1) : '0',
+        per(t.ptsFor, t),
+        per(t.ptsAgainst, t),
+        `<span class="${diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : ''}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`,
+        `${chipGLeague(t)} <span class="text-slate-400">${t.gw}-${t.gl}</span>`
+      ];
+    }), '', list.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))));
+  }
 
-    const state = getState();
-    const tab = state.ui.compTab || 'nba';
-    const extra = { data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history };
-    const standings = [...state.teams].sort(
-      (a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst))
-    );
-
+  function fibaTab(state) {
+    const { card, button, tag, row, empty } = GM.ui;
     return `
-      <div class="space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-lexend font-bold text-white">Competitions & FIBA</h2>
-          ${GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History']])}
-        </div>
-
-        ${extra[tab] ? extra[tab](state) : tab === 'nba' ? `
-          <div class="rounded-2xl bg-obs-panel border border-obs-border overflow-hidden">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-obs-card text-slate-400">
-                <tr><th class="p-3">#</th><th class="p-3">Team</th><th class="p-3">W</th><th class="p-3">L</th><th class="p-3">Affiliate</th></tr>
-              </thead>
-              <tbody class="divide-y divide-obs-border/60">
-                ${standings.map((t, i) => `
-                  <tr>
-                    <td class="p-3 text-slate-400">${i + 1}</td>
-                    <td class="p-3 font-bold text-white"><button onclick="GM.actions.openTeamPage('${t.id}')" class="hover:text-emerald-300">${t.name}</button></td>
-                    <td class="p-3 text-emerald-300 font-bold">${t.w}</td>
-                    <td class="p-3 text-rose-300">${t.l}</td>
-                    <td class="p-3">${chipGLeague(t)}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        ` : `
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${FIBA_TOURNAMENTS.map(tr => {
-              const done = !!state.tournamentAwards[`${state.season}:${tr.id}`];
-              return `
-                <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border flex items-center justify-between gap-3">
-                  <div><div class="font-bold text-white">${tr.name}</div><div class="text-xs text-slate-400">Host: ${tr.host} • Bracket: ${tr.id.includes('u19') ? 'U19' : 'Senior'}</div></div>
-                  <button onclick="GM.actions.simulateFIBA('${tr.id}')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${done ? 'bg-obs-card text-slate-400' : 'bg-amber-400 hover:bg-amber-300 text-slate-950'}">${done ? 'Completed' : 'Simulate'}</button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          <div class="p-4 rounded-2xl bg-obs-panel border border-obs-border space-y-2">
-            <h3 class="font-lexend font-bold text-sm text-white">Tournament History</h3>
-            ${state.fibaHistory.map(h => `<div class="text-xs text-slate-300 p-2.5 rounded-xl bg-obs-card border border-obs-border">${h.name}: Gold ${h.gold} • Silver ${h.silver} • Bronze ${h.bronze} • MVP ${h.mvp}</div>`).join('') || '<div class="text-xs text-slate-400">No tournaments simulated yet.</div>'}
-          </div>
-        `}
+      <div class="split">
+        ${GM.data.FIBA_TOURNAMENTS.map(tr => {
+          const done = !!state.tournamentAwards[`${state.season}:${tr.id}`];
+          return `<section class="card cup"><div class="card-body"><h3>${tr.name}</h3><p>Host: ${tr.host}. ${tr.id.includes('u19') ? 'U19' : 'Senior'} bracket.</p>${done ? tag('Completed', 'good') : button('Simulate', `GM.actions.simulateFIBA('${tr.id}')`, 'primary')}</div></section>`;
+        }).join('')}
       </div>
+      ${card('Tournament History', state.fibaHistory.map(h => row(`<b>${h.name}</b>`, `Gold ${h.gold}, silver ${h.silver}, bronze ${h.bronze}, MVP ${h.mvp}`)).join('') || empty('No tournaments simulated yet.'))}
     `;
   }
 
-  GM.views.competitions = viewCompetitions;
+  GM.views.competitions = function viewCompetitions() {
+    const state = GM.core.getState();
+    const bodies = { nba: standingsTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history };
+    const tab = bodies[state.ui.compTab] ? state.ui.compTab : 'nba';
+    return GM.ui.page('Competitions & FIBA', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History']]), bodies[tab](state));
+  };
 })(window.GM = window.GM || {});

@@ -264,6 +264,15 @@
     GM.ui.renderAll();
   }
 
+  function openInboxItem(id) {
+    const state = GM.core.getState();
+    const item = (state.inbox || []).find(m => m.id === id);
+    if (item) item.unread = false;
+    if (state.ui.view !== 'inbox') state.ui.inboxFilter = 'all';
+    state.ui.inboxOpen = id;
+    setNav('inbox');
+  }
+
   function markAllInboxRead() {
     const state = GM.core.getState();
     (state.inbox || []).forEach(x => { x.unread = false; });
@@ -356,6 +365,7 @@
     exportLinkFile,
     importLinkFile,
     setInboxFilter,
+    openInboxItem,
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,

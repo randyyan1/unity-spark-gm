@@ -75,14 +75,15 @@
   // The chosen sort is kept per table, so it survives the screen being drawn again.
   const sorts = {};
 
-  function table(headers, rows, emptyText = 'Nothing here yet.') {
+  /** `rowAttrs[i]` adds attributes, such as a class or onclick, to row i. */
+  function table(headers, rows, emptyText = 'Nothing here yet.', rowAttrs = []) {
     if (!rows.length) return empty(emptyText);
     const key = GM.core.escapeHtml(headers.join('|').replace(/<[^>]*>/g, ''));
     return `
       <div class="table-wrap">
         <table class="table" data-key="${key}">
           <thead><tr>${headers.map((h, i) => `<th>${h ? `<button onclick="GM.ui.sortTable(this, ${i})">${h}</button>` : ''}</th>`).join('')}</tr></thead>
-          <tbody>${rows.map(cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+          <tbody>${rows.map((cells, i) => `<tr ${rowAttrs[i] || ''}>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
         </table>
       </div>
     `;
@@ -171,17 +172,27 @@
     return `<span class="ovr gem-${known ? gem(shown).id : 'unknown'} ${size}" data-sort="${low}"><b>${shown}</b></span>`;
   }
 
-  /** One attribute on the 25 to 99 scale. Also takes a scouting range such as "71-79". */
+  /** One rating on the 25 to 99 scale, or a letter grade. Also takes a scouting range such as "71-79". */
   function attr(value) {
     const nums = String(value).match(/\d+/g);
     const v = nums ? nums.reduce((s, n) => s + Number(n), 0) / nums.length : 0;
-    const band = v >= 90 ? 5 : v >= 80 ? 4 : v >= 70 ? 3 : v >= 60 ? 2 : 1;
+    const band = nums ? (v >= 90 ? 5 : v >= 80 ? 4 : v >= 70 ? 3 : v >= 60 ? 2 : 1) : { A: 5, B: 4, C: 3, D: 2 }[String(value)[0]] || 1;
     return `<span class="attr attr-${band}">${value}</span>`;
   }
 
   /** Small square face, for table rows and lists. */
   function face(p, size = '') {
-    return `<span class="face ${size}" ${p.teamId ? `style="${GM.ui.clubVars(p.teamId)}"` : ''}>${GM.ui.portrait(p)}</span>`;
+    return `<span class="face ${size}" style="${GM.ui.clubVars(p.teamId)}">${GM.ui.portrait(p)}</span>`;
+  }
+
+  /** Face, name and a small note: the first cell of any list of players. */
+  function playerCell(p, note = p.pos) {
+    return `<div class="who">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
+  }
+
+  /** Club mark, name and a small note, opening the club's page. */
+  function clubCell(team, note = '') {
+    return `<button class="who" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span>${team.name}${note ? `<small>${note}</small>` : ''}</span></button>`;
   }
 
   /** Player card in the style of a 2K collectible: face, overall, name and a few figures. */
@@ -189,7 +200,7 @@
     const g = Number.isFinite(Number(rating)) ? gem(rating) : { id: 'unknown', label: '' };
     const [first, ...rest] = p.name.split(' ');
     return `
-      <button class="pcard gem-${g.id} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" ${p.teamId ? `style="${GM.ui.clubVars(p.teamId)}"` : ''}>
+      <button class="pcard gem-${g.id} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
         <span class="pcard-top"><b>${rating}</b><i>${p.pos}</i></span>
         <span class="pcard-face">${GM.ui.portrait(p)}</span>
         <span class="pcard-name"><small>${first}</small><b>${rest.join(' ') || first}</b></span>
@@ -199,6 +210,6 @@
 
   Object.assign(GM.ui, {
     card, row, stat, statBand, button, tabBar, tabs, page, meter, select, input, field,
-    table, sortTable, restoreSorts, tag, moodTag, empty, gem, ovr, attr, face, playerCard
+    table, sortTable, restoreSorts, tag, moodTag, empty, gem, ovr, attr, face, playerCell, clubCell, playerCard
   });
 })(window.GM = window.GM || {});

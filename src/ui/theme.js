@@ -27,17 +27,31 @@
     return (hi + 0.05) / (lo + 0.05);
   }
 
-  function saturation(hex) {
-    const rgb = parse(hex);
-    const max = Math.max(...rgb);
-    return max ? (max - Math.min(...rgb)) / max : 0;
+  function toHsl(hex) {
+    const [r, g, b] = parse(hex).map(v => v / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    if (!d) return [0, 0, l];
+    const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
   }
 
-  /** Lightens a colour until it can be read on the dark ground. */
+  function fromHsl(h, s, l) {
+    const f = n => {
+      const k = (n + h / 30) % 12;
+      return (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255;
+    };
+    return toHex([f(0), f(8), f(4)]);
+  }
+
+  /** Brightens a colour, keeping it vivid, until it can be read on the dark ground. */
   function readable(hex) {
-    let out = hex;
-    for (let i = 0; i < 12 && contrast(out, GROUND) < 6; i++) out = mix(out, '#ffffff', 0.12);
-    return out;
+    const [h, s, l] = toHsl(hex);
+    let level = l;
+    while (level < 0.9 && contrast(fromHsl(h, s, level), GROUND) < 7) level += 0.02;
+    return fromHsl(h, Math.min(s, 0.82), level);
   }
 
   const cache = {};
@@ -46,7 +60,7 @@
   function clubColors(teamId) {
     if (cache[teamId]) return cache[teamId];
     const [primary, secondary] = GM.data.TEAM_COLORS[teamId] || FALLBACK;
-    const accent = saturation(secondary) > 0.45 ? readable(secondary) : readable(primary);
+    const accent = toHsl(secondary)[1] > 0.6 && secondary !== primary ? readable(secondary) : readable(primary);
     const field = contrast(primary, '#ffffff') < 4.5 ? mix(primary, '#000000', 0.28) : primary;
     cache[teamId] = {
       primary: field,
