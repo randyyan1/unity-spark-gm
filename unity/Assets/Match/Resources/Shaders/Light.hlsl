@@ -7,6 +7,7 @@ float4x4 _BmShadowMatrix;
 sampler2D _BmShadowTex;
 float4 _BmShadowSize;       // texels, 1 / texels, strength, bias
 float4 _BmKeyDir;           // towards the light
+float4 _BmShow;             // court lights 0 to 1, then a follow spot: x, z, strength
 float4 _BmHouse;            // crowd light, lightning flash, crowd excitement, time
 
 float ShadowTap(float2 uv, float depth) { return tex2Dlod(_BmShadowTex, float4(uv, 0, 0)).r < depth ? 0.0 : 1.0; }
@@ -36,7 +37,10 @@ float Shadow(float3 world, float3 normal)
 float CourtLight(float3 world)
 {
     float2 out2 = max(abs(world.xz) - float2(15.5, 9.0), 0);
-    return 1 / (1 + dot(out2, out2) * 0.028) + 0.03;
+    float2 off = world.xz - _BmShow.yz;
+    // The spot's edge is soft, and it fades above head height where its beam would be.
+    float spot = _BmShow.w * smoothstep(5.2, 1.6, dot(off, off)) * smoothstep(7, 3.5, world.y);
+    return (1 / (1 + dot(out2, out2) * 0.028) + 0.03) * _BmShow.x + spot;
 }
 
 /// The lit ceiling as a surface would reflect it: rows of panels over the court, darkness round them.
@@ -49,7 +53,7 @@ float3 Ceiling(float3 world, float3 r, float blur)
     float w = 0.12 + blur;
     float2 panel = smoothstep(0.55 + w, 0.55 - w, cell);
     float glow = lerp(panel.x * panel.y, 0.3, saturate(blur * 1.6));
-    return float3(1.0, 0.97, 0.92) * (glow * inside.x * inside.y * 6.0) + float3(0.03, 0.033, 0.045);
+    return float3(1.0, 0.97, 0.92) * (glow * inside.x * inside.y * 6.0 * _BmShow.x) + float3(0.03, 0.033, 0.045);
 }
 
 float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float spec, float wrap, float3 bleed, float ao)

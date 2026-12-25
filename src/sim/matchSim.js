@@ -83,8 +83,6 @@
     if (plan.crashBoards === 'Crash') planBonus += 0.6;
     if (plan.defIntensity === 'Aggressive') planBonus += 0.8;
     if (plan.threeVolume === 'High') planBonus += 0.3;
-    if (team.tactics?.offense === '5-Out Pace') planBonus += 0.25;
-    if (team.tactics?.defense === 'Switch Everything') planBonus += 0.2;
     return avgRating + chem.courtOvrBonus + planBonus;
   }
 
@@ -192,8 +190,10 @@
     // A night's shooting moves a score by about nine points either way, more when teams live on threes.
     const threes = [ht, at].filter(t => t.tactics?.matchPlan?.threeVolume === 'High').length;
     const edge = (hStrength - aStrength) * POINTS_PER_RATING;
-    let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + GM.sim.gauss() * (9 + threes));
-    let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + GM.sim.gauss() * (9 + threes));
+    // What each bench gets out of its plan: the right sets for the squad, the right answer to the other side, and players who know it.
+    const [hPlan, aPlan] = GM.core.planPoints(ht, at, hRot, aRot);
+    let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + hPlan + GM.sim.gauss() * (9 + threes));
+    let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + aPlan + GM.sim.gauss() * (9 + threes));
     if (ht.tactics?.matchPlan?.defIntensity === 'Aggressive') aScore -= 2;
     if (at.tactics?.matchPlan?.defIntensity === 'Aggressive') hScore -= 2;
     if (hScore === aScore) hScore += Math.random() > 0.5 ? 2 : -2;
@@ -229,6 +229,8 @@
     applyBoxScore(hRot.players, hLines, isPlayoff);
     applyBoxScore(aRot.players, aLines, isPlayoff);
 
+    GM.core.gameTeaches(hRot);
+    GM.core.gameTeaches(aRot);
     if (GM.sim.applyPostGameCondition) {
       GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hLines);
       GM.sim.applyPostGameCondition(at, aRot.players, aRot.minutesById, aScore > hScore, aLines);
@@ -311,6 +313,17 @@
     Object.entries(live.moraleDelta || {}).forEach(([id, delta]) => {
       const p = findPlayerById(id);
       if (p) p.morale = clamp((p.morale || 76) + delta, 1, 100);
+    });
+    // What was cleared up in timeouts stays with them.
+    Object.entries(live.taught || {}).forEach(([id, lesson]) => {
+      const p = findPlayerById(id);
+      if (!p) return;
+      GM.core.learnVision(p, lesson.vision);
+      p.lessons = { ...p.lessons };
+      lesson.topics.forEach(({ topic, answer }) => {
+        const had = p.lessons[topic];
+        p.lessons[topic] = { answer, times: had && had.answer === answer ? had.times + 1 : 1 };
+      });
     });
     return result;
   }

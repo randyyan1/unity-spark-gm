@@ -10,6 +10,7 @@
     GM.sim.ensureCareer(state);
     GM.sim.ensureStaff(state);
     GM.sim.ensureSquadFields(state);
+    GM.core.choosePlans(state);
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
     GM.sim.ensureDraft(state);

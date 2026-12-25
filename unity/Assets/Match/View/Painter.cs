@@ -31,9 +31,9 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[69];
         readonly Vector4[] matrix = new Vector4[69];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, paint, sign, label;
-        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, ballMesh, boardMesh;
-        Mesh netMesh, scoreMesh, stoolMesh, labelMesh;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, deck, paint, sign, label, ink, card;
+        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, deckMesh, ballMesh, boardMesh;
+        Mesh netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -56,6 +56,9 @@ namespace Bm.Match.View
             hair = Make("Hair", 2010);
             set = Make("Set", 2020);
             crowd = Make("Crowd", 2030);
+            deck = Make("Deck", 2031);
+            card = Make("Card", 2035);
+            ink = Make("Sign", 2955);
             floor = Make("Floor", 2900);
             paint = Make("Sign", 2950);
             sign = Make("Sign", 2960);
@@ -67,12 +70,16 @@ namespace Bm.Match.View
             atlas.SetPixelData(letters.Pixels, 0);
             atlas.Apply(true, true);
             made.Add(atlas);
-            foreach (var m in new[] { paint, sign, label }) m.SetTexture("_Letters", atlas);
+            foreach (var m in new[] { paint, sign, label, ink }) m.SetTexture("_Letters", atlas);
             paint.SetVector(signMode, new Vector4(1, 1, 1, 0));
+            ink.SetVector(signMode, new Vector4(1, 1, 1, 0));
             sign.SetVector(signMode, new Vector4(1.1f, 0, 1, 0));
             label.SetVector(signMode, new Vector4(1, 0, 1, 0));
-            crowd.SetTexture("_CrowdTex", Picture("crowd"));
-            crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
+            foreach (var m in new[] { crowd, deck })
+            {
+                m.SetTexture("_CrowdTex", Picture("crowd"));
+                m.SetTexture("_CrowdMask", Picture("crowd_mask"));
+            }
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
@@ -87,6 +94,7 @@ namespace Bm.Match.View
             courtMesh = Keep(Convert.Fill(null, a.Court));
             paintMesh = Keep(Convert.Fill(null, a.Paint));
             crowdMesh = Keep(Convert.Crowd(a.Fans));
+            deckMesh = Keep(Convert.Decks(a.Decks));
             ballMesh = Keep(Ball());
             scratch.Clear();
             scratch.Box(N.Vector3.Zero, new N.Vector3(0.24f, 0.012f, 0.34f), new N.Vector3(0.75f, 0.52f, 0.3f), 0.35f);
@@ -240,7 +248,13 @@ namespace Bm.Match.View
             Vector3 ball = Convert.V(show.Stage.Ball);
             bool close = show.Huddle.Active || show.InReplay;
             Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
-            Shadows(centre, close ? 5.5f : 10.5f);
+            var intro = show.Intro;
+            if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
+            var lamp = show.Stands.Lamp;
+            Shader.SetGlobalVector(lights, show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
+            var gap = show.Stands.Gap;
+            Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
+            Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
             Shader.SetGlobalVector("_BmHouse", new Vector4(1, -show.Fade * 0.92f, show.Excitement, show.Clock));
 
             tailored = false;
@@ -259,7 +273,10 @@ namespace Bm.Match.View
             Draw(setMesh, set);
             if (!Overhead) Draw(rigMesh, set);
             Draw(crowdMesh, crowd, null, 0);
+            Draw(deckMesh, deck, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
+            if (Quality >= 1) Draw(deckMesh, deck, null, 1);
+            Faces();
             Draw(courtMesh, floor);
             Draw(paintMesh, paint);
             Draw(glassMesh, glass);
@@ -302,7 +319,9 @@ namespace Bm.Match.View
         void Solid()
         {
             var turn = show.Stage.BallTurn;
-            if (!show.Huddle.Active) Draw(ballMesh, set, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one));
+            if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
+            if (show.Intro.Active || show.Stands.Active) { }
+            else if (!show.Huddle.Active) Draw(ballMesh, set, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one));
             else
             {
                 if (stools != show.Huddle.Stools.P.Count || stoolMesh == null) { stoolMesh = Convert.Fill(stoolMesh, show.Huddle.Stools); stools = show.Huddle.Stools.P.Count; }
@@ -318,6 +337,49 @@ namespace Bm.Match.View
                 netDrawn = true;
             }
             Draw(netMesh, glass);
+        }
+
+        readonly Dictionary<Actor, RenderTexture> portraits = new Dictionary<Actor, RenderTexture>();
+        static readonly int lights = Shader.PropertyToID("_BmShow"), faceTex = Shader.PropertyToID("_FaceTex");
+
+        /// <summary>The cut-out faces fans hold up. Each player sits for the picture once.</summary>
+        void Faces()
+        {
+            if (!show.Stands.Active) return;
+            foreach (var f in show.Stands.Faces)
+            {
+                if (!portraits.TryGetValue(f.Of, out var photo)) portraits[f.Of] = photo = Photograph(f.Of, f.Pose);
+                scratch.Clear();
+                scratch.Sheet(f.At - f.Right - f.Up, f.At + f.Right - f.Up, f.At + f.Right + f.Up, f.At - f.Right + f.Up, new N.Vector2(0, 0), new N.Vector2(1, 0), new N.Vector2(1, 1), new N.Vector2(0, 1), N.Vector4.One);
+                card.SetTexture(faceTex, photo);
+                Draw(cardMesh = Convert.Fill(cardMesh, scratch), card);
+            }
+        }
+
+        RenderTexture Photograph(Actor a, Performer pose)
+        {
+            var photo = Keep(new RenderTexture(320, 400, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4, useMipMap = true, autoGenerateMips = false, wrapMode = TextureWrapMode.Clamp, name = "Bm face" });
+            var d = Dress(a);
+            var who = a.Outfit.Who;
+            Mesh body = who == null ? d.Body : Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, Match.Detail.Full))),
+                head = who == null ? d.Hair : Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
+            pose.Rows(rows);
+            for (int i = 0; i < 69; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+            d.Block.SetVectorArray(bones, matrix);
+            Vector3 face = Convert.V(pose.Joint(data.Skeleton.Find("Head"))) + new Vector3(0, 0.045f, 0.02f), from = face + Convert.V(pose.Forward) * 2.2f;
+            Matrix4x4 view = Matrix4x4.TRS(from, Quaternion.LookRotation(face - from, Vector3.up), new Vector3(1, 1, -1)).inverse;
+            var c = new CommandBuffer { name = "Bm portrait" };
+            c.SetRenderTarget(photo);
+            c.ClearRenderTarget(true, true, Color.clear);
+            c.SetViewProjectionMatrices(view, Matrix4x4.Perspective(9.4f, 0.8f, 0.5f, 6));
+            c.SetGlobalVector("_WorldSpaceCameraPos", from);
+            c.SetGlobalVector(lights, new Vector4(1, 0, 0, 0));
+            c.DrawMesh(body, Matrix4x4.identity, person, 0, 0, d.Block);
+            if (head != null) c.DrawMesh(head, Matrix4x4.identity, hair, 0, 0, d.Block);
+            Graphics.ExecuteCommandBuffer(c);
+            c.Release();
+            photo.GenerateMips();
+            return photo;
         }
 
         /// <summary>From up among the lights they would only be in the way.</summary>
@@ -336,10 +398,16 @@ namespace Bm.Match.View
             }
             if (!Overhead) Draw(scoreMesh, sign);
 
+            if (show.Ink.P.Count > 0) Draw(inkMesh = Convert.Fill(inkMesh, show.Ink), ink);
             scratch.Clear();
             N.Vector3 right = To(camera.transform.right), up = To(camera.transform.up);
+            foreach (var h in show.Haze)
+            {
+                N.Vector3 x = right * h.size, y = up * h.size;
+                scratch.Sheet(h.at - x - y, h.at + x - y, h.at + x + y, h.at - x + y, new N.Vector2(2, 2), new N.Vector2(4, 2), new N.Vector2(4, 4), new N.Vector2(2, 4), h.col);
+            }
             float away(N.Vector3 p) => Mathf.Clamp(N.Vector3.Distance(p, show.Eye.At) * Mathf.Tan(show.Eye.Fov * Mathf.Deg2Rad / 2), 1.2f, 12);
-            if (!show.Huddle.Active)
+            if (!show.Huddle.Active && !show.Intro.Active && !show.Stands.Active)
             {
                 var holder = show.Holder;
                 if (holder != null && !show.InReplay)
@@ -386,7 +454,7 @@ namespace Bm.Match.View
         public void Dispose()
         {
             foreach (var o in made) if (o != null) Object.Destroy(o);
-            foreach (var o in new Object[] { netMesh, scoreMesh, stoolMesh, labelMesh }) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();
             Object.Destroy(shadowMap);
             shadowDraws.Release();

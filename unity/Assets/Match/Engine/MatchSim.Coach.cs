@@ -155,6 +155,19 @@ namespace Bm.Match
                 Switch("Full-Court Press", "switch to a full-court press.");
             }
             else if (t.defense == "Full-Court Press" && (behind < 3 || s.Fouls >= Bonus)) Switch("Drop Coverage", "call off the press.");
+            else if (spec.plan != null && !user)
+            {
+                // A good bench sees sooner that the other side has the answer, and changes first. A poor one rides it out.
+                string shell = BestDefence(s, other.Tactics.offense), set = BestOffence(s, other.Tactics.defense);
+                bool sees = rng.Chance(M.Clamp((s.Spec.coach - 60) / 45f, 0.1f, 0.9f));
+                if (sees && shell != t.defense && Counter(other.Tactics.offense, t.defense) > 0.25f) Switch(shell, $"change the defence to {shell}.");
+                else if (sees && set != t.offense && Counter(t.offense, other.Tactics.defense) < -0.25f)
+                {
+                    t.offense = set;
+                    spotsSet = false;
+                    Log("tactic", $"{s.Spec.shortName} go to {set}.", s);
+                }
+            }
             else
             {
                 ZoneTotals(other.Index, "three", out int m3, out int a3);

@@ -43,7 +43,7 @@ namespace Bm.Match.View
             eye.clearFlags = CameraClearFlags.SolidColor;
             eye.backgroundColor = new Color(0.004f, 0.004f, 0.006f);
             eye.nearClipPlane = 0.1f;
-            eye.farClipPlane = 120;
+            eye.farClipPlane = 220;
             eye.allowHDR = false;
             eye.allowMSAA = true;
             bodies = new BodyData(Resources.Load<TextAsset>("bodies").bytes);
@@ -92,7 +92,7 @@ namespace Bm.Match.View
         public void Click(string at)
         {
             if (show == null) return;
-            if (show.InReplay) { show.StopReplay(); return; }
+            if (show.InReplay || show.Stands.Active) { show.Command("", "skipreplay", "", "", ""); return; }
             var p = at.Split(',');
             var c = System.Globalization.CultureInfo.InvariantCulture;
             string id = painter.Pick(new Vector2(float.Parse(p[0], c), float.Parse(p[1], c)));

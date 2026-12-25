@@ -13,6 +13,24 @@ namespace Bm.Match
         public bool autoSubs = true;
         public string label = "";
         public TeamSpec[] teams;
+        public PlanSpec plan;
+    }
+
+    /// <summary>What every set asks for and how each offence fares against each defence. The tables live in src/data/planData.js.</summary>
+    [Serializable]
+    public class PlanSpec
+    {
+        public SetSpec[] offense, defense;
+        public float[] counters;            // a row for each offence, a column for each defence
+    }
+
+    [Serializable]
+    public class SetSpec
+    {
+        public string name;
+        public string[] team, best;         // ratings that count for all five, and for the one who is best at them
+        public float[] teamWeight, bestWeight;
+        public float centre;                // what the league's average five scores
     }
 
     [Serializable]
@@ -28,6 +46,7 @@ namespace Bm.Match
         public Tactics tactics = new Tactics();
         public string[] starters;
         public PlayerSpec[] players;
+        public float[] knownOffense, knownDefense;      // how well the squad knows each set, in the order of the plan's tables
         public LookSpec coachLook;          // left out, one is made up
     }
 
@@ -53,10 +72,12 @@ namespace Bm.Match
         public string archetype = "Shot Creator";
         public float heightCm = 200;
         public float overall = 75;
+        public bool rookie;
         public float energy = 92;
         public float confidence = 50;
         public float targetMin;
         public float takeover;
+        public float vision = 55;           // how well they read what this coach wants
         public Ratings ratings = new Ratings();
         public BadgeSpec[] badges = new BadgeSpec[0];
         public LookSpec look = new LookSpec();

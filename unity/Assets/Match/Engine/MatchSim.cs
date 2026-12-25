@@ -56,11 +56,13 @@ namespace Bm.Match
         float momentAt = -1;
 
         readonly Rng rng;
+        readonly MatchSpec spec;
         readonly Agent[] all = new Agent[10];
         int tipWinner;
 
         public MatchSim(MatchSpec spec)
         {
+            this.spec = spec;
             rng = new Rng(spec.seed);
             Sides = new[] { new Side(spec.teams[0], 0), new Side(spec.teams[1], 1) };
             UserSide = spec.userSide;
@@ -179,7 +181,7 @@ namespace Bm.Match
                     if (a.OnFloor)
                     {
                         float run = 0.55f + 0.75f * a.Vel.Length / 17f;
-                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f) * (1 - 0.07f * a.Perk("iron_man")), 5, 100);
+                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f) * (1 - 0.07f * a.Perk("iron_man")) * (a.Brief == "rest" ? 0.6f : a.Brief == "push" ? 1.25f : 1), 5, 100);
                         a.Box.min += dt / 60;
                     }
                     else a.Energy = M.Clamp(a.Energy + dt * 0.03f, 0, 99);

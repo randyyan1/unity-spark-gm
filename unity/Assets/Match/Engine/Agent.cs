@@ -38,6 +38,9 @@ namespace Bm.Match
 
         public float Energy, Confidence, HoldUntil;
         public bool FouledOut;
+        public float Vision;
+        public string Brief = "";
+        public bool BriefFits;
 
         // What this player believes and intends right now.
         public float DecideAt, StunUntil, Hunch, HunchUntil, LookUntil, HelpUntil, CutUntil, ScreenUntil;
@@ -52,6 +55,7 @@ namespace Bm.Match
             Box = new BoxLine { id = spec.id, teamId = team.Spec.id };
             HeightFt = spec.heightCm / 30.48f;
             Energy = M.Clamp(spec.energy, 45, 100);
+            Vision = spec.vision;
             Confidence = M.Clamp(spec.confidence, 20, 80);
             if (spec.badges != null) foreach (var b in spec.badges) badges[b.id] = b.tier;
         }

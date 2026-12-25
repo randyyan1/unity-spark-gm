@@ -98,6 +98,8 @@
       const now = known[active] == null ? 25 : known[active];
       known[active] = Number(clamp(now + gain * (1 - now / 115) - 0.12, 5, 100).toFixed(2));
     });
+    const talk = day.reduce((s, x) => s + (x.famOff || 0) + (x.famDef || 0), 0);
+    if (talk) roster.forEach(p => { if (!p.injury && p.league === 'NBA') GM.core.learnVision(p, talk * 0.12); });
     const bond = day.reduce((s, x) => s + (x.cohesion || 0), 0);
     if (bond) team.dynamics.cohesion = clamp(team.dynamics.cohesion + bond, 5, 100);
   }

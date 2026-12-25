@@ -101,6 +101,7 @@ namespace Bm.Match
             p -= M.Clamp(us.Score - them.Score, -26, 26) * 0.0016f;
             p += us.Index == 0 ? 0.008f : -0.008f;
             p += (Effort(us) - Effort(them)) * 0.012f + Nerve(a);
+            p += PlanShot(us, them) + BriefShot(a, dist < 9 ? 0 : IsThree(from, us.Index) ? 2 : 1) - BriefStop(Guarding(a)) * contest;
             p += BadgeShot(a, act, act == Act.JumpShot || act == Act.StepbackShot || act == Act.Fade, Ball.Holder == a ? movesSinceCatch == 0 && Time - caughtAt < 1.5f : true);
             return M.Clamp(p, 0.03f, 0.97f);
         }
@@ -365,7 +366,7 @@ namespace Bm.Match
             Vec2 rim = Rim(Offense);
             Vec2 to = Ball.State == BallState.Loose ? landing : rim + new Vec2(-Dir(Offense) * 5, 0);
             int crashers = off.Tactics.crashBoards == "Crash" ? 3 : off.Tactics.crashBoards == "Get Back" ? 1 : 2;
-            var byBoard = off.Five.OrderByDescending(a => a.Rt.orb + a.Rt.motor * 0.2f - Vec2.Distance(a.Pos, to) * 2.2f).ToList();
+            var byBoard = off.Five.OrderByDescending(a => a.Rt.orb + (a.Brief == "crash" ? 18 : 0) + a.Rt.motor * 0.2f - Vec2.Distance(a.Pos, to) * 2.2f).ToList();
             for (int i = 0; i < 5; i++)
             {
                 var a = byBoard[i];

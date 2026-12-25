@@ -28,7 +28,7 @@ float4 SetFrag(SetOut i) : SV_Target
             float chase = smoothstep(0.9, 1, frac(along * 0.5 - _BmHouse.w * (1 + _BmHouse.z * 2)));
             c = a * (0.55 + chase * 1.6) * (1 + _BmHouse.z * 0.6);
         }
-        else c *= i.uv.y * 4;
+        else c *= i.uv.y * 4 * (i.world.y > 15 ? 0.03 + 0.97 * _BmShow.x : 1);      // the lights themselves go out too
         return float4(BM_OUT(Film(c)), i.col.a);
     }
     float light = CourtLight(i.world);

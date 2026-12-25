@@ -120,6 +120,10 @@
           badges: (p.badges || []).reduce((m, b) => { m[b.id] = b.tier; return m; }, {}),
           form: p.form == null ? 74 : p.form,
           targetMin: minutesById[p.id] || 0,
+          ratings: { ...GM.core.attributesFor(p), ...GM.core.intangiblesFor(p) },
+          vision: GM.core.visionOf(p),
+          lessons: { ...p.lessons },
+          brief: { kind: '', fits: 0 },
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           foulsOut: false
@@ -132,6 +136,7 @@
         ai: teamId !== userTeamId,
         coach: team.staff?.headCoach?.rating || 78,
         chemistry: chem.courtOvrBonus,
+        known: { offense: { ...team.tactics.familiarity?.offense }, defense: { ...team.tactics.familiarity?.defense } },
         tactics: {
           offense: team.tactics.offense,
           defense: team.tactics.defense,
@@ -196,6 +201,7 @@
       decisions: [],
       shots: [],
       moraleDelta: {},
+      taught: {},
       possessions: 0
     };
 
@@ -468,6 +474,27 @@
       return { playerId: player.id, offensive };
     }
 
+    /** What the plan is worth to one side: the set, the answer to the other bench, and five players who know it. */
+    function planWorth(side, kind, counter) {
+      const five = onFloor(side);
+      const vision = five.reduce((sum, p) => sum + p.vision, 0) / five.length;
+      return GM.core.planEdge(GM.core.setFits(kind, five.map(p => p.ratings))[side.tactics[kind]] || 0, counter, side.known[kind][side.tactics[kind]] ?? 25, vision, side.coach);
+    }
+
+    /** A player told what to do does more of it, and does it better when it suits him. */
+    function briefed(p, zone) {
+      const { kind, fits } = p.brief;
+      const wanted = { shoot: 1, space: zone === 'three' ? 1 : 0, attack: zone === 'rim' ? 1 : 0 }[kind] || 0;
+      return wanted * (fits ? 0.02 : -0.01);
+    }
+
+    function brief(playerId, kind, fits, gain) {
+      const p = user().players[playerId];
+      p.brief = { kind, fits };
+      p.vision = clamp(p.vision + gain, 5, 100);
+      decide('answer', { playerId, kind });
+    }
+
     function makeChance({ shooter, defender, zone, offSide, defSide, play, transition, helped, doubled, rushed }) {
       const shell = SHELLS[defSide.tactics.defense] || SHELLS['Drop Coverage'];
       const grit = INTENSITY[defSide.tactics.defIntensity] || INTENSITY.Balanced;
@@ -482,6 +509,8 @@
       p += (offSide.chemistry - defSide.chemistry) * 0.0025;
       p += clamp(offSide.momentum - defSide.momentum, -100, 100) * 0.0002;
       p += (sides[0] === offSide ? 0.009 : -0.009);
+      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense)) - planWorth(defSide, 'defense', 0)) * 0.024;
+      p += briefed(shooter, zone) - (['clamp', 'anchor'].includes(defender.brief.kind) ? (defender.brief.fits ? 0.02 : 0.005) : 0);
       p += (effort(offSide).effort - effort(defSide).effort) * 0.012;
       if (transition) p += zone === 'rim' ? 0.1 : 0.02;
       if (helped) p += 0.035;
@@ -518,6 +547,7 @@
         if (play.type === 'post') v *= p.pos === 'C' || p.pos === 'PF' ? 3 : 0.5;
         if (play.type === 'pnr') v *= p.pos === 'PG' || p.pos === 'C' ? 1.8 : 0.9;
         if (offSide.focusTarget === p.id) v *= 1.6;
+        v *= { shoot: 1.35, attack: zone === 'rim' ? 1.35 : 1, space: zone === 'three' ? 1.35 : 0.9, feed: 0.7, rest: 0.6 }[p.brief.kind] || 1;
         return v;
       };
       return pickWeighted(five, w);
@@ -1069,6 +1099,7 @@
         hScore: sides[0].score,
         aScore: sides[1].score,
         box, moraleDelta: m.moraleDelta,
+        taught: m.taught,
         decisions: m.decisions.slice(-200),
         coach: { manual: manual.length, auto: m.decisions.length - manual.length, timeoutsLeft: userSide >= 0 ? sides[userSide].timeouts : null },
         quarters: sides.map(s => s.byQuarter.slice()),
@@ -1084,7 +1115,7 @@
     return Object.assign(m, {
       nextPossession, simToEnd, toResult, clockText, elapsed, onFloor, bench, sideOf, margin,
       matchupsFor, zoneTotals, rating, playerOfTheGame, teamStats, advice,
-      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk
+      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk, brief
     });
   }
 

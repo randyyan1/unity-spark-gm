@@ -48,7 +48,7 @@ namespace Bm.Match
             yaw += Math.Max(-5 * dt, Math.Min(5 * dt, Turn(yaw, look)));
         }
 
-        public void Update(Performer p, float now, float dt, Act act = Act.None, float actStart = 0, float actLength = 0)
+        public void Update(Performer p, float now, float dt, Act act = Act.None, float actStart = 0, float actLength = 0, float lift = 0)
         {
             int next = 0;
             Step(ref At, ref Speed, ref Yaw, ref next, dt);
@@ -65,7 +65,7 @@ namespace Bm.Match
                 if (k == 11) { c.Ahead3 = a; c.Yaw3 = y; }
             }
             c.Tags = Speed.Length() < 0.5f && There ? MotionLibrary.Idle : MotionLibrary.Run;
-            p.Lift = 0;
+            p.Lift = lift;
             p.Update(c, dt);
         }
     }

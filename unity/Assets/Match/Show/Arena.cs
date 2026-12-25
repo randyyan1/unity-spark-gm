@@ -4,6 +4,8 @@ using System.Numerics;
 
 namespace Bm.Match
 {
+    /// <summary>A strip of the upper decks, one quad for several people. The shader seats them.</summary>
+    public struct Block { public Vector3 Left, Right; public float Yaw, Luck; public int People; }
     public sealed class Fan { public Vector3 At; public float Yaw, Luck, Size; public int Who; public Vector3 Shirt; }
 
     /// <summary>
@@ -19,6 +21,9 @@ namespace Bm.Match
 
         public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape();
         public readonly List<Fan> Fans = new List<Fan>();
+        public readonly List<Block> Decks = new List<Block>();
+        /// <summary>Everybody in the building.</summary>
+        public int Crowd { get; private set; }
         readonly Letters letters;
         readonly TeamSpec home, away;
         readonly Vector3 a, b;
@@ -144,8 +149,21 @@ namespace Bm.Match
             d -= 1.0f;
             y += 3.0f;
             Tier(ref d, ref y, 15, 0.80f, 0.60f, concrete, seat, rng);
-            Wall(d, y, d, y + 5, new Vector4(concrete * 0.6f, 0.6f), new Vector4(concrete * 0.3f, 0.3f), new Vector2(0.9f, 0));
+            Deck(ref d, ref y, 29, 0.78f, 0.52f, concrete, rng);
+            Deck(ref d, ref y, 28, 0.78f, 0.60f, concrete, rng);
+            Wall(d, y, d, y + 7, new Vector4(concrete * 0.6f, 0.6f), new Vector4(concrete * 0.3f, 0.3f), new Vector2(0.9f, 0));
+            // The roof, far up, with rings of lights that show how far.
+            Wall(d, y + 7, d - 22, y + 13, new Vector4(concrete * 0.35f, 0.4f), new Vector4(concrete * 0.2f, 0.3f), new Vector2(0.9f, 0));
+            foreach (float ring in new[] { 3f, 12f })
+            {
+                List<Vector2> at = new List<Vector2>();
+                List<float> yaw = new List<float>();
+                Around(d - ring, 9, at, yaw);
+                for (int i = 0; i < at.Count; i++) Rig.Box(new Vector3(at[i].X, y + 6.4f + ring * 0.27f, at[i].Y), new Vector3(1.9f, 0.16f, 0.5f), new Vector3(0.9f, 0.95f, 1), 0.5f, 0.55f, yaw[i]);
+            }
             Courtside(rng);
+            Crowd = Fans.Count;
+            foreach (var b in Decks) Crowd += b.People;
         }
 
         void Tier(ref float d, ref float y, int rows, float deep, float rise, Vector3 concrete, Vector3 seat, Random rng)
@@ -168,6 +186,36 @@ namespace Bm.Match
                 d += deep;
                 y += rise;
             }
+        }
+
+        /// <summary>
+        /// An upper deck. From the floor its people are a few pixels tall, so eight share a quad, and the concrete under
+        /// them is one slope.
+        /// </summary>
+        void Deck(ref float d, ref float y, int rows, float deep, float rise, Vector3 concrete, Random rng)
+        {
+            // The fascia carries a second ribbon board, and overhangs the seats below.
+            Wall(d, y, d, y + 1.7f, new Vector4(concrete, 0.4f), new Vector4(concrete, 0.7f), new Vector2(0.9f, 0));
+            Wall(d - 1.6f, y + 1.7f, d - 1.6f, y + 2.7f, default, Vector4.One, default, true);
+            Wall(d, y + 1.7f, d - 1.6f, y + 1.7f, new Vector4(concrete, 0.3f), new Vector4(concrete, 0.3f), new Vector2(0.9f, 0));
+            d -= 1.5f;
+            y += 2.2f;
+            Wall(d, y, d + rows * deep, y + rows * rise, new Vector4(concrete, 0.6f), new Vector4(concrete, 0.4f), new Vector2(0.9f, 0));
+            List<Vector2> at = new List<Vector2>();
+            List<float> yaw = new List<float>();
+            const int people = 8;
+            for (int r = 0; r < rows; r++)
+            {
+                Around(d + (r + 0.5f) * deep, people * 0.52f + 0.32f, at, yaw);
+                float up = y + (r + 0.5f) * rise + 0.05f;
+                for (int i = 0; i < at.Count; i++)
+                {
+                    Vector2 along = new Vector2(MathF.Cos(yaw[i]), -MathF.Sin(yaw[i])) * (people * 0.26f);
+                    Decks.Add(new Block { Left = new Vector3(at[i].X + along.X, up, at[i].Y + along.Y), Right = new Vector3(at[i].X - along.X, up, at[i].Y - along.Y), Yaw = yaw[i], Luck = (float)rng.NextDouble(), People = people });
+                }
+            }
+            d += rows * deep;
+            y += rows * rise;
         }
 
         void AddFan(Vector3 at, float yaw, Random rng)

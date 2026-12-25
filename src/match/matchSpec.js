@@ -43,6 +43,27 @@
     return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
+  const known = (team, side) => Object.keys(side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS).map(name => team.tactics.familiarity?.[side]?.[name] ?? 25);
+
+  /** The tables behind every set, so the match weighs tactics exactly as the season does. */
+  function planSpec() {
+    const { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS } = GM.data;
+    const centres = GM.core.planCentres();
+    const sets = (table, side) => Object.entries(table).map(([name, needs]) => ({
+      name,
+      team: Object.keys(needs.team),
+      teamWeight: Object.values(needs.team),
+      best: Object.keys(needs.best),
+      bestWeight: Object.values(needs.best),
+      centre: centres[side][name]
+    }));
+    return {
+      offense: sets(OFFENSE_NEEDS, 'offense'),
+      defense: sets(DEFENSE_NEEDS, 'defense'),
+      counters: Object.keys(OFFENSE_NEEDS).flatMap(o => Object.keys(DEFENSE_NEEDS).map(d => COUNTERS[o][d]))
+    };
+  }
+
   function teamSpec(teamId) {
     const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
     const team = getTeam(teamId);
@@ -73,6 +94,8 @@
         defIntensity: plan.defIntensity,
         crashBoards: plan.crashBoards
       },
+      knownOffense: known(team, 'offense'),
+      knownDefense: known(team, 'defense'),
       starters,
       coachLook: coachLook(teamId, team.staff?.headCoach),
       players: available.map(p => {
@@ -89,6 +112,7 @@
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           targetMin: minutesById[p.id] || 0,
+          vision: GM.core.visionOf(p),
           takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
@@ -104,6 +128,7 @@
       userSide: homeId === userTeamId ? 0 : awayId === userTeamId ? 1 : -1,
       autoSubs: true,
       label,
+      plan: planSpec(),
       teams: [teamSpec(homeId), teamSpec(awayId)]
     };
   }

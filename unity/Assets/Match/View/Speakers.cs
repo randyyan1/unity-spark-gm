@@ -77,9 +77,99 @@ namespace Bm.Match.View
             return d;
         }
 
+        // ---- music -------------------------------------------------------------------
+
+        readonly Dictionary<Music, AudioClip> songs = new Dictionary<Music, AudioClip>();
+        AudioSource band;
+        Music playing;
+
+        // Note, then how many beats. Both tunes are more than a century old and belong to everybody.
+        static readonly float[] anthem = { 65, .75f, 62, .25f, 58, 1, 62, 1, 65, 1, 70, 2, 74, .75f, 72, .25f, 70, 1, 62, 1, 64, 1, 65, 2, 65, .5f, 65, .5f, 74, 1.5f, 72, .5f, 70, 1, 69, 2, 67, .75f, 69, .25f, 70, 1, 70, 1, 65, 1, 62, 1, 58, 1.5f };
+        static readonly float[] canada = { 69, 2, 72, 1.5f, 72, .5f, 65, 3, 67, 1, 69, 1, 70, 1, 72, 1, 74, 1, 67, 3, 69, 2, 71, 1.5f, 71, .5f, 72, 3, 74, 1, 76, 1, 76, 1, 74, 1, 74, 1, 72, 3 };
+
+        static float Pitch(float note) => 440 * Mathf.Pow(2, (note - 69) / 12);
+
+        /// <summary>A small brass choir: the tune, and a low voice under it that follows the harmony.</summary>
+        float[] Brass(float[] tune, float beat)
+        {
+            float total = 1.6f;
+            for (int i = 1; i < tune.Length; i += 2) total += tune[i] * beat;
+            var d = new float[(int)(total * Rate)];
+            float at = 0.05f;
+            for (int i = 0; i < tune.Length; i += 2)
+            {
+                float len = tune[i + 1] * beat;
+                foreach (var v in new[] { (note: tune[i], loud: 0.30f), (note: tune[i] - 12, loud: 0.16f), (note: tune[i] - 8.98f, loud: 0.05f), (note: tune[i] + 0.06f, loud: 0.16f) })
+                {
+                    float f = Pitch(v.note);
+                    int from = (int)(at * Rate), n = (int)((len + 0.28f) * Rate);
+                    for (int k = 0; k < n && from + k < d.Length; k++)
+                    {
+                        float t = k / (float)Rate, env = Mathf.Clamp01(t / 0.05f) * (t < len ? 1 - 0.25f * t / len : 0.75f * Mathf.Clamp01(1 - (t - len) / 0.28f)), bright = 0.45f + 0.4f * Mathf.Clamp01(t / 0.12f);
+                        float p = 2 * Mathf.PI * f * t + 0.10f * Mathf.Sin(2 * Mathf.PI * 5.2f * t) * Mathf.Clamp01(t * 3), s = 0, a = 1;
+                        for (int h = 1; h <= 6; h++) { s += a * Mathf.Sin(p * h); a *= bright; }
+                        d[from + k] += s * env * v.loud * 0.42f;
+                    }
+                }
+                at += len;
+            }
+            Hall(d);
+            return d;
+        }
+
+        /// <summary>A walkout beat: kick, stamp and clap, and a low riff. Two bars that loop.</summary>
+        float[] Beat()
+        {
+            const float beat = 60 / 96f;
+            var d = new float[(int)(8 * beat * Rate)];
+            void Hit(float when, float length, System.Func<float, float, float> wave)
+            {
+                int from = (int)(when * beat * Rate);
+                for (int k = 0; k < length * Rate; k++) d[(from + k) % d.Length] += wave(k / (float)Rate, (float)rng.NextDouble() * 2 - 1);
+            }
+            foreach (float b in new[] { 0f, 0.5f, 2, 2.5f, 4, 4.5f, 6, 6.5f, 7.25f }) Hit(b, 0.4f, (t, n) => Mathf.Sin(2 * Mathf.PI * (48 * t + 7 * (1 - Mathf.Exp(-t * 28)) / 4)) * Mathf.Exp(-t * 11) * 0.75f + n * 0.12f * Mathf.Exp(-t * 60));
+            foreach (float b in new[] { 1f, 3, 5, 7 }) Hit(b, 0.3f, (t, n) => n * 0.5f * (Mathf.Exp(-t * 26) + 0.7f * Mathf.Exp(-Mathf.Abs(t - 0.018f) * 160)));
+            float[] riff = { 0, 33, 1.5f, 33, 2, 36, 3, 31, 4, 33, 5.5f, 33, 6, 40, 7, 38 };
+            for (int i = 0; i < riff.Length; i += 2)
+            {
+                float f = Pitch(riff[i + 1]);
+                Hit(riff[i], 0.5f, (t, n) => (Mathf.Sin(2 * Mathf.PI * f * t) + 0.5f * Mathf.Sin(4 * Mathf.PI * f * t) + 0.25f * Mathf.Sin(6 * Mathf.PI * f * t)) * 0.28f * Mathf.Clamp01(t * 90) * Mathf.Exp(-t * 5));
+            }
+            for (int i = 0; i < d.Length; i++) d[i] = (float)System.Math.Tanh(d[i] * 1.1f);
+            return d;
+        }
+
+        /// <summary>The size of the building, as a few late echoes.</summary>
+        static void Hall(float[] d)
+        {
+            foreach (var e in new[] { (late: 0.083f, keep: 0.34f), (late: 0.141f, keep: 0.28f), (late: 0.227f, keep: 0.22f) })
+                for (int k = (int)(e.late * Rate), i = k; i < d.Length; i++) d[i] += d[i - k] * e.keep;
+            float peak = 0.01f;
+            foreach (float x in d) peak = Mathf.Max(peak, Mathf.Abs(x));
+            for (int i = 0; i < d.Length; i++) d[i] *= 0.8f / peak;
+        }
+
+        void Play(Music m)
+        {
+            if (m == playing) return;
+            playing = m;
+            if (band == null) { band = voices[0].gameObject.AddComponent<AudioSource>(); band.playOnAwake = false; band.spatialBlend = 0; }
+            if (m == Music.None) { band.Stop(); return; }
+            if (!songs.TryGetValue(m, out var c))
+            {
+                var d = m == Music.Walkout ? Beat() : m == Music.Anthem ? Brass(anthem, 0.63f) : Brass(canada, 0.53f);
+                songs[m] = c = Clip(m.ToString(), d.Length / (float)Rate, d);
+            }
+            band.clip = c;
+            band.loop = m == Music.Walkout;
+            band.Play();
+        }
+
         float swellRoar;
         public void Update(Show show, float dt, float volume)
         {
+            Play(show.Intro.Active ? show.Intro.Music : Music.None);
+            if (band != null) band.volume = volume * (playing == Music.Walkout ? 0.42f : 0.6f);
             foreach (var s in show.Sounds)
             {
                 if (s == Sound.Cheer) { swellRoar = Mathf.Min(1, swellRoar + 0.35f + show.Excitement * 0.5f); continue; }

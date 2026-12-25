@@ -146,6 +146,12 @@
     swap('setDouble', id => stage.send('double', id));
     swap('shout', type => stage.ask('shout', type));
     swap('teamTalk', type => stage.ask('talk', type));
+    const teach = m.brief;
+    swap('brief', (playerId, kind, fits, gain) => {
+      teach(playerId, kind, fits, gain);
+      m.decisions.pop();
+      stage.send('brief', playerId, kind, `${fits}:${gain}`);
+    });
     return {
       state: news => mirrorState(m, news),
       orders: news => { m.orderedAt = Date.now(); mirrorOrders(m, news.state); },

@@ -45,6 +45,37 @@ namespace Bm.Match.View
             return m;
         }
 
+        /// <summary>The upper decks, every second strip first for the same reason as the fans.</summary>
+        public static Mesh Decks(List<Block> blocks)
+        {
+            const float tall = 1.9f;
+            var at = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var who = new List<Vector4>();
+            List<int> first = new List<int>(), rest = new List<int>();
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var b = blocks[i];
+                for (int k = 0; k < 4; k++)
+                {
+                    at.Add(V((k & 1) == 0 ? b.Left : b.Right) + new Vector3(0, k > 1 ? tall : 0, 0));
+                    uv.Add(new Vector2(k & 1, k >> 1));
+                    who.Add(new Vector4(b.Luck, b.People, 0, 0));
+                }
+                int o = i * 4;
+                (i % 2 == 0 ? first : rest).AddRange(new[] { o, o + 1, o + 3, o, o + 3, o + 2 });
+            }
+            var m = new Mesh { indexFormat = IndexFormat.UInt32, subMeshCount = 2 };
+            m.SetVertices(at);
+            m.SetUVs(0, uv);
+            m.SetUVs(1, who);
+            m.SetTriangles(first, 0, false);
+            m.SetTriangles(rest, 1, false);
+            m.bounds = new Bounds(Vector3.zero, Vector3.one * 400);
+            m.UploadMeshData(true);
+            return m;
+        }
+
         /// <summary>One quad a fan. Taking every second fan first lets slower machines draw half the crowd.</summary>
         public static Mesh Crowd(List<Fan> fans)
         {

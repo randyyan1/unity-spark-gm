@@ -20,6 +20,8 @@ namespace Bm.Match
         public readonly Sideline Sideline;
         public readonly Huddle Huddle;
         public readonly Officials Officials;
+        public readonly Intro Intro;
+        public readonly Stands Stands;
         public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
         public readonly Eye Eye = new Eye();
@@ -28,6 +30,9 @@ namespace Bm.Match
         public readonly Queue<string> Outbox = new Queue<string>();
         public readonly List<Sound> Sounds = new List<Sound>();
         public readonly List<Pop> Pops = new List<Pop>();
+        /// <summary>Things made fresh for this frame: solid ones, lettering on them, and smoke or light in the air.</summary>
+        public readonly Shape Props = new Shape(), Ink = new Shape();
+        public readonly List<(Vector3 at, float size, Vector4 col)> Haze = new List<(Vector3, float, Vector4)>();
 
         readonly Letters letters;
         readonly Skeleton body;
@@ -60,6 +65,8 @@ namespace Bm.Match
             Sideline = new Sideline(Sim, library, body, ActorOf);
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
+            Intro = new Intro(this, library, body);
+            Stands = new Stands(this, library, body, letters);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
             // The coach's screen gets its first picture of the teams before the tip.
@@ -127,6 +134,8 @@ namespace Bm.Match
             Play = Math.Max(Tape.Start + 0.05f, Tape.End - Ahead);
         }
 
+        public void Glow(Vector3 at, float size, Vector4 col) => Haze.Add((at, size, col));
+        public void Dip() => Fade = 1;
         void Cut() { Stage.Cut(); Camera.Cut(); Officials.Cut(); Fade = 1; }
 
         // ---- the picture ---------------------------------------------------------
@@ -134,10 +143,20 @@ namespace Bm.Match
         public void Update(float real)
         {
             Actors.Clear();
+            Props.Clear();
+            Ink.Clear();
+            Haze.Clear();
             Clock += real;
             Fade = Math.Max(0, Fade - real * 3.2f);
             float cheer = Over ? 0.6f : ClutchFrame ? 0.45f : 0.16f;
             Excitement += (cheer - Excitement) * (1 - MathF.Exp(-real * 0.35f));
+            if (Intro.Active)
+            {
+                Intro.Update(real, Actors, Eye);
+                Excitement += (Intro.Mood - Excitement) * (1 - MathF.Exp(-real * 1.6f));
+                if (!Intro.Active) TipOff();
+                return;
+            }
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
@@ -147,6 +166,13 @@ namespace Bm.Match
             bool run = Started && !Paused && !AtBreak && !Over;
             float dt = run ? real * Speed : 0;
             if (InReplay) { Replay(real); return; }
+            if (Stands.Active)
+            {
+                Stands.Update(real, Actors, Eye);
+                if (Stands.Active) return;
+                Actors.Clear();
+                Cut();
+            }
             if (run)
             {
                 if (KeyMoments && Play >= keyUntil) SeekMoment();
@@ -162,6 +188,18 @@ namespace Bm.Match
             Camera.Live(Eye, Stage, Sideline, f, Attack(f), Math.Max(real, dt * 0.6f), Math.Max(0, Sim.UserSide));
             Hud(f);
         }
+
+        void TipOff()
+        {
+            Outbox.Enqueue(new Json().Open().Add("type", "caption").Add("kind", "end").Close().ToString());
+            Actors.Clear();
+            Sideline.Place();
+            Cut();
+            Started = true;
+        }
+
+        /// <summary>Straight to the tip, whatever is on.</summary>
+        void SkipIntro() { if (!Intro.Active) return; Intro.End(); TipOff(); }
 
         bool ClutchFrame { get { var f = Tape[Tape.IndexAt(Play)]; return f.Q >= 4 && f.Clock < 180 && Math.Abs(f.HomeScore - f.AwayScore) <= 8; } }
         static float Attack(Frame f) => (f.Offense == 0 ? 1 : -1) * (f.Q <= 2 ? 1 : -1);
@@ -207,9 +245,13 @@ namespace Bm.Match
                 replayName = f.Moment;
                 replayHero = f.Hero;
                 Camera.Shake = replayName == "Poster" || replayName == "Dunk" ? 1 : 0;
+                replayTotal = total;
+                if (replayHero != null && !Stopped(replayName) && Play - lastFans > 75) { fansAt = Play; fansOf = replayHero; fansFor = replayName; }
             }
             bool special = replayName == "Poster" || replayName == "Ankle breaker" || replayName == "Buzzer beater";
-            if (Replays && Speed <= 2 && Started && replayAt > 0 && Play > replayAt + 1.5f)
+            // A steal or a block starts a break the other way, so its replay waits for that to finish.
+            bool ready = !Stopped(replayName) || f.Phase != Phase.Live || total != replayTotal || Play > replayAt + 14;
+            if (Replays && Speed <= 2 && Started && replayAt > 0 && Play > replayAt + 1.5f && ready)
             {
                 if (f.Phase != Phase.FreeThrows && (Play - lastReplay > (special ? 40 : 75) || KeyMoments) && replayAt - 2.4f > Tape.Start)
                 {
@@ -217,13 +259,31 @@ namespace Bm.Match
                     lastReplay = Play;
                     replayFrom = replayT = replayAt - 2.0f;
                     replayTo = replayAt + 0.9f;
+                    // The end it happened at, whoever has the ball by the time it is shown.
+                    replayEnd = Attack(Tape[Tape.IndexAt(replayAt - 0.4f)]);
                     replayAngle = (int)(replayAt * 10) % 3;
                     Cut();
                     Outbox.Enqueue(new Json().Open().Add("type", "replay").Add("on", true).Add("text", replayName).Close().ToString());
                 }
                 replayAt = -99;
             }
+            // The camera goes looking for a sign once the shooter is on the way back, and never twice in a row.
+            if (Replays && Speed <= 2 && Started && fansAt > 0 && Play > fansAt + 1.7f && !InReplay && replayAt < 0)
+            {
+                if (f.Phase != Phase.FreeThrows && Play < fansAt + 4)
+                {
+                    lastFans = Play;
+                    Stands.Begin(fansOf, fansFor);
+                    Fade = 1;
+                }
+                fansAt = -99;
+            }
         }
+        static bool Stopped(string moment) => moment == "Steal" || moment == "Block";
+        int replayTotal;
+        Agent fansOf;
+        string fansFor = "";
+        float replayEnd = 1, fansAt = -99, lastFans = -50;
 
         void Replay(float real)
         {
@@ -233,7 +293,7 @@ namespace Bm.Match
             var f = Tape[Tape.IndexAt(replayT)];
             Everyone(f, real * 0.45f);
             Performer hero = replayHero != null ? Stage.For(replayHero) : null;
-            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, Attack(f));
+            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, replayEnd);
         }
         float replayAt2 => replayFrom + 2.0f;
         public void StopReplay()
@@ -268,6 +328,8 @@ namespace Bm.Match
                     Excitement = side == 0 ? Math.Min(1.05f, Excitement + (big ? 0.5f : 0.2f)) : Math.Max(0.08f, Excitement - 0.1f);
                     Sounds.Add(side == 0 ? Sound.Cheer : Sound.Groan);
                     if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
+                    var by = Sim.Sides[Math.Max(0, side)].Find(e.playerId);
+                    if (fansAt < 0 && by != null && Play - lastFans > 75 && (e.pts == 3 || e.text.Contains("throws it down"))) { fansAt = Play; fansOf = by; fansFor = e.pts == 3 ? "Big three" : "Dunk"; }
                     if (big && side >= 0) Sideline.Cheer(side, Play, 2.4f);
                     break;
                 case "foul": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Up, Play, 2.2f, Stage.Ball); if (side == Sim.UserSide) Sideline.Signal(side, Gesture.Hands, Play, 1.6f); break;
@@ -329,12 +391,23 @@ namespace Bm.Match
             int me = Math.Max(0, Sim.UserSide);
             switch (name)
             {
-                case "start": Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
+                case "intro": if (Play < 1 && !Started) Intro.Begin(); break;
+                case "skipintro": SkipIntro(); break;
+                case "nextintro": if (Intro.Active) { Intro.Next(); if (!Intro.Active) TipOff(); } break;
+                case "ask": Huddle.Ask(a); break;
+                case "brief":
+                    // "1:4.5" is whether it suits the player, then what they learn from it.
+                    var word = (c ?? "").Split(':');
+                    float gain = word.Length > 1 && float.TryParse(word[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : 0;
+                    Sim.Brief(a, b, word[0] == "1", gain);
+                    Huddle.Answer(a, word[0] == "1");
+                    break;
+                case "start": SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "viewing": KeyMoments = a == "key"; keyUntil = Play; break;
                 case "replays": Replays = a == "1"; if (!Replays) StopReplay(); break;
-                case "skipreplay": StopReplay(); break;
+                case "skipreplay": StopReplay(); if (Stands.Active) { Stands.Skip(); Cut(); } break;
                 case "camera": Camera.View = a; Camera.Cut(); break;
                 case "resume": Sim.AutoCoach = false; if (Huddle.Active) Huddle.End(); else if (AtBreak) AfterBreak(); Paused = false; Started = true; break;
                 case "resumenow": Huddle.Skip(); if (AtBreak) AfterBreak(); Paused = false; break;
@@ -386,6 +459,8 @@ namespace Bm.Match
             bool end = to == "end", auto = Sim.AutoCoach;
             if (Huddle.Active || AtBreak) { Huddle.Skip(); AtBreak = false; }
             InReplay = false;
+            Intro.End();
+            Stands.Skip();
             Started = true;
             if (end) Sim.AutoCoach = true;
             int q = Sim.Q;

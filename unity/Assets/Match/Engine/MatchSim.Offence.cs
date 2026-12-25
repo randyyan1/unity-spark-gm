@@ -409,7 +409,7 @@ namespace Bm.Match
             int team = 0;
             foreach (var p in a.Team.Five) team += p.Box.fga;
             if (team > 15) ev -= M.Clamp((a.Box.fga / (float)team - 0.2f) * 0.55f, -0.06f, 0.16f);
-            ev += tripTaste[zone];
+            ev += tripTaste[zone] + BriefTaste(a, zone);
             switch (a.Archetype)
             {
                 case "Shot Creator": ev += zone == 1 ? 0.12f : 0.02f; break;

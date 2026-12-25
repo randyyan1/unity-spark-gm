@@ -112,6 +112,7 @@ namespace Bm.Match
                 float away = Vec2.Distance(man.Pos, ball);
                 float sag = M.Clamp((away - 8) / 28f, 0.08f, 0.62f) * (1.15f - 0.75f * man.Gravity) * (0.75f + 0.45f * d.Skill(d.Rt.help));
                 sag -= tight * -0.05f;
+                sag *= d.Brief == "clamp" ? 0.6f : d.Brief == "anchor" ? 1.25f : 1;
                 if (press && ballBack) sag = 0.08f;
                 sag = M.Clamp(sag, 0.05f, 0.7f);
                 Vec2 help = Vec2.Lerp(rim, ball, 0.25f);
@@ -203,7 +204,7 @@ namespace Bm.Match
                 Restart("side", 1 - Offense, ClampToSide(Ball.Floor));
                 return;
             }
-            float reach = (driving ? 0.045f : 0.006f) * IntensityFoul(def.Tactics.defIntensity) * press * (1.4f - 0.7f * man.Skill(man.Rt.perimD)) * (1 - 0.15f * Calm(def));
+            float reach = (driving ? 0.045f : 0.006f) * IntensityFoul(def.Tactics.defIntensity) * BriefReach(man) * press * (1.4f - 0.7f * man.Skill(man.Rt.perimD)) * (1 - 0.15f * Calm(def));
             if (man.Box.pf >= 4) reach *= 0.7f;
             reach *= 1 + 0.7f * man.Perk("reaches_in");
             if (rng.Chance(reach * dt)) { Show(man, "reaches_in", true); man.Do(Act.Reach, 0.5f); CallFoul(man, h, 0, false); }
