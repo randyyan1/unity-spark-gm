@@ -21,13 +21,13 @@
   /** The user's playoff run in one sentence. */
   function runStory(state, team) {
     const po = state.playoffs;
-    const rounds = [...(po.past || []), { name: 'NBA Finals', series: po.series }];
-    const mine = rounds.map(r => ({ name: r.name, s: r.series.find(s => s.a === team.id || s.b === team.id) })).filter(r => r.s);
+    const mine = GM.sim.playoffRoundsSoFar(po).map(r => ({ name: r.name, s: r.series.filter(s => s.a === team.id || s.b === team.id).pop() })).filter(r => r.s);
     const last = mine[mine.length - 1];
     if (!last) return 'You missed the playoffs.';
     const top = last.s.a === team.id;
     const rival = GM.core.getTeam(top ? last.s.b : last.s.a);
     const score = top ? `${last.s.aw}-${last.s.bw}` : `${last.s.bw}-${last.s.aw}`;
+    if (last.s.playIn) return `You lost to the ${rival.name} in the play-in, one step from the playoffs.`;
     if (po.champion === team.id) return `You beat the ${rival.name} ${score} in the Finals. The city will not sleep tonight.`;
     return `Your run ended in the ${last.name === 'NBA Finals' ? last.name : last.name.toLowerCase()}, ${score} against the ${rival.name}.`;
   }
@@ -39,7 +39,8 @@
     const won = champion.id === team.id;
     const { card, row, tag, button, playerCard, empty } = GM.ui;
     const { plural } = GM.core;
-    const place = GM.sim.seeding(state).findIndex(t => t.id === team.id) + 1;
+    const conf = GM.core.hasConferences(state) ? team.conf : '';
+    const place = GM.sim.seeding(state, conf).findIndex(t => t.id === team.id) + 1;
     const line = s => `${s.pts.toFixed(1)} points a game`;
     const best = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => p.gp >= 20).sort((a, b) => GM.sim.awardScore(state, b) - GM.sim.awardScore(state, a)).slice(0, 3);
     const honours = state.awards.filter(a => a.season === state.season && a.team === team.short && !/^Player of the Month|^All-Star/.test(a.label));
@@ -58,7 +59,7 @@
       </header>
       ${GM.ui.statBand([
         [`${team.w}-${team.l}`, 'Your record'],
-        [`${place}${['st', 'nd', 'rd'][place - 1] || 'th'}`, `Out of ${state.teams.length} clubs`],
+        [GM.core.ordinal(place), conf ? `In the ${conf}ern Conference` : `Out of ${state.teams.length} clubs`],
         [`${state.fanApproval}%`, 'Fan approval'],
         [`${team.ownerPatience}%`, 'Job security']
       ])}

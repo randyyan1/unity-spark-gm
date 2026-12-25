@@ -76,6 +76,7 @@
       pos: value('search-pos'),
       style: value('search-style'),
       skill: value('search-skill'),
+      potential: value('search-potential'),
       status: value('search-status'),
       minOvr: value('search-ovr'),
       maxAge: value('search-age'),
@@ -181,11 +182,6 @@
   };
 
   // Career
-  function saveManager() {
-    GM.sim.setupManager(value('manager-name'), value('manager-bg'));
-    report({ message: 'Profile saved.' });
-  }
-
   const spendManagerPoint = key => report(GM.sim.spendPoint(key));
   const startManagerCourse = () => report(GM.sim.startManagerCourse());
 
@@ -206,21 +202,17 @@
   }
 
   function confirmResign() {
-    GM.ui.showModal(`
-      ${GM.ui.modalHead(`Resign from ${GM.core.getUserTeam().name}?`, 'You leave straight away and choose from the clubs that want you.')}
-      <div class="modal-foot confirm">${GM.ui.button('Stay', 'GM.actions.closeModal()')}${GM.ui.button('Resign', 'GM.actions.resign()', 'danger')}</div>
-    `);
+    GM.ui.confirm({
+      title: `Resign from the ${GM.core.getUserTeam().name}?`,
+      note: 'You leave straight away and choose from the clubs that want you.',
+      yes: 'Resign',
+      no: 'Stay',
+      tone: 'danger',
+      onYes: resign
+    });
   }
 
-  function resign() {
-    GM.ui.closeModal();
-    report(GM.sim.resign());
-  }
-
-  function advanceUntil(target, holiday) {
-    GM.ui.closeModal();
-    report(GM.sim.advanceUntil(target, holiday));
-  }
+  const resign = () => report(GM.sim.resign());
 
   Object.assign(GM.actions, {
     setTab,
@@ -253,14 +245,12 @@
     setTicketPrice,
     applyOpponentPlan,
     makeTeamPromise,
-    saveManager,
     spendManagerPoint,
     startManagerCourse,
     openJobInterview,
     finishJobInterview,
     confirmResign,
-    resign,
-    advanceUntil
+    resign
   });
   GM.playLog.instrument(GM.actions);
 })(window.GM = window.GM || {});

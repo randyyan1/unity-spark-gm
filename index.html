@@ -11,8 +11,10 @@
   <link rel="stylesheet" href="styles/figure.css" />
   <link rel="stylesheet" href="styles/match.css" />
   <link rel="stylesheet" href="styles/match-theme.css" />
+  <link rel="stylesheet" href="styles/loading.css" />
+  <link rel="stylesheet" href="styles/front.css" />
 </head>
-<body>
+<body class="in-front">
   <!-- App Shell -->
   <div id="app-shell">
     <div id="sidebar-backdrop" class="hidden" onclick="GM.actions.toggleSidebar(false)"></div>
@@ -21,6 +23,7 @@
       <div id="sidebar-club"></div>
       <nav id="nav-container" aria-label="Screens"></nav>
       <div id="sidebar-foot">
+        <button id="sidebar-coach" onclick="GM.actions.setTab('clubTab', 'profile', 'club')"></button>
         <button onclick="GM.ui.openGameMenu()">Game menu</button>
       </div>
     </aside>
@@ -39,6 +42,9 @@
   <!-- Coached match, full screen -->
   <div id="match-view" class="hidden"></div>
 
+  <!-- Load-up screen, main menu and the pages behind it -->
+  <div id="front"></div>
+
   <!-- Toast Container -->
   <div id="toast-container" aria-live="polite"></div>
 
@@ -47,11 +53,13 @@
   <script defer src="src/data/constants.js"></script>
   <script defer src="src/data/badgeData.js"></script>
   <script defer src="src/data/worldSeed.js"></script>
+  <script defer src="src/data/expansionData.js"></script>
   <script defer src="src/data/nameData.js"></script>
   <script defer src="src/data/fmData.js"></script>
   <script defer src="src/data/studyForgeSignals.js"></script>
   <script defer src="src/data/newgenData.js"></script>
   <script defer src="src/data/draftData.js"></script>
+  <script defer src="src/data/potentialData.js"></script>
   <script defer src="src/data/pressData.js"></script>
   <script defer src="src/data/fanData.js"></script>
 
@@ -60,6 +68,7 @@
   <script defer src="src/core/playerFactory.js"></script>
   <script defer src="src/core/profile.js"></script>
   <script defer src="src/core/appearance.js"></script>
+  <script defer src="src/core/coach.js"></script>
   <script defer src="src/core/badges.js"></script>
   <script defer src="src/core/chemistry.js"></script>
   <script defer src="src/core/inbox.js"></script>
@@ -67,9 +76,13 @@
   <script defer src="src/core/playLog.js"></script>
   <script defer src="src/core/newgen.js"></script>
   <script defer src="src/core/draftClass.js"></script>
+  <script defer src="src/core/potential.js"></script>
+  <script defer src="src/core/scoutReport.js"></script>
   <script defer src="src/core/interviews.js"></script>
+  <script defer src="src/core/league.js"></script>
   <script defer src="src/core/state.js"></script>
   <script defer src="src/core/migrate.js"></script>
+  <script defer src="src/core/careers.js"></script>
   <script defer src="src/bridge/studyForgeBridge.js"></script>
 
   <!-- Simulation -->
@@ -84,6 +97,7 @@
   <script defer src="src/sim/injurySim.js"></script>
   <script defer src="src/sim/matchSim.js"></script>
   <script defer src="src/sim/playoffsSim.js"></script>
+  <script defer src="src/sim/expansionSim.js"></script>
   <script defer src="src/sim/fibaSim.js"></script>
   <script defer src="src/sim/dynamicsSim.js"></script>
   <script defer src="src/sim/teamPromises.js"></script>
@@ -97,6 +111,7 @@
   <script defer src="src/sim/systemsSim.js"></script>
   <script defer src="src/sim/tradeEngine.js"></script>
   <script defer src="src/sim/seasonSim.js"></script>
+  <script defer src="src/sim/dayReport.js"></script>
 
   <!-- Match Engine / Viewer -->
   <script defer src="vendor/three.js"></script>
@@ -110,6 +125,7 @@
   <!-- 3D players -->
   <script defer src="src/figure/figureData.js"></script>
   <script defer src="src/figure/figureMaterials.js"></script>
+  <script defer src="src/figure/wardrobe.js"></script>
   <script defer src="src/figure/figure.js"></script>
   <script defer src="src/figure/studio.js"></script>
   <script defer src="src/figure/photos.js"></script>
@@ -122,6 +138,11 @@
   <script defer src="src/ui/kit.js"></script>
   <script defer src="src/ui/badges.js"></script>
   <script defer src="src/ui/modals.js"></script>
+  <script defer src="src/ui/loading.js"></script>
+  <script defer src="src/ui/confirm.js"></script>
+  <script defer src="src/ui/dayScreen.js"></script>
+  <script defer src="src/ui/potential.js"></script>
+  <script defer src="src/ui/nameLinks.js"></script>
   <script defer src="src/ui/playerProfile.js"></script>
   <script defer src="src/ui/seasonReview.js"></script>
   <script defer src="src/ui/matchView.js"></script>
@@ -140,6 +161,7 @@
   <script defer src="src/ui/views/tacticsView.js"></script>
   <script defer src="src/ui/views/trainingView.js"></script>
   <script defer src="src/ui/views/promisesView.js"></script>
+  <script defer src="src/ui/views/expansionTab.js"></script>
   <script defer src="src/ui/views/competitionsView.js"></script>
   <script defer src="src/ui/views/scoutingView.js"></script>
   <script defer src="src/ui/views/staffView.js"></script>
@@ -150,6 +172,12 @@
   <script defer src="src/ui/actions.js"></script>
   <script defer src="src/ui/systemActions.js"></script>
   <script defer src="src/ui/draftActions.js"></script>
+  <script defer src="src/ui/expansionActions.js"></script>
+  <script defer src="src/ui/front.js"></script>
+  <script defer src="src/ui/coachEditor.js"></script>
+  <script defer src="src/ui/newCareer.js"></script>
+  <script defer src="src/ui/changes.js"></script>
+  <script defer src="src/ui/asks.js"></script>
 
   <!-- Bootstrap -->
   <script defer src="src/main.js"></script>

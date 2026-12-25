@@ -13,7 +13,7 @@
 
   /** A player's look for Unity: the same one the menus draw, with the shapes of his face and body as names and amounts. */
   function lookFor(p, age) {
-    const l = GM.core.lookOf(p, age);
+    const l = GM.core.appearanceOf(p, age);
     const shapes = [];
     const amounts = [];
     const add = (name, amount) => {
@@ -37,8 +37,15 @@
     };
   }
 
-  /** Coaches have no page of their own, so their look comes from their name and club. */
+  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
   function coachLook(teamId, coach) {
+    const state = GM.core.getState();
+    if (teamId === state.userTeamId && state.manager?.look) {
+      const me = GM.core.coachPerson(state);
+      const { outfit } = GM.core.coachKit(me.look, teamId);
+      // What the present Unity build does not know it leaves alone: it dresses every coach in a suit of its own choice.
+      return { ...lookFor(me), outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, glasses: me.look.clothes.glasses };
+    }
     const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
     return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     electron: process.versions.electron,
     chrome: process.versions.chrome
   },
+  quit: () => ipcRenderer.send('bm-quit'),
   // Null when this copy of the game was made without the Unity match.
   unityMatchUrl: ipcRenderer.sendSync('bm-unity-match-url'),
   readStudyForgeSignals: () => ipcRenderer.sendSync('bm-read-sf-signals'),
