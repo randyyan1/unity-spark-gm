@@ -39,41 +39,101 @@ body:not(.in-front) #front { display: none; }
   .ds-gone { animation: none; opacity: 0; }
 }
 
+/* ---- the locker room behind it all --------------------------------------- */
+
+/* The 3D room (src/ui/lockerRoom.js) sits under #front. While it is up, the pages over it are see-through. */
+#locker { position: fixed; inset: 0; z-index: 55; display: none; background: #07080a; }
+#locker canvas { display: block; width: 100%; height: 100%; }
+.in-front.has-locker #locker { display: block; }
+.has-locker #front.front-load, .has-locker #front.front-menu { background: none; }
+.has-locker #front.front-load::before, .has-locker #front.front-menu::before { display: none; }
+/* Shade so the text over the room can be read: dark at the left and the foot, clear where the stalls are. */
+.has-locker #front.front-menu::after, .has-locker #front.front-load::after {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5, 5, 7, 0.82) 0%, rgba(5, 5, 7, 0.5) 30%, rgba(5, 5, 7, 0) 56%),
+    linear-gradient(0deg, rgba(5, 5, 7, 0.78) 0%, rgba(5, 5, 7, 0) 34%),
+    linear-gradient(180deg, rgba(5, 5, 7, 0.7) 0%, rgba(5, 5, 7, 0) 14%);
+}
+.has-locker #front.front-page { background: color-mix(in oklab, var(--club-deep), rgba(6, 6, 8, 0.8) 72%); backdrop-filter: blur(14px) saturate(1.1); }
+.has-locker #front.front-page::before { display: none; }
+.has-locker #front .front-ghost { display: none; }
+
+/* FM-style tiles: glass over the room, a thin line of club colour on top. */
+.front-tile {
+  position: relative; display: grid; align-content: start; gap: 4px; padding: 16px 18px; border-radius: 14px; text-align: left; color: #fff;
+  background: linear-gradient(180deg, rgba(28, 29, 35, 0.78), rgba(14, 14, 18, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 40px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  transition: transform 0.18s var(--ease), background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+.front-tile::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); opacity: 0.85; }
+button.front-tile:hover, button.front-tile:focus-visible { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 2px var(--accent), 0 18px 48px rgba(0, 0, 0, 0.45); outline: none; }
+.front-continue > small, .front-tip > small { font: 600 12px/1.2 var(--copy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+
+/* The bar across the top, as FM has it: the name, the sections, the club and the way out. */
+.front-bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 clamp(20px, 3vw, 44px); background: linear-gradient(180deg, rgba(6, 6, 8, 0.82), rgba(6, 6, 8, 0.55)); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07); backdrop-filter: blur(12px); }
+.front-bar .wordmark { margin: 0; font: 600 22px/1 var(--copy); letter-spacing: -0.02em; white-space: nowrap; }
+.front-bar .wordmark b { font: italic 800 1.24em/1 var(--display); letter-spacing: 0; color: var(--accent); }
+.front-tabs { display: flex; gap: 4px; }
+.front-tabs button { position: relative; height: 60px; padding: 0 14px; font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, 0.72); }
+.front-tabs button:hover, .front-tabs button:focus-visible { color: #fff; outline: none; }
+.front-tabs button.on { color: #fff; }
+.front-tabs button.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.front-bar-side { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.front-bar-note { margin-left: auto; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+.front-club { display: flex; align-items: center; gap: 9px; padding: 7px 14px 7px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.front-club i { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--club) 50%, var(--club-2) 50%); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.front-bar-btn { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: rgba(255, 255, 255, 0.8); }
+.front-bar-btn:hover, .front-bar-btn:focus-visible { background: rgba(255, 255, 255, 0.12); color: #fff; outline: none; }
+
 /* ---- loading -------------------------------------------------------------- */
 
-#front.front-load { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(40px, 9vh, 96px) clamp(32px, 6vw, 96px) clamp(36px, 7vh, 72px); }
-#front.front-load h1 { position: relative; max-width: 14ch; margin: 0; font: 600 clamp(44px, 6.4vw, 92px)/1.02 var(--copy); letter-spacing: -0.035em; text-wrap: balance; }
-.front-load-foot { position: relative; display: grid; gap: 22px; }
-.front-tip { max-width: 56ch; margin: 0; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
+#front.front-load { display: flex; flex-direction: column; }
+#front.front-load > * { position: relative; z-index: 1; }
+.front-load-main { display: grid; gap: 10px; margin-top: auto; padding: 0 clamp(32px, 6vw, 96px); }
+.front-kicker { font: 600 13px/1 var(--copy); letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+#front.front-load h1 { max-width: 14ch; margin: 0; font: italic 800 clamp(52px, 7.4vw, 108px)/0.94 var(--display); letter-spacing: -0.01em; text-wrap: balance; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); }
+.front-load-foot { display: grid; gap: 20px; padding: clamp(24px, 4vh, 40px) clamp(32px, 6vw, 96px) clamp(28px, 5vh, 52px); }
+.front-tip { max-width: 560px; }
+.front-tip p { margin: 4px 0 0; font-size: 16px; line-height: 1.5; color: rgba(255, 255, 255, 0.88); text-wrap: pretty; }
+.has-locker .front-load-foot .loadbar-track { background: rgba(255, 255, 255, 0.14); }
 
 /* ---- main menu ------------------------------------------------------------ */
 
-#front.front-menu { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); }
-.front-left { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 0; padding: clamp(24px, 5vh, 52px) 0 clamp(18px, 3.4vh, 32px) clamp(28px, 4vw, 64px); }
-.wordmark { margin: 0 0 clamp(18px, 4vh, 40px); font: 600 clamp(28px, 4.4vh, 38px)/1 var(--copy); letter-spacing: -0.03em; }
-.wordmark b { font: italic 800 1.24em/1 var(--display); letter-spacing: 0; }
-.front-continue { display: grid; gap: 1px; padding: clamp(15px, 2.4vh, 22px) 24px; border-radius: 20px; background: rgba(255, 255, 255, 0.96); color: #15151a; text-align: left; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28); transition: transform 0.2s var(--ease); }
-.front-continue:hover { transform: translateX(4px); }
-.front-continue small { font-size: 15px; font-weight: 600; color: var(--club-deep); }
-.front-continue b { margin: 2px 0 6px; font: italic 800 clamp(32px, 4.8vh, 42px)/0.96 var(--display); letter-spacing: -0.005em; text-wrap: balance; }
-.front-continue span { font-size: 14.5px; font-weight: 500; }
-.front-continue i { margin-top: 5px; font-style: normal; font-size: 13px; color: #5a5a64; }
-.front-items { display: grid; gap: 2px; margin: clamp(10px, 2vh, 18px) 0 auto; }
-.front-item { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 18px; padding: clamp(7px, 1.25vh, 12px) 24px; border-radius: 16px; color: #fff; text-align: left; transition: background-color 0.2s var(--ease); }
-.front-item svg { width: 23px; height: 23px; }
-.front-item b { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
-.front-item small { display: block; font-size: 13.5px; line-height: 1.35; color: rgba(255, 255, 255, 0.78); }
-.front-item:hover, .front-item:focus-visible { background: rgba(0, 0, 0, 0.26); }
-.front-foot { display: flex; gap: 14px; margin-top: 16px; padding-left: 24px; font-size: 13px; color: rgba(255, 255, 255, 0.74); }
+#front.front-menu { display: grid; grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); grid-template-rows: 60px minmax(0, 1fr); }
+#front.front-menu > .front-bar { grid-column: 1 / -1; }
+.front-left { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: clamp(22px, 5vh, 56px) 0 clamp(18px, 3.4vh, 32px) clamp(24px, 3vw, 44px); }
+.wordmark { margin: 0; }
+.front-continue { gap: 6px; padding: clamp(18px, 2.8vh, 26px) 22px; border-radius: 16px; }
+.front-continue > b { margin: 2px 0 4px; font: italic 800 clamp(34px, 5vh, 48px)/0.94 var(--display); letter-spacing: -0.005em; text-wrap: balance; }
+.front-continue-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.front-continue-rows span { display: grid; gap: 2px; min-width: 0; font-size: 14.5px; font-weight: 600; }
+.front-continue-rows em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+.front-continue > i { margin-top: 6px; font-style: normal; font-size: 13px; color: rgba(255, 255, 255, 0.62); }
+.front-items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 auto; }
+.front-item { min-height: 112px; gap: 3px; padding: 18px; }
+.front-item > i { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 11px; background: color-mix(in oklab, var(--accent), transparent 82%); color: var(--accent); }
+.front-item svg { width: 21px; height: 21px; }
+.front-item b { font-size: 16.5px; font-weight: 600; line-height: 1.25; }
+.front-item small { font-size: 13px; line-height: 1.35; color: rgba(255, 255, 255, 0.68); }
+.front-foot { display: flex; gap: 14px; margin-top: 8px; padding-left: 4px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
 .front-foot b { color: #fff; font-weight: 600; }
-.front-coach .nameplate { max-width: calc(100% - 56px); }
-.front-coach { position: relative; min-width: 0; min-height: 0; }
+.front-coach { position: relative; z-index: 1; min-width: 0; min-height: 0; }
+.front-coach .nameplate { left: auto; right: clamp(24px, 3vw, 44px); max-width: calc(100% - 56px); text-align: right; }
 
 .coach-stage { height: 100%; }
 .coach-stage .portrait { left: 50%; width: auto; height: min(78%, 620px); transform: translateX(-50%); }
+.has-locker .front-coach .coach-stage { filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.55)); }
 .nameplate { position: absolute; left: 28px; bottom: clamp(18px, 3.4vh, 32px); display: grid; gap: 3px; pointer-events: none; }
-.nameplate b { font: italic 800 clamp(30px, 4.6vh, 44px)/0.95 var(--display); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4); }
+.nameplate small { font: 600 12px/1.2 var(--copy); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.nameplate b { font: italic 800 clamp(30px, 4.6vh, 44px)/0.95 var(--display); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
 .nameplate span { font-size: 14.5px; font-weight: 500; color: rgba(255, 255, 255, 0.86); }
+
+@media (max-width: 1180px) {
+  .front-tabs { display: none; }
+  #front.front-menu { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); }
+}
 
 /* ---- pages behind it ------------------------------------------------------ */
 
