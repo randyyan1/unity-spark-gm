@@ -30,6 +30,8 @@ namespace Bm.Match
         public readonly Shape Set = new Shape(), Words = new Shape();
         public readonly Plan Kind;
         public readonly bool Visitors;
+        /// <summary>How far the club's logo reaches over the carpet; Room.hlsl draws it.</summary>
+        public const float Logo = 1.40f;
         /// <summary>The plain light panels in a visitors' room.</summary>
         public static readonly Vector2[] Panels = { new Vector2(-1.5f, -1.4f), new Vector2(1.5f, -1.4f), new Vector2(-1.5f, 0.6f), new Vector2(1.5f, 0.6f), new Vector2(-1.5f, 2.6f), new Vector2(1.5f, 2.6f) };
 
@@ -204,7 +206,6 @@ namespace Bm.Match
                     Set.Skin(112, 2, (u, v) => Mark(u, 1.42f + v * 0.11f, 0.003f), (u, v) => Vector3.Lerp(carpet, bright, 0.3f), Fittings.Of(Fittings.Carpet, 0.97f), -up);
                 }
             }
-            if (!Visitors) letters.Write(Words, team.shortName, new Vector3(0, 0.008f, -0.30f), Vector3.UnitX, Vector3.UnitZ, 0.60f, new Vector4(bright * 0.42f, 0.9f), 0.5f, 2.2f);
             // Narrow upright battens over the lockers, so the wall there is not one bare band.
             if (!Visitors)
             {

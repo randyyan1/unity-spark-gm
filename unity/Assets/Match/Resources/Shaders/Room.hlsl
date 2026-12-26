@@ -1,5 +1,7 @@
 // The locker room. Its light was worked out beforehand and lies on the corners; what things are made of is drawn here.
 #include "Light.hlsl"
+sampler2D _LogoTex;
+float4 _TeamA, _TeamB, _RoomLogo;      // _RoomLogo.x: how far the club's logo reaches over the carpet; none in a visitors' room
 struct RoomIn { float3 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; float4 col : COLOR; };
 struct RoomOut { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 nrm : TEXCOORD1; float4 col : COLOR; float2 uv : TEXCOORD2; };
 RoomOut RoomVert(RoomIn i)
@@ -72,6 +74,12 @@ float4 RoomFrag(RoomOut i) : SV_Target
     else if (kind < 3.5)
     {
         // Carpet: tufts up close, broad mottling further off.
+        // The club's logo is woven into the middle of it.
+        float2 spot = i.world.xz / max(_RoomLogo.x * 2, 0.01);
+        float4 logo = tex2D(_LogoTex, spot + 0.5);
+        float woven = _RoomLogo.x > 0 ? saturate((0.5 - length(spot)) / max(fwidth(spot.x) + fwidth(spot.y), 0.004)) : 0;
+        float3 ink = dot(_TeamA.rgb, float3(0.3, 0.6, 0.1)) > 0.5 ? 0.03 : 0.62;
+        c = lerp(c, lerp(lerp(_TeamA.rgb, _TeamB.rgb, logo.g) * 0.55 + 0.01, ink * 0.8, logo.r), woven);
         float tuft = Noise(i.world.xz * 170), patch = Noise(i.world.xz * 6) * 0.5 + Noise(i.world.xz * 23) * 0.5;
         c *= 0.78 + 0.24 * patch + 0.55 * (tuft - 0.5) * near * near + 0.10;
         spec = 0;

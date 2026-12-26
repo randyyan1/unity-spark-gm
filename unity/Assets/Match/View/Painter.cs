@@ -333,6 +333,8 @@ namespace Bm.Match.View
         /// <summary>The locker room has its own four walls, and nothing of the arena is drawn while they are up.</summary>
         void Room()
         {
+            room.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
+            room.SetVector("_RoomLogo", new Vector4(show.Speech.Room.Visitors ? 0 : LockerRoom.Logo, 0, 0, 0));
             if (roomMesh == null) roomMesh = Convert.Fill(null, show.Speech.Room.Set);
             Draw(roomMesh, room);
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
