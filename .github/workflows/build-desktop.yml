@@ -2,13 +2,22 @@ name: Build Desktop Apps
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which version to build
+        type: choice
+        options: [windows, mac, both]
+        default: both
   push:
     tags:
       - 'v*'
 
 jobs:
   build-macos:
-    runs-on: macos-latest
+    if: github.event_name == 'push' || inputs.platform != 'windows'
+    # Intel, because an Intel build can only be played properly on an Intel Mac.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,7 +32,22 @@ jobs:
         run: npm ci
 
       - name: Build macOS DMG
-        run: npm run dist:mac
+        run: npm run dist:mac -- --x64
+
+      - name: Check the signature
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac/Unity Spark GM.app"
+
+      - name: Play it on this Mac
+        run: |
+          npm install --no-save playwright-core@1.66.1
+          node scripts/check-desktop.js "dist/mac/Unity Spark GM.app/Contents/MacOS/Unity Spark GM" dist/check
+
+      - name: Keep the pictures from the check
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-check
+          path: dist/check/**/*.png
 
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
@@ -32,6 +56,7 @@ jobs:
           path: dist/*.dmg
 
   build-windows:
+    if: github.event_name == 'push' || inputs.platform != 'mac'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -50,6 +75,56 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run dist:win
+
+      - name: Install it and play it on this Windows machine
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          npm install --no-save playwright-core@1.66.1
+          # An installer that reads memory it shouldn't only crashes now and then, so one good run proves little.
+          foreach ($try in 1..3) {
+            $setup = Start-Process 'dist/Unity Spark GM Setup.exe' -ArgumentList '/S', '/currentuser' -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "The installer failed on try ${try}: $($setup.ExitCode)" }
+          }
+          $shortcut = Get-Item "$env:USERPROFILE\Desktop\Unity Spark GM.lnk"
+          $game = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut.FullName).TargetPath
+          (Get-Item $game).VersionInfo | Format-List ProductName, FileDescription, FileVersion, FileName
+          node scripts/check-desktop.js $game dist/check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # This machine has no graphics card. Most PCs draw through Direct3D, so play once more that way.
+          node scripts/check-desktop.js $game dist/check/direct3d --use-angle=d3d11 --ignore-gpu-blocklist --disable-software-rasterizer
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Start the single-file version
+        shell: pwsh
+        env:
+          SMOKE_TEST: '1'
+        run: |
+          $game = Start-Process 'dist/Unity Spark GM.exe' -PassThru
+          $null = $game.Handle # without this PowerShell forgets the exit code
+          if (-not $game.WaitForExit(120000)) { throw 'The single-file version did not finish its check' }
+          if ($game.ExitCode -ne 0) { throw "The single-file version failed its check: $($game.ExitCode)" }
+
+      - name: Photograph the desktop with the game open
+        shell: pwsh
+        run: |
+          $game = Start-Process 'dist/Unity Spark GM.exe' -PassThru
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          foreach ($photo in @{ Wait = 4; Name = '6-desktop-loading' }, @{ Wait = 45; Name = '7-desktop' }) {
+            Start-Sleep $photo.Wait
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $area.Size)
+            $picture.Save("$PWD\dist\check\$($photo.Name).png")
+          }
+          Get-Process 'Unity Spark GM' | Stop-Process -Force
+
+      - name: Keep the pictures from the check
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check
+          path: dist/check/**/*.png
 
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4

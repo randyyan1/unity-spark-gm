@@ -22,7 +22,7 @@
     el.className = `front-${kind}`;
     el.dataset.page = kind;
     el.innerHTML = html;
-    dress(teamId);
+    dress(teamId, kind);
     back = onBack;
     el.scrollTop = 0;
     const first = el.querySelector('[data-first]');
@@ -30,11 +30,23 @@
     return el;
   }
 
-  const dress = teamId => { root().style.cssText = teamId ? GM.ui.clubVars(teamId) : ''; };
+  /** Puts the page, and the locker room behind it, in a club's colours. */
+  function dress(teamId, kind = root().dataset.page) {
+    root().style.cssText = teamId ? GM.ui.clubVars(teamId) : '';
+    if (kind === 'ident') return;
+    if (GM.locker) GM.locker.open(teamId || roomClub(), ['load', 'menu'].includes(kind) ? kind : 'page');
+  }
+
+  /** The club whose room it is: the career's, or the club of the day. */
+  const roomClub = () => {
+    const now = GM.core.currentCareer();
+    return now ? now.teamId : colours();
+  };
 
   /** Takes the layer away and shows the career. */
   function leave() {
     document.body.classList.remove('in-front');
+    if (GM.locker) GM.locker.close();
     const el = root();
     el.innerHTML = '';
     el.className = '';
@@ -105,17 +117,26 @@
   async function load(title, steps, teamId) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
     show('load', `
-      <h1>${title}</h1>
-      <div class="front-load-foot"><p class="front-tip">${tip}</p>${GM.ui.loadBar(steps[0][0], 4)}</div>`, { teamId });
+      <header class="front-bar"><span class="wordmark">Unity Spark <b>GM</b></span><span class="front-bar-note">D Studios</span></header>
+      <div class="front-load-main">
+        <small class="front-kicker">Loading</small>
+        <h1>${title}</h1>
+      </div>
+      <div class="front-load-foot">
+        <article class="front-tile front-tip"><small>Tip from your staff</small><p>${tip}</p></article>
+        ${GM.ui.loadBar(steps[0][0], 4)}
+      </div>`, { teamId });
     const began = performance.now();
     for (let i = 0; i < steps.length; i++) {
       const [text, work] = steps[i];
       GM.ui.setLoadBar(root(), text, Math.max(4, (i / steps.length) * 100));
+      if (GM.locker) GM.locker.progress(i / steps.length);
       await wait(30); // lets the text show before the work holds up the page
       await work();
     }
     GM.ui.setLoadBar(root(), '', 100);
-    await wait(Math.max(260, 1100 - (performance.now() - began)));
+    if (GM.locker) GM.locker.progress(1);
+    await wait(Math.max(260, (GM.locker && GM.locker.isOpen() ? 2600 : 1100) - (performance.now() - began)));
   }
 
   /** The 3D bodies and the coach's clothes, so the menu opens with him standing there. */
@@ -178,32 +199,58 @@
   function openMenu() {
     const now = GM.core.currentCareer();
     const p = menuCoach();
-    const item = (call, icon, label, note, first) => `<button class="front-item" onclick="${call}" ${first ? 'data-first' : ''}>${ARROW(icon)}<span><b>${label}</b><small>${note}</small></span></button>`;
+    const tile = (call, icon, label, note, first) => `<button class="front-tile front-item" onclick="${call}" ${first ? 'data-first' : ''}><i>${ARROW(icon)}</i><b>${label}</b><small>${note}</small></button>`;
+    const bar = (call, icon, label) => `<button class="front-bar-btn" onclick="${call}" aria-label="${label}" title="${label}">${ARROW(icon)}</button>`;
     const team = GM.data.TEAM_SEED.find(t => t.id === p.teamId) || (now && GM.core.getTeam(now.teamId));
+    const ICON = {
+      plus: 'M12 5v14M5 12h14',
+      folder: 'M4 7a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+      coach: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.8-3.7 3.8-5.5 7.5-5.5s6.7 1.8 7.5 5.5',
+      gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5.5v5M9 13.5v5',
+      exit: 'M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M10 12h10M16.5 8.5 20 12l-3.5 3.5'
+    };
     show('menu', `
-      <span class="front-ghost" aria-hidden="true">${team ? team.short : ''}</span>
-      <section class="front-left">
-        <h1 class="wordmark">Unity Spark <b>GM</b></h1>
+      <header class="front-bar">
+        <span class="wordmark">Unity Spark <b>GM</b></span>
+        <nav class="front-tabs" aria-label="Main menu sections">
+          <button class="on" onclick="GM.front.openMenu()">Home</button>
+          ${now ? '<button onclick="GM.front.openCareers()">Careers</button>' : ''}
+          <button onclick="GM.front.openCoach()">Coach</button>
+          <button onclick="GM.front.openSettings()">Settings</button>
+        </nav>
+        <span class="front-bar-side">
+          ${team ? `<span class="front-club"><i></i>${team.name}</span>` : ''}
+          ${window.desktopAPI?.quit ? bar('GM.front.exit()', ICON.exit, 'Exit game') : ''}
+        </span>
+      </header>
+      <section class="front-left front-tiles">
         ${now ? `
-          <button class="front-continue" onclick="GM.front.play()" data-first>
-            <small>Continue</small>
+          <button class="front-tile front-continue" onclick="GM.front.play()" data-first>
+            <small>Continue career</small>
             <b>${now.between ? 'Between jobs' : now.team}</b>
-            <span>${now.record}, ${now.season} season, day ${now.day}</span>
-            <span>${nextUp()}</span>
+            <span class="front-continue-rows">
+              <span><em>Record</em>${now.record}</span>
+              <span><em>Season</em>${now.season}, day ${now.day}</span>
+              <span><em>Next</em>${nextUp().replace(/^Next: /, '')}</span>
+            </span>
             ${now.savedAt ? `<i>Last played ${when(now.savedAt)}</i>` : ''}
-          </button>` : ''}
+          </button>` : `
+          <button class="front-tile front-continue" onclick="GM.front.openNew()" data-first>
+            <small>Welcome to the locker room</small>
+            <b>Start your first career</b>
+            <span class="front-continue-rows"><span><em>Step 1</em>Pick a club</span><span><em>Step 2</em>Make your coach</span></span>
+          </button>`}
         <nav class="front-items" aria-label="Main menu">
-          ${item('GM.front.openNew()', 'M12 5v14M5 12h14', now ? 'New career' : 'Start your first career', 'Pick a club, then make your coach', !now)}
-          ${now ? item('GM.front.openCareers()', 'M4 7a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'Load career', 'Every career you have going') : ''}
-          ${item('GM.front.openCoach()', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.8-3.7 3.8-5.5 7.500-5.500s6.700 1.800 7.500 5.500', 'Your coach', 'Face, hair, clothes and coaching')}
-          ${item('GM.front.openSettings()', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5.500v5M9 13.500v5', 'Settings', 'Text, screen and confirmations')}
-          ${window.desktopAPI?.quit ? item('GM.front.exit()', 'M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M10 12h10M16.500 8.500 20 12l-3.500 3.500', 'Exit game', 'Your career is saved') : ''}
+          ${now ? tile('GM.front.openNew()', ICON.plus, 'New career', 'Pick a club, then make your coach') : ''}
+          ${now ? tile('GM.front.openCareers()', ICON.folder, 'Load career', 'Every career you have going') : ''}
+          ${tile('GM.front.openCoach()', ICON.coach, 'Your coach', 'Face, hair, clothes and coaching')}
+          ${tile('GM.front.openSettings()', ICON.gear, 'Settings', 'Text, screen and confirmations')}
         </nav>
         <footer class="front-foot"><b>D Studios</b><span>Version ${GM.data.VERSION}</span></footer>
       </section>
       <section class="front-coach">
         ${stage(p)}
-        ${p.name ? `<div class="nameplate"><b>${esc(p.name === 'You' ? 'Your coach' : p.name)}</b><span>${now ? (now.between ? 'Free agent' : now.team) : 'Ready for a club'}</span></div>` : ''}
+        ${p.name ? `<div class="nameplate"><small>Head coach</small><b>${esc(p.name === 'You' ? 'Your coach' : p.name)}</b><span>${now ? (now.between ? 'Free agent' : now.team) : 'Ready for a club'}</span></div>` : ''}
       </section>`, { teamId: p.teamId || (now && now.teamId) });
     standCoach(p, 'full');
   }
@@ -318,11 +365,12 @@
       goBack();
       return;
     }
-    // Up and down walk through the main menu.
-    if (root().dataset.page !== 'menu' || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
-    const items = [...root().querySelectorAll('.front-left button')];
+    // The arrows walk through the tiles of the main menu.
+    if (root().dataset.page !== 'menu' || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const items = [...root().querySelectorAll('.front-tiles button')];
     const at = items.indexOf(document.activeElement);
-    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    const step = ['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : -1;
+    items[(at + step + items.length) % items.length].focus();
     e.preventDefault();
   });
 

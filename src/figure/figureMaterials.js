@@ -48,12 +48,12 @@
   const SOFT_SKIN = T => T.ShaderChunk.lights_physical_pars_fragment.replace(
     'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
     `float rawNL = dot(geometryNormal, directLight.direction);
-     vec3 wrap = vec3(0.21, 0.12, 0.08);
+     vec3 wrap = vec3(0.16, 0.085, 0.06);
      vec3 seep = clamp((rawNL + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
      reflectedLight.directDiffuse += seep * directLight.color * diffuseBRDF * (1.0 - F);`
   );
 
-  function patch(material, key, uniforms, { vertexHead = '', vertexMain = '', vertexEnd = '', head = '', map = '', rough = '', normal = '', soft = false }) {
+  function patch(material, key, uniforms, { vertexHead = '', vertexMain = '', vertexEnd = '', head = '', map = '', rough = '', normal = '', lights = '', soft = false }) {
     material.userData.uniforms = uniforms;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = shader => {
@@ -67,7 +67,8 @@
         .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${BUMP}`)
         .replace('#include <map_fragment>', map)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`);
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${lights}`);
       if (soft) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', SOFT_SKIN(window.THREE));
     };
     return material;
@@ -85,7 +86,9 @@
     float crownLeft(vec4 grow) { return 1.0 - smoothstep(0.25, 0.9, uHairline) * grow.z; }`;
 
   function skin(T, u) {
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.6 });
+    // Two shines, as on real skin: a broad soft one from the surface, and a small sharp one from the oil on it. One
+    // broad shine alone is what made the players look like clay or wax. A faint sheen catches the light at the edges.
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.42, clearcoat: 0.16, clearcoatRoughness: 0.34, sheen: 0.22, sheenRoughness: 0.85, sheenColor: new T.Color('#ffd9c4') });
     return patch(m, 'player-skin', u, {
       soft: true,
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; ${SKIN_VARYINGS}`,
@@ -104,25 +107,46 @@
           vec2 inside = step(vec2(0.0), h) * step(h, vec2(1.0));
           return mix(bodyTone, headTone, inside.x * inside.y);
         }
-        float skinHeight;`,
+        float skinHeight, underHair;`,
       map: `
         vec3 sheet = sheetAt(vSheet) / 0.4;
         skinHeight = dot(sheet, vec3(0.3, 0.5, 0.2));
         sheet = pow(max(sheet, vec3(0.001)), vec3(uContrast));
         // Blood under the skin: a little warmer in the cheeks, nose, ears and lips of the young.
         diffuseColor.rgb = uTone * sheet;
+        // Skin is never one even colour: blotches a few centimetres across, a little redder or browner, and a touch less
+        // orange overall than the paint on the sheets.
+        float blotch = noise3(vRest * 26.0) * 0.6 + noise3(vRest * 61.0) * 0.4;
+        diffuseColor.rgb *= mix(vec3(0.95, 0.985, 1.0), vec3(1.045, 0.975, 0.955), blotch) * (0.955 + 0.09 * noise3(vRest * 9.0 + 4.0));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.9);
         float inHair = hairInside(vGrow, vRest);
         float follicle = even(noise3(vRest * seen(vec3(1500.0))), 1500.0);
         float cover = smoothstep(-0.005, 0.008, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(uHairTone, vec3(0.42), uGrey * step(follicle, 0.5)), clamp(cover, 0.0, 0.94));
+        underHair = clamp(cover * 1.3, 0.0, 1.0);
         float jaw = smoothstep(-0.007, mix(0.026, 0.009, smoothstep(0.55, 0.7, uBeardShade)), vBeard.x + (follicle - 0.5) * 0.005) * uBeardShade;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.45, 0.22, uBeardShade) + uHairTone * mix(0.3, 0.7, uBeardShade), clamp(jaw * (0.5 + 0.6 * follicle), 0.0, 0.9));
         float hollow = mix(1.0, max(vBeard.w, 0.55), 0.85);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(hollow, hollow * hollow, hollow * hollow) , 0.45);
         diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);`,
       rough: `
-        roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w, 0.42, 0.85);`,
+        // Oilier and drier patches, so the shine breaks up instead of covering him like a glaze.
+        roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.16, 0.4, 0.88);
+        // Scalp under hair or between braids is matte; a bright shine there showed as white stripes between plaits.
+        roughnessFactor = mix(roughnessFactor, 0.92, underHair);`,
+      lights: `
+        material.specularColor *= 1.0 - 0.8 * underHair;
+        material.specularColorBlended *= 1.0 - 0.8 * underHair;
+        material.specularF90 = 1.0 - 0.75 * underHair;
+        material.clearcoat *= 1.0 - underHair;`,
       normal: `
+        // Creases and hollows (the armpit, under the collarbone, round the nose and lips) catch less light. With no
+        // shadow in them the body reads as one smooth lump of clay, so they are darkened by how sharply they curve in.
+        vec3 flatN = normalize(vNormal), at3 = -vViewPosition;
+        vec3 ax = dFdx(at3), ay = dFdy(at3);
+        float bendX = dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12), bendY = dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12);
+        float hollowed = smoothstep(4.0, 45.0, -(bendX + bendY) * 0.5);
+        diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.001, uLines) + pores * 0.00012, 1.0);`
     });
@@ -239,8 +263,10 @@
         diffuseColor.rgb = base * (0.93 + 0.09 * smoothstep(0.12, 0.3, length(knit))) * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));
         if (!gl_FrontFacing) diffuseColor.rgb *= 0.35;`,
       normal: `
-        float creases = noise3(vRest * vec3(38.0, 15.0, 38.0) + 3.0) * 0.65 + noise3(vRest * vec3(80.0, 34.0, 80.0)) * 0.35;
-        normal = bumped(normal, -vViewPosition, creases * 0.0028 + smoothstep(0.0, uBand, vEdge) * -0.0007 - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
+        // Cloth hangs, so its small creases run up and down and are long and thin, not round lumps. The big folds are
+        // already in the shape from the cloth simulation, so these only need to be faint.
+        float creases = noise3(vRest * vec3(70.0, 9.0, 70.0) + 3.0) * 0.6 + noise3(vRest * vec3(150.0, 22.0, 150.0)) * 0.4;
+        normal = bumped(normal, -vViewPosition, creases * 0.0016 + smoothstep(0.0, uBand, vEdge) * -0.0007 - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
     });
   }
 
@@ -311,6 +337,28 @@
     });
   }
 
+  /**
+   * Braids and locs. Hair shines in its own colour, not white, and a plait is twisted strands, not a smooth tube: the
+   * grooves between strands run round it at a slant and catch the light one by one.
+   */
+  function plait(T, tone) {
+    const m = new T.MeshPhysicalMaterial({ color: tone, roughness: 0.5, specularIntensity: 0.32, specularColor: tone.clone().multiplyScalar(2.2).addScalar(0.18), sheen: 0.35, sheenRoughness: 0.5, sheenColor: tone.clone().multiplyScalar(1.6).addScalar(0.06), side: T.DoubleSide });
+    return patch(m, 'player-plait', {}, {
+      vertexHead: 'varying vec2 vSheet; varying vec3 vRest;',
+      vertexMain: 'vSheet = uv; vRest = position;',
+      head: 'varying vec2 vSheet; varying vec3 vRest; float strand;',
+      map: `
+        #include <map_fragment>
+        // uv.x goes round the plait, uv.y along it in units of about 17 mm.
+        float twist = fract(vSheet.y * 0.29 + vSheet.x * 2.0);
+        strand = smoothstep(0.0, 0.18, twist) * smoothstep(1.0, 0.7, twist);
+        float fibre = even(noise3(vRest * vec3(2600.0, 900.0, 2600.0)), 2600.0);
+        diffuseColor.rgb *= (0.62 + 0.38 * strand) * (0.85 + 0.3 * fibre);`,
+      rough: 'roughnessFactor = mix(0.72, 0.46, strand);',
+      normal: 'normal = bumped(normal, -vViewPosition, strand * 0.0007 + fibre * 0.00012, 1.0);'
+    });
+  }
+
   /** Whites are not white: they sit in the shade of the lid, and darken into the corners. */
   function eye(T, u) {
     const m = new T.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
@@ -328,5 +376,5 @@
     });
   }
 
-  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, tailored, leather, shoe, eye } });
+  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, tailored, leather, shoe, eye, plait } });
 })(window.GM = window.GM || {});

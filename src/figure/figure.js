@@ -450,7 +450,8 @@
       wear(hair, M.cards(T, { ...shared, uCard: { value: picture(T, model, `hair_${cut.card}`) }, uGrey: { value: look.grey }, uKeep: { value: 2.4 } }));
     }
     if (cut.locs || cut.rows) {
-      const mesh = new T.Mesh((cut.locs ? locs : cornrows)(T, model, scalp.pos, skinPos, look, at.Head), new T.MeshPhysicalMaterial({ color: colour(look.hair).lerp(colour('#77716b'), look.grey * 0.7), roughness: 0.62, specularIntensity: 0.45, side: T.DoubleSide }));
+      const plaitTone = colour(look.hair).lerp(colour('#77716b'), look.grey * 0.7);
+      const mesh = new T.Mesh((cut.locs ? locs : cornrows)(T, model, scalp.pos, skinPos, look, at.Head), M.plait(T, plaitTone));
       mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;

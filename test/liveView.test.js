@@ -7,8 +7,8 @@ const path = require('path');
 
 /** The live model with the page, the studio and the clock played by stand-ins. */
 async function open({ noCard }) {
-  const shots = [];
-  let next = null;
+  const shots = [], signs = {}, page = { hidden: false, focused: true, hasFocus: () => page.focused, getElementById: () => null, body: {} };
+  let next = null, nap = null, now = 1000;
   const canvas = {
     clientWidth: 600, clientHeight: 700, width: 300, height: 150, isConnected: true, offsetParent: {}, addEventListener() {},
     getContext: () => ({ clearRect() {}, drawImage() {} })
@@ -22,15 +22,24 @@ async function open({ noCard }) {
       framing: () => framing, stand() {}, shoot: (figure, w, h) => { shots.push(w / h); return { canvas: {}, top: 0 }; }
     }
   };
-  const window = { GM, devicePixelRatio: 1 };
+  const window = { GM, devicePixelRatio: 1, addEventListener: (sign, f) => { signs[sign] = f; } };
   const code = fs.readFileSync(path.join(__dirname, '../src/figure/liveView.js'), 'utf8');
-  new Function('window', 'document', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame', code)(
-    window, { hidden: false, getElementById: () => null }, () => ({ matches: false }), f => { next = f; return 1; }, () => {});
+  new Function('window', 'document', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'performance', 'MutationObserver', code)(
+    window, page, () => ({ matches: false }), f => { next = f; return 1; }, () => {},
+    (f, ms) => { nap = { f, at: now + ms }; return 1; }, () => { nap = null; }, { now: () => now }, class { observe() {} });
+  GM.figure.watchStages();
   const man = await GM.figure.standIn(box, { id: 'coach', age: 40, isCoach: true }, 'full');
   await new Promise(r => setImmediate(r));
-  let now = 1000;
-  const run = ms => { for (const end = now + ms; now < end;) next(now += 16); };
-  return { canvas, man, shots, run };
+  const run = ms => {
+    for (const end = now + ms; now < end;) {
+      now += 16;
+      if (nap && now >= nap.at) nap.f();
+      const f = next;
+      next = null;
+      if (f) f(now);
+    }
+  };
+  return { canvas, man, shots, run, page, signs };
 }
 
 const shape = c => (c.width / c.height).toFixed(2);
@@ -65,4 +74,25 @@ test('without a graphics card it waits until the window has settled', async () =
   assert.strictEqual(shots.length, before);
   run(300);
   assert.strictEqual(shots.length, before + 1);
+});
+
+test('it rests after 15 seconds without input or without focus, and wakes again', async () => {
+  const { canvas, man, shots, run, page, signs } = await open({ noCard: false });
+  const drawn = ms => { const n = shots.length; run(ms); return shots.length - n; };
+  signs.pointermove();
+  assert.ok(drawn(10000) > 150, 'it breathes');
+  run(6000);
+  assert.strictEqual(drawn(20000), 0, 'nothing is drawn at rest');
+  Object.assign(canvas, { clientWidth: 1300, clientHeight: 900 });
+  assert.strictEqual(drawn(1000), 1, 'one picture for full screen');
+  assert.strictEqual(shape(canvas), '1.44');
+  signs.pointermove();
+  assert.ok(drawn(1000) > 15, 'input wakes it');
+  page.focused = false;
+  run(100);
+  assert.strictEqual(drawn(5000), 0, 'it rests behind another window');
+  page.focused = true;
+  signs.focus();
+  assert.ok(drawn(1000) > 15, 'focus wakes it');
+  assert.deepStrictEqual([man.still, man.detail, man.slow], [false, 1, 0], 'rests do not count as a slow computer');
 });
