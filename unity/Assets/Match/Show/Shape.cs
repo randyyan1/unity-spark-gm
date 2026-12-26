@@ -53,6 +53,44 @@ namespace Bm.Match
             Face(Z, -X, Y); Face(-Z, X, Y); Face(X, Z, Y); Face(-X, -Z, Y); Face(Y, X, Z); Face(-Y, -X, Z);
         }
 
+        /// <summary>
+        /// An upholstered block: a box with its edges and corners rolled over. The three axes are half sizes and need not be
+        /// upright; each side is a grid of steps by steps.
+        /// </summary>
+        public void Pad(Vector3 at, Vector3 x, Vector3 y, Vector3 z, float roll, Vector3 col, float rough = 0.5f, int steps = 4, float ao = 1)
+        {
+            float lx = x.Length(), ly = y.Length(), lz = z.Length();
+            Vector3 X = x / lx, Y = y / ly, Z = z / lz;
+            roll = Math.Min(roll, Math.Min(lx, Math.Min(ly, lz)));
+            var side = new[] { (Z, X, Y, lz, lx, ly), (-Z, -X, Y, lz, lx, ly), (X, -Z, Y, lx, lz, ly), (-X, Z, Y, lx, lz, ly), (Y, X, -Z, ly, lx, lz), (-Y, X, Z, ly, lx, lz) };
+            foreach (var (n, u, v, dn, du, dv) in side)
+            {
+                int first = P.Count;
+                for (int i = 0; i <= steps; i++)
+                    for (int j = 0; j <= steps; j++)
+                    {
+                        // Rows gather at the rolled edges, where the shape is.
+                        float a = Edge(i, steps, du, roll), b = Edge(j, steps, dv, roll);
+                        Vector3 p = n * dn + u * a + v * b;
+                        float px = Clip(Vector3.Dot(p, X), lx - roll), py = Clip(Vector3.Dot(p, Y), ly - roll), pz = Clip(Vector3.Dot(p, Z), lz - roll);
+                        Vector3 core = X * px + Y * py + Z * pz, out1 = p - core;
+                        Vector3 m = out1.LengthSquared() > 1e-10f ? Vector3.Normalize(out1) : n;
+                        Corner(at + core + m * roll, m, new Vector2(rough, 0), new Vector4(col, ao * (0.75f + 0.25f * Math.Clamp(m.Y + 0.6f, 0, 1))));
+                        if (i == steps || j == steps) continue;
+                        int k = first + i * (steps + 1) + j;
+                        T.Add(k); T.Add(k + steps + 1); T.Add(k + steps + 2); T.Add(k); T.Add(k + steps + 2); T.Add(k + 1);
+                    }
+            }
+        }
+        static float Clip(float v, float most) => Math.Max(-most, Math.Min(most, v));
+        static float Edge(int i, int steps, float half, float roll)
+        {
+            if (i == 0) return -half;
+            if (steps == 2 && i == 1) return 0;
+            if (i == steps) return half;
+            return steps < 4 ? -(half - roll) + 2 * (half - roll) * (i - 1) / Math.Max(1, steps - 2) : i == 1 ? -half + roll * 0.45f : i == steps - 1 ? half - roll * 0.45f : -(half - roll) + 2 * (half - roll) * (i - 2) / Math.Max(1, steps - 4);
+        }
+
         public void Tube(Vector3 a, Vector3 b, float radius, Vector3 col, float rough = 0.4f, int sides = 8)
         {
             Vector3 d = Vector3.Normalize(b - a), u = Vector3.Normalize(Vector3.Cross(d, MathF.Abs(d.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY)), v = Vector3.Cross(d, u);

@@ -1,7 +1,7 @@
 <!-- Draws the crowd from build_crowd.py's people: colour on the first canvas, where the club colour goes on the second. -->
 <body style="margin:0;background:#333"><script src="three-full.js"></script><script>
 (async () => {
-  const T = THREE, CW = 208, CH = 384, COLS = 16, ROWS = 6, FINE = 2;
+  const T = THREE, CW = 256, CH = 512, COLS = 16, ROWS = 8, FINE = 2, WIDE = 1.2, TALL = 2.4, LOW = -.05;
   const buf = await (await fetch('crowd.bin')).arrayBuffer(), n = new DataView(buf).getInt32(0, true);
   const parts = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   let o = 4 + n;
@@ -15,9 +15,9 @@
   const colour = sheet(CW * COLS, CH * ROWS), mask = sheet(CW * COLS / 4, CH * ROWS / 4);
   function scene(fan, row, masked) {
     const s = new T.Scene();
-    s.add(new T.HemisphereLight('#ffffff', '#4a4038', 1.7));
-    const key = new T.DirectionalLight('#fff6ea', 2.1); key.position.set(1.4, 5, row === 5 ? -3 : 3.4); s.add(key);
-    key.castShadow = true; Object.assign(key.shadow.camera, { left: -1, right: 1, top: 1.5, bottom: -1.5 }); key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.002; key.shadow.normalBias = .01; key.target.position.set(0, 1.2, 0); s.add(key.target);
+    s.add(new T.HemisphereLight('#e8eeff', '#2c241d', 1.15));
+    const key = new T.DirectionalLight('#fff4e4', 2.7); key.position.set(1.4, 5, row === 5 || row === 7 ? -3 : 3.4); s.add(key);
+    key.castShadow = true; Object.assign(key.shadow.camera, { left: -1, right: 1, top: 1.8, bottom: -1.8 }); key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.002; key.shadow.normalBias = .01; key.target.position.set(0, 1.2, 0); s.add(key.target);
     for (const p of parts) {
       if (p.fan !== fan || p.row !== row) continue;
       const g = new T.BufferGeometry(), b = new T.InterleavedBuffer(p.data, 9);
@@ -39,8 +39,8 @@
   }
   r.shadowMap.enabled = true;
   for (let row = 0; row < ROWS; row++) for (let fan = 0; fan < COLS; fan++) for (const masked of [false, true]) {
-    const c = new T.OrthographicCamera(-.47, .47, .985, -.985, .1, 10), back = row === 5 ? -1 : 1;
-    c.position.set(0, 1.335 + .5, 4 * back); c.lookAt(0, 1.335, 0);
+    const c = new T.OrthographicCamera(-WIDE / 2, WIDE / 2, TALL / 2, -TALL / 2, .1, 10), back = row === 5 || row === 7 ? -1 : 1;
+    c.position.set(0, LOW + TALL / 2 + .5, 4 * back); c.lookAt(0, LOW + TALL / 2, 0);
     r.render(scene(fan, row, masked), c);
     const to = masked ? mask : colour, k = masked ? 4 : 1;
     to.drawImage(r.domElement, fan * CW / k, row * CH / k, CW / k, CH / k);

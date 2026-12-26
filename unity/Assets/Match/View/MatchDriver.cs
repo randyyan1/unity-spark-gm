@@ -117,8 +117,9 @@ namespace Bm.Match.View
             Adapt(Time.unscaledDeltaTime);
         }
 
-        // Each step down gives up the least noticeable thing left: fine pixels, half the crowd, reflections, then more pixels.
-        static readonly (int quality, float sharp)[] steps = { (2, 1.25f), (2, 1), (1, 1), (0, 1), (0, 0.8f), (0, 0.65f) };
+        // Each step down gives up the least noticeable thing left: the finishing pass (only ever on when somebody picks High),
+        // fine pixels, half the crowd, reflections, then more pixels.
+        static readonly (int quality, float sharp)[] steps = { (3, 1.25f), (2, 1.25f), (2, 1), (1, 1), (0, 1), (0, 0.8f), (0, 0.65f) };
         int step, counted, stuck;
         bool chosen;
         float spent;
@@ -145,11 +146,11 @@ namespace Bm.Match.View
             settle = 3;
         }
 
-        /// <summary>High, medium and low stay put. Auto starts high and finds its own level.</summary>
+        /// <summary>High, medium and low stay put. Auto starts one below high, without the finishing pass, and finds its own level.</summary>
         void SetQuality(string level)
         {
             chosen = level != "auto";
-            step = level == "low" ? 4 : level == "medium" ? 2 : 0;
+            step = level == "low" ? 5 : level == "medium" ? 3 : level == "high" ? 0 : 1;
             slow = 0;
             settle = 3;
             Detail();
@@ -157,7 +158,11 @@ namespace Bm.Match.View
 
         void Detail()
         {
-            painter.Quality = steps[step].quality;
+            painter.Quality = Math.Min(2, steps[step].quality);
+            bool rich = steps[step].quality == 3 && Finish.Possible;
+            var finish = eye.GetComponent<Finish>();
+            if (rich && finish == null) finish = eye.gameObject.AddComponent<Finish>();
+            if (finish != null) finish.enabled = rich;
             BmPost(new Json().Open().Add("type", "sharpness").Add("ratio", steps[step].sharp).Close().ToString());
         }
 

@@ -21,6 +21,17 @@
 - The bowl now seats about 19,000: 24-row lower bowl with tunnels, LED ribbon, 6 rows of club seats, glass-fronted suites,
   second ribbon, a steeper 20-row upper bowl, two courtside rows, a 9 m x 4.6 m centre-hung board with LED rings, banners.
 
+- The sheet `crowd.png` is 4096x4096: sixteen people across, eight poses down, each cell 1.2 m by 2.4 m of a whole person with
+  the soles at the bottom. A fan's position is where the feet are, on the step. Never crop the legs or lower a fan to hide
+  them: that is what made the crowd look as if it knelt. Seats are in `Arena.Places`, for the lower bowl only.
+
+## Light and finish
+
+- Every shader does its own film and haze (`Film`, `Air` in `Light.hlsl`), so medium and low have no full-screen passes. High
+  adds one (`View/Finish.cs`, `Finish.hlsl`): glow, a cool and warm grade, vignette and grain. It sets `_BmLook.x` to 1, which
+  tells the shaders to hand over plain light instead. Auto never picks it by itself.
+- Shadows are wide and half filled on the floor (`FloorShadow`), with soft dark spots under shoes and bodies (`Arena.Shades`).
+
 Checks: `dotnet run -c Release --project unity/ShowTests`. A crowd timeline for a real simulated game:
 `node scripts/export-match-specs.js specs.json && dotnet run -c Release --project unity/ShowTests -- timeline specs.json out.csv playoffs 3 3`.
 

@@ -17,7 +17,7 @@ namespace Bm.Match
         public const int Seats = 12;
         const float BowlX = 17.2f, BowlFar = 10.9f, BowlNear = -13.4f;
 
-        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Boards = new Shape(), Banners = new Shape();
+        public readonly Shape Set = new Shape(), Rig = new Shape(), Glass = new Shape(), Court = new Shape(), Paint = new Shape(), Places = new Shape(), Boards = new Shape(), Banners = new Shape();
         /// <summary>The centre-hung video board, as big as a modern NBA one: four faces, LED rings above and below.</summary>
         public const float JumboY = 12.4f, JumboW = 9.0f, JumboD = 6.0f, JumboH = 4.6f;
         public readonly List<Fan> Fans = new List<Fan>();
@@ -40,6 +40,7 @@ namespace Bm.Match
             Sideline();
             Clutter(new Random(5));
             FloorText();
+            BoardText();
         }
 
         public static Vector2 Seat(int side, int i) => new Vector2((side == 0 ? -1 : 1) * (4.4f + i * 0.78f), BenchZ);
@@ -188,14 +189,41 @@ namespace Bm.Match
                     if (tunnels && r >= 8 && r <= 13 && off < 0.2f && ((int)MathF.Round(cell) & 1) == 0)
                     {
                         int key = (int)MathF.Round(cell) * 8 + (int)MathF.Round(yaw[i] * 2);
-                        if (r == 8 && portals.Add(key)) Set.Box(new Vector3(at[i].X, y + 1.2f, at[i].Y), new Vector3(2.3f, 2.4f, 0.5f), new Vector3(0.006f), 0.9f, 0, yaw[i], 0.4f);
+                        if (r == 8 && portals.Add(key)) Mouth(new Vector3(at[i].X, y, at[i].Y), yaw[i], concrete);
                         continue;
                     }
-                    AddFan(new Vector3(at[i].X + (float)rng.NextDouble() * 0.06f, y + 0.12f, at[i].Y), yaw[i], rng);
+                    if (tunnels) Place(new Vector3(at[i].X, y, at[i].Y), yaw[i], seat * 1.5f + new Vector3(0.006f), r < 10);
+                    // A person's feet are on the step, a little in front of the seat.
+                    AddFan(new Vector3(at[i].X + ((float)rng.NextDouble() - 0.5f) * 0.05f, y, at[i].Y), yaw[i], rng);
                 }
                 d += deep;
                 y += rise;
             }
+        }
+
+        /// <summary>One moulded seat: a back and, near the floor, a pan. Fans sit in front of the back.</summary>
+        void Place(Vector3 at, float yaw, Vector3 col, bool pan)
+        {
+            Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X) * 0.225f, up = Vector3.UnitY;
+            Vector3 low = at - f * 0.20f + up * 0.42f, high = at - f * 0.29f + up * 0.86f;
+            Places.Quad(low - r, low + r, high + r * 0.86f, high - r * 0.86f, new Vector4(col * 0.6f, 0.4f), new Vector4(col, 1), new Vector2(0.42f, 0));
+            if (pan) Places.Quad(low - r, low + r, at + f * 0.20f + r + up * 0.45f, at + f * 0.20f - r + up * 0.45f, new Vector4(col, 0.4f), new Vector4(col, 0.8f), new Vector2(0.42f, 0));
+        }
+
+        /// <summary>Where a tunnel comes out among the seats: a concrete frame, a lit passage behind it, a rail and a section number.</summary>
+        void Mouth(Vector3 at, float yaw, Vector3 concrete)
+        {
+            Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X), up = Vector3.UnitY;
+            Vector3 wall = concrete * 1.5f;
+            for (int s = -1; s <= 1; s += 2) Set.Box(at + r * (s * 1.12f) + up * 1.2f - f * 0.3f, new Vector3(0.16f, 2.4f, 1.3f), wall, 0.9f, 0, yaw, 0.7f);
+            Set.Box(at + up * 2.42f - f * 0.3f, new Vector3(2.4f, 0.22f, 1.3f), wall, 0.9f, 0, yaw, 0.7f);
+            // The passage runs back into warm light.
+            Vector3 deep = at - f * 0.9f, x = r * 1.04f;
+            Set.Quad(deep - x, deep + x, deep + x + up * 2.3f, deep - x + up * 2.3f, new Vector4(0.030f, 0.022f, 0.016f, 1), new Vector4(0.13f, 0.10f, 0.07f, 1), new Vector2(0.9f, 0.25f));
+            Set.Box(at + up * 2.24f - f * 0.6f, new Vector3(1.2f, 0.05f, 0.12f), new Vector3(1, 0.86f, 0.66f), 0.5f, 0.3f, yaw);
+            Vector3 rail = at + f * 0.38f;
+            Set.Tube(rail - x + up * 1.0f, rail + x + up * 1.0f, 0.022f, new Vector3(0.16f), 0.3f, 5);
+            for (int i = -2; i <= 2; i++) Set.Tube(rail + r * (i * 0.52f), rail + r * (i * 0.52f) + up * 1.0f, 0.013f, new Vector3(0.12f), 0.3f, 4);
         }
 
         readonly HashSet<int> portals = new HashSet<int>();
@@ -212,22 +240,24 @@ namespace Bm.Match
             for (int i = 0; i < Segments; i++)
             {
                 int j = (i + 1) % Segments;
-                Glass.Quad(new Vector3(p[j].X, y + 1.0f, p[j].Y), new Vector3(p[i].X, y + 1.0f, p[i].Y), new Vector3(p[i].X, y + H, p[i].Y), new Vector3(p[j].X, y + H, p[j].Y), new Vector4(0.25f, 0.27f, 0.3f, 0.18f), new Vector2(1, 0));
+                Glass.Quad(new Vector3(p[j].X, y + 1.0f, p[j].Y), new Vector3(p[i].X, y + 1.0f, p[i].Y), new Vector3(p[i].X, y + H, p[i].Y), new Vector3(p[j].X, y + H, p[j].Y), new Vector4(0.03f, 0.035f, 0.045f, 0.22f), new Vector2(1, 0));
             }
-            Wall(d + Deep, y, d + Deep, y + H, new Vector4(0.55f, 0.38f, 0.22f, 1), new Vector4(0.42f, 0.3f, 0.2f, 1), new Vector2(0.5f, 0.05f));
+            Wall(d + Deep, y, d + Deep, y + H, new Vector4(0.20f, 0.13f, 0.075f, 1), new Vector4(0.34f, 0.23f, 0.13f, 1), new Vector2(0.5f, 0.07f));
             Wall(d + 0.3f, y + H, d + Deep, y + H, new Vector4(concrete, 0.5f), new Vector4(concrete, 0.5f), new Vector2(0.9f, 0));
             var at = new List<Vector2>();
             var yaw = new List<float>();
             Around(d + 1.1f, 0.9f, at, yaw);
-            for (int i = 0; i < at.Count; i++) if (rng.NextDouble() < 0.4) AddFan(new Vector3(at[i].X, y + 0.55f, at[i].Y), yaw[i], rng);
+            for (int i = 0; i < at.Count; i++) if (rng.NextDouble() < 0.4) AddFan(new Vector3(at[i].X, y + 0.35f, at[i].Y), yaw[i], rng);
             y += H;
         }
 
         void AddFan(Vector3 at, float yaw, Random rng)
         {
             double r = rng.NextDouble();
-            string[] plain = { "#d8d8d8", "#1c1d22", "#6b7078", "#7a2f2f", "#2f4a7a", "#c9b48a", "#3c5a41" };
-            Vector3 shirt = r < 0.42 ? a * 1.1f + new Vector3(0.01f) : r < 0.56 ? b * 0.85f + new Vector3(0.01f) : r < 0.6 ? Shape.Rgb(away.primary) : Shape.Rgb(plain[rng.Next(plain.Length)]);
+            // Clothes as they come out of a wardrobe: mostly black, grey, white and washed-out colours.
+            string[] plain = { "#d2d0cb", "#c4c6c8", "#1b1c20", "#15161a", "#24262b", "#3a3d44", "#6b6f76", "#8d9096", "#5c2d2c", "#2c3a55", "#22304a", "#a4937a", "#59604f", "#6d5a4a", "#7f8ea0", "#40333f" };
+            Vector3 Worn(Vector3 c) => Vector3.Lerp(new Vector3(Shape.Light(c)), c, 0.72f) * 0.85f + new Vector3(0.012f);
+            Vector3 shirt = r < 0.30 ? Worn(a) : r < 0.40 ? Worn(b) : r < 0.43 ? Shape.Rgb(away.primary) : Shape.Rgb(plain[rng.Next(plain.Length)]);
             Fans.Add(new Fan { At = at, Yaw = yaw, Luck = (float)rng.NextDouble(), Size = 0.93f + 0.13f * (float)rng.NextDouble(), Who = rng.Next(16), Shirt = shirt * (0.75f + 0.4f * (float)rng.NextDouble()) });
         }
 
@@ -236,10 +266,9 @@ namespace Bm.Match
             Vector3 dark = new Vector3(0.02f);
             void Row(float x, float z, float yaw, float lift = 0)
             {
-                Set.Box(new Vector3(x, 0.43f + lift, z), new Vector3(0.5f, 0.07f, 0.5f), dark, 0.5f, 0, yaw);
-                Set.Box(new Vector3(x - MathF.Sin(yaw) * 0.24f, 0.68f + lift, z - MathF.Cos(yaw) * 0.24f), new Vector3(0.5f, 0.5f, 0.06f), dark, 0.5f, 0, yaw);
+                Chair(Set, new Vector3(x, lift, z), yaw, dark, 2);
                 if (lift > 0) Set.Box(new Vector3(x, lift / 2, z), new Vector3(0.68f, lift, 0.6f), dark * 0.6f, 0.7f, 0, yaw);
-                if (rng.NextDouble() < 0.94) AddFan(new Vector3(x, 0.36f + lift, z), yaw, rng);
+                if (rng.NextDouble() < 0.94) AddFan(new Vector3(x + MathF.Sin(yaw) * 0.06f, lift, z + MathF.Cos(yaw) * 0.06f), yaw, rng);
             }
             // Two rows of courtside seats along the far sideline, the second on a low riser, as in every NBA building.
             for (float x = -13.6f; x < 13.7f; x += 0.68f) Row(x, 9.7f, MathF.PI);
@@ -347,11 +376,26 @@ namespace Bm.Match
         {
             Vector3 white = new Vector3(0.85f), steel = new Vector3(0.06f, 0.065f, 0.075f), pad = a * 0.7f + new Vector3(0.01f), orange = new Vector3(0.9f, 0.13f, 0.02f);
             float x = s * BoardX;
-            Set.Box(new Vector3(s * 16.3f, 0.5f, 0), new Vector3(1.7f, 1.0f, 1.1f), pad, 0.55f);
-            Set.Box(new Vector3(s * 15.6f, 1.5f, 0), new Vector3(0.32f, 2.0f, 0.42f), pad, 0.55f);
-            Set.Tube(new Vector3(s * 15.6f, 2.4f, 0), new Vector3(s * 13.4f, 3.5f, 0), 0.11f, steel);
-            Set.Tube(new Vector3(s * 16.4f, 0.9f, 0), new Vector3(s * 14.2f, 3.5f, 0), 0.06f, steel);
-            Set.Box(new Vector3(s * 13.3f, 3.35f, 0), new Vector3(0.3f, 0.5f, 0.5f), steel, 0.4f);
+            // The stand: a padded base and mast on the apron, two arms reaching over the baseline, braces and a counterweight.
+            Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
+            Set.Pad(new Vector3(s * 16.35f, 0.44f, 0), X * 0.85f, Y * 0.44f, Z * 0.55f, 0.09f, pad, 0.42f, 6);
+            Set.Pad(new Vector3(s * 15.62f, 1.46f, 0), X * 0.17f, Y * 1.02f, Z * 0.24f, 0.08f, pad, 0.42f, 6);
+            Set.Box(new Vector3(s * 16.45f, 0.95f, 0), new Vector3(1.1f, 0.16f, 0.8f), steel, 0.35f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float z = side * 0.17f;
+                Set.Tube(new Vector3(s * 15.85f, 2.05f, z), new Vector3(s * 13.42f, 3.62f, z), 0.062f, steel, 0.32f, 10);
+                Set.Tube(new Vector3(s * 16.55f, 1.0f, z), new Vector3(s * 14.55f, 3.02f, z), 0.038f, steel, 0.32f, 8);
+                Set.Tube(new Vector3(s * 15.62f, 2.42f, z), new Vector3(s * 13.42f, 3.12f, z), 0.045f, steel, 0.32f, 8);
+                // Wheels under the base, and the braces from the arms to the corners of the glass.
+                Set.Tube(new Vector3(s * 15.75f, 0.07f, side * 0.44f), new Vector3(s * 15.75f, 0.07f, side * 0.52f), 0.07f, new Vector3(0.012f), 0.6f, 10);
+                Set.Tube(new Vector3(s * 13.6f, 3.40f, z), new Vector3(s * 13.15f, 3.86f, side * 0.80f), 0.022f, steel, 0.32f, 6);
+                Set.Tube(new Vector3(s * 13.6f, 3.40f, z), new Vector3(s * 13.15f, 2.98f, side * 0.80f), 0.022f, steel, 0.32f, 6);
+            }
+            for (int k = 0; k < 4; k++) { float q = 0.15f + k * 0.23f; Set.Tube(new Vector3(s * (15.85f - 2.43f * q), 2.05f + 1.57f * q, -0.17f), new Vector3(s * (15.85f - 2.43f * q), 2.05f + 1.57f * q, 0.17f), 0.028f, steel, 0.32f, 6); }
+            Set.Box(new Vector3(s * 13.36f, 3.38f, 0), new Vector3(0.10f, 0.62f, 0.52f), steel, 0.35f);
+            // The club's name down the padding, facing the court.
+            letters.Write(Boards, home.shortName, new Vector3(s * 15.435f, 1.30f, 0), new Vector3(0, 0, -s), Y, 0.17f, Inked(pad), 0.5f, 0.42f);
             // Glass, with a white frame, the shooter's square and a padded lower edge.
             float y0 = 2.9f, y1 = 3.97f, hz = 0.915f, t = 0.05f;
             Glass.Quad(new Vector3(x, y0, -hz), new Vector3(x, y0, hz), new Vector3(x, y1, hz), new Vector3(x, y1, -hz), new Vector4(0.5f, 0.55f, 0.6f, 0.10f), new Vector2(1, 0));
@@ -359,10 +403,11 @@ namespace Bm.Match
             Bar(y1 - t / 2, 0, t, hz * 2); Bar(y0 + t / 2, 0, t, hz * 2); Bar((y0 + y1) / 2, hz - t / 2, y1 - y0, t); Bar((y0 + y1) / 2, -hz + t / 2, y1 - y0, t);
             float q0 = 3.05f, q1 = 3.51f, qz = 0.305f;
             Bar(q1 - t / 2, 0, t, qz * 2); Bar(q0 + t / 2, 0, t, qz * 2); Bar((q0 + q1) / 2, qz - t / 2, q1 - q0, t); Bar((q0 + q1) / 2, -qz + t / 2, q1 - q0, t);
-            Set.Box(new Vector3(x, y0 - 0.02f, 0), new Vector3(0.07f, 0.09f, hz * 2 + 0.04f), pad, 0.6f);
+            Set.Pad(new Vector3(x, y0 - 0.02f, 0), X * 0.045f, Y * 0.055f, Z * (hz + 0.03f), 0.03f, pad, 0.5f);
             Set.Ring(new Vector3(s * RimX, RimY, 0), RimR + 0.01f, 0.011f, orange);
             Set.Box(new Vector3(s * (RimX + 0.305f), RimY - 0.02f, 0), new Vector3(0.15f, 0.05f, 0.14f), orange, 0.4f);
-            Set.Box(new Vector3(x + s * 0.12f, 4.45f, 0), new Vector3(0.24f, 0.42f, 0.66f), new Vector3(0.01f), 0.5f);
+            Set.Pad(new Vector3(x + s * 0.12f, 4.40f, 0), X * 0.09f, Y * 0.24f, Z * 0.36f, 0.03f, new Vector3(0.012f), 0.45f);
+            Set.Tube(new Vector3(x + s * 0.12f, 3.9f, 0), new Vector3(x + s * 0.12f, 4.2f, 0), 0.03f, steel, 0.32f, 6);
         }
 
         void Sideline()
@@ -376,7 +421,14 @@ namespace Bm.Match
                 for (int i = 0; i < Seats; i++)
                 {
                     var p = Seat(s, i);
-                    Chair(Set, new Vector3(p.X, 0, p.Y), 0, Shape.Rgb((s == 0 ? home : away).primary) * 0.6f + new Vector3(0.01f));
+                    var team = s == 0 ? home : away;
+                    Vector3 col = Shape.Rgb(team.primary) * 0.7f + new Vector3(0.008f), at = new Vector3(p.X, 0, p.Y);
+                    Chair(Set, at, 0, col);
+                    foreach (bool behind in new[] { false, true })
+                    {
+                        var b = ChairBack(at, 0, behind);
+                        letters.Write(Boards, team.shortName, b.at - b.up * 0.05f, b.right, b.up, 0.10f, Inked(col), 0.5f, 0.34f);
+                    }
                 }
         }
 
@@ -385,6 +437,14 @@ namespace Bm.Match
         {
             Vector3 dark = new Vector3(0.018f), white = new Vector3(0.75f), orange = new Vector3(0.75f, 0.16f, 0.02f);
             float R(float least, float most) => least + (most - least) * (float)rng.NextDouble();
+            // Terry cloth folded over the back of a chair: the fold, a fall in front and a longer one behind.
+            void Towel(Vector3 chair, Vector3 col, float across, float wide)
+            {
+                Vector3 lean = Vector3.Normalize(new Vector3(0, 1, -0.17f)), front = Vector3.Normalize(new Vector3(0, 0.17f, 1)), top = chair + new Vector3(across, 0.89f, -0.281f);
+                Set.Pad(top + front * 0.044f - lean * 0.10f, Vector3.UnitX * wide, lean * 0.112f, front * 0.009f, 0.009f, col, 0.95f, 2, 0.9f);
+                Set.Pad(top - front * 0.044f - lean * 0.14f, Vector3.UnitX * (wide * 0.97f), lean * 0.152f, front * 0.009f, 0.009f, col, 0.95f, 2, 0.8f);
+                Set.Pad(top + lean * 0.006f, Vector3.UnitX * wide, lean * 0.012f, front * 0.052f, 0.012f, col, 0.95f, 2);
+            }
             void Bottle(Vector3 at, Vector3 col)
             {
                 Set.Tube(at, at + new Vector3(0, 0.17f, 0), 0.036f, col, 0.6f, 7);
@@ -399,8 +459,8 @@ namespace Bm.Match
                     var p = Seat(s, i);
                     if (rng.NextDouble() < 0.8) Bottle(new Vector3(p.X + R(0.2f, 0.32f), 0, p.Y + R(0.1f, 0.3f)), rng.NextDouble() < 0.5 ? new Vector3(0.25f, 0.45f, 0.6f) : orange);
                     // A towel over the back of the chair, or dropped on the floor.
-                    if (rng.NextDouble() < 0.4) Set.Box(new Vector3(p.X, 0.8f, p.Y - 0.245f), new Vector3(0.34f, 0.36f, 0.085f), rng.NextDouble() < 0.6 ? white : team, 0.05f);
-                    else if (rng.NextDouble() < 0.2) Set.Box(new Vector3(p.X + 0.1f, 0.015f, p.Y + 0.42f), new Vector3(0.36f, 0.03f, 0.2f), white, 0.05f, 0, R(-1, 1));
+                    if (rng.NextDouble() < 0.4) Towel(new Vector3(p.X, 0, p.Y), rng.NextDouble() < 0.6 ? white : team, R(-0.05f, 0.05f), R(0.13f, 0.2f));
+                    else if (rng.NextDouble() < 0.2) Set.Pad(new Vector3(p.X + 0.1f, 0.013f, p.Y + 0.42f), new Vector3(0.17f, 0, R(-0.1f, 0.1f)), Vector3.UnitY * 0.013f, new Vector3(R(-0.05f, 0.05f), 0, 0.10f), 0.013f, white, 0.95f, 2);
                 }
                 // Drinks at the end of the bench, a rack of balls by the tunnel.
                 float x = end * 13.75f;
@@ -417,7 +477,7 @@ namespace Bm.Match
                 for (int i = 0; i < 6; i++)
                 {
                     float z = (i < 3 ? -1 : 1) * (4.9f + (i % 3) * 0.78f), px = end * (HalfX + 1.15f);
-                    Fans.Add(new Fan { At = new Vector3(px, 0.12f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
+                    Fans.Add(new Fan { At = new Vector3(px, 0, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
                     Set.Box(new Vector3(px + end * 0.05f, 0.21f, z), new Vector3(0.4f, 0.42f, 0.42f), dark, 0.4f);
                     Vector3 lens = new Vector3(px - end * 0.33f, 0.92f, z);
                     Set.Box(lens, new Vector3(0.1f, 0.12f, 0.16f), dark, 0.4f);
@@ -428,22 +488,74 @@ namespace Bm.Match
             for (int i = 0; i < 6; i++)
             {
                 float x = -2.75f + i * 1.1f;
-                Fans.Add(new Fan { At = new Vector3(x, 0.36f, -10.15f), Yaw = 0, Luck = 1.6f + 0.1f * i, Size = 1, Who = (i * 5 + 2) % 16, Shirt = i % 2 == 0 ? new Vector3(0.05f, 0.055f, 0.07f) : a * 0.8f + new Vector3(0.01f) });
+                Fans.Add(new Fan { At = new Vector3(x, 0, -10.15f), Yaw = 0, Luck = 1.6f + 0.1f * i, Size = 1, Who = (i * 5 + 2) % 16, Shirt = i % 2 == 0 ? new Vector3(0.05f, 0.055f, 0.07f) : a * 0.8f + new Vector3(0.01f) });
                 Set.Box(new Vector3(x + 0.2f, 0.785f, -9.22f), new Vector3(0.21f, 0.006f, 0.29f), white, 0.2f, 0, R(-0.4f, 0.4f));
                 if (i % 2 == 0) Bottle(new Vector3(x - 0.22f, 0.78f, -9.2f), new Vector3(0.25f, 0.45f, 0.6f));
             }
         }
 
-        public static void Chair(Shape into, Vector3 at, float yaw, Vector3 col)
+        /// <summary>
+        /// The folding chair of an NBA bench: a thick upholstered seat and back in the club's colour on a black steel frame.
+        /// Up is where the floor is; steps is how round the cushions are.
+        /// </summary>
+        public static void Chair(Shape into, Vector3 at, float yaw, Vector3 col, int steps = 5)
         {
-            Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X), steel = new Vector3(0.05f);
-            into.Box(at + new Vector3(0, 0.42f, 0), new Vector3(0.5f, 0.07f, 0.46f), col, 0.6f, 0, yaw);
-            into.Box(at - f * 0.24f + new Vector3(0, 0.74f, 0), new Vector3(0.5f, 0.42f, 0.05f), col, 0.6f, 0, yaw);
-            for (int i = 0; i < 4; i++)
+            Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X), up = Vector3.UnitY, steel = new Vector3(0.028f, 0.029f, 0.032f);
+            Vector3 lean = Vector3.Normalize(up - f * 0.17f), front = Vector3.Normalize(Vector3.Cross(r, lean));
+            into.Pad(at + up * 0.435f + f * 0.01f, r * 0.235f, up * 0.042f, f * 0.225f, 0.036f, col, 0.62f, steps);
+            into.Pad(at + up * 0.735f - f * 0.255f, r * 0.235f, lean * 0.155f, front * 0.036f, 0.034f, col, 0.62f, steps);
+            for (int s = -1; s <= 1; s += 2)
             {
-                Vector3 leg = at + r * (i % 2 == 0 ? 0.21f : -0.21f) + f * (i < 2 ? 0.19f : -0.22f);
-                into.Tube(leg, leg + new Vector3(0, i < 2 ? 0.4f : 0.9f, 0), 0.013f, steel, 0.3f, 5);
+                Vector3 x = at + r * (s * 0.235f);
+                // The back leg runs up to hold the back; the front leg crosses it under the seat.
+                into.Tube(x + f * 0.20f, x - f * 0.27f + up * 0.90f, 0.0125f, steel, 0.28f, steps > 3 ? 7 : 4);
+                into.Tube(x - f * 0.25f, x + f * 0.19f + up * 0.41f, 0.0125f, steel, 0.28f, steps > 3 ? 7 : 4);
             }
+            if (steps <= 3) return;
+            into.Tube(at + r * 0.235f + f * 0.155f + up * 0.09f, at - r * 0.235f + f * 0.155f + up * 0.09f, 0.010f, steel, 0.28f, 6);
+            into.Tube(at + r * 0.235f - f * 0.20f + up * 0.05f, at - r * 0.235f - f * 0.20f + up * 0.05f, 0.010f, steel, 0.28f, 6);
+        }
+        /// <summary>Where the front of a chair's back is, for the club's name: middle, right and up as the reader sees them.</summary>
+        static (Vector3 at, Vector3 right, Vector3 up) ChairBack(Vector3 at, float yaw, bool behind)
+        {
+            Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X), lean = Vector3.Normalize(Vector3.UnitY - f * 0.17f), front = Vector3.Normalize(Vector3.Cross(r, lean));
+            Vector3 mid = at + Vector3.UnitY * 0.735f - f * 0.255f;
+            return behind ? (mid - front * 0.039f, r, lean) : (mid + front * 0.039f, -r, lean);
+        }
+
+        static Vector4 Inked(Vector3 on) => new Vector4(Shape.Light(on) > 0.25f ? new Vector3(0.02f) : new Vector3(0.82f), 1);
+
+        /// <summary>What the boards round the floor say, and the club's name on its chairs.</summary>
+        void BoardText()
+        {
+            string[] says = { home.name, home.shortName, "D STUDIOS", home.name, "BM BASKETBALL", home.shortName };
+            Vector4 white = new Vector4(0.62f, 0.62f, 0.64f, 1);
+            int n = 0;
+            void Run(Vector3 from, Vector3 to, Vector3 inward, float size)
+            {
+                Vector3 d = to - from, right = Vector3.Normalize(d);
+                float length = d.Length(), at = 1.6f;
+                while (at < length)
+                {
+                    string s = Letters.Plain(says[n % says.Length]);
+                    float w = letters.Measure(s) * size;
+                    if (at + w > length) break;
+                    letters.Write(Boards, s, from + right * (at + w / 2) + inward * 0.012f - Vector3.UnitY * size * 0.5f, right, Vector3.UnitY, size, white, 0.5f, w * 1.2f);
+                    at += w + 2.2f;
+                    n++;
+                }
+            }
+            const float y = 0.5f, turn = 3.4f;
+            Run(new Vector3(-BowlX + turn, y, BowlFar), new Vector3(BowlX - turn, y, BowlFar), -Vector3.UnitZ, 0.42f);
+            Run(new Vector3(BowlX, y, BowlFar - turn), new Vector3(BowlX, y, BowlNear + turn), -Vector3.UnitX, 0.42f);
+            Run(new Vector3(-BowlX, y, BowlNear + turn), new Vector3(-BowlX, y, BowlFar - turn), Vector3.UnitX, 0.42f);
+            // The ribbon board over the lower bowl.
+            const float d0 = 0.12f + 24 * 0.84f, high = 0.55f + 24 * 0.40f + 0.8f;
+            Run(new Vector3(-BowlX - d0 + turn + d0, high, BowlFar + d0), new Vector3(BowlX + d0 - turn - d0, high, BowlFar + d0), -Vector3.UnitZ, 0.5f);
+            Run(new Vector3(BowlX + d0, high, BowlFar - turn), new Vector3(BowlX + d0, high, BowlNear + turn), -Vector3.UnitX, 0.5f);
+            Run(new Vector3(-BowlX - d0, high, BowlNear + turn), new Vector3(-BowlX - d0, high, BowlFar - turn), Vector3.UnitX, 0.5f);
+            // The table's own board, read from the court.
+            letters.Write(Boards, home.name, new Vector3(0, 0.28f, -8.975f), -Vector3.UnitX, Vector3.UnitY, 0.30f, white, 0.5f, 5.6f);
         }
 
         void FloorText()
@@ -455,6 +567,34 @@ namespace Bm.Match
             foreach (int s in new[] { -1, 1 })
             {
                 letters.Write(Paint, home.name, new Vector3(s * 15.15f, y, 0), new Vector3(0, 0, s), new Vector3(-s, 0, 0), 0.62f, new Vector4(ink, 0.95f), 0.5f, 9.5f);
+            }
+        }
+
+        /// <summary>
+        /// The dark a body leaves where it stands: a small one tight under each shoe, gone once the shoe is in the air, and a
+        /// wide faint one under the whole of him, from all the lamps he hides at once. Drawn as soft spots on the floor.
+        /// </summary>
+        public static void Shades(Shape into, List<Actor> actors, int footL, int footR)
+        {
+            void Spot(Vector3 at, float x, float z, float yaw, float dark)
+            {
+                Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)) * z, r = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)) * x;
+                at.Y = 0.0035f;
+                into.Sheet(at - r - f, at + r - f, at + r + f, at - r + f, new Vector2(2, 2), new Vector2(4, 2), new Vector2(4, 4), new Vector2(2, 4), new Vector4(0.012f, 0.008f, 0.006f, dark));
+            }
+            foreach (var a in actors)
+            {
+                if (!a.Near) continue;
+                Vector3 l = a.Body.Joint(footL), r = a.Body.Joint(footR), mid = a.Body.Chest;
+                Vector3 face = a.Body.Forward;
+                float yaw = MathF.Atan2(face.X, face.Z), high = Math.Max(0, Math.Min(l.Y, r.Y) - 0.12f);
+                foreach (var foot in new[] { l, r })
+                {
+                    float up = Math.Max(0, foot.Y - 0.10f);
+                    if (up < 0.5f) Spot(foot + face * 0.05f, 0.20f + up * 0.35f, 0.29f + up * 0.35f, yaw, 0.85f / (1 + up * up * 60));
+                }
+                Vector3 under = (l + r) * 0.35f + mid * 0.3f;
+                Spot(under, 0.85f + high * 0.4f, 0.75f + high * 0.4f, yaw, 0.42f / (1 + high * 1.6f));
             }
         }
 

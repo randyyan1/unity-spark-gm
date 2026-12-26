@@ -7,7 +7,8 @@ namespace Bm.Match.View
 {
     /// <summary>
     /// Draws a Show. Skinning, shadows, floor reflections and tone mapping all happen in the match's own shaders,
-    /// so a frame is about sixty draws and no full-screen passes, which is what a laptop's built-in graphics can hold.
+    /// so a frame is about sixty draws and no full-screen passes, which is what a laptop's built-in graphics can hold. Only the
+    /// high setting adds some (Finish.cs).
     /// </summary>
     public sealed class Painter
     {
@@ -31,9 +32,10 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[69];
         readonly Vector4[] matrix = new Vector4[69];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, sign, label, ink, card;
-        readonly Mesh setMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
-        Mesh netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
+        readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
+        readonly int footL, footR;
+        Mesh shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -61,6 +63,7 @@ namespace Bm.Match.View
             ink = Make("Sign", 2955);
             floor = Make("Floor", 2900);
             paint = Make("Sign", 2950);
+            shade = Make("Sign", 2952);
             sign = Make("Sign", 2960);
             glass = Make("Glass", 2980);
             label = Make("Sign", 3000);
@@ -70,8 +73,9 @@ namespace Bm.Match.View
             atlas.SetPixelData(letters.Pixels, 0);
             atlas.Apply(true, true);
             made.Add(atlas);
-            foreach (var m in new[] { paint, sign, label, ink }) m.SetTexture("_Letters", atlas);
+            foreach (var m in new[] { paint, shade, sign, label, ink }) m.SetTexture("_Letters", atlas);
             paint.SetVector(signMode, new Vector4(1, 1, 1, 0));
+            shade.SetVector(signMode, new Vector4(1, 0, 1, 0));
             ink.SetVector(signMode, new Vector4(1, 1, 1, 0));
             sign.SetVector(signMode, new Vector4(1.1f, 0, 1, 0));
             label.SetVector(signMode, new Vector4(1, 0, 1, 0));
@@ -86,6 +90,10 @@ namespace Bm.Match.View
             Shader.SetGlobalVector("_TeamB", Convert.V4(Shape.Rgb(spec.secondary)));
 
             setMesh = Keep(Convert.Fill(null, a.Set));
+            seatMesh = Keep(Convert.Fill(null, a.Places));
+            boardTextMesh = Keep(Convert.Fill(null, a.Boards));
+            footL = data.Skeleton.Find("FootL");
+            footR = data.Skeleton.Find("FootR");
             rigMesh = Keep(Convert.Fill(null, a.Rig));
             glassMesh = Keep(Convert.Fill(null, a.Glass));
             courtMesh = Keep(Convert.Fill(null, a.Court));
@@ -275,6 +283,8 @@ namespace Bm.Match.View
                 if (Quality == 2 && d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
             }
             Draw(setMesh, set);
+            Draw(seatMesh, set);
+            Draw(boardTextMesh, label);
             if (!Overhead) Draw(rigMesh, set);
             Draw(crowdMesh, crowd, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
@@ -287,6 +297,9 @@ namespace Bm.Match.View
             if (!Overhead) Draw(bannerMesh, label);
             Draw(courtMesh, floor);
             Draw(paintMesh, paint);
+            scratch.Clear();
+            Arena.Shades(scratch, show.Actors, footL, footR);
+            Draw(shadeMesh = Convert.Fill(shadeMesh, scratch), shade);
             Draw(glassMesh, glass);
             Solid();
             Signs();
@@ -382,8 +395,11 @@ namespace Bm.Match.View
             c.SetViewProjectionMatrices(view, Matrix4x4.Perspective(9.4f, 0.8f, 0.5f, 6));
             c.SetGlobalVector("_WorldSpaceCameraPos", from);
             c.SetGlobalVector(lights, new Vector4(1, 0, 0, 0));
+            Vector4 rich = Shader.GetGlobalVector("_BmLook");
+            c.SetGlobalVector("_BmLook", Vector4.zero);         // this picture gets no finishing pass
             c.DrawMesh(body, Matrix4x4.identity, person, 0, 0, d.Block);
             if (head != null) c.DrawMesh(head, Matrix4x4.identity, hair, 0, 0, d.Block);
+            c.SetGlobalVector("_BmLook", rich);
             Graphics.ExecuteCommandBuffer(c);
             c.Release();
             photo.GenerateMips();
@@ -462,7 +478,7 @@ namespace Bm.Match.View
         public void Dispose()
         {
             foreach (var o in made) if (o != null) Object.Destroy(o);
-            foreach (var o in new Object[] { netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();
             Object.Destroy(shadowMap);
             shadowDraws.Release();

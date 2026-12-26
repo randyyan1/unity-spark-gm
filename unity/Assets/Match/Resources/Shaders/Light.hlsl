@@ -9,16 +9,18 @@ float4 _BmShadowSize;       // texels, 1 / texels, strength, bias
 float4 _BmKeyDir;           // towards the light
 float4 _BmShow;             // court lights 0 to 1, then a follow spot: x, z, strength
 float4 _BmHouse;            // crowd light, lightning flash, crowd excitement, time
+float4 _BmLook;             // 1 when a finishing pass follows, which then does the tone mapping; unused
 
 float ShadowTap(float2 uv, float depth) { return tex2Dlod(_BmShadowTex, float4(uv, 0, 0)).r < depth ? 0.0 : 1.0; }
 
-float Shadow(float3 world, float3 normal)
+/// soft is how many shadow texels one step of the 3 by 3 patch takes: 1 is crisp, 4 is what a ceiling full of lamps leaves.
+float SoftShadow(float3 world, float3 normal, float soft)
 {
     float3 p = mul(_BmShadowMatrix, float4(world + normal * 0.025, 1)).xyz;
     if (p.x < 0.01 || p.y < 0.01 || p.x > 0.99 || p.y > 0.99) return 1;
-    float d = p.z - _BmShadowSize.w, t = _BmShadowSize.y;
+    float d = p.z - _BmShadowSize.w * soft, t = _BmShadowSize.y * soft;
     // Bilinear over a 3 by 3 patch keeps the edge soft without a comparison sampler.
-    float2 uv = p.xy * _BmShadowSize.x - 0.5, f = frac(uv);
+    float2 uv = p.xy / t - 0.5, f = frac(uv);
     uv = (floor(uv) + 0.5) * t;
     float s = 0;
     s += ShadowTap(uv + float2(-t, -t), d) * (1 - f.x) * (1 - f.y) + ShadowTap(uv + float2(2 * t, -t), d) * f.x * (1 - f.y);
@@ -32,6 +34,9 @@ float Shadow(float3 world, float3 normal)
     float2 edge = abs(p.xy * 2 - 1);
     return lerp(lerp(1, s, _BmShadowSize.z), 1, smoothstep(0.85, 0.98, max(edge.x, edge.y)));
 }
+float Shadow(float3 world, float3 normal) { return SoftShadow(world, normal, 1.6); }
+/// On the floor no lamp is ever fully hidden: dozens of panels hang over it, so a shadow is wide, soft and half filled.
+float FloorShadow(float3 world) { return lerp(0.46, 1, SoftShadow(world, float3(0, 1, 0), 3.5)); }
 
 /// How brightly the court lights reach a point: full over the floor, falling away into the stands.
 float CourtLight(float3 world)
@@ -40,7 +45,14 @@ float CourtLight(float3 world)
     float2 off = world.xz - _BmShow.yz;
     // The spot's edge is soft, and it fades above head height where its beam would be.
     float spot = _BmShow.w * smoothstep(5.2, 1.6, dot(off, off)) * smoothstep(7, 3.5, world.y);
-    return (1 / (1 + dot(out2, out2) * 0.028) + 0.03) * _BmShow.x + spot;
+    return (1 / (1 + dot(out2, out2) * 0.045) + 0.02) * _BmShow.x + spot;
+}
+
+/// The air of a full building: far things lose contrast and take the colour of the light.
+float3 Air(float3 c, float3 world)
+{
+    float far = length(_WorldSpaceCameraPos - world);
+    return lerp(c, float3(0.030, 0.034, 0.046) * (0.25 + 0.75 * _BmShow.x), 1 - exp2(-max(far - 9, 0) * 0.0105));
 }
 
 /// The lit ceiling as a surface would reflect it: rows of panels over the court, darkness round them.
@@ -65,8 +77,8 @@ float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float s
     // Light creeping round the terminator: a little for cloth, more and redder for skin.
     float3 key = lerp(saturate(nl).xxx, saturate((nl + bleed) / (1 + bleed)), wrap) * lerp(0.25 + 0.75 * shade, shade, saturate(nl * 3));
     float up = n.y * 0.5 + 0.5;
-    float3 sky = float3(0.66, 0.70, 0.78) * up * up, bounce = float3(0.42, 0.29, 0.17) * (1 - up) * lerp(0.6, 1, shade) * saturate(1.6 - world.y * 0.35);
-    float3 light = (key * float3(1.42, 1.36, 1.26) + (sky + bounce + 0.09) * ao) * court;
+    float3 sky = float3(0.50, 0.54, 0.62) * up * up, bounce = float3(0.42, 0.29, 0.17) * (1 - up) * lerp(0.6, 1, shade) * saturate(1.6 - world.y * 0.35);
+    float3 light = (key * float3(1.62, 1.54, 1.42) + (sky + bounce + 0.09) * ao) * court;
     float3 h = normalize(l + v);
     float power = exp2(10 * (1 - rough) + 1);
     float fres = pow(1 - saturate(dot(n, v)), 5);
@@ -74,13 +86,14 @@ float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float s
     float3 env = Ceiling(world, reflect(-v, n), rough) * court;
     float3 shine = (gloss * float3(1.2, 1.15, 1.05) * court + env * 0.32 * ao) * spec * (1 + fres * 6 * (1 - rough));
     // Rim from the lights behind the far stands lifts bodies off the background.
-    float rim = pow(1 - saturate(dot(n, v)), 3) * saturate(n.y * 0.6 + 0.5) * 0.20 * court * ao;
+    float rim = pow(1 - saturate(dot(n, v)), 3) * saturate(n.y * 0.6 + 0.5) * 0.26 * court * ao;
     return albedo * light + shine + rim * float3(0.75, 0.85, 1.0);
 }
 
 float3 Film(float3 c)
 {
     c *= 0.92 + _BmHouse.y;
+    if (_BmLook.x > 0.5) return c;
     c = saturate((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14));
     return c;
 }
