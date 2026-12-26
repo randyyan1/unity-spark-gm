@@ -79,7 +79,45 @@
       add(`child:${k}`, w * look.child);
     });
     [look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    roundCrown(model, out);
     return out;
+  }
+
+  // The eye line, the crown and the chin of the rest body, in metres.
+  const EYES = 1.239, CROWN = 1.366, CHIN = 1.11;
+
+  /** Several shapes together can leave a skull tall and narrow at the top, like an egg. No real one is, so it is filled out again. */
+  function roundCrown(model, body) {
+    const { rest } = model;
+    if (!model.skull) {
+      model.skull = [];
+      for (let i = 0; i < rest.length; i += 3) if (rest[i + 1] > EYES && Math.abs(rest[i]) < 0.12) model.skull.push(i);
+      const near = at => model.skull.reduce((best, i) => (Math.abs(rest[i + 1] - at) + Math.abs(rest[i]) < Math.abs(rest[best + 1] - at) + Math.abs(rest[best]) ? i : best));
+      model.crownAt = near(CROWN);
+      let low = 0;
+      for (let i = 0; i < rest.length; i += 3) if (Math.abs(rest[i]) < 0.004 && rest[i + 2] > 0.12 && Math.abs(rest[i + 1] - CHIN) < Math.abs(rest[low + 1] - CHIN)) low = i;
+      model.chinAt = low;
+      model.eyeAt = near(EYES + 0.001);
+    }
+    const eye = body[model.eyeAt + 1];
+    const rise = (body[model.crownAt + 1] - eye) / (CROWN - EYES);
+    const squash = Math.min(1, (1.04 * (eye - body[model.chinAt + 1])) / (EYES - CHIN) / rise);
+    // How wide he is in slices from the eyes up, against the same slices of the rest body.
+    const SLICES = 12;
+    const wide = [new Float32Array(SLICES + 1), new Float32Array(SLICES + 1)];
+    model.skull.forEach(i => {
+      const k = Math.min(SLICES, Math.round(((rest[i + 1] - EYES) / (CROWN - EYES)) * SLICES));
+      [rest, body].forEach((b, n) => { wide[n][k] = Math.max(wide[n][k], Math.abs(b[i])); });
+    });
+    const base = wide[1][3] / (wide[0][3] || 1);
+    const fill = wide[0].map((w, k) => (k < 3 || !wide[1][k] ? 1 : Math.min(1.3, Math.max(1, (w * base) / wide[1][k]))));
+    model.skull.forEach(i => {
+      const t = Math.max(0, Math.min(SLICES - 0.001, ((rest[i + 1] - EYES) / (CROWN - EYES)) * SLICES));
+      const k = Math.floor(t);
+      body[i] *= fill[k] + (fill[k + 1] - fill[k]) * (t - k);
+      const ease = Math.min(1, t / 3);
+      body[i + 1] = eye + (body[i + 1] - eye) * (1 + (squash - 1) * ease);
+    });
   }
 
   function place(part, body) {
@@ -259,5 +297,5 @@
     return loading;
   }
 
-  Object.assign(GM.figure, { load, bodyFor, place, weld, normalsOf, skinNormals, rounded, jointsOf });
+  Object.assign(GM.figure, { load, bodyFor, place, weld, finer, normalsOf, skinNormals, rounded, jointsOf });
 })(window.GM = window.GM || {});
