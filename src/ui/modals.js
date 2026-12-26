@@ -137,41 +137,17 @@
     `);
   }
 
-  function openContractTalks(playerId) {
-    const p = GM.core.findPlayerById(playerId);
-    if (!p) return;
-    const { SQUAD_ROLES } = GM.data;
-    const { field, input, select, button, playerCard, statBand, knownRating } = GM.ui;
-    const ask = GM.sim.contractDemand(p);
-    const rounds = p.talkRounds == null ? 3 : p.talkRounds;
-    // A new deal replaces the current wage, so that money counts as room too.
-    const { userTeamId } = GM.core.getState();
-    const extending = p.teamId === userTeamId && p.league === 'NBA';
-    const room = GM.sim.getWageRoom(userTeamId) + (extending ? p.salary || 0 : 0);
-    const extras = [ask.playerOption ? 'would like a player option' : '', ask.noTrade ? 'wants a no-trade clause' : ''].filter(Boolean).join(' and ');
-    showModal(`
-      ${modalHead(`Contract Talks: ${p.name}`, `${GM.core.personalityLabel(p)}. ${rounds} round${rounds === 1 ? '' : 's'} of talks left.`)}
-      <div class="talks">
-        ${playerCard(p, { rating: knownRating(p), line: `${p.archetype}, age ${Math.floor(p.age)}` })}
-        <div class="stack">
-          ${statBand([
-            [`$${ask.salary}M`, `Asking price, ${GM.core.plural(ask.years, 'year')}`],
-            [`$${GM.sim.marketSalary(p)}M`, 'Market value'],
-            [`$${Math.max(0, room).toFixed(1)}M`, extending ? `Most you can offer. The current $${p.salary}M wage frees up` : 'Your wage room']
-          ])}
-          <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.</p>
-          <div class="fields">
-            ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
-            ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
-            ${field('Signing bonus ($M)', input('contract-bonus', 0, 'type="number" min="0" step="0.5"'))}
-            ${field('Expected playing time', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), ask.squadRole, '', 'id="contract-role"'))}
-            ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], 'none', '', 'id="contract-option"'))}
-            ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], 'no', '', 'id="contract-ntc"'))}
-          </div>
-          <div class="modal-foot">${button('Submit offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary btn-big')}</div>
-        </div>
-      </div>
-    `);
+  /** Closes the pop-up for something that fills the screen. Call what this returns to bring it back as it was. */
+  function parkModal() {
+    const backdrop = document.getElementById('generic-modal-backdrop');
+    if (!current || backdrop.classList.contains('hidden')) return () => {};
+    const [page, steps] = [current, trail.slice()];
+    closeModal();
+    return () => {
+      page.draw();
+      trail.push(...steps);
+      if (steps.length) page.draw();
+    };
   }
 
   Object.assign(GM.ui, {
@@ -183,6 +159,6 @@
     openTeamPage,
     openQuickSimModal,
     openFibaResultsModal,
-    openContractTalks
+    parkModal
   });
 })(window.GM = window.GM || {});

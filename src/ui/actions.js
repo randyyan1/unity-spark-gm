@@ -414,6 +414,8 @@
     startPress: GM.ui.startPress,
     choosePress: GM.ui.choosePress,
     closePressRoom: GM.ui.closePressRoom,
+    skipContractScene: GM.ui.skipContractScene,
+    leaveContractTalks: GM.ui.leaveContractTalks,
     leavePress: GM.ui.leavePress,
     answerPress: GM.ui.answerPress,
     delegatePress: GM.ui.delegatePress,

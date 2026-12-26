@@ -7,6 +7,45 @@
   // reporter's style picks the sharper or softer one. `family` is the older topic the learning
   // network files it under, so a career's learned answer habits carry over.
   const TOPICS = {
+    homecoming: {
+      family: 'star_form',
+      q: {
+        soft: ['{player} grew up in {town}. What does tonight mean in your locker room?', '{player} is going home tonight. Have you talked about it?'],
+        sharp: ['{player} has half of {town} asking for tickets. Is that a distraction?']
+      },
+      a: {
+        confident: '{player} will love it. I expect a big night.',
+        calm: 'Players handle that in their own way. Our job is to keep the day normal.',
+        accountable: 'I will make sure {player} gets time with the family. That part is on us.',
+        demanding: 'It is a work trip. {player} knows that.'
+      }
+    },
+    old_club: {
+      family: 'star_form',
+      q: {
+        soft: ['{player} used to play for {opp}. Does that give you anything extra?'],
+        sharp: ['{opp} had {player} and let {player} go. What did they know that you do not?', 'Does {player} have something to prove to {opp} tonight?']
+      },
+      a: {
+        confident: 'Their loss. I would not swap {player} for anyone over there.',
+        calm: 'It is a good sign when a player still cares about an old club. We will keep it in the plan.',
+        accountable: 'We asked {player} what we should know about them. That helped us prepare.',
+        demanding: 'I want five players on the same page tonight, and no personal games.'
+      }
+    },
+    backstory: {
+      family: 'youth',
+      q: {
+        soft: ['{player} {story}. How much of that do you see every day?', 'Not everybody knows that {player} {story}. What does that bring to a team?'],
+        sharp: ['{player} {story}. It makes a good story, but does it win games?']
+      },
+      a: {
+        confident: 'It is the reason I trust {player} in the last two minutes.',
+        calm: 'Everybody in that room has a road behind them. {player} does not talk about it much.',
+        accountable: 'My job is to understand where players come from. With {player} it explains a lot.',
+        demanding: 'It got {player} here. It does not get anybody minutes.'
+      }
+    },
     loss_detail: {
       family: 'result_loss',
       q: {
@@ -466,6 +505,31 @@
 
   // Questions put to the player who sits beside you. The player answers in their own voice.
   const PLAYER_TOPICS = {
+    p_home: {
+      q: ['{player}, you grew up in {town}. How many tickets did you have to find?', '{player}, what is it like to come back to {town} as a pro?'],
+      a: {
+        confident: ['This is my city. I plan to remind everybody.', 'I dreamed about this gym. Now I get to win in it.'],
+        calm: ['I will see my family after. Before that it is a normal game.', 'It is nice. The rim is the same height, though.'],
+        accountable: ['A lot of people here helped me. I want to play the right way for them.', 'My old coach will be watching my defense. So I had better play some.'],
+        demanding: ['I did not come home to lose. I told the guys that.', 'They did not all believe in me here. I remember who.'],
+        evasive: ['It is one game.', 'I turned my phone off. That is my answer.']
+      }
+    },
+    p_old_club: {
+      q: ['{player}, you used to wear the other shirt. Do you circle this one?', '{player}, what does it mean to face {opp} again?'],
+      a: {
+        confident: ['They know what I can do. I am better now.', 'I like seeing them. I like beating them more.'],
+        calm: ['Good people over there. I am happy where I am.', 'It was a different time. No hard feelings.'],
+        accountable: ['I learned a lot there. I owe them some of this.', 'I was young there. I did not always make it easy for them.'],
+        demanding: ['They let me go. I have not forgotten that.', 'I want this one. Badly.'],
+        evasive: ['Next question.', 'That was years ago.']
+      }
+    },
+    // The answer is the player's own story, whatever the tone (GM.story.quote).
+    p_story: {
+      q: ['{player}, a lot of people do not know your story. What should they know?', '{player}, who were you before all this?'],
+      a: { confident: [''], calm: [''], accountable: [''], demanding: [''], evasive: [''] }
+    },
     p_big_night: {
       q: ['{player}, {line} tonight. What was working?', '{player}, how did it feel out there tonight?'],
       a: {

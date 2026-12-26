@@ -396,7 +396,6 @@
     const facts = [
       ['Media ranking', `${p.draft.rank} ${trend(p)}`],
       ['Our view', verdictTag(p, seen)],
-      ['Came through', p.newgen?.route || 'Unknown'],
       ...(state.draft.stage === 'season' ? [] : [['Wingspan', GM.core.formatHeight(m.wingspanCm)], ['Vertical', `${m.vertical} in`], ['Three-quarter sprint', `${m.sprint} s`], ['Shooting drill', `${m.shooting}%`]]),
       ...(seen.known >= 0.4 ? [['Best at', best.join(', ')], ['Weakest at', worst.join(', ')]] : []),
       ...(known.length ? [['Character', known.map(k => `${k.trait}: ${k.word.toLowerCase()}`).join(', ')]] : [])
