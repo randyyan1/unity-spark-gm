@@ -28,7 +28,7 @@
       <div class="trade">
         <section class="card" style="${GM.ui.clubVars(ut.id)}">
           <header class="trade-club">${crest(ut.id)}<h3>${ut.name} Outgoing</h3></header>
-          <div class="picks">${roster(ut, 'NBA', outIds, 'out')}</div>
+          <div class="picks" data-keep>${roster(ut, 'NBA', outIds, 'out')}</div>
           ${GM.ui.pickButtons(state, ut.id, 'out')}
         </section>
         <div class="trade-table">
@@ -39,7 +39,7 @@
         <section class="card" style="${GM.ui.clubVars(partner.id)}">
           <header class="trade-club">${crest(partner.id)}<h3>${partner.name} Incoming</h3></header>
           <div class="trade-partner">${select(state.teams.filter(t => t.id !== ut.id).map(t => [t.id, `Trade with ${t.name}`]), partner.id, 'GM.actions.setTradePartner(this.value)', 'aria-label="Trade partner"')}</div>
-          <div class="picks">${roster(partner, 'NBA', inIds, 'in')}</div>
+          <div class="picks" data-keep>${roster(partner, 'NBA', inIds, 'in')}</div>
           ${GM.ui.pickButtons(state, partner.id, 'in')}
         </section>
       </div>
@@ -92,23 +92,28 @@
     `;
   }
 
+  /** The inside of the trade window (src/ui/tradeDesk.js). */
+  function viewTradeDesk(state) {
+    const ut = GM.core.getUserTeam();
+    const picked = GM.core.getTeam(state.trade.partnerId);
+    return tradePane(state, ut, picked && picked.id !== ut.id ? picked : state.teams.find(t => t.id !== ut.id));
+  }
+
   function viewFrontOffice() {
-    const { getState, getUserTeam, getTeam } = GM.core;
+    const { getState, getUserTeam } = GM.core;
     const state = getState();
     const ut = getUserTeam();
-    const rawPartner = getTeam(state.trade.partnerId);
-    const partner = (rawPartner && rawPartner.id !== ut.id) ? rawPartner : state.teams.find(t => t.id !== ut.id);
     const bodies = {
-      trade: () => tradePane(state, ut, partner),
       finance: () => financePane(ut),
       contracts: () => contractPane(state, ut),
       pitch: () => GM.tabs.pitchPlayers(state),
       moves: () => GM.tabs.leagueMoves(state)
     };
-    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'trade';
+    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'finance';
     return GM.ui.page('Front Office, Trades & Contracts', GM.tabs.tradeWindowNote(state),
-      GM.ui.tabs('foTab', tab, [['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
+      GM.ui.button('Open trades', 'GM.actions.openTradeDesk()', 'primary') + GM.ui.tabs('foTab', tab, [['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
   }
 
+  GM.views.tradeDesk = viewTradeDesk;
   GM.views.frontoffice = viewFrontOffice;
 })(window.GM = window.GM || {});

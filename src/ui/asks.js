@@ -19,14 +19,11 @@
   const chosen = id => field(id)?.selectedOptions?.[0]?.text || '';
   const low = text => (text ? text[0].toLowerCase() + text.slice(1) : '');
   const list = ids => GM.core.listOf(GM.sim.assetNames(S(), ids));
-  const against = m => (m.homeId === S().userTeamId ? `At home to the ${team(m.awayId).name}` : `Away at the ${team(m.homeId).name}`);
 
   /** The trade as two lines. Used by every button that moves players or picks. */
   const swap = (out, inn) => [['You send', list(out)], ['You get', list(inn)]];
 
   // ---- the calendar ---------------------------------------------------------
-
-  const UNTIL = { week: 'for a week', month: 'for a month', deadline: 'until the trade deadline', playoffs: 'until the playoffs', offseason: 'until the offseason' };
 
   /** A warning while the squad is too small to play. */
   function gapRow() {
@@ -36,35 +33,11 @@
 
   function askDay() {
     const state = S();
-    if (state.job?.status === 'fired') return null;
-    if (state.phaseIndex === 6) {
-      // The draft steps and the list of expiring contracts ask for themselves.
-      if (state.draft.stage !== 'done' || GM.sim.expiringPlayers(state).length) return null;
-      return { title: `Start the ${GM.core.seasonName(state.season + 1)} season?`, note: 'The summer ends here. Everyone gets a year older and a new schedule comes out.', rows: gapRow(), yes: 'Start the season' };
-    }
-    const match = GM.sim.nextUserMatch(state);
-    const unread = (state.inbox || []).filter(m => m.unread).length;
-    return {
-      title: `Continue to day ${(state.dayOfYear || 1) + 1}?`,
-      note: match ? 'Your assistant coaches the game. Use Coach Match if you want to run it yourself.' : 'You have no game. The rest of the league plays on.',
-      rows: [...(match ? [['Your game', against(match)], ...gapRow()] : []), ...(unread ? [['Inbox', plural(unread, 'unread message')]] : [])],
-      yes: 'Continue',
-      no: 'Not yet'
-    };
-  }
-
-  function askUntil(target, holiday) {
-    const run = GM.sim.startAdvance(target, holiday);
-    if (run.done) return null;
-    return {
-      title: `${holiday ? 'Go on holiday' : 'Continue'} ${UNTIL[target] || ''}?`,
-      note: holiday
-        ? 'Your staff decide everything while you are away: lineups, training, player talks and renewals. You can stop at any day.'
-        : 'Your assistant coaches every game. It stops when a player wants to talk or a trade offer arrives, and you can stop at any day.',
-      rows: gapRow(),
-      yes: holiday ? 'Go on holiday' : 'Continue',
-      no: 'Not yet'
-    };
+    // During the season the Today window is the choice, and a day without a game has nothing to choose.
+    if (state.job?.status === 'fired' || state.phaseIndex !== 6) return null;
+    // The draft steps and the list of expiring contracts ask for themselves.
+    if (state.draft.stage !== 'done' || GM.sim.expiringPlayers(state).length) return null;
+    return { title: `Start the ${GM.core.seasonName(state.season + 1)} season?`, note: 'The summer ends here. Everyone gets a year older and a new schedule comes out.', rows: gapRow(), yes: 'Start the season' };
   }
 
   function askDraftStep() {
@@ -218,7 +191,6 @@
 
   const ASKS = {
     advanceDay: askDay,
-    advanceUntil: askUntil,
     stepDraft: askDraftStep,
     runDraft: mode => DRAFT_RUN[mode] || null,
     simulateFIBA: id => {
@@ -295,7 +267,6 @@
       const p = GM.sim.TEAM_PROMISES[id];
       return p && { title: `Promise to ${low(p.label)}?`, note: `Keeping it adds ${p.lift} to your job security. Breaking it costs ${p.lift + 1}.`, yes: 'Promise it' };
     },
-    applyOpponentPlan: () => ({ title: 'Use this plan for the next game?', note: 'It replaces the match plan you have now.', yes: 'Use the plan' }),
     spendManagerPoint: key => ({ title: `Spend a point on ${GM.data.MANAGER_ATTRS[key].label.toLowerCase()}?`, note: `You have ${plural(S().manager.points, 'point')}. Spent points cannot be moved.`, yes: 'Spend the point' }),
     startManagerCourse: () => ({ title: 'Ask the club for an executive course?', note: 'It takes 40 days, costs the club $1M and earns you 2 points.', yes: 'Ask for it' }),
     finishJobInterview: teamId => ({ title: 'Finish the interview?', note: `If the ${team(teamId).name} say yes, you take the job straight away.`, yes: 'Finish', no: 'Go back', big: true }),
@@ -320,25 +291,22 @@
   // Anything that moves time on also settles the changes still waiting for a yes.
   const MOVES_TIME = new Set(['advanceDay', 'advanceUntil', 'stepDraft', 'runDraft', 'startNextSeason', 'openMatch', 'finishCoachedMatch', 'takeStaffPick', 'draftProspect']);
 
-  function settle(question, label) {
+  function settle(question) {
     const n = GM.ui.waitingChanges().length;
-    if (!n) return question;
-    const line = `Your ${plural(n, 'unconfirmed change')} will be confirmed too.`;
-    if (question) return { ...question, note: `${question.note || ''} ${line}`.trim() };
-    return label === 'openMatch' ? { title: 'Use your changes in this match?', note: line, yes: 'Confirm and go to the match' } : null;
+    return question && n ? { ...question, note: `${question.note || ''} Your ${plural(n, 'unconfirmed change')} will be confirmed too.`.trim() } : question;
   }
 
   [...new Set([...Object.keys(ASKS), ...MOVES_TIME])].forEach(action => {
     const run = GM.actions[action];
     const asking = function (...args) {
       const go = () => {
-        // A day with no question of its own hands over to a draft step or a pop-up that asks instead.
-        if (MOVES_TIME.has(action) && (question || action !== 'advanceDay')) GM.ui.keepChanges(true);
+        // In the summer, a day with no question of its own hands over to a draft step or a pop-up that asks instead.
+        if (MOVES_TIME.has(action) && (question || action !== 'advanceDay' || S().phaseIndex !== 6)) GM.ui.keepChanges(true);
         return run.apply(this, args);
       };
       let question = ASKS[action] ? ASKS[action](...args) : null;
       if (question && (!question.title || (GM.ui.confirmLevel() === 'big' && !question.big))) question = null;
-      if (MOVES_TIME.has(action)) question = settle(question, action);
+      if (MOVES_TIME.has(action)) question = settle(question);
       if (!question) return go();
       // The list or slider that was changed, so a no can put it back.
       const control = window.event?.target || document.activeElement;

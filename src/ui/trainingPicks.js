@@ -67,7 +67,7 @@
     GM.ui.showModal(`
       ${modalHead(p.name, 'Weight program')}
       ${card('Recommended', `<div class="picks said">${said(WEIGHT_PROGRAMS[advice.program].label, advice.why, 'Fitness coach', call(advice.program), advice.program === now)}</div>`)}
-      ${card('All programs', `<div class="picks">${Object.entries(WEIGHT_PROGRAMS).map(([key, x]) => said(x.label, x.keep ? 'Lower injury risk' : Object.keys(x.lifts).map(k => GM.data.ATTRIBUTES[k].label).join(', '), '', call(key), key === now)).join('')}</div>`)}`);
+      ${card('All programs', `<div class="picks said">${Object.entries(WEIGHT_PROGRAMS).map(([key, x]) => said(x.label, x.keep ? 'Lower injury risk' : Object.keys(x.lifts).map(k => GM.data.ATTRIBUTES[k].label).join(', '), '', call(key), key === now)).join('')}</div>`)}`);
   }
 
   // ---- the plan ---------------------------------------------------------------------------
