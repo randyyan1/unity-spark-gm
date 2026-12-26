@@ -573,7 +573,6 @@ namespace Bm.Match
         {
             const float y = 0.004f;
             Vector3 ink = Shape.Light(a) > 0.3f ? new Vector3(0.02f) : new Vector3(0.9f);
-            letters.Write(Paint, home.shortName, new Vector3(0, y, -0.42f), Vector3.UnitX, Vector3.UnitZ, 0.95f, new Vector4(ink, 1), 0.5f, 2.6f);
             // Read from the near side on both ends of the apron, and along each baseline.
             foreach (int s in new[] { -1, 1 })
             {

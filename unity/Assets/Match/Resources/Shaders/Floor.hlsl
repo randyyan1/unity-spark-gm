@@ -1,5 +1,5 @@
 #include "Light.hlsl"
-sampler2D _CourtTex, _WoodTex, _Letters;
+sampler2D _CourtTex, _WoodTex, _Letters, _LogoTex;
 float4 _TeamA, _TeamB;
 struct FloorIn { float3 pos : POSITION; float2 uv : TEXCOORD0; };
 struct FloorOut { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float2 uv : TEXCOORD1; };
@@ -38,6 +38,13 @@ float4 FloorFrag(FloorOut i) : SV_Target
     // The tile is laid again, turned and stretched, very faintly, so that it is never seen to repeat.
     float broad = tex2Dbias(_WoodTex, float4(i.world.zx / 41 + 0.37, 0, 3)).g;
     float3 maple = lerp(float3(0.62, 0.375, 0.185), float3(0.66, 0.345, 0.140), saturate(wood.b * 1.6 - 0.3)) * (wood.r * wood.r * 1.38) * lerp(0.80, 1.16, broad);
+    // The club's logo fills the centre circle. It has a picture of its own, because the court's is too coarse for its letters.
+    // Red is the mark and the letters, green the club's second colour.
+    float2 spot = i.world.xz / 3.6;
+    float4 logo = tex2D(_LogoTex, spot + 0.5);
+    float inLogo = saturate((0.5 - length(spot)) / max(fwidth(spot.x) + fwidth(spot.y), 0.002));
+    float3 ink = dot(_TeamA.rgb, float3(0.3, 0.6, 0.1)) > 0.5 ? 0.03 : 0.88;
+    paint = lerp(paint, float4(lerp(lerp(_TeamA.rgb, _TeamB.rgb, logo.g), ink, logo.r), 0.95), inLogo);
     // Paint sits on the grain and keeps a hint of it.
     paint.rgb = lerp(dot(paint.rgb, float3(0.3, 0.6, 0.1)).xxx, paint.rgb, 0.86) * 0.9;
     float3 c = lerp(maple, paint.rgb * lerp(1, wood.r * 1.2, 0.45), paint.a);
@@ -92,8 +99,6 @@ float4 CourtFrag(BlitOut i) : SV_Target
     float side = abs(abs(y) - 2.438 - 0.09) - 0.09;
     mark = max(mark, Fill(side, aa) * max(max(Stroke(x - 2.13, 0.3, aa), Stroke(x - 3.35, w, aa)), max(Stroke(x - 4.27, w, aa), Stroke(x - 5.18, w, aa))));
     mark = max(mark, Stroke(length(p) - 1.829, w, aa));
-    Over(c, _PaintLogo.rgb, Fill(length(p) - 1.80, aa) * 0.92);
-    Over(c, _PaintLine.rgb, Stroke(length(p) - 1.55, 0.03, aa));
     Over(c, _PaintLine.rgb, mark * 0.96);
     return c;
 }

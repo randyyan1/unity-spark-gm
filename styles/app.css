@@ -338,8 +338,9 @@ input[type='checkbox'] { accent-color: var(--act); }
 .face.lg { width: 64px; height: 64px; border-radius: var(--r-sm); }
 .portrait { display: block; width: 100%; }
 
-.crest { display: inline-grid; place-items: center; min-width: 44px; height: 24px; padding: 0 6px; border-left: 3px solid var(--club); background: var(--raised); color: var(--soft); }
+.crest { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 62px; height: 24px; padding: 0 6px; border-left: 3px solid var(--club); background: var(--raised); color: var(--soft); }
 .crest b { font: 600 13.5px/1 var(--copy); }
+.crest .mark { width: 17px; height: 17px; flex: none; opacity: 0.9; }
 
 .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .person > div { min-width: 0; }
@@ -652,7 +653,9 @@ button.person small { font-weight: 400; }
 .game:hover { background: var(--on); }
 .fixture { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 0; color: var(--dim); font-weight: 600; }
 .crest.lg { min-width: 104px; height: 62px; border-radius: var(--r-sm); }
+.crest.lg { gap: 10px; padding: 0 14px; }
 .crest.lg b { font-size: 40px; }
+.crest.lg .mark { width: 42px; height: 42px; }
 @media (max-width: 760px) { .season-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
 
 /* ---- competitions and promises -------------------------------------------- */

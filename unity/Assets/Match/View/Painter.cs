@@ -90,6 +90,7 @@ namespace Bm.Match.View
             crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
+            floor.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
             var a = show.Arena;
             var spec = show.Sim.Sides[0].Spec;
@@ -130,6 +131,13 @@ namespace Bm.Match.View
         {
             if (!pictures.TryGetValue(name, out var t)) pictures[name] = t = Resources.Load<Texture2D>("Textures/" + name);
             return t;
+        }
+
+        /// <summary>A club's logo as amounts of ink and second colour; scripts/build-logos.js draws them. Practice sides are called BOS-1 and BOS-2.</summary>
+        Texture2D Logo(string club)
+        {
+            var t = Picture("logo_" + (club ?? "").Split('-')[0]);
+            return t != null ? t : Picture("logo_none");
         }
 
         RenderTexture PaintCourt()
