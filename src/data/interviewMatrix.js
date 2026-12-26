@@ -328,6 +328,7 @@
   // How the person holding the microphone opens and closes.
   const TV_LINES = {
     tvPre: {
+      openStar: ['We are courtside in {city}, and {star} has a minute for us.', '{star} just came out of the layup line. Thanks for stopping.'],
       open: ['We are courtside in {city} with {coach}, just before the tip.', '{coach} is with me down on the floor. Coach, thanks for the time.'],
       close: ['Good luck tonight, coach. Back to the booth.', 'Thanks, coach. We are moments away.']
     },

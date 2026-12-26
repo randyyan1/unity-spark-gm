@@ -275,7 +275,8 @@
       label: GM.data.PRESS.ANSWER_LABELS[id],
       text: id === 'evasive' ? GM.data.PRESS.NO_COMMENT : fill(source.a[id], spec.vars)
     }));
-    const sharp = (GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 }).bite >= 1;
+    // Somebody who likes you asks nicely, and somebody who does not never does.
+    const sharp = journalist.relation < 40 || (journalist.relation < 62 && (GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 }).bite >= 1);
     const pools = typeof source.q === 'string' ? [['', [source.q, ...(source.also || [])]]] : sharp ? [['s', source.q.sharp], ['f', source.q.soft]] : [['f', source.q.soft], ['s', source.q.sharp]];
     return { topic: spec.topic, row: spec.row || null, playerId: spec.playerId || null, vars: spec.vars, journalistId: journalist.id, text: phrase(spec.topic, pools, spec.vars, press), answers, ...extra };
   }
@@ -338,6 +339,31 @@
       case 'demanding': return bad ? { fan: 2, media: 1, board: 1, squad: -1 } : { fan: 0, media: 1, board: 1, squad: 0 };
       default: return { fan: -1, media: -3, board: 0, squad: 0 };
     }
+  }
+
+  /** What the reporter who asked makes of you after this answer. Each kind likes to hear something else. */
+  function impress(state, journalist, question, answer, moodNow, stale) {
+    const { TASTE } = GM.data.PRESS;
+    let by = TASTE[journalist.style][answer];
+    // Big words while you are losing please nobody but the tabloids.
+    if (answer === 'confident' && moodNow < 0 && journalist.style !== 'tabloid') by -= 2;
+    if (stale > 0.2 && by > 0) by -= 1;
+    const whys = answer === 'evasive' ? 'You dodged their question' : by > 0 ? { confident: 'You gave them a headline', calm: 'You gave them a straight answer', accountable: 'You took responsibility', demanding: 'You spoke your mind' }[answer]
+      : { confident: 'You talked big', calm: 'You gave them nothing to print', accountable: 'You gave them nothing to print', demanding: 'You blamed your players' }[answer];
+    GM.bonds.move('reporter', journalist, by * 1.4, by ? whys : '');
+    // The others in the room hear a dodge too.
+    if (answer === 'evasive') ensurePress(state).journalists.filter(j => j !== journalist).forEach(j => GM.bonds.move('reporter', j, -1));
+    return { id: journalist.id, name: journalist.name, by };
+  }
+
+  /** Your own people hear what you say as well: the squad, the staff and the owner. */
+  function ripple(state, question, answer, effect) {
+    if (effect.squad) GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => p.id !== question.playerId).forEach(p => GM.bonds.move('player', p, Math.sign(effect.squad) * 0.35));
+    const family = familyOf(question.topic);
+    if (answer === 'accountable' && ['result_loss', 'streak_loss'].includes(family)) GM.bonds.allStaff(1.5, 'You took the blame for a defeat');
+    const upstairs = { money: { demanding: -1, accountable: 3, calm: 2 }, board: { calm: 4, accountable: 3, demanding: -6 } }[family];
+    if (upstairs && upstairs[answer]) GM.bonds.boss(upstairs[answer], upstairs[answer] > 0 ? 'You spoke well of the club' : 'You complained about the club in public');
+    else if (effect.board) GM.bonds.boss(Math.sign(effect.board), '');
   }
 
   // Dodging a question makes the next reporter keener on it. A calm answer closes the subject.
@@ -425,6 +451,7 @@
     const swing = { confident: 4, calm: 1, accountable: 3, demanding: pro >= 14 ? 2 : temper <= 7 ? -6 : -3 }[answer] * (seated ? 1.5 : 1);
     player.morale = clamp((player.morale || 75) + Math.round(swing), 1, 100);
     // What you say about a player in public changes how much they trust you, and so how they talk.
+    GM.bonds.move('player', player, swing * 0.8, swing > 0 ? 'You backed them in public' : 'You called them out in public');
     const trust = GM.playerVoice.treatment(state, player, answer, { seated });
     return { id: player.id, name: player.name, swing: Math.round(swing), trust, seated };
   }
@@ -555,14 +582,15 @@
       raw[key] = v > 0 ? v * (1 - stale) * (1 + warmth) : v * style.bite * (1 - warmth);
     });
     const effect = apply(state, raw, weightOf(conf) * (delegated ? 0.5 : 1));
-    journalist.relation = clamp(journalist.relation + (answerId === 'evasive' ? -5 : raw.media > 0 ? 2 : -1), 0, 100);
+    const reporter = delegated ? null : impress(state, journalist, question, answerId, moodNow, stale);
     const reaction = playerReaction(state, question, answerId, conf.seatId);
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
 
     note(state, { topic: question.topic, answer: answerId, text: chosen.text, delegated, playerId: question.playerId || null, ...(question.followUp ? { followUp: true } : {}) });
     warm(press, question.row, answerId);
-    const entry = { question: question.text, answer: chosen.text, reaction, effect, stale: stale > 0.2, tone: answerId };
+    const entry = { question: question.text, answer: chosen.text, reaction, effect, stale: stale > 0.2, tone: answerId, reporter };
     conf.log.push(entry);
+    if (!delegated) ripple(state, question, answerId, effect);
 
     if (!delegated) {
       remember(state, conf, question, answerId, chosen.text);
@@ -612,6 +640,9 @@
       const good = Math.random() < clamp((rating - 60) / 35, 0.2, 0.95);
       answerQuestion(conf, good ? (mood(state) < 0 ? 'accountable' : 'calm') : (Math.random() < 0.5 ? 'demanding' : 'evasive'), { delegated: true, save });
     }
+    const speaker = GM.staff.voice(GM.core.getUserTeam(), 'assistantOffense');
+    if (speaker.id) GM.bonds.move('staff', speaker, 2, 'You let them speak for the club');
+    GM.interviews.ensurePress(state).journalists.forEach(j => GM.bonds.move('reporter', j, -1, 'You sent an assistant'));
     return conf;
   }
 
@@ -632,7 +663,7 @@
     closeSlot(state, inv.slot, inv.key || null);
     if (cost) {
       state.mediaRep = clamp(state.mediaRep - cost, 1, 99);
-      press.journalists.forEach(j => { j.relation = clamp(j.relation - cost, 0, 100); });
+      press.journalists.forEach(j => GM.bonds.move('reporter', j, -cost * 1.5, 'You turned them away'));
     }
     GM.core.saveState();
     return true;
@@ -655,6 +686,15 @@
     press.aired[slot] = talked ? 1 : -1;
   }
 
+  /** The question for a player before the tip, or null on a night they leave the players alone. */
+  function pregameGuest(state, ctx) {
+    if ((hash(`${ctx.next && ctx.next.key}:guest`) % 100) >= 50) return null;
+    // Whoever sat beside you this afternoon has already talked.
+    const talked = ctx.press.history.filter(h => h.player && h.season === state.season && h.day === state.dayOfYear).map(h => h.player);
+    const seat = seatOptions(state, 'prematch').find(o => !talked.includes(o.id));
+    return seat ? playerQuestion(state, seat, { id: null }, ctx, []) : null;
+  }
+
   /** A television interview from the game being played. `match` is the match object. */
   function startTv(slot, match) {
     const state = GM.core.getState();
@@ -663,7 +703,9 @@
     const pre = slot === 'tvPre';
     const ctx = GM.interviews.gather(state, slot, { match: pre ? null : match });
     const facts = pre ? null : GM.interviews.matchFacts(state, match);
-    const questions = choose(ctx, SLOTS[slot].questions).map(spec => ({
+    // On some nights one of your players comes over before the tip, and you get one question less.
+    const guest = pre ? pregameGuest(state, ctx) : null;
+    const questions = choose(ctx, SLOTS[slot].questions - (guest ? 1 : 0)).map(spec => ({
       topic: spec.topic,
       row: spec.row,
       playerId: spec.playerId || null,
@@ -673,8 +715,9 @@
     }));
     // After a win the player of the game goes first, if it is one of yours.
     const star = slot === 'tvPost' && facts.won && facts.star && GM.core.findPlayerById(facts.star);
-    const own = star && star.teamId === state.userTeamId ? star : null;
-    if (own) {
+    const own = star && star.teamId === state.userTeamId ? star : guest && GM.core.findPlayerById(guest.playerId);
+    if (guest) questions.unshift(guest);
+    else if (own) {
       const b = match.box[own.id];
       const vars = { player: own.name.split(' ')[0], line: lineWords({ pts: b.pts, reb: b.oreb + b.dreb, ast: b.ast }) };
       questions.unshift({ topic: 'p_big_night', row: null, player: true, playerId: own.id, vars, text: phrase('tv_star', [['q', TV_STAR.q]], vars, press), answers: [] });
@@ -715,7 +758,7 @@
     const question = conf.questions[conf.index];
     if (conf.done || !question) return null;
     let entry;
-    if (question.player) entry = speak(state, conf, question, matrix().TV_STAR.a, rand);
+    if (question.player) entry = speak(state, conf, question, conf.slot === 'tvPre' ? agenda().PLAYER_TOPICS[question.topic].a : matrix().TV_STAR.a, rand);
     else {
       const chosen = question.answers.find(a => a.id === answerId);
       if (!chosen) return null;
@@ -729,6 +772,7 @@
       Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
       const p = question.playerId && GM.core.findPlayerById(question.playerId);
       const trust = p && p.teamId === state.userTeamId ? GM.playerVoice.treatment(state, p, answerId) : 0;
+      if (trust) GM.bonds.move('player', p, trust * 0.8, trust > 0 ? 'You backed them on television' : 'You called them out on television');
       note(state, { topic: question.topic, answer: answerId, text: chosen.text, playerId: question.playerId });
       remember(state, conf, question, answerId, chosen.text);
       warm(press, question.row, answerId);

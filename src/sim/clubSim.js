@@ -132,6 +132,7 @@
         team.finances.cash = Number((cash - share).toFixed(2));
         if (team.id !== state.userTeamId) return;
         team.ownerPatience = GM.core.clamp(team.ownerPatience + 3, 2, 99);
+        GM.bonds.boss(6, 'You made the club money');
         GM.core.pushInbox({
           category: 'finance',
           title: 'The owner took a share of the profit',
@@ -143,6 +144,7 @@
       team.finances.cash = 12;
       if (team.id !== state.userTeamId) return;
       team.ownerPatience = GM.core.clamp(team.ownerPatience - 8, 2, 99);
+      GM.bonds.boss(-8, 'They had to cover your losses');
       team.finances.wageBudget = Math.max(GM.data.CBA.SOFT_CAP, team.finances.wageBudget - 6);
       GM.core.pushInbox({
         category: 'finance',
@@ -225,12 +227,13 @@
       ultimatum: (state.manager.reputation - 60) * 0.012
     };
     const skill = (state.manager.attrs.boardroom - 10) * 0.02;
-    const chance = clamp(0.35 + (team.ownerPatience - 50) * 0.008 + (arguments_[argument] || 0) + skill - req.difficulty, 0.05, 0.95);
+    const chance = clamp(0.35 + (team.ownerPatience - 50) * 0.008 + (arguments_[argument] || 0) + skill + GM.bonds.favour(team) - req.difficulty, 0.05, 0.95);
     const granted = Math.random() < chance;
     GM.core.logDecision('board', requestId, { argument, granted });
 
     if (!granted) {
       const hit = argument === 'ultimatum' ? 10 : 2;
+      if (argument === 'ultimatum') GM.bonds.boss(-14, 'You gave them an ultimatum');
       team.ownerPatience = clamp(team.ownerPatience - hit, 2, 99);
       GM.core.saveState();
       return { ok: false, message: argument === 'ultimatum' ? 'The board did not like being threatened.' : 'The board said no this time.' };
@@ -295,6 +298,7 @@
       const weight = { Required: 3, Preferred: 2, Desired: 1 };
       const net = state.vision.culture.reduce((s, item) => s + (cultureMet(state, item.id) ? 1 : -1) * weight[item.weight], 0);
       team.ownerPatience = clamp(team.ownerPatience + Math.sign(net) * Math.min(3, Math.abs(net)), 2, 99);
+      GM.bonds.boss(Math.sign(net) * 3, net > 0 ? 'You run the club their way' : 'You do not run the club their way');
       GM.core.pushInbox({
         category: 'board',
         title: 'Monthly board review',
@@ -311,6 +315,7 @@
       const champion = state.playoffs?.champion === team.id;
       const gap = team.w - step.wins;
       team.ownerPatience = GM.core.clamp(team.ownerPatience + (champion ? 25 : GM.core.clamp(gap, -14, 12)), 2, 99);
+      GM.bonds.boss(champion ? 25 : GM.core.clamp(gap, -10, 10), champion ? 'You won them a title' : gap >= 0 ? 'You won as many as they asked' : 'You won fewer than they asked');
     }
     Object.entries(team.sponsors).forEach(([slot, deal]) => {
       if (deal.bonus && team.w >= deal.bonusWins) {

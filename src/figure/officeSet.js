@@ -8,7 +8,6 @@
    * It borrows the people, the clock and the hands of the interviews (interviewSet.js) and the room of officeRoom.js.
    */
 
-  const HIPS = 0.565; // how high the hips are when somebody sits
   const SEATS = { gm: [0, -0.74, 0], player: [-0.44, 1.04, Math.PI - 0.16], agent: [0.46, 1.04, Math.PI + 0.2] };
   const BLUR = 0.0085; // how soft the room behind them is, as a share of the picture's height
 
@@ -27,21 +26,12 @@
   class OfficeSet extends GM.figure.InterviewSet {
     /** people: [{ p, id: 'gm' | 'player' | 'agent', name, kit }]. */
     constructor(canvas, people, club) {
-      super(canvas, 'office', people, [club.primary, club.secondary]);
+      super(canvas, people, [club.primary, club.secondary]);
       Object.assign(this, { club, view: 'side', aside: 0, signing: 0, lean: {}, far: document.createElement('canvas'), farKey: '' });
     }
 
-    async person(who) {
-      const F = GM.figure;
-      const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
-      const figure = F.create(await F.load(), look, who.kit || F.kitFor(who.p, look), { full: true });
-      const place = new (T3().Group)();
-      place.add(figure.root);
-      const holds = { L: F.shapeHand(figure, 'L', 'rest'), R: F.shapeHand(figure, 'R', 'rest') };
-      await F.ready({ root: place });
-      if (!this.gone) return { ...who, figure, place, holds };
-      figure.dispose();
-      return null;
+    person(who) {
+      return super.person(who, { L: 'rest', R: 'rest' }, true);
     }
 
     async sit(people) {
@@ -78,39 +68,9 @@
       return true;
     }
 
-    /** Sits somebody down on a chair, feet on the floor, leaning towards the desk by `lean`. */
-    settle(c, seconds, lean) {
-      const T = T3();
-      const { point, turnWorld, worldP, worldQ } = GM.figure.posing;
-      const { figure, place } = c;
-      const { bones } = figure;
-      GM.figure.stand(figure, seconds, 0.2);
-      const face = new T.Quaternion().setFromEuler(place.rotation);
-      const from = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(face);
-      place.position.y += HIPS - worldP(bones.Hips).y;
-      place.updateMatrixWorld(true);
-      const flat = ['L', 'R'].map(s => worldQ(bones[`Foot${s}`]));
-      ['L', 'R'].forEach((s, i) => {
-        const side = i ? -1 : 1;
-        const [thigh, shin, foot] = [`Thigh${s}`, `Shin${s}`, `Foot${s}`].map(n => bones[n]);
-        const hip = worldP(thigh);
-        const long = worldP(shin).distanceTo(hip);
-        const low = worldP(foot).distanceTo(worldP(shin));
-        const rise = Math.max(-0.35, Math.min(0.5, (0.085 + low * 0.97 - hip.y) / long));
-        const out = side * 0.2;
-        const ahead = Math.sqrt(Math.max(0.1, 1 - rise * rise - out * out));
-        point(thigh, shin, hip.clone().add(from(out, rise, ahead).multiplyScalar(long)));
-        point(shin, foot, worldP(shin).add(from(side * 0.04, -1, c.id === 'agent' ? 0.12 : -0.1).multiplyScalar(low)));
-        foot.quaternion.copy(worldQ(shin).invert().multiply(flat[i]));
-      });
-      turnWorld(bones.Spine, new T.Quaternion().setFromAxisAngle(from(1, 0, 0), lean));
-      turnWorld(bones.Neck, new T.Quaternion().setFromAxisAngle(from(1, 0, 0), -lean * 0.8));
-      return from;
-    }
-
     pose(seconds) {
       const T = T3();
-      const { reach, point, yaw, turnWorld, worldP } = GM.figure.posing;
+      const { reach, point, yaw, turnWorld, worldP, settle } = GM.figure.posing;
       const moving = !this.still;
       const t = moving ? seconds : 0;
       this.root.updateMatrixWorld(true);
@@ -120,7 +80,7 @@
         const signs = this.signing && c.id === 'player';
         const want = signs ? 0.42 : talks ? 0.13 : c.id === 'player' ? -0.03 : 0.05;
         this.lean[c.id] = this.lean[c.id] == null || !moving ? want : mix(this.lean[c.id], want, 0.07);
-        const from = this.settle(c, moving ? seconds + i * 7.3 : null, this.lean[c.id]);
+        const from = settle(c, moving ? seconds + i * 7.3 : null, this.lean[c.id], c.id === 'agent' ? 0.12 : -0.1);
         const { bones } = c.figure;
 
         // Eyes go to whoever speaks. The guests look at the manager while they talk, and so does he at them.

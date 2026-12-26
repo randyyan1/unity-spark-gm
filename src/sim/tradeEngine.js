@@ -63,6 +63,9 @@
     }
     GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
     ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
+    // Sending a leader away costs you with the ones who stay.
+    const leader = GM.sim.getHierarchy(ut.id).slice(0, 3).map(r => r.player).find(p => state.trade.outIds.includes(p.id) && !p.wantsOut);
+    if (leader) GM.core.getTeamPlayers(ut.id, 'NBA').filter(p => !state.trade.outIds.includes(p.id)).forEach(p => GM.bonds.move('player', p, -4, `You traded ${leader.name}`));
 
     if ([...state.trade.outIds, ...state.trade.inIds].some(id => GM.sim.findPick(state, id))) {
       GM.sim.reportPickTrade(state, partner, assetNames(state, state.trade.outIds), assetNames(state, state.trade.inIds));

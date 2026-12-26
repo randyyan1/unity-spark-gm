@@ -15,14 +15,9 @@
 
 /* ---- the press room ---- */
 #press-room { position: fixed; inset: 0; z-index: 56; display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 46%); background: var(--bg); color: var(--text); }
-.pr-stage { position: relative; overflow: hidden; background: color-mix(in oklab, var(--club) 18%, #1a1c1f); }
-.pr-board { position: absolute; inset: -20px; display: grid; grid-template-columns: repeat(5, 1fr); align-content: space-around; justify-items: center; gap: 34px 10px; filter: blur(2.5px); opacity: 0.2; }
-.pr-board b { font: 700 38px/46px var(--copy); color: #fff; }
-.pr-board i { font: 600 19px/46px var(--copy); color: #fff; }
+.pr-stage { position: relative; overflow: hidden; background: #1a1c1f; }
 .pr-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s var(--ease); z-index: 1; }
 .pr-stage canvas.ready { opacity: 1; }
-.pr-stage.house { background: #1c1f22; }
-.pr-stage.house .pr-board { display: none; }
 .pr-names { position: absolute; z-index: 2; left: 0; bottom: 34px; padding: 0 30px; }
 .pr-names span { display: block; padding: 9px 18px 10px; border-radius: var(--r-sm); background: var(--solid); color: var(--text); font-weight: 600; font-size: 18px; line-height: 1.25; }
 .pr-names small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
@@ -122,3 +117,8 @@ body:has(#broadcast:not(.hidden)) #match-view > :not(:has(canvas, iframe)):not(c
 @keyframes tv-sting { 0% { clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%); } 26%, 68% { clip-path: polygon(0 0, 120% 0, 100% 100%, -20% 100%); } 100% { clip-path: polygon(120% 0, 120% 0, 100% 100%, 100% 100%); } }
 @media (max-width: 1180px) { .tv-line { font-size: 19px; } .tv-answers span { font-size: 14.5px; } }
 @media (prefers-reduced-motion: reduce) { .tv-shot.cut, .tv-live i, .tv-ticker ul, .tv-strap { animation: none; } .tv-sting { animation: none; display: none; } }
+
+/* ---- how people feel about you (Relationships, src/ui/views/staffView.js) ---- */
+.bond { display: grid; justify-items: end; gap: 1px; text-align: right; }
+.bond small { font-size: 13px; color: var(--dim); }
+.bond small.down { color: var(--warn); }

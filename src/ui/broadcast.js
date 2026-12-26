@@ -97,7 +97,7 @@
     const p = id === 'coach' ? null : GM.core.findPlayerById(id);
     const team = GM.core.getUserTeam();
     const coach = GM.core.coachPerson();
-    if (p) strap(p.name, `Player of the game, ${team.name}`, true);
+    if (p) strap(p.name, live.slot === 'tvPre' ? team.name : `Player of the game, ${team.name}`, true);
     else strap(...(coach.name && coach.name !== 'You' ? [coach.name, `Head coach, ${team.name}`] : ['Head coach', team.name]), true);
   }
 
@@ -158,7 +158,7 @@
     const canvas = document.createElement('canvas');
     old.replaceWith(canvas);
     const crew = { isCoach: true, id: 'reporter', name: conf.reporter.name, look: conf.reporter.look, age: conf.reporter.age, teamId: null };
-    run.set = GM.figure.interviewSet(canvas, 'air', [{ p: crew, id: 'reporter' }, { p, id }], run.colours);
+    run.set = GM.figure.interviewSet(canvas, [{ p: crew, id: 'reporter' }, { p, id }], run.colours);
     run.set.cut('reporter', 'two');
     return then();
   }
