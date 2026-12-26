@@ -95,7 +95,7 @@ test('what you scouted stays with you after the draft, and what you missed stays
 
 test('players of other clubs can be scouted too', () => {
   const { GM, state } = start();
-  const p = state.players.find(x => x.teamId !== state.userTeamId && x.league === 'NBA' && x.age < 24);
+  const p = state.players.find(x => x.teamId !== state.userTeamId && x.league === 'NBA' && x.age < 24 && !GM.potential.settled(x));
   const before = GM.potential.knowledge(state, p);
   assert(before < 60, 'the public knows little about a young player');
   assert.equal(GM.sim.assignScout(state.scouts[0].id, p.id).ok, true);
@@ -105,8 +105,8 @@ test('players of other clubs can be scouted too', () => {
 
 test('your coaches learn about your own players day by day', () => {
   const { GM, state } = start();
-  const p = state.players.find(x => x.teamId === state.userTeamId && x.age < 24);
-  const other = state.players.find(x => x.teamId !== state.userTeamId && x.teamId && x.age < 24);
+  const p = state.players.find(x => x.teamId === state.userTeamId && x.age < 24 && !GM.potential.settled(x));
+  const other = state.players.find(x => x.teamId !== state.userTeamId && x.teamId && x.age < 24 && !GM.potential.settled(x));
   const [mine, theirs] = [p, other].map(x => GM.potential.knowledge(state, x));
   for (let i = 0; i < 10; i++) GM.sim.studyOwnPlayers(state);
   assert(GM.potential.knowledge(state, p) > mine);
