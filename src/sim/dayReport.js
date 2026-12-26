@@ -40,7 +40,7 @@
   function trainingLine(state) {
     const team = GM.core.getUserTeam();
     const practice = GM.sim.practiceToday(state, team);
-    const plan = practice ? practice.sessions : team.training?.schedule?.[state.dayOfYear % 7] || [];
+    const plan = practice ? practice.sessions : GM.sim.dayPlan(state, state.dayOfYear).sessions;
     const names = [...new Set(plan)].map(id => GM.data.TRAINING_SESSIONS[id]?.label.toLowerCase()).filter(Boolean);
     const text = names.join(' and ');
     if (practice) return `${practice.how === 'led' ? 'You led' : 'The staff led'} practice, graded ${practice.grade}: ${text}`;
@@ -102,6 +102,7 @@
       news: post.map(m => ({ kind: LABEL[m.category] || 'News', title: m.title })),
       lines: newSeason ? seasonLines(state) : [
         ['Training', trainingLine(state)],
+        ...(GM.sim.filmToday(state, GM.core.getUserTeam()) ? [['Film', `${state.film.how === 'led' ? 'You led the session' : 'The staff led the session'}, graded ${state.film.grade}`]] : []),
         ['Medical', medicalLine(state, news)],
         ['Scouting', scoutingLine(state, before)],
         ['Finances', moneyLine(before)],
