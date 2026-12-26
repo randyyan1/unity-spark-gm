@@ -161,43 +161,29 @@
       <section class="film-talk">
         <h3>${clip.title}</h3>
         ${facts}
-        <h4>${clip.text}</h4>
-        ${asked ? `<div class="pv-options">${clip.options.map(([id, label, hint]) => `<button data-do="say" data-value="${id}"><b>${label}</b><span>${hint}</span></button>`).join('')}</div>`
-    : `<p>${s.right ? '<b class="good">That is the one.</b>' : `<b class="warn">Not this time.</b> Better: ${right}.`} ${clip.why}</p>
-        <footer>${button('next', s.at + 1 < s.film.clips.length ? 'Next clip' : 'Lights on', 'go')}</footer>`}
+        ${asked ? `<div class="pv-options">${clip.options.map(([id, label]) => `<button data-do="say" data-value="${id}"><b>${label}</b></button>`).join('')}</div>`
+    : `<p>${s.right ? '<b class="good">Right.</b>' : `<b class="warn">Better: ${right}.</b>`} ${clip.why}</p>
+        <footer>${button('next', s.at + 1 < s.film.clips.length ? 'Next clip' : 'Done', 'go')}</footer>`}
       </section>`;
   }
 
   function endHtml() {
     const done = GM.core.getState().film;
     return `<section class="film-talk film-end">
-      <div class="pv-mark"><b>${done.grade}</b><div><h3>Film session over</h3><p>Your team knows your plan better on your next day. The better the grade, the more sticks.</p></div></div>
+      <div class="pv-mark"><b>${done.grade}</b><h3>Film session</h3></div>
       ${filmMarks(done)}
       <footer>${button('close', 'Finish', 'go')}</footer></section>`;
   }
 
   function draw() {
     const { film } = s;
-    el('pv-top').innerHTML = `<h2>Film room</h2><ol>${film.clips.map((c, i) => `<li class="${i === s.at && s.stage !== 'end' ? 'on' : ''}"><b>Clip ${i + 1}</b><span>${film.marks[i] ? (film.marks[i].right ? 'Good' : 'Missed') : ''}</span></li>`).join('')}</ol><div>${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
+    el('pv-top').innerHTML = `<h2>Film room</h2><ol>${s.stage === 'end' ? '' : film.clips.map((c, i) => `<li class="${i === s.at ? 'on' : ''}"><b>Clip ${i + 1}</b><span>${film.marks[i] ? (film.marks[i].right ? 'Good' : 'Missed') : ''}</span></li>`).join('')}</ol><div>${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
     el('film-room').innerHTML = s.stage === 'end' ? endHtml() : clipHtml();
     el('film-room').querySelector('.btn-go')?.focus({ preventScroll: true });
     play();
   }
 
-  // ---- on other screens -------------------------------------------------------------------
-
-  const filmMarks = done => `<ul class="practice-marks film-marks">${done.marks.map(m => `<li><b class="${m.right ? 'good' : 'warn'}">${m.right ? 'Good' : 'Missed'}</b><span>${m.title}${m.staff ? ' <small>Shown by your staff.</small>' : ''}</span></li>`).join('')}</ul>`;
-
-  function filmCard(state) {
-    const { card, button: kitButton } = GM.ui;
-    const done = GM.sim.filmDone(state);
-    if (done) return card('Film session', `<p>${done.how === 'led' ? 'You led the film session' : 'Your staff ran the film session'} on the ${GM.core.nickname(GM.core.getTeam(done.rivalId))}.</p>${filmMarks(done)}`, `<span>Grade <b>${done.grade}</b></span>`);
-    const bar = GM.sim.filmBar(state);
-    if (bar) return '';
-    const rival = GM.sim.nextRival(state);
-    return card('Film session', `<div class="film-row"><p>Three clips before you play the ${GM.core.nickname(rival)}. There is one every day, and it helps the team know your plan.</p>
-      <div class="tools">${kitButton('Lead film session', 'GM.actions.leadFilm()', 'primary')}${kitButton('Simulate film session', 'GM.actions.simulateFilm()')}</div></div>`);
-  }
+  const filmMarks = done => `<ul class="practice-marks film-marks">${done.marks.map(m => `<li><b class="${m.right ? 'good' : 'warn'}">${m.right ? 'Good' : 'Missed'}</b><span>${m.title}</span></li>`).join('')}</ul>`;
 
   function simulateFilm() {
     const result = GM.sim.simulateFilm();
@@ -206,7 +192,7 @@
     return result;
   }
 
-  Object.assign(GM.ui, { filmCard, filmView: { open, close: () => s && close(), stage: () => s && s.stage } });
+  Object.assign(GM.ui, { filmView: { open, close: () => s && close(), stage: () => s && s.stage } });
   GM.actions = GM.actions || {};
   Object.assign(GM.actions, { leadFilm: open, simulateFilm });
 })(window.GM = window.GM || {});
