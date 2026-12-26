@@ -44,6 +44,9 @@ namespace Bm.Match.View
         bool netDrawn;
         /// <summary>2 is everything, 1 drops half the crowd, 0 also drops reflections.</summary>
         public int Quality = 2;
+        /// <summary>The high setting: fans near the lens are bodies.</summary>
+        public bool Rich;
+        Bodies nearFans;
 
         public Painter(Show show, BodyData data, Letters letters, Camera camera)
         {
@@ -286,6 +289,9 @@ namespace Bm.Match.View
             Draw(seatMesh, set);
             Draw(boardTextMesh, label);
             if (!Overhead) Draw(rigMesh, set);
+            if (Rich && nearFans == null && Bodies.Possible) nearFans = new Bodies(show.Arena);
+            if (Rich && nearFans != null) nearFans.Draw(camera, show.Eye);
+            else Bodies.Rest();
             Draw(crowdMesh, crowd, null, 0);
             if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
             Faces();
@@ -478,6 +484,7 @@ namespace Bm.Match.View
 
         public void Dispose()
         {
+            nearFans?.Dispose();
             foreach (var o in made) if (o != null) Object.Destroy(o);
             foreach (var o in new Object[] { shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();

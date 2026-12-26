@@ -55,3 +55,10 @@ Checks: `dotnet run -c Release --project unity/ShowTests`. A crowd timeline for 
    `p.careerHigh`, `p.careerPoints` and `team.records.points` and `occasion.js` passes them on.
 10. Building details still to come: real banners from the club's history, each club's own seat and court colours, kiss cam
     and dance cam on the board, T-shirt cannon, mascot, confetti when a series is won.
+
+## Bodies near the lens (High only)
+
+- On High, fans up to about 25 m from the lens and in the lower rows are 3D bodies instead of flat pictures. `Show/SolidFans.cs` picks up to 900 of them each frame and says how far they reach; `View/Bodies.cs` draws them, one instanced draw for each person and level of detail; `Fans.shader` moves them.
+- They are the same 16 people as on the sheet, in the same seats and the same poses, so a fan does not change into someone else when the camera moves. `Crowd.hlsl` leaves out the flat picture of every fan that has a body (`_BmSolid`).
+- `Resources/crowd_people.bytes` holds six poses for every corner, blended in the vertex shader from a texture. `Tools/build_fans.py` writes it and `Textures/crowd_people.png` from the output of `build_crowd.py`: `python3 -I build_fans.py <crowd folder> <Resources folder>`.
+- Cost: about 160,000 triangles in the broadcast view and up to about 450,000 when the lens stands right in front of a stand. Medium and low draw none of it.

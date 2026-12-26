@@ -502,8 +502,8 @@ namespace Bm.Match
         {
             Vector3 f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)), r = new Vector3(f.Z, 0, -f.X), up = Vector3.UnitY, steel = new Vector3(0.028f, 0.029f, 0.032f);
             Vector3 lean = Vector3.Normalize(up - f * 0.17f), front = Vector3.Normalize(Vector3.Cross(r, lean));
-            into.Pad(at + up * 0.435f + f * 0.01f, r * 0.235f, up * 0.042f, f * 0.225f, 0.036f, col, 0.62f, steps);
-            into.Pad(at + up * 0.735f - f * 0.255f, r * 0.235f, lean * 0.155f, front * 0.036f, 0.034f, col, 0.62f, steps);
+            into.Pad(at + up * 0.435f + f * 0.01f, r * 0.235f, up * 0.042f, f * 0.225f, 0.036f, col, 0.85f, steps);
+            into.Pad(at + up * 0.735f - f * 0.255f, r * 0.235f, lean * 0.155f, front * 0.036f, 0.034f, col, 0.85f, steps);
             for (int s = -1; s <= 1; s += 2)
             {
                 Vector3 x = at + r * (s * 0.235f);
