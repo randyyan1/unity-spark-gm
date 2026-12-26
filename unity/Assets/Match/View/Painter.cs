@@ -283,11 +283,11 @@ namespace Bm.Match.View
             Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
             var intro = show.Intro;
             if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
-            bool room = show.Speech.Active;
+            bool room = show.Indoors != null;
             if (room) { centre = new Vector3(0, 0, 0.4f); close = true; }
             Shader.SetGlobalFloat("_BmIndoor", room ? 1 : 0);
             var lamp = show.Stands.Lamp;
-            Shader.SetGlobalVector(lights, room ? new Vector4(show.Speech.Light, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
+            Shader.SetGlobalVector(lights, room ? new Vector4(show.RoomLight, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
             var gap = show.Stands.Gap;
             Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
             Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
@@ -341,8 +341,8 @@ namespace Bm.Match.View
         void Room()
         {
             room.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
-            room.SetVector("_RoomLogo", new Vector4(show.Speech.Room.Visitors ? 0 : LockerRoom.Logo, 0, 0, 0));
-            if (roomMesh == null) roomMesh = Convert.Fill(null, show.Speech.Room.Set);
+            room.SetVector("_RoomLogo", new Vector4(show.RoomLogo, 0, 0, 0));
+            if (roomMesh == null) roomMesh = Convert.Fill(null, show.Indoors);
             Draw(roomMesh, room);
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
             scratch.Clear();

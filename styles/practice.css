@@ -113,9 +113,18 @@
 .film-talk dl div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
 .film-talk dt { color: var(--dim); }
 .film-talk dd { margin: 0; }
-.film-talk footer { display: flex; justify-content: flex-end; }
+.film-talk footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .film-talk .pv-options { margin: 0; border-bottom: 1px solid var(--line); }
 .film-talk .pv-options button { display: grid; gap: 1px; padding: 12px 8px; }
+/* Over the cinema the card lies on the right, clear of the screen and of whoever is talking. */
+#practice-view.film:not(.paper) #film-room { inset: auto 24px 24px auto; display: block; width: min(440px, 40vw); max-height: calc(100% - 110px); margin: 0; padding: 0; overflow-y: auto; border-radius: var(--r-lg); background: color-mix(in oklab, var(--club) 6%, rgba(24, 26, 29, 0.95)); }
+#practice-view.film:not(.paper) #film-room:empty { display: none; }
+#practice-view.film:not(.paper) .film-talk { width: auto; margin: 0; padding: 20px 24px; background: none; }
+.film-talk .film-said { font-size: 18px; color: var(--text); }
+.film-talk h4 { padding: 18px 8px 6px; font: 600 15px/1.3 var(--copy); color: var(--dim); }
+.film-list { max-height: min(420px, 48vh); overflow-y: auto; }
+.film-list .pv-options button { grid-template-columns: minmax(0, 1fr) auto; }
+.film-list .pv-options span { color: var(--dim); }
 .film-end { grid-column: 1 / -1; width: min(720px, 100%); margin: 26px auto; padding: 24px; border-radius: var(--r-lg); background: var(--panel); }
 .film-marks li { grid-template-columns: 60px minmax(0, 1fr); }
 .practice-marks .good, .film-talk .good { color: var(--good); }

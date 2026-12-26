@@ -28,11 +28,13 @@
     return (api && api.unityMatchUrl) || null;
   }
 
-  /** The same page when the build in this copy can run a practice, or null. Older ones only know matches. */
-  function practiceUrl() {
+  /** The same page when the build in this copy has that scene, or null. Older ones only know matches. */
+  function urlFor(scene) {
     const api = typeof window !== 'undefined' && window.desktopAPI;
-    return api && api.unityMatchKnows && api.unityMatchKnows('PracticeScene') ? unityUrl() : null;
+    return api && api.unityMatchKnows && api.unityMatchKnows(scene) ? unityUrl() : null;
   }
+  const practiceUrl = () => urlFor('PracticeScene');
+  const filmUrl = () => urlFor('FilmScene');
 
   // ---- the frame ------------------------------------------------------------
 
@@ -73,6 +75,8 @@
     const send = (name, a = '', b = '', c = '', id = '') => post('Do', JSON.stringify({ id, name, a: String(a ?? ''), b: String(b ?? ''), c: String(c ?? '') }));
     return {
       send,
+      /** Starts over with something else to show. */
+      load: next => post('Load', JSON.stringify(next)),
       /** The most pictures a second to draw. */
       pace: fps => post('Pace', String(fps)),
       /** Sends an order and resolves with what the players or the rules said to it. */
@@ -184,5 +188,5 @@
     };
   }
 
-  Object.assign(GM.match, { unityUrl, practiceUrl, createUnityStage, followUnity, UNITY_CAMERAS });
+  Object.assign(GM.match, { unityUrl, practiceUrl, filmUrl, createUnityStage, followUnity, UNITY_CAMERAS });
 })(window.GM = window.GM || {});

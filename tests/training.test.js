@@ -159,6 +159,97 @@ test('injury prevention lowers the risk, and the coach sends the old and the fra
   assert.ok(GM.sim.injuryRisk(p).value < before);
 });
 
+test('film: players ask, and the numbers beside the question hold the answer', () => {
+  const { state } = newGame();
+  const seen = new Set();
+  for (let i = 0; i < 6; i += 1) {
+    const film = GM.sim.openFilm('led');
+    assert.strictEqual(film.asks.length, 2);
+    assert.notStrictEqual(film.asks[0].playerId, film.asks[1].playerId);
+    film.asks.forEach(q => {
+      seen.add(q.id);
+      assert.ok(q.facts.length && q.options.some(o => o[0] === q.right) && q.options.at(-1)[0] === 'later', q.id);
+      assert.strictEqual(GM.core.findPlayerById(q.playerId).teamId, state.userTeamId);
+    });
+    GM.sim.advanceDay();
+  }
+  assert.strictEqual(seen.size >= 4, true, [...seen].join());
+  const marked = said => {
+    newGame();
+    const film = GM.sim.openFilm('led');
+    film.clips.forEach((c, i) => { GM.sim.answerClip(film, i ? c.right : ''); const q = GM.sim.questionNow(film); if (q) GM.sim.answerQuestion(film, q, said(q)); });
+    assert.strictEqual(GM.sim.questionNow(film), null);
+    GM.sim.finishFilm(film);
+    return GM.core.getState().film.score;
+  };
+  assert.ok(marked(q => q.right) > marked(() => 'later'));
+});
+
+test('film: praise and criticism suit some people and not others, twice a session', () => {
+  const { state, team } = newGame();
+  const squad = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall);
+  const [driven, volatile, hot] = squad;
+  Object.assign(GM.core.ensurePersonality(driven), { determination: 17, professionalism: 15, temperament: 14 });
+  Object.assign(GM.core.ensurePersonality(volatile), { determination: 6, professionalism: 6, temperament: 3 });
+  [driven, volatile].forEach(p => { p.form = 66; p.morale = 75; });
+  Object.assign(hot, { form: 85, morale: 75 });
+  const film = GM.sim.openFilm('led');
+  assert.strictEqual(GM.sim.speakTo(film, driven.id, 'criticize').well, true);
+  assert.ok(driven.form > 66);
+  assert.strictEqual(GM.sim.speakTo(film, volatile.id, 'criticize').well, false);
+  assert.ok(volatile.morale < 75);
+  assert.strictEqual(GM.sim.speakTo(film, hot.id, 'praise'), null, 'two people are enough for one session');
+  state.dayOfYear += 1;
+  const again = GM.sim.openFilm('led');
+  assert.ok(!GM.sim.filmPeople(again).players.some(p => p.id === driven.id), 'nobody is singled out two days running');
+  assert.strictEqual(GM.sim.speakTo(again, hot.id, 'praise').well, true);
+  assert.ok(hot.morale > 75);
+});
+
+test('film: a word to one of the staff shows in the work for a few days', () => {
+  const { state, team } = newGame();
+  const film = GM.sim.openFilm('led');
+  const one = GM.sim.filmPeople(film).crew[0];
+  const c = GM.staff.find(team, one.id);
+  const before = GM.staff.rating(team, c.post);
+  const said = GM.sim.speakTo(film, one.id, one.deserved < 0 ? 'criticize' : 'praise');
+  assert.strictEqual(said.well, true);
+  assert.strictEqual(said.index, 0);
+  assert.ok(GM.staff.rating(team, c.post) > before);
+  state.dayOfYear += 4;
+  assert.strictEqual(GM.staff.rating(team, c.post), before);
+});
+
+test('film: two clips can be added, never the same one twice', () => {
+  newGame();
+  const film = GM.sim.openFilm('led');
+  GM.sim.answerClip(film, '');
+  const pick = GM.sim.clipsToAdd(film)[0];
+  assert.strictEqual(GM.sim.addClip(film, pick.key), true);
+  assert.strictEqual(film.clips[1].key, pick.key, 'it comes next');
+  assert.ok(GM.sim.addClip(film, GM.sim.clipsToAdd(film)[0].key));
+  assert.strictEqual(GM.sim.clipsToAdd(film).length, 0);
+  assert.strictEqual(film.clips.length, 5);
+  assert.strictEqual(new Set(film.clips.map(c => c.key)).size, 5);
+});
+
+test('film: the court is told what to play for every clip', () => {
+  const { state } = newGame(4);
+  const rival = GM.sim.nextRival(state);
+  const clips = GM.sim.allClips(state);
+  const spec = plain(GM.match.createFilmSpec(rival.id, clips, 3));
+  assert.deepStrictEqual(spec.teams.map(t => t.id), [state.userTeamId, rival.id]);
+  assert.strictEqual(spec.film.clips.length, clips.length);
+  spec.film.clips.forEach((c, i) => {
+    assert.ok(['score', 'stop', 'board'].includes(c.want) && [0, 1].includes(c.side), clips[i].id);
+    if (c.playerId) assert.ok(spec.teams[c.side].players.some(p => p.id === c.playerId), 'the man it is about is there');
+    if (c.board) assert.ok(c.board.at.length === 10 && c.board.runs.every(r => r.path.length % 2 === 0));
+  });
+  const last = GM.sim.filmClips(state)[0];
+  assert.strictEqual(last.id, 'last');
+  assert.strictEqual(GM.match.createFilmSpec(last.oppId, [last], 3).teams[1].id, last.oppId);
+});
+
 test('the staff can recommend a session on the first days of a season', () => {
   const { state } = newGame();
   [0, 1, 2, 3].forEach(day => assert.ok(GM.sim.adviceFor(state, day, 0).length >= 2, `day ${day}`));

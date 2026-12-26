@@ -4,45 +4,134 @@
   GM.ui = GM.ui || {};
 
   /**
-   * The film room. A board draws what is on the clip, and the coach says what to take from it.
-   * The model is src/sim/filmSim.js, the drawings are in src/data/filmData.js, and it wears styles/practice.css.
+   * Leading the film session. The Unity picture is the club's cinema: each clip is played on the court, then the coach
+   * says what to take from it, players ask, and the coach can turn to anybody in the room or add a clip. Copies without
+   * that picture run the same session with drawings on a flat page.
+   * The model is src/sim/filmSim.js and filmTalk.js, the drawings are in src/data/filmData.js, and it wears
+   * styles/practice.css.
    */
 
   const RUN = 2600;
+  const AWAY = ['focus', 'blur'];
   let s = null;
   const el = id => document.getElementById(id);
-  const button = (what, label, kind = 'plain') => `<button class="btn btn-${kind}" data-do="${what}"><span>${label}</span></button>`;
+  const button = (what, label, kind = 'plain', value = '') => `<button class="btn btn-${kind}" data-do="${what}" data-value="${value}"><span>${label}</span></button>`;
 
   function open() {
     if (s || document.getElementById('practice-view')) return;
     const bar = GM.sim.filmBar(GM.core.getState());
     if (bar) { GM.ui.showToast(bar); return; }
-    s = { film: GM.sim.openFilm('led'), at: 0, said: null, stage: 'clip', frame: 0 };
+    s = { film: GM.sim.openFilm('led'), at: 0, stage: 'clip', back: '', heard: null, who: null, frame: 0, room: null, showing: null, loaded: 0, paused: false, slow: false, pace: 0 };
     const host = document.createElement('div');
     host.id = 'practice-view';
     host.className = 'paper film';
-    host.innerHTML = '<header id="pv-top"></header><main id="film-room"></main>';
+    host.innerHTML = '<div id="pv-court"></div><header id="pv-top"></header><main id="film-room"></main><footer id="pv-bottom"></footer>';
     document.body.appendChild(host);
     host.addEventListener('click', e => {
       const b = e.target.closest('[data-do]');
       if (b) COMMANDS[b.dataset.do](b.dataset.value);
     });
     window.addEventListener('keydown', onKey);
+    AWAY.forEach(kind => window.addEventListener(kind, onAway));
+    document.addEventListener('visibilitychange', onAway);
+    const url = GM.match.filmUrl();
+    if (url) startRoom(url);
     draw();
   }
 
   function close() {
     cancelAnimationFrame(s.frame);
+    if (s.room) s.room.dispose();
     window.removeEventListener('keydown', onKey);
+    AWAY.forEach(kind => window.removeEventListener(kind, onAway));
+    document.removeEventListener('visibilitychange', onAway);
     el('practice-view').remove();
     s = null;
     GM.ui.renderAll();
   }
 
+  // ---- the cinema ------------------------------------------------------------------
+
+  const clipNow = () => s.film.clips[s.at];
+  const send = (...order) => { if (s.room) s.room.send(...order); };
+
+  /** What the court has to know for a clip: who they are up against, and every clip on them. */
+  function reelFor(clip) {
+    const against = clip.oppId || s.film.rivalId;
+    if (s.showing && s.showing.against === against) return s.showing;
+    const others = GM.sim.allClips(GM.core.getState()).filter(c => !s.film.clips.some(x => x.key === c.key));
+    const clips = against === s.film.rivalId ? [...s.film.clips.filter(c => !c.oppId || c.oppId === against), ...others] : [clip];
+    return { against, keys: clips.map(c => c.key), spec: GM.match.createFilmSpec(against, clips), ready: false, opened: false };
+  }
+
+  function startRoom(url) {
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem('bm-match-view')) || {}; } catch { /* first run */ }
+    s.stage = 'watch';
+    s.showing = reelFor(clipNow());
+    el('practice-view').classList.remove('paper');
+    s.room = GM.match.createUnityStage({
+      host: el('pv-court'),
+      url,
+      spec: s.showing.spec,
+      handlers: {
+        loading: news => { if (s.loaded < 1) { s.loaded = Math.min(0.99, news.progress); draw(); } },
+        film(news) {
+          if (news.clips) {
+            s.loaded = 1;
+            s.showing.ready = true;
+            send('volume', prefs.sound === false ? 0 : 0.7);
+            send('quality', !prefs.quality || prefs.quality === 'auto' ? 'medium' : prefs.quality);
+            roll();
+          } else if (!news.on && s.stage === 'watch') { s.stage = 'clip'; draw(); }
+        },
+        // An older court only knows matches, and says so by starting one.
+        state: () => { if (s.loaded < 1) onPaper(); },
+        failed(news) { console.warn('Film room:', news.message); onPaper(); },
+        key: k => onKey({ ...k, target: document.body, preventDefault() {} })
+      }
+    });
+    onAway();
+  }
+
+  /** No cinema to show: the same session with drawings. */
+  function onPaper() {
+    if (s.room) s.room.dispose();
+    s.room = null;
+    s.loaded = 1;
+    if (s.stage === 'watch') s.stage = 'clip';
+    el('practice-view').classList.add('paper');
+    draw();
+  }
+
+  /** Runs the clip that is on, after a look at the room the first time. */
+  function roll() {
+    s.stage = 'watch';
+    s.paused = s.slow = false;
+    const reel = reelFor(clipNow());
+    if (reel !== s.showing) { s.showing = reel; s.room.load(reel.spec); }
+    if (reel.ready) {
+      send('pause', 0);
+      send('speed', 1);
+      send('clip', reel.keys.indexOf(clipNow().key), reel.opened ? '' : 1);
+      reel.opened = true;
+    }
+    onAway();
+    draw();
+  }
+
+  /** The same limits as the match, so the computer stays cool. */
+  function onAway() {
+    setTimeout(() => {
+      if (!s || !s.room) return;
+      const pace = document.hidden ? 1 : !document.hasFocus() ? 6 : s.paused ? 8 : 30;
+      if (pace !== s.pace) s.room.pace(s.pace = pace);
+    }, 50);
+  }
+
   function onKey(e) {
-    if (e.key !== 'Escape' || GM.ui.confirmOpen()) return;
-    e.preventDefault();
-    leave();
+    if (GM.ui.confirmOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); leave(); } else if (e.key === ' ' && s.stage === 'watch' && s.room && e.target?.tagName !== 'BUTTON') { e.preventDefault(); COMMANDS.pause(); }
   }
 
   function leave() {
@@ -59,15 +148,54 @@
       : { title: 'Leave the film room?', note: 'You can still lead or simulate this session later today.', yes: 'Leave', no: 'Stay', onYes: close });
   }
 
+  // ---- the session ---------------------------------------------------------------------
+
+  const show = stage => { s.stage = stage; draw(); };
+
   const COMMANDS = {
     leave,
     close,
-    again: play,
-    say(id) { s.said = id; s.right = GM.sim.answerClip(s.film, id); s.stage = 'why'; draw(); },
+    again() { if (s.room) { s.stage = 'watch'; send('again'); draw(); } else play(); },
+    pause() { s.paused = !s.paused; send('pause', s.paused ? 1 : 0); onAway(); draw(); },
+    slow() { s.slow = !s.slow; send('speed', s.slow ? 0.4 : 1); draw(); },
+    back: () => send('back'),
+    skip: () => { if (s.paused) COMMANDS.pause(); send('skip'); },
+    say(id) {
+      s.right = GM.sim.answerClip(s.film, id);
+      send('speak', s.right ? 1 : 0);
+      show('why');
+    },
     next() {
-      if (s.at + 1 < s.film.clips.length) { s.at += 1; s.stage = 'clip'; } else { GM.sim.finishFilm(s.film); s.stage = 'end'; }
-      draw();
-    }
+      const q = s.stage === 'why' && GM.sim.questionNow(s.film);
+      if (q) {
+        s.q = q;
+        send('ask', q.playerId);
+        show('ask');
+      } else if (s.film.marks.length < s.film.clips.length) {
+        s.at = s.film.marks.length;
+        if (s.room) roll(); else show('clip');
+      } else {
+        GM.sim.finishFilm(s.film);
+        send('watch');
+        show('end');
+      }
+    },
+    answer(id) {
+      s.heard = GM.sim.answerQuestion(s.film, s.q, id);
+      send('answer', s.heard.right ? 1 : 0);
+      show('asked');
+    },
+    // Turning to somebody, or adding a clip, comes back to where the session was.
+    people() { s.back = s.stage; show('people'); },
+    add() { s.back = s.stage; show('add'); },
+    cancel: () => show(s.back),
+    who(id) { s.who = id; show('person'); },
+    word(tone) {
+      s.heard = GM.sim.speakTo(s.film, s.who, tone);
+      send('single', s.heard.staff ? s.heard.index : s.who, `${tone}:${s.heard.well ? 1 : 0}`);
+      show('took');
+    },
+    put(key) { GM.sim.addClip(s.film, key); show(s.back); }
   };
 
   // ---- the board -----------------------------------------------------------------
@@ -151,21 +279,47 @@
     return `<dl class="film-facts">${clip.facts.map(([label, value]) => `<div><dd>${value}</dd><dt>${label}</dt></div>`).join('')}</dl>`;
   }
 
-  function clipHtml() {
-    const clip = s.film.clips[s.at];
-    const asked = s.stage === 'clip';
-    const facts = clip.board || clip.playerId ? `<dl>${clip.facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : '';
-    const right = clip.options.find(o => o[0] === clip.right)[1].replace(/\.$/, '');
-    return `
-      <section class="film-side">${sideHtml(clip)}</section>
-      <section class="film-talk">
-        <h3>${clip.title}</h3>
-        ${facts}
-        ${asked ? `<div class="pv-options">${clip.options.map(([id, label]) => `<button data-do="say" data-value="${id}"><b>${label}</b></button>`).join('')}</div>`
-    : `<p>${s.right ? '<b class="good">Right.</b>' : `<b class="warn">Better: ${right}.</b>`} ${clip.why}</p>
-        <footer>${button('next', s.at + 1 < s.film.clips.length ? 'Next clip' : 'Done', 'go')}</footer>`}
-      </section>`;
+  const factsHtml = facts => `<dl>${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+  const choices = (what, list) => `<div class="pv-options">${list.map(([id, label, note = '']) => `<button data-do="${what}" data-value="${id}"><b>${label}</b>${note ? `<span>${note}</span>` : ''}</button>`).join('')}</div>`;
+
+  /** On to what comes next, with the two things the coach can do first. */
+  function onward() {
+    const left = GM.sim.filmPeople(s.film).left > 0;
+    const more = GM.sim.questionNow(s.film) && s.stage === 'why' ? 'Next' : s.film.marks.length < s.film.clips.length ? 'Next clip' : 'Done';
+    return `<footer>${left ? button('people', 'Speak to someone') : ''}${GM.sim.clipsToAdd(s.film).length ? button('add', 'Add a clip') : ''}${button('next', more, 'go')}</footer>`;
   }
+
+  const TALK = {
+    watch: () => '',
+    clip() {
+      const clip = clipNow();
+      return `<h3>${clip.title}</h3>
+        ${s.room || clip.board || clip.playerId ? factsHtml(clip.facts) : ''}
+        ${choices('say', clip.options)}
+        ${s.room ? `<footer>${button('again', 'Watch again')}</footer>` : ''}`;
+    },
+    why() {
+      const clip = clipNow();
+      const right = clip.options.find(o => o[0] === clip.right)[1].replace(/\.$/, '');
+      return `<h3>${clip.title}</h3>
+        <p>${s.right ? '<b class="good">Right.</b>' : `<b class="warn">Better: ${right}.</b>`} ${clip.why}</p>
+        ${onward()}`;
+    },
+    ask: () => `<h3>${s.q.name}</h3><p class="film-said">${s.q.text}</p>${factsHtml(s.q.facts)}${choices('answer', s.q.options)}`,
+    asked: () => `<h3>${s.q.name}</h3><p class="${s.heard.right ? 'good' : 'warn'}">${s.heard.text}</p>${onward()}`,
+    people() {
+      const { players, crew } = GM.sim.filmPeople(s.film);
+      const rows = list => choices('who', list.map(x => [x.id, x.name, x.facts[x.staff ? 0 : 1][1] && (x.staff ? x.facts[0][1] : `${x.facts[0][1]}, morale ${x.facts[1][1]}`)]));
+      return `<h3>Speak to</h3><div class="film-list">${rows(players)}${crew.length ? `<h4>Staff</h4>${rows(crew)}` : ''}</div><footer>${button('cancel', 'Back')}</footer>`;
+    },
+    person() {
+      const { players, crew } = GM.sim.filmPeople(s.film);
+      const who = [...players, ...crew].find(x => x.id === s.who);
+      return `<h3>${who.name}</h3>${factsHtml(who.facts)}${choices('word', [['praise', 'Praise'], ['criticize', 'Criticize']])}<footer>${button('people', 'Back')}</footer>`;
+    },
+    took: () => `<h3>${s.heard.name}</h3><p class="${s.heard.well ? 'good' : 'warn'}">${s.heard.text}</p>${onward()}`,
+    add: () => `<h3>Add a clip</h3><div class="film-list">${choices('put', GM.sim.clipsToAdd(s.film).map(c => [c.key, c.title]))}</div><footer>${button('cancel', 'Back')}</footer>`
+  };
 
   function endHtml() {
     const done = GM.core.getState().film;
@@ -175,12 +329,27 @@
       <footer>${button('close', 'Finish', 'go')}</footer></section>`;
   }
 
+  function put(id, html) {
+    const node = el(id);
+    if (node.dataset.now === html) return false;
+    node.dataset.now = html;
+    node.innerHTML = html;
+    return true;
+  }
+
   function draw() {
     const { film } = s;
-    el('pv-top').innerHTML = `<h2>Film room</h2><ol>${s.stage === 'end' ? '' : film.clips.map((c, i) => `<li class="${i === s.at ? 'on' : ''}"><b>Clip ${i + 1}</b><span>${film.marks[i] ? (film.marks[i].right ? 'Good' : 'Missed') : ''}</span></li>`).join('')}</ol><div>${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
-    el('film-room').innerHTML = s.stage === 'end' ? endHtml() : clipHtml();
+    const ended = s.stage === 'end';
+    const steps = film.clips.map((c, i) => `<li class="${i === s.at ? 'on' : ''}"><b>Clip ${i + 1}</b><span>${film.marks[i] ? (film.marks[i].right ? 'Good' : 'Missed') : ''}</span></li>`).join('');
+    put('pv-top', `<h2>Film room</h2><ol>${ended ? '' : steps}</ol><div>${button(ended ? 'close' : 'leave', ended ? 'Close' : 'Leave')}</div>`);
+    const waiting = s.room && !s.showing.ready;
+    const talk = waiting ? `<section class="film-talk"><h3>Opening the film room</h3>${s.loaded < 1 ? `<div class="loadbar-track"><i style="width:${Math.round(s.loaded * 100)}%"></i></div>` : ''}</section>`
+      : ended ? endHtml() : TALK[s.stage]() && `<section class="film-talk">${TALK[s.stage]()}</section>`;
+    const drawn = put('film-room', !s.room && !ended ? `<section class="film-side">${sideHtml(clipNow())}</section>${talk}` : talk);
+    put('pv-bottom', s.room && s.stage === 'watch' && !waiting ? `<div>${button('pause', s.paused ? 'Play on' : 'Pause')}${button('slow', s.slow ? 'Full speed' : 'Slow motion')}${button('back', 'Back 3 seconds')}</div><div>${button('skip', 'Skip')}</div>` : '');
+    if (!drawn) return;
     el('film-room').querySelector('.btn-go')?.focus({ preventScroll: true });
-    play();
+    if (!s.room && s.stage === 'clip') play();
   }
 
   const filmMarks = done => `<ul class="practice-marks film-marks">${done.marks.map(m => `<li><b class="${m.right ? 'good' : 'warn'}">${m.right ? 'Good' : 'Missed'}</b><span>${m.title}</span></li>`).join('')}</ul>`;
@@ -192,7 +361,7 @@
     return result;
   }
 
-  Object.assign(GM.ui, { filmView: { open, close: () => s && close(), stage: () => s && s.stage } });
+  Object.assign(GM.ui, { filmView: { open, close: () => s && close(), stage: () => s && s.stage, command: (name, value) => COMMANDS[name](value) } });
   GM.actions = GM.actions || {};
   Object.assign(GM.actions, { leadFilm: open, simulateFilm });
 })(window.GM = window.GM || {});

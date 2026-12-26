@@ -67,7 +67,7 @@ namespace Bm.Match
             o.Hair = Shape.Rgb(l.hair);
             o.Beard = FacialOf(l)[0] * (l.beardStyle == "" || l.beardStyle == "none" ? 1 : l.beardAmount);
             o.Scalp = cut.Stubble;
-            o.Sleeve = 0;
+            if (!o.Suit) o.Sleeve = 0;
             o.Bands = 0;
             o.Cut.W = l.fuzz;
             o.Headband = l.headband;

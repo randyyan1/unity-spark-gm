@@ -16,7 +16,38 @@ namespace Bm.Match
         public OccasionSpec occasion = new OccasionSpec();   // left out, a plain regular-season night
         public PlanSpec plan;
         public PracticeSpec practice;       // left out, or without drills, it is a match
+        public FilmSpec film;               // the same for a film session
     }
+
+    /// <summary>A film session instead of a match: your side first, the side on film second.</summary>
+    [Serializable]
+    public class FilmSpec { public ClipSpec[] clips = new ClipSpec[0]; }
+
+    /// <summary>One clip: what has to happen in it, and what is on the screen while the coach talks about it.</summary>
+    [Serializable]
+    public class ClipSpec
+    {
+        /// <summary>Who has the ball: 0 is your side, 1 the side on film.</summary>
+        public int side;
+        /// <summary>score, stop or board (a second chance): what the trip should end with.</summary>
+        public string want = "score";
+        public string playerId = "";        // whoever has to be the one who scores
+        public string play = "auto";        // the play that is called for him
+        public string title = "", big = ""; // written on the screen when there is no board
+        public BoardSpec board;
+    }
+
+    /// <summary>A play on half a court, in feet: 50 wide with the rim at 25, 5.25. Places are pairs of numbers.</summary>
+    [Serializable]
+    public class BoardSpec
+    {
+        public float[] at = new float[0], against = new float[0];
+        public RunSpec[] runs = new RunSpec[0];
+        public int[] pass = new int[0];     // from whom, to whom
+    }
+
+    [Serializable]
+    public class RunSpec { public int man; public float[] path = new float[0]; }
 
     /// <summary>What every set asks for and how each offence fares against each defence. The tables live in src/data/planData.js.</summary>
     [Serializable]

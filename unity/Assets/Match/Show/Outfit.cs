@@ -156,7 +156,7 @@ namespace Bm.Match
         public static Outfit Referee(int seed)
         {
             var o = Coach(seed, new Vector3(0.012f), seed % 2);
-            o.Kit = new Vector3(0.23f, 0.24f, 0.26f);
+            o.Kit = new Vector3(0.21f, 0.22f, 0.24f);
             o.Shoe = new Vector3(0.012f);
             o.Sleeve = 1;
             return o;
