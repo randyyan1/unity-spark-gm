@@ -29,6 +29,7 @@
 
   /** Letters in a row, `tall` high and at most `most` wide, with every letter placed on the arch by itself. `paint` draws one. */
   function letter(g, value, x, y, tall, most, font, { arch = 0, slant = 0 } = {}, paint) {
+    if (!value) return;
     const [family, weight, wide, cap] = fontOf(font);
     g.save();
     g.font = `${weight} ${tall / cap}px "${family}", "Barlow Condensed", sans-serif`;

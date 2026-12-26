@@ -697,6 +697,9 @@ def shade_of(garments, rays=96, reach=1.6):
         total[go] += cos[go]
         hit[go[ray]] += cos[go[ray]] * np.clip(1 - np.linalg.norm(loc - o[ray], axis=1) / reach, 0, 1)
     light = np.clip(1 - 1.5 * hit / np.maximum(total, 1e-6), .15, 1)
+    # Between the legs cloth folds on itself here but hangs open in play, and dark streaks on white shorts look like a stain.
+    apart = np.hypot(p[:, 0], (p[:, 1] - crotch) * .7) / 2
+    light = 1 - (1 - light) * (.12 + .88 * np.clip(apart, 0, 1) ** 2)
     return [light[a:b] for a, b in zip(start, start[1:])]
 
 
