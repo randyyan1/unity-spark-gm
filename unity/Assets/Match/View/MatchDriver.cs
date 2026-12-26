@@ -79,7 +79,11 @@ namespace Bm.Match.View
         public void Load(string json)
         {
             painter?.Dispose();
-            show = new Show(JsonUtility.FromJson<MatchSpec>(json), bodies, motion, letters);
+            var spec = JsonUtility.FromJson<MatchSpec>(json);
+            // The home side's mascot, and its dancers in its colours. Practice sides are called BOS-1 and BOS-2 and have neither.
+            var mascot = Resources.Load<TextAsset>("Mascots/" + spec.teams[0].id);
+            var squad = mascot != null ? Resources.Load<TextAsset>("squad") : null;
+            show = new Show(spec, bodies, motion, letters, mascot != null ? mascot.bytes : null, squad != null ? squad.bytes : null);
             painter = new Painter(show, bodies, letters, eye);
             settle = 3;
             slow = 0;

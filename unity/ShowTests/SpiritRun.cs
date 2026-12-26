@@ -1,0 +1,71 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text.Json;
+using Bm.Match;
+
+/// <summary>Every club's mascot and the dancers: whether the files are whole, and whether they keep where they belong during a match.</summary>
+static class SpiritRun
+{
+    static readonly string Res = Path.Combine(AppContext.BaseDirectory, "../../../../Assets/Match/Resources/");
+
+    static readonly string[] clubs = ("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS").Split(' ');
+
+    static Show Stage(string home)
+    {
+        var bodies = new BodyData(File.ReadAllBytes(Res + "bodies.bytes"));
+        bodies.Skeleton.People = new People(File.ReadAllBytes(Res + "people.bytes"), bodies.Skeleton);
+        var spec = JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(Res + "sample-match.json"), new JsonSerializerOptions { IncludeFields = true });
+        return new Show(spec, bodies, new MotionLibrary(File.ReadAllBytes(Res + "motion.bytes"), bodies.Skeleton), new Letters(File.ReadAllBytes(Res + "letters.bytes")),
+            home == null ? null : File.ReadAllBytes(Res + "Mascots/" + home + ".bytes"), File.ReadAllBytes(Res + "squad.bytes"));
+    }
+
+    static bool Ours(Actor a) => a.Costume != null || a.Dancer >= 0;
+    static bool Sound(Actor a) => !float.IsNaN(a.Body.Chest.X) && a.Body.Chest.Y > 0.5f && a.Body.Chest.Y < 2.6f && MathF.Abs(a.Body.World.X) < 17 && MathF.Abs(a.Body.World.Z) < 11;
+
+    public static void Checks(Action<bool, string> check)
+    {
+        Console.WriteLine("Mascots and dancers");
+        var files = Directory.GetFiles(Res + "Mascots", "*.bytes").Select(f => new Costume(File.ReadAllBytes(f), Vector3.One, Vector3.One)).ToArray();
+        check(clubs.All(c => File.Exists(Res + "Mascots/" + c + ".bytes")), "every club of the league has a mascot");
+        check(files.Select(f => f.Name).Distinct().Count() == files.Length, $"no two of the {files.Length} mascots share a name");
+        check(files.All(f => f.Triangles.Max() < f.P.Length && f.Faint.Concat(f.Furry).All(i => i < f.P.Length) && f.P.All(p => p.Length() < 4) && f.Hold.All(h => h.X < 27 && h.Y < 27 && h.Z >= 0 && h.Z <= 1)), "their files are whole");
+        check(files.All(f => f.Triangles.Length / 3 < 22000), $"none is too heavy to draw ({files.Max(f => f.Triangles.Length / 3)} triangles at most)");
+
+        check(Stage(null).Spirit == null, "a match without a mascot goes on without");
+        var show = Stage("LAL");
+        bool sound = true;
+        void Run(float seconds, Action each = null)
+        {
+            for (float t = 0; t < seconds; t += 1 / 20f) { show.Update(1 / 20f); sound &= show.Actors.Where(Ours).All(Sound); each?.Invoke(); }
+        }
+        int There() => show.Actors.Count(Ours);
+        Run(3);
+        check(There() == 9 && show.Spirit.Dancers.Length == 8, "warm-ups: the mascot and eight dancers");
+        var her = show.Spirit.Dancers[0];
+        int near = (her.Squad.Dress(0, Detail.Full).T.Count + her.Squad.HairOf(0, Detail.Full).T.Count) / 3, far = (her.Squad.Dress(0, Detail.Light).T.Count + her.Squad.HairOf(0, Detail.Light).T.Count) / 3;
+        int faint = (her.Squad.Dress(0, Detail.Faint).T.Count + her.Squad.HairOf(0, Detail.Faint).T.Count) / 3;
+        check(faint < 6000 && show.Spirit.Mascot.Costume.Faint.Length / 3 < 5000, $"across the floor she is {faint} and the mascot {show.Spirit.Mascot.Costume.Faint.Length / 3}");
+        check(near < 45000 && far < 13500, $"a dancer is {near} triangles up close, {far} from afar");
+
+        show.Command("", "start", "", "", "");
+        int on = 0, most = 0;
+        Run(150, () =>
+        {
+            if (show.Huddle.Active || show.Cutscenes.Active || show.InReplay || show.Sim.Phase != Phase.Live) return;
+            most = Math.Max(most, There());
+            on += show.Actors.Count(a => Ours(a) && MathF.Abs(a.Body.World.X) < 14.4f && MathF.Abs(a.Body.World.Z) < 7.75f);
+        });
+        check(on == 0, "nobody of them is on the court while the ball is live");
+        check(most > 0 && most < 9, $"only those in the picture are there ({most} at most)");
+        show.Command("", "timeout", "", "", "");
+        for (int i = 0; i < 2400 && !show.Huddle.Active; i++) Run(1 / 20f);
+        Run(8);
+        check(show.Huddle.Active && There() == 9, "timeout: they have the floor");
+        float close = 9;
+        foreach (var d in show.Actors.Where(Ours)) foreach (var o in show.Actors.Where(a => !Ours(a))) close = MathF.Min(close, Vector3.Distance(d.Body.World, o.Body.World));
+        check(close > 0.6f, $"and stay clear of the huddle ({close:F1} m)");
+        check(sound, "every joint stays where a joint can be");
+    }
+}

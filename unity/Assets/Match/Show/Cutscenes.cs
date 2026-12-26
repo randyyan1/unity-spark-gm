@@ -212,6 +212,7 @@ namespace Bm.Match
                     length = 2.4f;
                     show.Sideline.Signal(1 - side, Gesture.Hands, show.Play + 0.2f, 1.8f);
                     break;
+                case "mascot": case "dance": length = 3.4f; break;
                 default:
                     // Back up the floor, letting everyone know, with a team-mate coming over to share it.
                     length = 3.3f;
@@ -294,7 +295,8 @@ namespace Bm.Match
                     eye.Set(new Vector3(c.X - end * (1.3f - clock * 0.12f), 1.62f, c.Z + 2.3f), new Vector3(c.X, 1.45f, c.Z), 40);
                     break;
                 }
-                case "final": Final(dt, into, eye); break;
+                case "mascot": case "dance": show.Spirit.Scene(kind, clock, dt, into, eye); break;
+                case "final": Final(dt, into, eye); if (side == 0) show.Spirit?.Party(clock, dt, into); break;
                 default:
                 {
                     Vector3 w = hero.Body.World, f = friend.Body.World;

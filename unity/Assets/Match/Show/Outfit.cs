@@ -128,6 +128,16 @@ namespace Bm.Match
             return o;
         }
 
+        /// <summary>The print of a dancer's top: only the club, small, high on the chest.</summary>
+        public static byte[] Chest(TeamSpec team, Letters letters)
+        {
+            Colours(team, false, out _, out _, out var print, out var edge);
+            var t = new byte[PrintSize * PrintSize * 4];
+            if (Kits.Loaded != null) { Kits.Loaded.Name(t, PrintSize, team, ToSrgb(print), ToSrgb(edge)); return t; }
+            letters.Paint(t, PrintSize, PrintSize, team.Chest, 0.25f * PrintSize, 0.70f * PrintSize, 104, 0.73f, ToSrgb(print), 330);
+            return t;
+        }
+
         /// <summary>Puts on the pair the player chose: src/core/shoes.js.</summary>
         void Lace(ShoeSpec s, Vector3 team)
         {

@@ -61,6 +61,10 @@ namespace Bm.Match
             Row(rgba, n, digits, number, 1047, 346, 236, 350, ink, rim, edged ? 0.045f : 0);
         }
 
+        /// <summary>Only the club's name, small and high on the chest: the dancers' tops.</summary>
+        public void Name(byte[] rgba, int n, TeamSpec team, Vector3 ink, Vector3 rim) =>
+            Stamp(rgba, n, Club(team.id), 349, 226, 0.72f, 0.72f, ink, rim, Vector3.Distance(ink, rim) > 0.05f ? 0.06f : 0);
+
         void Row(byte[] rgba, int n, string font, string text, float x, float y, float tall, float most, Vector3 ink, Vector3 rim, float edge)
         {
             const float gap = 0.05f, space = 0.3f;

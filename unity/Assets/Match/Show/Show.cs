@@ -25,6 +25,8 @@ namespace Bm.Match
         public readonly Speech Speech;
         public readonly Stands Stands;
         public readonly Cutscenes Cutscenes;
+        /// <summary>The mascot and the dancers. Nobody at practice, or when their files are not there.</summary>
+        public readonly Spirit Spirit;
         /// <summary>Set when this is a practice; it then runs everything.</summary>
         public readonly PracticeScene Practice;
         /// <summary>Set when this is a film session; it then runs everything.</summary>
@@ -68,7 +70,7 @@ namespace Bm.Match
         Agent replayHero;
         BallState lastBall;
 
-        public Show(MatchSpec spec, BodyData data, MotionLibrary library, Letters letters)
+        public Show(MatchSpec spec, BodyData data, MotionLibrary library, Letters letters, byte[] mascot = null, byte[] squad = null)
         {
             this.letters = letters;
             body = data.Skeleton;
@@ -84,6 +86,7 @@ namespace Bm.Match
             Speech = new Speech(this, letters);
             Stands = new Stands(this, library, body, letters);
             Cutscenes = new Cutscenes(this);
+            if (mascot != null && squad != null && !PracticeScene.Wanted(spec) && !FilmScene.Wanted(spec)) Spirit = new Spirit(this, library, body, letters, mascot, squad);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
             // The coach's screen gets its first picture of the teams before the tip.
@@ -187,7 +190,8 @@ namespace Bm.Match
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
-                if (!Huddle.Active) AfterBreak();
+                if (Huddle.Active) Spirit?.Timeout(Math.Min(real, 0.1f), Actors, Huddle.Centre);
+                else AfterBreak();
                 return;
             }
             if (!Started && Play < 1)
@@ -195,6 +199,7 @@ namespace Bm.Match
                 // Before anybody starts the night, both teams are out there shooting.
                 Deliver();
                 Cutscenes.WarmUp(Math.Min(real, 0.1f), Actors, Eye);
+                Spirit?.WarmUp(Math.Min(real, 0.1f), Actors);
                 warm = true;
                 return;
             }
@@ -290,6 +295,7 @@ namespace Bm.Match
             if (Over) { rest += lastReal; dt = Math.Min(lastReal, 0.1f); }
             Sideline.Update(Play + rest, dt, Stage.Ball, f.Offense, Actors, seesBench);
             Officials.Update(Play + rest, dt, Stage.Ball, Attack(f), Actors);
+            Spirit?.Live(dt, Actors, Eye, f.Offense == 0);
             foreach (var n in Nets) n.Step(dt, Stage.Ball);
         }
 
@@ -351,6 +357,8 @@ namespace Bm.Match
                 {
                     lastFans = Play;
                     string scene = scenes[turn++ % scenes.Length];
+                    // Those two only have something to dance about when it was the home side.
+                    if ((scene == "mascot" || scene == "dance") && (Spirit == null || fansOf.Team.Index != 0)) scene = "star";
                     if (scene == "fans") Stands.Begin(fansOf, fansFor);
                     else Cutscenes.Begin(scene, fansOf);
                     Fade = 1;
@@ -362,7 +370,7 @@ namespace Bm.Match
         int replayTotal;
         Agent fansOf;
         string fansFor = "";
-        static readonly string[] scenes = { "star", "fans", "bench", "star", "coach", "fans" };
+        static readonly string[] scenes = { "star", "mascot", "fans", "bench", "dance", "star", "coach", "fans" };
         int turn;
         float replayEnd = 1, fansAt = -99, lastFans = -50;
 
@@ -407,6 +415,7 @@ namespace Bm.Match
                 case "score":
                     bool big = e.text.Contains("throws it down") || e.pts == 3 || ClutchFrame;
                     Crowd.Scored(side, e.pts, e.playerId, e.q, Now.Clock);
+                    Spirit?.Scored(side, big);
                     Excitement = side == 0 ? Math.Min(1.05f, Excitement + (big ? 0.5f : 0.2f)) : Math.Max(0.08f, Excitement - 0.1f);
                     Sounds.Add(side == 0 ? Sound.Cheer : Sound.Groan);
                     if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
