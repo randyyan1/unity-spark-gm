@@ -35,7 +35,8 @@ float4 SetFrag(SetOut i) : SV_Target
         return float4(BM_OUT(Film(Air(c, i.world))), i.col.a);
     }
     float light = CourtLight(i.world);
-    float3 lit = Lit(c, n, v, i.world, i.uv.x, 0.25, 0, 0.1, i.col.a);
+    // The roughest things, carpet and oiled wood, give back next to nothing of the lamps.
+    float3 lit = Lit(c, n, v, i.world, i.uv.x, i.uv.x > 0.93 ? 0.03 : 0.25, 0, 0.1, i.col.a);
     // The stands keep a dim house light of their own.
     lit += c * _BmHouse.x * float3(0.07, 0.08, 0.11) * (1 - light) * i.col.a;
     return float4(BM_OUT(Film(Air(lit, i.world))), 1);

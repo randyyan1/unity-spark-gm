@@ -162,7 +162,7 @@ namespace Bm.Match
             }
         }
 
-        public void Restart() { started = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
+        public void Restart() { started = settled = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
 
         float landed, landSpeed, lastLift, liftFall;
 
@@ -621,21 +621,51 @@ namespace Bm.Match
             gazeOn = Toward(gazeOn, wantOn);
             gazeTurn = Toward(gazeTurn, wantTurn);
             gazeTip = Toward(gazeTip, wantTip);
-            // Captured idles cock the head; bring it most of the way back to level.
-            Vector3 ear = Vector3.Transform(Vector3.UnitX, Pose.World[head]), nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
-            if (act < 0.5f && tumble < 0.05f) Pose.World[head] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(nose, -0.8f * MathF.Asin(Math.Max(-1, Math.Min(1, ear.Y)))) * Pose.World[head]);
+            Nape(dt);
             if (gazeOn < 0.005f) { Pose.Refresh(body, rest, head); return; }
             // Where the head should face, against where the captured motion already has it.
-            nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
+            Vector3 nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
             float has = Wrap(MathF.Atan2(nose.X, nose.Z) - shoulders), tips = -MathF.Atan2(nose.Y, MathF.Sqrt(nose.X * nose.X + nose.Z * nose.Z));
             float yaw = (gazeTurn - Math.Max(-1.2f, Math.Min(1.2f, has))) * gazeOn, tip = (gazeTip - tips) * gazeOn * 0.85f;
-            // The neck turns first, and brings the head along.
-            Quaternion skull = Pose.World[head];
-            Pose.World[neck] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * 0.4f) * Pose.World[neck]);
-            Pose.Refresh(body, rest, neck);
             float face = shoulders + has + yaw;
             Vector3 side = new Vector3(MathF.Cos(face), 0, -MathF.Sin(face));
+            // The neck turns and nods first, and brings the head along.
+            Quaternion skull = Pose.World[head];
+            Pose.World[neck] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * 0.45f) * Quaternion.CreateFromAxisAngle(side, tip * 0.4f) * Pose.World[neck]);
+            Pose.Refresh(body, rest, neck);
             Pose.World[head] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(side, tip) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) * skull);
+            Pose.Refresh(body, rest, head);
+        }
+
+        Quaternion nape = Quaternion.Identity, crown = Quaternion.Identity;
+        bool settled;
+        /// <summary>
+        /// Captured necks shake and fold further than one joint should show. The neck keeps to what a neck can do from the
+        /// shoulders, the head stays where the capture had it, both without the shakes, and a cocked head comes nearly level.
+        /// </summary>
+        void Nape(float dt)
+        {
+            if (act < 0.5f && tumble < 0.05f)
+            {
+                Vector3 ear = Vector3.Transform(Vector3.UnitX, Pose.World[head]), nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
+                float cocked = -0.8f * MathF.Asin(Math.Max(-1, Math.Min(1, ear.Y)));
+                Quaternion level = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(nose, cocked) * Pose.World[head]);
+                Pose.World[neck] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(nose, cocked * 0.5f) * Pose.World[neck]);
+                Pose.World[head] = level;
+            }
+            Quaternion trunk = Pose.World[chest], back = Quaternion.Conjugate(trunk), bent = back * Pose.World[neck], skull = back * Pose.World[head];
+            if (bent.W < 0) bent = -bent;
+            float most = 0.34f, turn = 2 * MathF.Acos(Math.Min(1, bent.W));
+            if (turn > most) bent = Quaternion.Slerp(Quaternion.Identity, bent, most / turn);
+            // People carry the head over the shoulders, not in front of them.
+            if (act < 0.5f) bent *= Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.07f);
+            float k = settled ? 1 - MathF.Exp(-dt * 12) : 1;
+            settled = true;
+            nape = Quaternion.Slerp(nape, bent, k);
+            crown = Quaternion.Slerp(crown, skull, k);
+            Pose.World[neck] = Quaternion.Normalize(trunk * nape);
+            Pose.Refresh(body, rest, neck);
+            Pose.World[head] = Quaternion.Normalize(trunk * crown);
             Pose.Refresh(body, rest, head);
         }
         static float Wrap(float a) { a %= 2 * MathF.PI; return a > MathF.PI ? a - 2 * MathF.PI : a < -MathF.PI ? a + 2 * MathF.PI : a; }
