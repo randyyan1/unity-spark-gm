@@ -28,6 +28,12 @@
     return (api && api.unityMatchUrl) || null;
   }
 
+  /** The same page when the build in this copy can run a practice, or null. Older ones only know matches. */
+  function practiceUrl() {
+    const api = typeof window !== 'undefined' && window.desktopAPI;
+    return api && api.unityMatchKnows && api.unityMatchKnows('PracticeScene') ? unityUrl() : null;
+  }
+
   // ---- the frame ------------------------------------------------------------
 
   /**
@@ -178,5 +184,5 @@
     };
   }
 
-  Object.assign(GM.match, { unityUrl, createUnityStage, followUnity, UNITY_CAMERAS });
+  Object.assign(GM.match, { unityUrl, practiceUrl, createUnityStage, followUnity, UNITY_CAMERAS });
 })(window.GM = window.GM || {});

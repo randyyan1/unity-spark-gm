@@ -10,15 +10,15 @@
     const { card, select, table, tabBar } = GM.ui;
     const options = Object.entries(TRAINING_SESSIONS).map(([id, s]) => [id, s.label]);
     const load = team.training.schedule.flat().reduce((s, id) => s + (TRAINING_SESSIONS[id]?.load || 0), 0);
-    const today = state.dayOfYear % 7;
+    const next = (state.dayOfYear + 1) % 7;
     const run = state.duties.training ? `<span class="text-amber-300">${team.staff.assistant.name} sets this each week</span>` : '';
     return `
       ${card('Weekly schedule', `
         ${tabBar(team.training.template, Object.entries(TRAINING_TEMPLATES).map(([id, t]) => [id, t.label]), id => `GM.actions.applyTrainingTemplate('${id}')`)}
         <div class="week">
           ${team.training.schedule.map((day, d) => `
-            <div class="${d === today ? 'today' : ''}">
-              <h4>Day ${d + 1}${d === today ? '<small>Today</small>' : ''}</h4>
+            <div class="${d === next ? 'today' : ''}">
+              <h4>Day ${d + 1}${d === next ? '<small>Next</small>' : ''}</h4>
               ${day.map((id, slot) => select(options, id, `GM.actions.setTrainingSlot(${d}, ${slot}, this.value)`, `aria-label="Day ${d + 1}, session ${slot + 1}" data-load="${TRAINING_SESSIONS[id]?.load > 2 ? 'high' : TRAINING_SESSIONS[id]?.load > 0 ? 'medium' : 'rest'}"`)).join('')}
             </div>`).join('')}
         </div>
@@ -75,6 +75,7 @@
     const team = GM.core.getUserTeam();
     const tab = state.ui.trainTab || 'players';
     const body = tab === 'badges' ? GM.tabs.badges(team) : tab === 'schedule' ? scheduleTab(state, team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : playersTab(team);
-    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training'], ['badges', 'Badges'], ['schedule', 'Weekly Schedule'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), body);
+    const practice = ['players', 'schedule'].includes(tab) ? GM.ui.practiceCard(state) : '';
+    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training'], ['badges', 'Badges'], ['schedule', 'Weekly Schedule'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), practice + body);
   };
 })(window.GM = window.GM || {});

@@ -49,4 +49,19 @@ function url() {
   return fs.existsSync(path.join(ROOT, 'index.html')) ? `${SCHEME}://game/index.html` : null;
 }
 
-module.exports = { registerScheme, serve, url, fileFor };
+const parts = new Map();
+
+/** Whether the built match contains a class of this name. Unity keeps the names in its data file. */
+function knows(part, root = ROOT) {
+  const key = `${root}|${part}`;
+  if (!parts.has(key)) {
+    try {
+      parts.set(key, fs.readFileSync(path.join(root, 'Build', 'web.data')).includes(part));
+    } catch {
+      parts.set(key, false);
+    }
+  }
+  return parts.get(key);
+}
+
+module.exports = { registerScheme, serve, url, fileFor, knows };

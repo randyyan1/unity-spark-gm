@@ -30,6 +30,9 @@ function registerBridgeIpc() {
     // The smoke test plays a whole game in one go, which only the built-in engine can do.
     event.returnValue = isSmokeTest ? null : unityMatch.url();
   });
+  ipcMain.on('bm-unity-match-knows', (event, part) => {
+    event.returnValue = !isSmokeTest && unityMatch.knows(String(part));
+  });
   ipcMain.on('bm-read-sf-signals', (event) => {
     event.returnValue = readSignalFile(studyForgeExportPath());
   });

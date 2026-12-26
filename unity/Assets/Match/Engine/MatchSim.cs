@@ -219,6 +219,7 @@ namespace Bm.Match
 
         void MoveEveryone(float dt)
         {
+            Park();
             foreach (var a in all)
             {
                 if (a.Act != Act.None)

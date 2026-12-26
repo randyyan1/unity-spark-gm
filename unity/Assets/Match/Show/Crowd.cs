@@ -96,6 +96,7 @@ namespace Bm.Match
             foreach (var w in Occasion.watch ?? new WatchSpec[0]) if (!string.IsNullOrEmpty(w.playerId)) watch[w.playerId] = w;
             Now = Target = Aim(0, 12 * 60, 0, 0, Phase.Tip, 0, 0, false, false, false);
             Now.Empty = 0.45f;
+            if (kind == "practice") Now = Target;
         }
 
         // ---- what the app and the show tell the crowd -------------------------------------
@@ -212,6 +213,8 @@ namespace Bm.Match
         Mood Aim(int q, float clock, int home, int away, Phase phase, int offense, float attackEnd, bool started, bool atBreak, bool over)
         {
             Contexts.Clear();
+            // Nobody is let in to a practice: every seat empty, not a sound from the stands.
+            if (Occasion.kind == "practice") { ChantText = Label = ""; return new Mood { Lights = 1, Noise = -0.2f, Empty = 4 }; }
             string chant = "";
             var t = new Mood { Lights = 1, Noise = baseNoise, Empty = 0.03f };
             if (Finals) Contexts.Add("NBA Finals");

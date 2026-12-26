@@ -38,9 +38,12 @@
   }
 
   function trainingLine(state) {
-    const plan = GM.core.getUserTeam().training?.schedule?.[state.dayOfYear % 7] || [];
+    const team = GM.core.getUserTeam();
+    const practice = GM.sim.practiceToday(state, team);
+    const plan = practice ? practice.sessions : team.training?.schedule?.[state.dayOfYear % 7] || [];
     const names = [...new Set(plan)].map(id => GM.data.TRAINING_SESSIONS[id]?.label.toLowerCase()).filter(Boolean);
     const text = names.join(' and ');
+    if (practice) return `${practice.how === 'led' ? 'You led' : 'The staff led'} practice, graded ${practice.grade}: ${text}`;
     return text ? `${text[0].toUpperCase()}${text.slice(1)}` : 'No session today';
   }
 
