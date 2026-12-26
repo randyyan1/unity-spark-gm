@@ -338,13 +338,20 @@
     let mult = 1.02 + (q.ambition - 10) * 0.012 - (winPct - 0.5) * 0.12;
     if (own) mult -= (q.loyalty - 10) * 0.01 + ((p.trust == null ? 60 : p.trust) - 60) * 0.002;
     mult -= ((state.manager?.attrs?.negotiation || 10) - 10) * 0.006;
+    // Where a player comes from: what they need most, and what ties them to your club.
+    const needs = GM.story.needs(p);
+    const tie = GM.story.pull(state, p, team.id);
+    mult += needs.contract * 0.03 - tie.points * (0.03 + q.loyalty * 0.001);
     const roster = rosterOf(state, team.id).filter(x => x.id !== p.id).sort((a, b) => b.overall - a.overall);
-    const rank = roster.filter(x => x.overall > p.overall).length;
+    const better = roster.filter(x => x.overall > p.overall).length;
+    const rank = Math.max(0, better - (needs.minutes >= 0.5 ? 1 : 0));
     const squadRole = rank < 2 ? 'star' : rank < 5 ? 'starter' : rank < 6 ? 'sixth' : rank < 9 ? 'rotation' : p.age <= 22 ? 'prospect' : 'depth';
     return {
       salary: Number(Math.max(2, market * mult).toFixed(1)),
-      years: p.age <= 24 ? 3 : p.age <= 30 ? 4 : p.age <= 33 ? 2 : 1,
+      years: Math.min(4, (p.age <= 24 ? 3 : p.age <= 30 ? 4 : p.age <= 33 ? 2 : 1) + GM.story.extraYears(p)),
       squadRole,
+      cares: GM.story.cares(p),
+      ties: tie.reasons,
       playerOption: q.ambition >= 14,
       noTrade: p.overall >= 86 && q.loyalty >= 11
     };

@@ -423,7 +423,10 @@
 
   function contractLean(player, wage, market) {
     try {
-      const fw = runNet({ channel: 'contract', ovr: player.overall, morale: player.morale, salary: wage });
+      // What the player's past makes them want is part of what the network sees.
+      const needs = GM.story.needs(player);
+      const seen = v => 60 + v * 40;
+      const fw = runNet({ channel: 'contract', ovr: player.overall, morale: player.morale, salary: wage, form: seen(needs.winning), fitness: seen(needs.contract), knowledge: seen(needs.treatment) });
       const mood = (player.morale || 75) / 100;
       return clamp(0.38 + (wage - market) * 0.07 + mood * 0.12 + (fw.probs[4] || 0.1) * 0.2, 0.1, 0.96);
     } catch (err) {

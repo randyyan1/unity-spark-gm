@@ -100,6 +100,32 @@
     };
   }
 
+  /** Where the player comes from, what made them, and what that means for you. */
+  function storyCard(state, p) {
+    const { card, empty } = GM.ui;
+    const cap = words => words[0].toUpperCase() + words.slice(1);
+    const story = GM.story.of(p);
+    const { label, text, hint } = GM.story.tell(p);
+    const heard = GM.story.known(state, p);
+    const cares = GM.story.cares(p);
+    const club = id => (state.teams.some(t => t.id === id) ? GM.core.getTeam(id).name : '');
+    const friends = GM.story.friends(state, p).slice(0, 2);
+    const began = club((p.draft && p.draft.teamId) || story.first);
+    const facts = [
+      ['From', story.town],
+      ['Played for', `${story.school.replace(/^the /, '')}, ${GM.story.schoolYears(p)}`],
+      ...(began ? [['First NBA club', began]] : []),
+      ...(club(story.fan) ? [['Grew up supporting', club(story.fan)]] : []),
+      ...(heard ? [['First believer', cap(GM.story.believer(p))]] : []),
+      ...(friends.length ? [['Old teammates', friends.map(f => `${f.name} (${GM.core.getTeam(f.teamId).short})`).join(', ')]] : []),
+      ...(heard && cares.length ? [['Cares most about', cap(GM.core.listOf(cares))]] : [])
+    ];
+    return card('Backstory', `
+      ${heard ? `<p class="take">${text}</p>${hint ? `<p class="note">${hint}</p>` : ''}` : empty('Scout or interview this player to hear the whole story.')}
+      <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    `, heard ? `<span>${label}</span>` : '');
+  }
+
   function overviewTab({ p, state, mine, exact, prospect, seen, onRoster }) {
     const { card, statBand, meter, empty } = GM.ui;
     const s = GM.sim.perGame(p);
@@ -115,6 +141,7 @@
         onRoster && p.teamId ? [`$${p.salary}M`, `${GM.core.plural(p.contractYears || 0, 'year')} left`] : [`$${GM.sim.marketSalary(p)}M`, 'Market value']
       ])}
       ${post.gp ? `<p class="note">In these playoffs: ${post.pts.toFixed(1)} points, ${post.reb.toFixed(1)} rebounds and ${post.ast.toFixed(1)} assists over ${GM.core.plural(post.gp, 'game')}.</p>` : ''}
+      ${storyCard(state, p)}
       <div class="split web-row">
         ${card('Skills', seen ? GM.ui.skillWeb(p, exact) : empty('Not scouted yet.'))}
         ${seen ? GM.ui.reportCard(state, p, exact) : card('Staff report', empty('Send a scout to learn about this player.'))}

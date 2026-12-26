@@ -114,7 +114,7 @@
       });
     }
     if (!arrived || !isLongShot(p)) return;
-    const text = `${p.name}, ${originOf(p)}, has grown into a starter for ${team.short}.`;
+    const text = `${p.name}, ${originOf(p)}, has grown into a starter for ${team.short}. This is a player who ${GM.story.line(p)}.`;
     GM.sim.leagueNews(state, text);
     GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'BREAKOUT', title: `${p.name} breaks out`, body: text, entityType: 'player', entityId: p.id });
   }

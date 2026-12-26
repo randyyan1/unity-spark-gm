@@ -1,7 +1,7 @@
 (function (GM) {
   'use strict';
 
-  // The style a player walks in with: from his ratings, his archetype and a taste of his own that never changes.
+  // The style a player walks in with: from his ratings, his archetype, his past and a taste of his own that never changes.
   // What he learns from there is GM.moves, when that is loaded.
 
   function taste(text) {
@@ -19,7 +19,7 @@
       if (needs.some(([key, least]) => rated[key] < least)) return 0;
       // Well past what it takes, he trusts it more.
       const spare = needs.length ? Math.min(...needs.map(([key, least]) => rated[key] - least)) : 0;
-      return move.start * (move.likes?.[p.archetype] || 1) * (1 + Math.min(spare, 20) / 25) * (0.35 + 1.9 * taste(`${p.id}|${kind}|${move.id}`) ** 2);
+      return move.start * (move.likes?.[p.archetype] || 1) * (1 + Math.min(spare, 20) / 25) * (0.35 + 1.9 * taste(`${p.id}|${kind}|${move.id}`) ** 2) * (GM.story ? GM.story.moveTaste(p, kind, move.id) : 1);
     });
     const all = weights.reduce((a, b) => a + b, 0);
     return Object.fromEntries(GM.data.MOVES[kind].map((move, i) => [move.id, weights[i] / all]));

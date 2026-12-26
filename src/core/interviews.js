@@ -363,6 +363,13 @@
       if (g.cold) add(GM.core.findPlayerById(g.cold.id), `Finished with ${shotWords(g.cold)}`, 'p_bad_night');
     }
     const next = post ? null : GM.interviews.nextGame(state);
+    if (next) {
+      const mine = roster.slice(0, 10);
+      const home = !next.home && mine.find(p => GM.story.homeClub(p) === next.oppId);
+      const back = mine.find(p => GM.story.formerClubs(p).includes(next.oppId));
+      if (home) add(home, `Grew up in ${GM.story.of(home).town.split(',')[0]}`, 'p_home');
+      if (back) add(back, `Used to play for the ${GM.core.nickname(next.opp)}`, 'p_old_club');
+    }
     if (next && next.oppStar) add(roster.find(p => p.pos === next.oppStar.pos) || roster[0], `Likely to guard ${next.oppStar.name}`, 'p_matchup');
     const quoted = press.history.find(h => !h.player && h.playerId && h.season === state.season && h.answer === 'demanding');
     if (quoted) add(GM.core.findPlayerById(quoted.playerId), 'You called them out in public', 'p_coach_said');
@@ -395,11 +402,15 @@
       fg: line ? shotWords(line) : null,
       said: quoted ? quotable(quoted.text) : null,
       opp: ctx.next ? `the ${GM.core.nickname(ctx.next.opp)}` : null,
-      oppPlayer: ctx.next && ctx.next.oppStar ? ctx.next.oppStar.name : null
+      oppPlayer: ctx.next && ctx.next.oppStar ? ctx.next.oppStar.name : null,
+      town: GM.story.of(p).town.split(',')[0]
     };
-    const order = [seat.story, quoted && 'p_coach_said', g && !g.won && 'p_after_loss'].filter(t => t && topics[t] && !used.includes(t) && topics[t].q.some(q => whole(fill(q, vars))));
+    // Each player gets to tell their own story once a season.
+    const untold = ctx.next && p.story.told !== state.season;
+    const order = [seat.story, quoted && 'p_coach_said', g && !g.won && 'p_after_loss', untold && 'p_story'].filter(t => t && topics[t] && !used.includes(t) && topics[t].q.some(q => whole(fill(q, vars))));
     if (!order.length) return null;
     used.push(order[0]);
+    if (order[0] === 'p_story') p.story.told = state.season;
     return { topic: order[0], row: null, player: true, playerId: seat.id, vars, journalistId: journalist.id, text: phrase(order[0], [['p', topics[order[0]].q]], vars, ctx.press), answers: [] };
   }
 
@@ -470,7 +481,7 @@
     const ctx = { won: conf.ctx.won, pregame: conf.ctx.pregame, night, topic: question.topic, gmTone: prev && !prev.player ? prev.tone : null };
     const pick = GM.playerVoice.chooseTone(state, p, ctx, rand);
     const lines = bank[pick.tone];
-    const text = lines[(p.voice.n + (state.dayOfYear || 0)) % lines.length];
+    const text = question.topic === 'p_story' ? GM.story.quote(p) : lines[(p.voice.n + (state.dayOfYear || 0)) % lines.length];
     const { effect: raw, clash } = GM.playerVoice.answerEffect(state, p, pick.tone, ctx);
     GM.playerVoice.learnFromAnswer(state, p, pick.tone, ctx, raw);
     const effect = apply(state, raw, weightOf(conf), { except: p.id });

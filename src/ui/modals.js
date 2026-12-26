@@ -159,7 +159,8 @@
             [`$${GM.sim.marketSalary(p)}M`, 'Market value'],
             [`$${Math.max(0, room).toFixed(1)}M`, extending ? `Most you can offer. The current $${p.salary}M wage frees up` : 'Your wage room']
           ])}
-          <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.</p>
+          <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.${ask.cares.length ? ` What matters most is ${GM.core.listOf(ask.cares)}.` : ''}</p>
+          ${ask.ties.length ? `<p>${p.name.split(' ')[0]} ${GM.core.listOf(ask.ties)}, so you get a better price.</p>` : ''}
           <div class="fields">
             ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
             ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
