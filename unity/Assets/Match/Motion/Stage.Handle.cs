@@ -7,7 +7,7 @@ namespace Bm.Match
     // hands, shoulders and feet do with it. The match engine says which move and when; captured motion carries the legs.
     public sealed partial class Stage
     {
-        float dribble, pace, side = 1, last = -1, swing;
+        float dribble, pace, side = 1, last = -1;
         Vector3 lastSpot, slack;
         Act lastMove;
         float lastMoveAt = -1;
@@ -126,7 +126,7 @@ namespace Bm.Match
             {
                 if (lastMove != Act.None) { slack = here - Pound(0.9f, top, wide, ahead, c.Hand, out _); lastMove = Act.None; }
                 side = c.Hand;
-                float speed = beat + pace * 0.09f, soon = IsMove(c.Act) && into < 0 ? -into : 0;
+                float speed = beat + pace * 0.09f, soon = (IsMove(c.Act) || c.Act >= Act.JumpShot && c.Act <= Act.FreeThrow) && into < 0 ? -into : 0;
                 if (soon > 0.05f)
                 {
                     // Bring the ball up to the hand just as the move starts, by pounding a touch faster or slower.
@@ -218,7 +218,18 @@ namespace Bm.Match
                 }
             }
             if (c.Act == Act.Pass || c.Act == Act.LobPass) Throw(p, c, f, i, into, hand);
-            else if (c.Act >= Act.JumpShot && c.Act <= Act.Reverse) Shoot(p, c, into, hand);
+            else if (c.Act >= Act.JumpShot && c.Act <= Act.Reverse)
+            {
+                Shoot(p, c, into, hand);
+                // First both hands collect the ball where it is; then the shot takes them up together.
+                float collect = Bump(into, -0.12f, 0.03f, 0.24f);
+                if (f.Holder == i && collect > 0.05f)
+                {
+                    Vector3 across = Spot(p, 0.12f, 0, 0) - p.World;
+                    p.Reach(true, Ball + across, collect);
+                    p.Reach(false, Ball - across, collect);
+                }
+            }
         }
 
         /// <summary>How closely the ball is guarded, 0 to 1.</summary>
