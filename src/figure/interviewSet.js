@@ -316,8 +316,8 @@
         const nod = wave * (talks ? Math.sin(seconds * 5.1) * 0.016 + Math.sin(seconds * 2.3) * 0.03 : Math.max(0, Math.sin(seconds * 0.9 + i)) ** 14 * Math.sin(seconds * 7) * 0.05);
         const turn = wave * (talks ? Math.sin(seconds * 1.7) * 0.05 : Math.sin(seconds * 0.4) * 0.02);
         if (this.kind === 'air') {
-          turnWorld(bones.Neck, yaw((i ? -1 : 1) * 0.16 + turn));
-          turnWorld(bones.Head, yaw((i ? -1 : 1) * 0.2));
+          turnWorld(bones.Neck, yaw((i ? -1 : 1) * 0.05 + turn * 0.5));
+          turnWorld(bones.Head, yaw((i ? -1 : 1) * 0.31 + turn * 0.5));
         } else turnWorld(bones.Head, yaw(turn * 1.6 + (asks ? asks.place.position.x * 0.45 : this.speaker && !talks && this.cast.length > 1 ? (i ? -0.42 : 0.42) : 0)));
         bones.Head.rotateX(nod);
         bones.Head.updateMatrixWorld(true);

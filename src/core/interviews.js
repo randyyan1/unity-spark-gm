@@ -66,11 +66,18 @@
     return press;
   }
 
+  /** A look for somebody who works on camera. The zipped sweater lets the throat through its collar when a head turns. */
+  function pressLook(look, age) {
+    const mine = look || GM.core.randomLook(age);
+    if (mine.clothes && mine.clothes.type === 'zip') Object.assign(mine.clothes, { type: 'suit', trousers: mine.clothes.main });
+    return mine;
+  }
+
   /** The person with the microphone at every game of this career. */
   function tvReporter(state) {
     const press = ensurePress(state);
     if (!press.tv) press.tv = { name: GM.core.randName(), age: 34 + Math.floor(Math.random() * 20) };
-    if (!press.tv.look) press.tv.look = GM.core.randomLook(press.tv.age);
+    press.tv.look = pressLook(press.tv.look, press.tv.age);
     return press.tv;
   }
 
@@ -78,7 +85,7 @@
   function frontRow(state) {
     return ensurePress(state).journalists.map(j => {
       if (!j.age) j.age = 29 + Math.floor(Math.random() * 30);
-      if (!j.look) j.look = GM.core.randomLook(j.age);
+      j.look = pressLook(j.look, j.age);
       return j;
     });
   }
