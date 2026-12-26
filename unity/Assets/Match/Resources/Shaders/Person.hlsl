@@ -139,8 +139,8 @@ float4 PersonFrag(PersonOut i) : SV_Target
     if (_Pass.x > 0.5) { n.y = -n.y; i.world.y = -i.world.y; v = normalize(_WorldSpaceCameraPos * float3(1, -1, 1) - i.world); }
     bool inside = dot(n, v) < -0.4;
     n = Facing(n, v);
-    float3 c, bleed = 0.12;
-    float rough = 0.75, spec = 0.12, wrap = 1, ao = i.part.w;
+    float3 c, bleed = 0.12, smooth = n;
+    float rough = 0.75, spec = 0.12, wrap = 1, ao = i.part.w, film = 0, edge0 = 0.10, tinted = 0.8;
     if (part == 0)
     {
         c = skin * _SkinTint.rgb;
@@ -171,17 +171,31 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         c = _SkinTint.rgb * sheet * float3(hollow, hollow * hollow, hollow * hollow);
         // The warm arena light pushes brown skin towards orange, so it starts a little less colourful.
         c = lerp(dot(c, float3(0.3, 0.59, 0.11)), c, 0.84);
+        // Blood shows through where skin is thin and warm: nose, cheeks and ears are redder, the jaw and brow cooler. Most on fair skin.
+        float3 h = i.rest - float3(0, 2.037, 0.04);
+        float fair = saturate(dot(_SkinTint.rgb, 0.333) * 3.2) * step(-3.5, i.part.y);
+        float cheeks = exp(-dot(float2(abs(h.x) - 0.040, h.y - 0.002) / float2(0.021, 0.020), float2(abs(h.x) - 0.040, h.y - 0.002) / float2(0.021, 0.020))) * smoothstep(0.04, 0.08, h.z);
+        float nose = exp(-dot(float2(h.x, h.y - 0.006) / float2(0.018, 0.018), float2(h.x, h.y - 0.006) / float2(0.018, 0.018))) * smoothstep(0.09, 0.115, h.z);
+        float ears = smoothstep(0.076, 0.088, abs(h.x)) * smoothstep(-0.05, -0.02, h.y);
+        c *= lerp(1, float3(1.10, 0.80, 0.76), fair * saturate(cheeks * 0.55 + nose * 0.6 + ears * 0.8));
+        c *= lerp(1, float3(0.99, 1.0, 1.0), fair * smoothstep(-0.02, -0.07, h.y) * (1 - arm));
         float scalp = saturate(i.part.y + (Noise3(i.rest * Seen(i.world, 900)) - 0.5) * 0.8) * _Look.z * (0.62 + 0.5 * follicle) * (1 - arm);
         c = lerp(c, lerp(_HairTint.rgb, 0.42, _Age.y * lerp(step(follicle, 0.5), 0.6, saturate(length(fwidth(i.rest)) * 1800 - 0.4))), min(scalp, 0.94));
-        float jaw = saturate(i.part.z + (follicle - 0.5) * 0.5) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
+        float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
-        c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.5 + 0.6 * follicle)));
-        float sleeve = step(0.5, i.part.z) * _Look.y * arm;
-        // Wristbands. Socks are part of the shoes.
+        c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
+        // A sleeve on the shooting arm, from the shoulder to the wrist, with a hem at both ends. Socks are part of the shoes.
         float down = dot(float2(abs(i.rest.x) - 0.46, i.rest.y - 1.55), float2(0.16, -0.16)) / 0.0512;
+        float hem = min(down + 1.26, 0.94 - down), soften = max(fwidth(down), 0.004);
+        float sleeve = smoothstep(-soften, soften, hem) * step(0, i.rest.x) * step(1.2, i.rest.y) * _Look.y * arm;
         float band = step(0.66, down) * step(down, 0.86) * step(1.2, i.rest.y) * step(0.5, fmod(floor((_Pass.y + 0.1) / (i.rest.x < 0 ? 1 : 2)), 2));
-        c = lerp(c, _Trim.rgb * 0.8, max(sleeve, band));
+        // Tight knit: fine ribs down the arm, and small creases gathered at the elbow.
+        float knit = 0.5 + 0.5 * sin(i.rest.z * 2600), gather = Noise3(float3(down * 26, i.rest.z * 26, 3)) * exp(-down * down * 9);
+        float3 worn = _Trim.rgb / (1 + 0.5 * dot(_Trim.rgb, float3(0.3, 0.59, 0.11))) * 0.74;
+        worn *= (1 - 0.14 * knit * saturate(1.4 - width * 900)) * (1 - 0.30 * gather) * (1 - 0.35 * smoothstep(0.012, 0.0, abs(hem - 0.075)) * saturate(1.5 - width * 500));
+        c = lerp(c, worn, max(sleeve, band));
         sleeve = max(sleeve, band);
+        n = normalize(lerp(n, Bumped(n, i.world, gather * 0.004 + band * 0.0022), sleeve * saturate(1.5 - width * 300)));
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
         float oily = 0;
@@ -191,14 +205,20 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
             float blotch = Noise3(i.rest * 34), grain = Noise3(i.rest * 210);
             c *= lerp(1, lerp(float3(0.94, 0.985, 1.0), float3(1.05, 0.975, 0.955), blotch) * (0.95 + 0.1 * grain), close * (1 - sleeve));
             oily = ((blotch - 0.5) * 0.18 + (grain - 0.5) * 0.14) * close;
-            float height = grain * 0.0003 + dot(sheet, float3(0.3, 0.5, 0.2)) * lerp(0.0003, 0.0011, _Age.x) + Noise3(i.rest * 1900) * lerp(0.00003, 0.00006, _Age.x);
+            float height = grain * 0.0003 + dot(sheet, float3(0.3, 0.5, 0.2)) * lerp(0.0003, 0.0011, _Age.x) + Noise3(i.rest * 1900) * lerp(0.00004, 0.00007, _Age.x);
             n = normalize(lerp(n, Bumped(n, i.world, height), close * (1 - sleeve)));
         }
         // The face is oilier than the arms and legs, which looked like polished plastic.
-        rough = lerp((i.part.y > -3.5 ? 0.66 : 0.74) + 0.06 * _Age.x - _Look.w * 0.12 + oily, 0.8, sleeve);
-        spec = lerp((i.part.y > -3.5 ? 0.10 : 0.075) + _Look.w * 0.12, 0.1, sleeve);
-        bleed = lerp(float3(0.35, 0.17, 0.115), 0.12, sleeve);
-        ao = lerp(0.28 + 0.62 * ao, 0.9, sleeve);
+        // The forehead, the nose and the chin are oiliest.
+        float t = i.part.y > -3.5 ? saturate(nose + smoothstep(0.045, 0.02, abs(h.x)) * (smoothstep(0.05, 0.075, h.y) + smoothstep(-0.065, -0.08, h.y)) * smoothstep(0.05, 0.08, h.z)) : 0;
+        // Fair skin gives back about half the light, not all of it.
+        c /= 1 + 0.42 * dot(c, float3(0.3, 0.59, 0.11));
+        rough = lerp((i.part.y > -3.5 ? 0.72 - 0.06 * t : 0.76) + 0.04 * _Age.x - _Look.w * 0.12 + oily, 0.92, sleeve);
+        spec = lerp((i.part.y > -3.5 ? 0.060 + 0.022 * t : 0.055) + _Look.w * 0.12, 0.015, sleeve);
+        film = (0.12 + 0.25 * t + _Look.w * 0.5) * (1 - sleeve);
+        edge0 = 0.085;
+        bleed = lerp(float3(0.34, 0.17, 0.115), 0.12, sleeve);
+        ao = lerp(0.18 + 0.72 * ao, 0.9, sleeve);
         // Where the picture is dark, as between the lips, no light gets in to shine back.
         float open = lerp(1, smoothstep(0.1, 0.45, dot(sheet, 0.333)), step(1.7, i.rest.y));
         ao *= open; spec *= open;
@@ -236,9 +256,9 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float across = abs(i.rest.x), y = i.rest.y;
         float folds = Noise3(float3(across * 34 - y * 6, y * 3.5, i.rest.z * 20)) * 0.65 + Noise3(float3(across * 62 + y * 9, y * 7, i.rest.z * 34 + 5)) * 0.35;
         folds = smoothstep(0.22, 0.78, folds) * smoothstep(0.4, 5, edge) * (1 - elastic);
-        c *= lerp(1, 0.80 + 0.26 * folds, smoothstep(0.4, 5, edge) * (1 - elastic));
+        c *= lerp(1, (shirt ? 0.78 : 0.66) + (shirt ? 0.30 : 0.44) * folds, smoothstep(0.4, 5, edge) * (1 - elastic));
         c *= 1 - 0.4 * (inside ? 0 : Sunk(n, i.world, 2, 40)) * saturate(1.6 - width * 200);
-        n = normalize(lerp(n, Bumped(n, i.world, folds * 0.006 + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 110)));
+        n = normalize(lerp(n, Bumped(n, i.world, folds * (shirt ? 0.007 : 0.010) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
         rough = 0.82; spec = 0.06;
         // Dark inside the leg openings. A fold between the legs shows its other side too, and keeps its colour.
         if (inside) { c *= lerp(0.35, 0.85, smoothstep(5, 12, edge)); spec = 0; }
@@ -259,7 +279,9 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
             float2 off = i.part.yz * 0.01;
             float white = smoothstep(0.0055, 0.0075, length(off));
             float lid = lerp(1, 0.36, smoothstep(-0.001, 0.0062, off.y)) * lerp(1, 0.45, smoothstep(-0.002, -0.0060, off.y)) * lerp(1, 0.5, smoothstep(0.007, 0.0135, abs(off.x)));
-            c = lerp(lerp(eye, dot(eye, float3(0.33, 0.5, 0.17)), 0.3) * 0.8, eye * 0.7, white) * lid;
+            // The brown of the picture leans to red.
+            float3 iris = lerp(eye, dot(eye, float3(0.33, 0.5, 0.17)) * float3(1.12, 0.95, 0.72), 0.6);
+            c = lerp(iris, eye * 0.78, white) * lid;
         }
     }
     else if (part == 2) { c = lerp(shoe, shoe * _Shoe.rgb * 1.5, 0.85); rough = 0.45; spec = 0.35; }
@@ -270,7 +292,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float2 w = i.uv * float2(360, 520);
         float fade = saturate(1 - max(fwidth(w.x), fwidth(w.y)) * 0.9);
         c *= 1 - 0.13 * fade * step(0.72, frac(w.x)) * step(0.6, frac(w.y + step(1, frac(w.x * 0.5) * 2) * 0.5));
-        rough = 0.62; spec = 0.2;
+        rough = 0.86; spec = 0.05;
     }
     else if (part == 5) { c = _Kit.rgb; rough = 0.6; spec = 0.2; }
     else if (part == 7)
@@ -286,8 +308,22 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         rough = 0.95; spec = 0.02;
     }
     else if (part == 8) { c = shoe * 0.4; rough = 0.25; spec = 0.5; }
-    else { c = _Trim.rgb; rough = 0.6; spec = 0.2; }
-    c = Lit(c, n, v, i.world, rough, spec, wrap, bleed, ao);
+    else
+    {
+        // Headbands and cuffs are terry cloth: loops that swallow light and leave a soft, dull edge.
+        float loops = Grain(i.rest * 1400, length(fwidth(i.rest)) * 1400), ribs = Noise3(i.rest * float3(70, 160, 70));
+        c = _Trim.rgb * (0.62 + 0.30 * loops + 0.12 * ribs);
+        n = normalize(lerp(n, Bumped(n, i.world, loops * 0.0011 + ribs * 0.0007), saturate(1.5 - length(fwidth(i.rest)) * 500)));
+        rough = 0.95; spec = 0.012;
+    }
+    float3 sheen = edge0 * lerp(1, c * 1.6 + 0.12, tinted) * float3(0.85, 0.92, 1.0);
+    c = LitAs(c, n, smooth, v, i.world, rough, spec, wrap, bleed, ao, film, sheen);
+    if (part == 1)
+    {
+        // The lights of the bowl, mirrored in the wet of the eye. This small spark is what makes it alive.
+        float3 lamp = normalize(v * 0.75 + float3(0, 0.62, 0) + cross(v, float3(0, 1, 0)) * 0.22);
+        c += (pow(saturate(dot(n, normalize(lamp + v))), 900) * 1.7 + pow(saturate(dot(n, normalize(lamp + v))), 60) * 0.035) * CourtLight(i.world);
+    }
     if (_Pass.x > 0.5) return float4(BM_OUT(Film(c)), 1);
     return float4(BM_OUT(Film(c)), 1);
 }
@@ -303,7 +339,7 @@ float4 HairFrag(PersonOut i) : SV_Target
     {
         // One layer of short hair: a strand is here if it is long enough to reach this layer.
         float layer = i.part.y, width = length(fwidth(i.rest)), curly = part == 13 ? _Style.w : _Style.x;
-        float grain = Seen(i.world, 2600), melt = saturate(1.4 - grain / 1100);
+        float grain = Seen(i.world, 2600) * 0.85, melt = max(saturate(1.4 - grain / 1100), part == 13 ? 1.0 : 0.6);
         float fine = Noise3(float3(i.uv * lerp(grain, float2(grain, grain * 0.4), saturate(part == 13 ? 1 - curly : abs(_Style.z))), layer * 0.8));
         float curl = Noise3(i.rest * Seen(i.world, 230)) * 0.62 + Noise3(i.rest * Seen(i.world, 560)) * 0.38;
         float clump = lerp(fine, curl, curly), row = 1, edge = saturate((i.part.z + 0.3 + (Noise3(i.rest * Seen(i.world, 260)) - 0.5) * 0.5) / (part == 13 ? 1.7 : 1.3));
@@ -323,10 +359,10 @@ float4 HairFrag(PersonOut i) : SV_Target
         float silver = smoothstep(-0.3, 0.3, grey * 1.15 - salt) * smoothstep(0, 0.12, grey);
         // Single grey hairs blend into one shade once they are finer than a pixel.
         silver = lerp(silver, saturate(grey * 1.1), saturate(width * 1800 - 0.4));
-        tone = lerp(tone * (0.75 + 0.6 * fine), float3(0.30, 0.29, 0.28) * (0.7 + 0.5 * fine), silver * 0.6) * lerp(0.4, 1.15, pow(layer, 0.8)) * lerp(1, row, 0.5) * lerp(1, 0.7 + 0.6 * clump, curly);
+        tone = lerp(tone * (0.82 + 0.4 * fine), float3(0.30, 0.29, 0.28) * (0.7 + 0.5 * fine), silver * 0.6) * lerp(part == 13 ? 0.62 : 0.4, 1.15, pow(layer, 0.8)) * lerp(1, row, 0.5) * lerp(1, 0.7 + 0.6 * clump, curly);
         // Light gets into the gaps between tufts, so even black hair is never one flat black.
         float tuft = lerp(0.5, curl, saturate(1.5 - width * 250));
-        tone = (tone + 0.0145) * (0.45 + 1.1 * tuft);
+        tone = (tone + 0.0145) * (part == 13 ? 0.72 + 0.56 * tuft : 0.45 + 1.1 * tuft);
         ao = 0.45 + 0.55 * layer;
         t = 0.4545;
     }
@@ -338,7 +374,13 @@ float4 HairFrag(PersonOut i) : SV_Target
         a = (a - (i.part.y < -0.5 ? 0.55 : i.part.y < 0 ? 0.4 : _Pass.z)) / max(fwidth(a), 0.02) + 0.5;
         // Brows break up into single hairs up close.
         float hairs = Noise3(float3(i.uv.x * 520 + i.uv.y * 260, i.uv.y * 110, 0)), brow = step(i.part.y, -0.001) * step(-0.5, i.part.y);
-        clip(a - 0.5 - brow * (hairs * 1.9 - 0.75) * saturate(1.6 - length(fwidth(i.rest)) * 1200));
+        // Brows and lashes are thin: they cover part of a pixel instead of cutting it out.
+        if (i.part.y < 0)
+        {
+            solid = i.part.y < -0.5 ? saturate(t.a * 1.5 - 0.42) * 0.7 : saturate((t.a - 0.22) * 1.9 - (hairs - 0.35) * 0.5) * 0.92;
+            clip(solid - 0.04);
+        }
+        else clip(a - 0.5);
         tone = lerp(tone, 0.3, _Age.y * 0.7) * (1 + i.part.y) * lerp(1, 0.7 + 0.8 * hairs, brow) + brow * 0.006;
         if (i.part.y < 0) t = 0.4545;
     }
@@ -346,7 +388,8 @@ float4 HairFrag(PersonOut i) : SV_Target
     if (_Pass.x > 0.5) { n.y = -n.y; i.world.y = -i.world.y; v = normalize(_WorldSpaceCameraPos * float3(1, -1, 1) - i.world); }
     n = Facing(n, v);
     float3 c = tone * (0.5 + 1.1 * dot(t.rgb, 0.333));
-    c = Lit(c, n, v, i.world, rough, spec, 1, 0.3, ao);
+    // Dark hair stays dark at its edge; only a little light gets through the thin outer strands.
+    c = LitAs(c, n, n, v, i.world, rough, spec, 1, 0.3, ao, 0, 0.16 * (tone * 1.2 + 0.018));
     return float4(BM_OUT(Film(c)), solid);
 }
 

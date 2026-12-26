@@ -473,15 +473,26 @@ namespace Bm.Match
                 for (int i = 0; i < 6; i++) Set.Tube(new Vector3(x - 0.3f + i * 0.12f, 0.72f, BenchZ + 0.1f), new Vector3(x - 0.3f + i * 0.12f, 0.81f, BenchZ + 0.1f), 0.03f, new Vector3(0.1f, 0.5f, 0.2f), 0.3f, 7);
                 // The mark the coach's box starts at.
                 Set.Box(new Vector3(end * 5.79f, 0.003f, -HalfZ + 0.45f), new Vector3(0.05f, 0.004f, 0.9f), white, 0.3f);
-                // Photographers sit on low cases either side of each basket.
+                // Photographers sit on camping stools either side of each basket, with a long lens on a stick.
                 for (int i = 0; i < 6; i++)
                 {
                     float z = (i < 3 ? -1 : 1) * (4.9f + (i % 3) * 0.78f), px = end * (HalfX + 1.15f);
                     Fans.Add(new Fan { At = new Vector3(px, 0, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
-                    Set.Box(new Vector3(px + end * 0.05f, 0.21f, z), new Vector3(0.4f, 0.42f, 0.42f), dark, 0.4f);
-                    Vector3 lens = new Vector3(px - end * 0.33f, 0.92f, z);
-                    Set.Box(lens, new Vector3(0.1f, 0.12f, 0.16f), dark, 0.4f);
-                    Set.Tube(lens, lens - new Vector3(end * 0.3f, 0, 0), 0.05f, i % 2 == 0 ? white * 0.8f : dark, 0.4f, 9);
+                    Vector3 black = new Vector3(0.014f), stool = new Vector3(px + end * 0.05f, 0, z);
+                    Set.Box(stool + new Vector3(0, 0.43f, 0), new Vector3(0.34f, 0.025f, 0.36f), new Vector3(0.022f, 0.024f, 0.03f), 0.9f);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a1 = k % 2 == 0 ? 0.15f : -0.15f, side = k < 2 ? 0.16f : -0.16f;
+                        Set.Tube(stool + new Vector3(a1, 0, side), stool + new Vector3(-a1, 0.42f, side), 0.009f, new Vector3(0.2f), 0.35f, 6);
+                    }
+                    Vector3 lens = new Vector3(px - end * 0.36f, 0.90f, z), ahead = new Vector3(-end, 0, 0);
+                    Vector3 barrel = i % 3 == 0 ? new Vector3(0.55f, 0.54f, 0.5f) : black;
+                    Set.Box(lens, new Vector3(0.06f, 0.10f, 0.14f), black, 0.6f);
+                    Set.Box(lens + new Vector3(0, 0.065f, 0), new Vector3(0.05f, 0.04f, 0.05f), black, 0.6f);
+                    Set.Tube(lens, lens + ahead * 0.12f, 0.036f, black, 0.5f, 12);
+                    Set.Tube(lens + ahead * 0.12f, lens + ahead * 0.25f, 0.045f, barrel, 0.55f, 12);
+                    Set.Tube(lens + ahead * 0.25f, lens + ahead * 0.34f, 0.056f, black, 0.6f, 12);
+                    Set.Tube(new Vector3(lens.X - end * 0.14f, 0, z), lens + ahead * 0.14f, 0.011f, new Vector3(0.05f), 0.4f, 6);
                 }
             }
             // The table crew, with papers, cups and a horn.
