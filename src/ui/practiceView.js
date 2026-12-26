@@ -215,19 +215,18 @@
   function topHtml() {
     const steps = s.practice.drills.map((id, i) => {
       const done = s.practice.marks[i];
-      const on = i === s.index && s.stage !== 'plan' && s.stage !== 'end';
-      return `<li class="${on ? 'on' : ''}" ${on ? 'aria-current="step"' : ''}><b>${GM.data.DRILLS[id].label}</b><span>${done ? done.grade : on ? 'Now' : ''}</span></li>`;
+      const on = i === s.index && s.stage !== 'plan';
+      return `<li class="${on ? 'on' : ''}" ${on ? 'aria-current="step"' : ''}><b>${GM.data.DRILLS[id].label}</b><span>${done ? done.grade : ''}</span></li>`;
     }).join('');
     const cameras = s.court && s.loaded === 1 ? `<select id="pv-camera" class="control" aria-label="Camera">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${id === s.camera ? 'selected' : ''}>${label}</option>`).join('')}</select>` : '';
-    return `<h2>Practice</h2><ol>${steps}</ol><div>${cameras}${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
+    return `<h2>Practice</h2><ol>${s.stage === 'end' ? '' : steps}</ol><div>${cameras}${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
   }
 
   /** The drill as it stands: a headline and who is doing what. */
   function sideHtml() {
     if (s.stage !== 'drill' || !s.court) return '';
     const n = s.news;
-    const drill = drillOf(s.index);
-    if (!n) return `<h3>${drill.label}</h3><p>${drill.note}</p>`;
+    if (!n) return '';
     let line = '';
     let rows = [];
     if (n.kind === 'shooting') {
@@ -243,27 +242,24 @@
       rows = (n.floor || []).filter(id => n.box[id]).map(id => [id, `${n.box[id][0]} pts`, n.box[id][0] + n.box[id][4] * 0.1]);
     }
     rows.sort((a, b) => b[2] - a[2]);
-    return `<h3>${drill.label}</h3><strong>${line}</strong><ul>${rows.slice(0, 8).filter(([id]) => s.squad[id]).map(([id, text]) => `<li><span>${last(s.squad[id])}</span><b>${text}</b></li>`).join('')}</ul>`;
+    return `<strong>${line}</strong><ul>${rows.slice(0, 8).filter(([id]) => s.squad[id]).map(([id, text]) => `<li><span>${last(s.squad[id])}</span><b>${text}</b></li>`).join('')}</ul>`;
   }
 
   function planHtml() {
-    const { drills, groups, pace } = s.practice;
+    const { groups } = s.practice;
     const names = g => g.map(last).join(', ');
     return `
-      <h3>Today: ${drills.length === 1 ? 'one drill' : `${drills.length} drills`}</h3>
-      <ol class="pv-plan">${drills.map(id => `<li><b>${GM.data.DRILLS[id].label}</b><span>${GM.data.DRILLS[id].note}</span></li>`).join('')}</ol>
-      <dl><div><dt>First group</dt><dd>${names(groups[0])}</dd></div><div><dt>Second group</dt><dd>${names(groups[1])}</dd></div><div><dt>Pace</dt><dd>${GM.data.PRACTICE_PACE[pace].label}</dd></div></dl>
-      ${s.court ? '' : '<p>This copy of the game has no practice court yet, so the drills are worked out without a picture.</p>'}
-      <footer>${button('start', `Start with ${drillOf(0).label.toLowerCase()}`, '', 'go')}</footer>`;
+      <dl><div><dt>First group</dt><dd>${names(groups[0])}</dd></div><div><dt>Second group</dt><dd>${names(groups[1])}</dd></div></dl>
+      ${s.court ? '' : '<p>No 3D court in this version yet.</p>'}
+      <footer>${button('start', 'Start', '', 'go')}</footer>`;
   }
 
   function talkHtml() {
     const p = s.point;
     return `
-      <p>${drillOf(s.index).label}: ${GM.sim.judgeDrill(s.practice.drills[s.index], s.result, s.practice.groups).line}</p>
       <h3>${p.text}</h3>
-      <dl class="pv-facts">${p.facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-      <div class="pv-options">${p.options.map(([id, label, hint]) => `<button data-do="say" data-value="${id}"><b>${label}</b><span>${hint}</span></button>`).join('')}</div>`;
+      ${p.facts.length ? `<dl class="pv-facts">${p.facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
+      <div class="pv-options">${p.options.map(([id, label]) => `<button data-do="say" data-value="${id}"><b>${label}</b></button>`).join('')}</div>`;
   }
 
   function markHtml() {
@@ -271,16 +267,14 @@
     const right = s.point?.options.find(o => o[0] === s.point.right);
     const more = s.index + 1 < s.practice.drills.length;
     return `
-      <div class="pv-mark"><b>${m.grade}</b><div><h3>${drillOf(s.index).label}</h3><p>${m.line}</p></div></div>
-      ${s.point ? `<p>${m.right ? '<b class="good">That was the right word.</b>' : `<b class="warn">Not what they needed.</b> Better: ${right[1].replace(/\.$/, '')}.`} ${s.point.why}</p>` : ''}
-      ${m.top.length ? `<p>Best: ${GM.core.listOf(m.top.map(id => s.squad[id].name))}.</p>` : ''}
-      <footer>${button('next', more ? `Next: ${drillOf(s.index + 1).label.toLowerCase()}` : 'See how it went', '', 'go')}</footer>`;
+      <div class="pv-mark"><b>${m.grade}</b><p>${!s.point ? m.line : m.right ? `<b class="good">Right.</b> ${s.point.why}` : `<b class="warn">Better: ${right[1]}</b> ${s.point.why}`}</p></div>
+      <footer>${button('next', more ? 'Next drill' : 'Done', '', 'go')}</footer>`;
   }
 
   function endHtml() {
     const done = GM.core.getState().practice;
     return `
-      <div class="pv-mark"><b>${done.grade}</b><div><h3>Practice over</h3><p>Training on your next day counts ${GM.sim.effectText(done)}.</p></div></div>
+      <div class="pv-mark"><b>${done.grade}</b><h3>${GM.sim.effectText(done)}</h3></div>
       ${GM.ui.practiceMarks(done)}
       <footer>${button('close', 'Finish', '', 'go')}</footer>`;
   }
@@ -312,34 +306,26 @@
 
   /** The drills of a practice that has been held, with their marks. */
   function practiceMarks(done) {
-    return `<ul class="practice-marks">${done.marks.map(m => `<li><b>${m.grade}</b><span>${GM.data.DRILLS[m.id].label}</span><small>${m.line}${m.staff ? ' Taken by your staff.' : ''}</small></li>`).join('')}</ul>`;
+    return `<ul class="practice-marks">${done.marks.map(m => `<li><b>${m.grade}</b><span>${GM.data.DRILLS[m.id].label}</span></li>`).join('')}</ul>`;
   }
 
-  /** Next practice, at the top of Training: what it works on, and whether you lead it or simulate it. */
-  function practiceCard(state) {
-    const { card, tabBar, button: kitButton } = GM.ui;
-    const done = GM.sim.practiceDone(state);
-    if (done) {
-      return card('Practice', `
-        <p>${done.how === 'led' ? 'You led practice' : 'Your staff ran practice'}. Training on your next day counts <b>${GM.sim.effectText(done)}</b>.</p>
-        ${practiceMarks(done)}`, `<span>Grade <b>${done.grade}</b></span>`);
-    }
-    const { PRACTICE_PACE, DRILLS } = GM.data;
+  /** Today's work, at the top of Training: practice and film, each one led or simulated. */
+  function todayCard(state) {
+    const { card, select, button: kitButton } = GM.ui;
+    if (state.phaseIndex === 6 || state.job?.status === 'fired') return card('Today', GM.ui.empty(GM.sim.practiceBar(state)));
+    const row = (name, what, end) => `<div class="today-row"><b>${name}</b><div>${what}</div>${end}</div>`;
+    const buttons = (lead, simulate, off) => `<div class="tools">${kitButton('Lead', lead, 'primary', off)}${kitButton('Simulate', simulate, 'plain', off)}</div>`;
+    const grade = x => `<strong>${x.grade}</strong>`;
+
     const plan = GM.sim.practicePlan(state);
-    const bar = GM.sim.practiceBar(state);
-    const off = state.phaseIndex === 6 || state.job?.status === 'fired';
-    if (off) return card('Practice', GM.ui.empty(bar));
-    return card('Next practice', `
-      <div class="practice">
-        <div class="practice-plan">
-          <div class="practice-sessions">${plan.sessions.map((id, slot) => GM.ui.sessionButton(id, `GM.actions.pickDaySession(${state.dayOfYear + 1}, ${slot})`, `Session ${slot + 1} of the next practice`)).join('')}</div>
-          ${tabBar(plan.pace, Object.entries(PRACTICE_PACE).map(([id, x]) => [id, x.label]), id => `GM.actions.setPracticePace('${id}')`)}
-          <p class="note">${PRACTICE_PACE[plan.pace].note}. Changes here are for this day only.</p>
-        </div>
-        ${plan.drills.length ? `<ol class="practice-drills">${plan.drills.map(id => `<li><b>${DRILLS[id].label}</b><span>${DRILLS[id].note}</span></li>`).join('')}</ol>` : `<p class="note">${bar}</p>`}
-        <div class="practice-go">${kitButton('Lead practice', 'GM.actions.leadPractice()', 'primary', !!bar)}${kitButton('Simulate practice', 'GM.actions.simulatePractice()', 'plain', !!bar)}
-          <p class="note">Do neither, and your staff run these sessions.</p></div>
-      </div>`);
+    const done = GM.sim.practiceDone(state);
+    const sessions = plan.sessions.map((id, slot) => GM.ui.sessionButton(id, `GM.actions.pickDaySession(${state.dayOfYear + 1}, ${slot})`, `Session ${slot + 1} of the next practice`)).join('');
+    const paces = select(Object.entries(GM.data.PRACTICE_PACE).map(([id, x]) => [id, `${x.label} pace`]), plan.pace, 'GM.actions.setPracticePace(this.value)', 'aria-label="Pace"');
+    const film = GM.sim.filmDone(state);
+    const rival = GM.sim.nextRival(state);
+    return card('Today', `
+      ${done ? row('Practice', GM.sim.effectText(done), grade(done)) : row('Practice', `<div class="today-pick">${sessions}${paces}</div>`, buttons('GM.actions.leadPractice()', 'GM.actions.simulatePractice()', !!GM.sim.practiceBar(state)))}
+      ${film ? row('Film', GM.core.nickname(GM.core.getTeam(film.rivalId)), grade(film)) : rival ? row('Film', GM.core.nickname(rival), buttons('GM.actions.leadFilm()', 'GM.actions.simulateFilm()')) : ''}`);
   }
 
   // ---- buttons ----------------------------------------------------------------------------------------
@@ -357,7 +343,7 @@
     return result;
   }
 
-  Object.assign(GM.ui, { practiceCard, practiceMarks, practiceView: { open, close, command: (name, value) => COMMANDS[name](value), stage: () => s && s.stage } });
+  Object.assign(GM.ui, { todayCard, practiceMarks, practiceView: { open, close, command: (name, value) => COMMANDS[name](value), stage: () => s && s.stage } });
   GM.actions = GM.actions || {};
   Object.assign(GM.actions, { leadPractice: open, simulatePractice, setPracticePace });
 })(window.GM = window.GM || {});
