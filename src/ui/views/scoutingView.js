@@ -3,21 +3,47 @@
 
   GM.views = GM.views || {};
 
+  /** Sharing across devices: one code to paste, or a repository and access key on the first device. */
+  function acrossDevices() {
+    const { button, field, input } = GM.ui;
+    const cloud = GM.githubLink.status();
+    if (cloud.connected) {
+      const line = cloud.error || (cloud.syncedAt ? `Last shared ${new Date(cloud.syncedAt).toLocaleString()}.` : 'Sharing for the first time.');
+      return `
+        <h4>Across devices</h4>
+        <p>Through ${cloud.repo}. ${line}</p>
+        <div class="tools">${button('Share now', 'GM.actions.syncGithubLink()')}${button('Copy code', 'GM.actions.copyGithubCode()')}${button('Stop', 'GM.actions.leaveGithubLink()')}</div>
+        <p class="note">Paste the code in Study Forge or on another device. It opens the repository, so keep it to yourself.</p>`;
+    }
+    const box = (id, hint, hide) => input(id, '', `${hide ? 'type="password" ' : ''}placeholder="${hint}" autocomplete="off" autocapitalize="off" spellcheck="false"`);
+    return `
+      <h4>Across devices</h4>
+      ${field('Code from Study Forge or another device', box('github-link-code', 'BMLINK-…', true))}
+      <div class="tools">${button('Join', 'GM.actions.joinGithubLink()')}</div>
+      <details>
+        <summary>First device: set up a private GitHub repository</summary>
+        ${field('Private repository', box('github-link-repo', 'owner/name'))}
+        ${field('Access key for that repository', box('github-link-key', 'github_pat_…', true))}
+        <div class="tools">${button('Start sharing', 'GM.actions.startGithubLink()')}</div>
+      </details>`;
+  }
+
   function linkCard() {
     const { card, button } = GM.ui;
     const link = GM.bridge.status();
     const human = GM.bridge.humanModel();
     const when = link.exportedAt ? new Date(link.exportedAt).toLocaleDateString() : '';
     const line = link.origin === 'live' ? `Connected. Study Forge last shared data on ${when}.`
-      : link.origin === 'imported' ? `Using the file you loaded from ${when}.`
-        : 'Not connected yet. Open Study Forge on this computer, or load its link file.';
+      : link.origin === 'imported' ? `Using Study Forge data from ${when}.`
+        : 'Not connected yet. Open Study Forge on this computer, share across devices, or load its link file.';
     return card('Study Forge link', `
       <p>${line}</p>
       <p class="note">Shaping prospects from ${human.playSamples} of your decisions here and ${human.studySamples} study reviews.</p>
       <div class="tools">
         ${button('Save file for Study Forge', 'GM.actions.exportLinkFile()')}
         <label class="btn btn-plain file"><span>Load Study Forge file</span><input type="file" accept="application/json,.json" onchange="GM.actions.importLinkFile(this)" /></label>
-      </div>`);
+      </div>
+      <div class="across">${acrossDevices()}</div>`);
   }
 
   function classCard(state) {

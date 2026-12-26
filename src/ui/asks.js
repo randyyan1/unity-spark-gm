@@ -294,6 +294,7 @@
       const n = (S().inbox || []).filter(m => m.unread).length;
       return n ? { title: `Mark ${plural(n, 'message')} as read?`, yes: 'Mark as read' } : null;
     },
+    leaveGithubLink: () => ({ title: 'Stop sharing on this device?', note: 'What Study Forge already shared stays. You need the code to join again.', yes: 'Stop sharing', tone: 'danger' }),
     importLinkFile: input => (input.files?.[0] ? { title: 'Load this Study Forge file?', note: `${GM.core.escapeHtml(input.files[0].name)} will shape the prospects you see from now on.`, yes: 'Load it' } : null)
   };
 
