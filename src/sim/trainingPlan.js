@@ -20,7 +20,7 @@
   /** What a day holds: planned for that day, or else the repeating week. */
   function dayPlan(state, day) {
     const team = GM.core.getUserTeam();
-    const week = team.training.schedule[day % 7];
+    const week = team.training.schedule[(day % 7 + 7) % 7];
     const own = team.training.ahead?.[keyOf(state, day)];
     return { day, sessions: (own?.sessions || week).slice(), pace: own?.pace || 'normal', own: !!own };
   }
