@@ -8,6 +8,13 @@
   const topEight = teamId => GM.core.avg([...GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall), ...Array(8).fill(FILL_IN)].sort((a, b) => b - a).slice(0, 8));
   const starOf = teamId => GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
 
+  /** Your chance in the next game, shown once the network has learned enough to beat the plain home-court average. */
+  function chance(state) {
+    const o = GM.neural.userOutlook(state);
+    if (!o || o.source !== 'neural') return '';
+    return `. <span title="Learned from ${o.games.toLocaleString('en-US')} league games">Win chance ${Math.round(o.win * 100)}%</span>`;
+  }
+
   /** Next game as a split poster: your star on the left, theirs on the right. */
   function matchup(state, ut) {
     const { clubVars, ovr } = GM.ui;
@@ -39,7 +46,7 @@
       <section class="mu">
         ${side(ut, 'left')}${side(opp, 'right')}
         <div class="mu-bar">
-          <div><b>${next.label}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
+          <div><b>${next.label}${chance(state)}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
           <div class="mu-actions">
             <button class="btn btn-big btn-primary" onclick="GM.actions.openMatch()"><span>Coach Next Match</span></button>
             <button class="btn btn-big btn-plain" onclick="GM.actions.advanceDay()"><span>Advance 1 Day</span></button>

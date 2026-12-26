@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; frame-src bm-match:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; frame-src bm-match:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Unity Spark GM — Hoops Front Office</title>
   <link rel="stylesheet" href="styles/fonts.css" />
@@ -56,6 +56,7 @@
   <script defer src="src/data/expansionData.js"></script>
   <script defer src="src/data/nameData.js"></script>
   <script defer src="src/data/fmData.js"></script>
+  <script defer src="src/data/moveData.js"></script>
   <script defer src="src/data/studyForgeSignals.js"></script>
   <script defer src="src/data/newgenData.js"></script>
   <script defer src="src/data/draftData.js"></script>
@@ -69,10 +70,12 @@
   <script defer src="src/core/profile.js"></script>
   <script defer src="src/core/appearance.js"></script>
   <script defer src="src/core/coach.js"></script>
+  <script defer src="src/core/moveStart.js"></script>
   <script defer src="src/core/badges.js"></script>
   <script defer src="src/core/chemistry.js"></script>
   <script defer src="src/core/inbox.js"></script>
   <script defer src="src/core/neural.js"></script>
+  <script defer src="src/core/moveLearning.js"></script>
   <script defer src="src/core/playLog.js"></script>
   <script defer src="src/core/newgen.js"></script>
   <script defer src="src/core/draftClass.js"></script>
@@ -84,6 +87,7 @@
   <script defer src="src/core/migrate.js"></script>
   <script defer src="src/core/careers.js"></script>
   <script defer src="src/bridge/studyForgeBridge.js"></script>
+  <script defer src="src/bridge/githubLink.js"></script>
 
   <!-- Simulation -->
   <script defer src="src/sim/scoutingSim.js"></script>

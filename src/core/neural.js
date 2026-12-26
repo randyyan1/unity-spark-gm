@@ -11,6 +11,14 @@
   const L4_IN = GM_DIM + H2_DIM;
   const CHANNELS = ['creation', 'interview', 'social', 'scout', 'contract', 'board'];
   const SEED = 20261224;
+  const FORM_REST = 74;
+  const SHAPE_GAIN = 1200; // turns the small differences between profiles into a few rating points
+
+  // Outlook head: win probability for a fixture, learned from every league game played.
+  const OUTLOOK_IN = 6;
+  const OUTLOOK_HIDDEN = 6;
+  const OUTLOOK_LR = 0.05;
+  const OUTLOOK_MIN_GAMES = 60;
 
   function seededRand(seed) {
     let a = seed >>> 0;
@@ -58,6 +66,20 @@
     };
   }
 
+  function createOutlook(seed = SEED + 1) {
+    const rng = seededRand(seed);
+    return {
+      W1: makeMat(OUTLOOK_HIDDEN, OUTLOOK_IN, 0.5, rng),
+      b1: new Array(OUTLOOK_HIDDEN).fill(0),
+      W2: makeMat(1, OUTLOOK_HIDDEN, 0.3, rng)[0],
+      b2: 0,
+      games: 0,
+      homeWins: 0,
+      netLoss: Math.LN2,
+      baseLoss: Math.LN2
+    };
+  }
+
   let bootNet = null;
 
   function ensureNet(state) {
@@ -66,9 +88,16 @@
       if (!bootNet) bootNet = createFreshNet();
       return bootNet;
     }
-    if (!s.neuralNet || !Array.isArray(s.neuralNet.W1)) s.neuralNet = bootNet || createFreshNet();
+    if (!s.neuralNet || !Array.isArray(s.neuralNet.W1)) {
+      s.neuralNet = bootNet || createFreshNet();
+      bootNet = null; // one career owns it, so a new career starts untrained
+    }
     if (!Array.isArray(s.neuralNet.gates) || s.neuralNet.gates.length !== GM_DIM) {
       s.neuralNet.gates = CHANNELS.map(() => 1);
+    }
+    const o = s.neuralNet.outlook;
+    if (!o || !Array.isArray(o.W1) || o.W1.length !== OUTLOOK_HIDDEN || o.W1[0].length !== OUTLOOK_IN) {
+      s.neuralNet.outlook = createOutlook();
     }
     return s.neuralNet;
   }
@@ -113,7 +142,12 @@
     const exps = logits.map(v => Math.exp(clamp(v - maxL, -30, 30)));
     const sum = exps.reduce((a, b) => a + b, 0) || 1;
     const probs = exps.map(v => v / sum);
-    return { x, h1, h2, gmGated, probs, pick: probs.indexOf(Math.max(...probs)) };
+    // How far each channel sits above or below its resting value, scaled by its Study Forge gate.
+    const lean = net.b3.map((b, m) => {
+      const raw = sigmoid(b + net.W3[m].reduce((s, w, j) => s + w * h2[j], 0));
+      return (raw - sigmoid(b)) * (net.gates[m] || 1);
+    });
+    return { x, h1, h2, gmGated, lean, probs, pick: probs.indexOf(Math.max(...probs)) };
   }
 
   function runNet(ctx) {
@@ -124,24 +158,126 @@
     return fw;
   }
 
+  // Rotation averages by minutes, chemistry and record: what a GM can see before tip-off.
+  function matchFeatures(home, away, homeRotation, awayRotation) {
+    const side = (team, rotation) => {
+      const players = rotation.players;
+      const minutes = p => rotation.minutesById[p.id] || 1;
+      const total = players.reduce((sum, p) => sum + minutes(p), 0);
+      const mean = (key, rest) => (total ? players.reduce((sum, p) => sum + (p[key] == null ? rest : p[key]) * minutes(p), 0) / total : rest);
+      return {
+        overall: mean('overall', 70),
+        form: mean('form', FORM_REST),
+        fitness: mean('fitness', 90),
+        chemistry: GM.core.computeTeamChemistry(team).chemistry,
+        winRate: (team.w + 1) / (team.w + team.l + 2)
+      };
+    };
+    const h = side(home, homeRotation);
+    const a = side(away, awayRotation);
+    return [
+      clamp((h.overall - a.overall) / 8, -2, 2),
+      clamp((h.form - a.form) / 15, -2, 2),
+      clamp((h.fitness - a.fitness) / 20, -2, 2),
+      clamp((h.chemistry - a.chemistry) / 20, -2, 2),
+      clamp((h.winRate - a.winRate) * 2, -2, 2),
+      1
+    ];
+  }
+
+  function outlookForward(o, x) {
+    const h = o.W1.map((row, j) => Math.tanh(o.b1[j] + row.reduce((s, w, i) => s + w * x[i], 0)));
+    return { h, p: sigmoid(o.b2 + o.W2.reduce((s, w, j) => s + w * h[j], 0)) };
+  }
+
+  function homeWinRate(o) {
+    return (o.homeWins + 5) / (o.games + 10);
+  }
+
+  // Study Forge's policy: the network is used only while it beats the simple baseline.
+  function outlookTrusted(o) {
+    return o.games >= OUTLOOK_MIN_GAMES && o.netLoss < o.baseLoss;
+  }
+
+  // Each game is scored before it is learned from, so the losses compared are out of sample.
+  function learnMatch(x, homeWon) {
+    const net = ensureNet();
+    if (!net || net.enabled === false) return;
+    const o = net.outlook;
+    const y = homeWon ? 1 : 0;
+    const { h, p } = outlookForward(o, x);
+    const logLoss = q => -Math.log(clamp(y ? q : 1 - q, 1e-6, 1));
+    const keep = Math.min(0.99, o.games / (o.games + 1));
+    o.netLoss = o.netLoss * keep + logLoss(p) * (1 - keep);
+    o.baseLoss = o.baseLoss * keep + logLoss(homeWinRate(o)) * (1 - keep);
+
+    const lr = OUTLOOK_LR / Math.sqrt(1 + o.games / 600);
+    const err = p - y;
+    for (let j = 0; j < OUTLOOK_HIDDEN; j++) {
+      const back = err * o.W2[j] * (1 - h[j] * h[j]);
+      o.W2[j] = clamp(o.W2[j] - lr * err * h[j], -4, 4);
+      for (let i = 0; i < OUTLOOK_IN; i++) o.W1[j][i] = clamp(o.W1[j][i] - lr * back * x[i], -4, 4);
+      o.b1[j] = clamp(o.b1[j] - lr * back, -4, 4);
+    }
+    o.b2 = clamp(o.b2 - lr * err, -4, 4);
+    o.games += 1;
+    o.homeWins += y;
+  }
+
+  function winOutlook(homeId, awayId) {
+    const o = ensureNet().outlook;
+    const home = GM.core.getTeam(homeId);
+    const away = GM.core.getTeam(awayId);
+    if (!home || !away) return null;
+    const trusted = outlookTrusted(o);
+    const homeWin = trusted
+      ? outlookForward(o, matchFeatures(home, away, GM.sim.selectRotation(home), GM.sim.selectRotation(away))).p
+      : homeWinRate(o);
+    return { homeWin, source: trusted ? 'neural' : 'baseline', games: o.games };
+  }
+
+  /** Your chance in the next game you play, or null when there is none. */
+  function userOutlook(state) {
+    const next = GM.sim.nextUserMatch(state);
+    const outlook = next && winOutlook(next.homeId, next.awayId);
+    if (!outlook) return null;
+    const home = next.homeId === state.userTeamId;
+    return { ...outlook, win: home ? outlook.homeWin : 1 - outlook.homeWin, oppId: home ? next.awayId : next.homeId };
+  }
+
+  function outlookStatus(state) {
+    const o = ensureNet(state).outlook;
+    return { games: o.games, trusted: outlookTrusted(o), netLoss: o.netLoss, baseLoss: o.baseLoss };
+  }
+
   function shapePlayer(player, opts = {}) {
     try {
-      const fw = runNet({
+      const profile = buckets => runNet({
         channel: 'creation',
         ovr: opts.baseOvr || player.overall,
         age: player.age,
-        prestige: opts.prestige
+        prestige: opts.prestige,
+        // No match history yet: the player's own profile is what sets one apart from another.
+        form: buckets.shooting,
+        fitness: buckets.physical,
+        morale: buckets.iq,
+        knowledge: buckets.technical
       });
+      const base = opts.baseOvr || player.overall;
+      const fw = profile(player.buckets);
+      // Compare with a flat player of the same level, so talent is reshaped and not inflated.
+      const flat = profile({ shooting: base, physical: base, iq: base, technical: base });
+      const lean = fw.lean.map((v, i) => v - flat.lean[i]);
       const keys = ['shooting', 'technical', 'physical', 'iq'];
       keys.forEach((k, i) => {
-        const bias = Math.round((fw.gmGated[i % GM_DIM] || 0) * 6);
+        const bias = clamp(Math.round(lean[i] * SHAPE_GAIN), -4, 4);
         player.buckets[k] = clamp((player.buckets[k] || 70) + bias, 55, 98);
       });
       player.overall = GM.core.computeOverall(player.buckets, player.archetype);
       player.pa = clamp(Math.max(player.pa || player.overall, player.overall + Math.round((fw.probs[0] || 0.2) * 8)), player.overall, 99);
       player.morale = clamp(70 + Math.round((fw.probs[1] || 0.2) * 20), 55, 95);
       player.form = clamp(68 + Math.round((fw.probs[2] || 0.2) * 16), 55, 92);
-      player.neuralTag = CHANNELS[fw.pick % CHANNELS.length];
+      player.neuralTag = CHANNELS[lean.indexOf(Math.max(...lean))];
       return player;
     } catch (err) {
       player.neuralTag = 'fallback';
@@ -164,7 +300,7 @@
   }
 
   // The answer head learns which kind of answer this person gives to which kind of question.
-  // It is the only part of the net that trains, and it is used only once it beats a plain frequency count.
+  // It is used only once it beats a plain frequency count.
   const HEAD_LR = 0.12;
   const HEAD_L2 = 0.0005;
   const HEAD_MIN = 12;
@@ -256,12 +392,21 @@
 
   const fillBlanks = (text, vars) => text.replace(/\{(\w+)\}/g, (m, key) => (vars[key] == null ? m : String(vars[key])));
 
+  /** Every other post looks ahead to the next game, once the network has learned enough to have a view of it. */
+  function lookAhead(state, vars) {
+    const next = Math.floor((state.gamesPlayed || 0) / 5) % 2 ? userOutlook(state) : null;
+    if (!next || next.source !== 'neural') return null;
+    const opp = GM.core.getTeam(next.oppId);
+    Object.assign(vars, { next: GM.core.nickname(opp), nextRecord: `${opp.w}-${opp.l}` });
+    return next.win >= 0.6 ? 'favoured' : next.win <= 0.4 ? 'underdog' : 'tossup';
+  }
+
   /** One fan post: who wrote it and what they said. The network leans towards a post, and nothing repeats until ten others have run. */
   function composeSocial(state) {
     const team = state.teams.find(t => t.id === state.userTeamId) || state.teams[0];
     const { mood, vars } = fanWords(state, team);
     const recent = state.fanPostsUsed || [];
-    const ready = GM.data.FAN_POSTS[mood].filter(text => !/\{/.test(fillBlanks(text, vars)));
+    const ready = GM.data.FAN_POSTS[lookAhead(state, vars) || mood].filter(text => !/\{/.test(fillBlanks(text, vars)));
     const fresh = ready.filter(text => !recent.includes(text));
     const pool = fresh.length ? fresh : ready;
     let lean = 0;
@@ -274,17 +419,6 @@
     state.fanPostsUsed = [text, ...recent].slice(0, 10);
     const account = GM.data.FAN_ACCOUNTS[(state.dayOfYear || 0) % GM.data.FAN_ACCOUNTS.length];
     return { author: fillBlanks(account.author, vars), handle: fillBlanks(account.handle, vars).toLowerCase(), body: fillBlanks(text, vars) };
-  }
-
-  function scoutJudgment(player, scout) {
-    try {
-      const fw = runNet({ channel: 'scout', ovr: player.overall, age: player.age, knowledge: player.scoutKnowledge });
-      const lean = fw.gmGated[3] > 0 ? 'an upside pick' : 'a role player';
-      const conf = Math.round(55 + (fw.probs[3] || 0.2) * 40);
-      return `${scout.name} reads ${player.name} as ${lean} (${conf}% confidence).`;
-    } catch (err) {
-      return `${scout.name} filed a standard look on ${player.name}.`;
-    }
   }
 
   function contractLean(player, wage, market) {
@@ -309,7 +443,11 @@
     predictAnswer,
     learnAnswer,
     composeSocial,
-    scoutJudgment,
-    contractLean
+    contractLean,
+    matchFeatures,
+    learnMatch,
+    winOutlook,
+    userOutlook,
+    outlookStatus
   });
 })(window.GM = window.GM || {});
