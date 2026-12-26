@@ -9,7 +9,6 @@
    */
 
   const loadName = load => (load > 2 ? 'high' : load > 0 ? 'medium' : 'rest');
-  const loadTag = load => GM.ui.tag(load > 2 ? 'Heavy' : load > 0 ? 'Medium' : 'Restful', load > 2 ? 'bad' : load > 0 ? 'warn' : 'good');
 
   function gameText(game) {
     return game ? `${game.home ? 'vs' : 'at'} ${GM.core.getTeam(game.oppId).short}` : '';
@@ -21,18 +20,19 @@
     return `<button class="control pick-open" data-load="${loadName(session.load)}" onclick="${call}" aria-label="${name}: ${session.label}. Change it">${session.label}</button>`;
   };
 
-  const choice = (label, note, side, call, now) => `<button class="pick ${now ? 'on' : ''}" ${now ? 'aria-current="true"' : ''} onclick="${call}"><b>${label}</b><span>${note}</span><small>${now ? 'Chosen now' : side}</small></button>`;
+  /** One recommendation: what, why, and who says so. */
+  const said = (label, why, who, call, now) => `<button class="pick ${now ? 'on' : ''}" ${now ? 'aria-current="true"' : ''} onclick="${call}"><b>${label}</b><span>${why}</span><small>${who}</small></button>`;
 
   // ---- the picker ---------------------------------------------------------------------
 
-  function picker({ title, note, advice, current, call }) {
+  function picker({ title, advice, current, call }) {
     const { TRAINING_SESSIONS } = GM.data;
     const { modalHead, card } = GM.ui;
-    const by = people => people.map(p => `${p.name}, ${GM.data.STAFF_POSTS[p.post].label.toLowerCase()}`).join(' and ');
+    const by = people => people.map(p => GM.data.STAFF_POSTS[p.post].label).join(', ');
     GM.ui.showModal(`
-      ${modalHead(title, note)}
-      ${card('Your staff recommend', `<div class="picks said">${advice.map(a => choice(TRAINING_SESSIONS[a.session].label, a.why, by(a.people), call(a.session), a.session === current)).join('')}</div>`)}
-      ${card('Every session', `<div class="picks">${Object.entries(TRAINING_SESSIONS).map(([id, x]) => choice(x.label, x.note, loadTag(x.load), call(id), id === current)).join('')}</div>`)}`);
+      ${modalHead(title)}
+      ${card('Recommended', `<div class="picks said">${advice.map(a => said(TRAINING_SESSIONS[a.session].label, a.why, by(a.people), call(a.session), a.session === current)).join('')}</div>`)}
+      ${card('All sessions', `<div class="pick-grid">${Object.entries(TRAINING_SESSIONS).map(([id, x]) => `<button class="control pick-open ${id === current ? 'on' : ''}" ${id === current ? 'aria-current="true"' : ''} data-load="${loadName(x.load)}" onclick="${call(id)}">${x.label}</button>`).join('')}</div>`)}`);
   }
 
   function pickDaySession(day, slot) {
@@ -40,8 +40,7 @@
     const plan = GM.sim.dayPlan(state, day);
     const game = GM.sim.gameOn(state, day);
     picker({
-      title: `Day ${day}, session ${slot + 1}`,
-      note: game ? `You play ${game.home ? 'the' : 'at the'} ${GM.core.nickname(GM.core.getTeam(game.oppId))} that night.` : 'No game known for that day.',
+      title: game ? `Day ${day}, ${gameText(game)}` : `Day ${day}`,
       advice: GM.sim.adviceFor(state, day, slot),
       current: plan.sessions[slot],
       call: id => `GM.actions.setDaySession(${day}, ${slot}, '${id}')`
@@ -51,8 +50,7 @@
   function pickWeekSession(d, slot) {
     const state = GM.core.getState();
     picker({
-      title: `Repeating week, day ${d + 1}, session ${slot + 1}`,
-      note: 'This comes back every week, except on days you planned yourself.',
+      title: `Every week, day ${d + 1}`,
       advice: GM.sim.weekAdvice(state, d, slot),
       current: GM.core.getUserTeam().training.schedule[d][slot],
       call: id => `GM.actions.setWeekSession(${d}, ${slot}, '${id}')`
@@ -62,15 +60,14 @@
   function pickWeights(id) {
     const p = GM.core.findPlayerById(id);
     const advice = GM.sim.weightAdvice(p);
-    const coach = GM.sim.weightCoach(GM.core.getUserTeam());
     const { WEIGHT_PROGRAMS } = GM.data;
     const call = program => `GM.actions.setWeights('${id}', '${program}')`;
     const now = GM.sim.programOf(p) || advice.program;
     const { modalHead, card } = GM.ui;
     GM.ui.showModal(`
-      ${modalHead(`Weight program for ${p.name}`, `${p.pos}, ${Math.floor(p.age)} years old, ${GM.core.formatHeight(p.heightCm)}`)}
-      ${card('Your fitness coach recommends', `<div class="picks said">${choice(WEIGHT_PROGRAMS[advice.program].label, advice.why, coach?.name || '', call(advice.program), advice.program === now)}</div>`)}
-      ${card('Every program', `<div class="picks">${Object.entries(WEIGHT_PROGRAMS).map(([key, x]) => choice(x.label, x.note, Object.keys(x.lifts).map(k => GM.data.ATTRIBUTES[k].label).join(', '), call(key), key === now)).join('')}</div>`)}`);
+      ${modalHead(p.name, 'Weight program')}
+      ${card('Recommended', `<div class="picks said">${said(WEIGHT_PROGRAMS[advice.program].label, advice.why, 'Fitness coach', call(advice.program), advice.program === now)}</div>`)}
+      ${card('All programs', `<div class="picks">${Object.entries(WEIGHT_PROGRAMS).map(([key, x]) => said(x.label, x.keep ? 'Lower injury risk' : Object.keys(x.lifts).map(k => GM.data.ATTRIBUTES[k].label).join(', '), '', call(key), key === now)).join('')}</div>`)}`);
   }
 
   // ---- the plan ---------------------------------------------------------------------------
@@ -83,18 +80,16 @@
     const cell = (x, i) => `
       <div class="${i === 0 ? 'today' : ''}">
         <h4>Day ${x.day}<small>${gameText(x.game)}</small></h4>
-        ${i === 0 && practiced ? `<p>Practiced, grade <b>${practiced.grade}</b></p>` : x.sessions.map((id, slot) => sessionButton(id, `GM.actions.pickDaySession(${x.day}, ${slot})`, `Day ${x.day}, session ${slot + 1}`)).join('')}
-        ${x.own || x.pace !== 'normal' ? `<p>${x.pace === 'normal' ? 'Planned by you' : `${GM.data.PRACTICE_PACE[x.pace].label} pace`}</p>` : ''}
+        ${i === 0 && practiced ? `<p>Practiced: <b>${practiced.grade}</b></p>` : x.sessions.map((id, slot) => sessionButton(id, `GM.actions.pickDaySession(${x.day}, ${slot})`, `Day ${x.day}, session ${slot + 1}`)).join('')}
+        ${x.pace === 'normal' ? '' : `<p>${GM.data.PRACTICE_PACE[x.pace].label} pace</p>`}
       </div>`;
     const load = team.training.schedule.flat().reduce((s, id) => s + (GM.data.TRAINING_SESSIONS[id]?.load || 0), 0);
     const run = state.duties.training ? `<span class="text-amber-300">${GM.sim.staffVoice(team, 'assistantOffense')?.name || 'Your staff'} sets this each week</span>` : '';
     return `
-      ${card('The next three weeks', `<div class="week plan">${days.map(cell).join('')}</div>
-        <p class="note">Choose a session to change it. Your staff tell you what they would pick. Colored edges show how heavy a session is.</p>`, button('Let the staff plan 7 days', 'GM.actions.planWeekByStaff()'))}
-      ${card('Repeating week', `
+      ${card('Next three weeks', `<div class="week plan">${days.map(cell).join('')}</div>`, button('Let staff plan a week', 'GM.actions.planWeekByStaff()'))}
+      ${card('Every week', `
         ${tabBar(team.training.template, Object.entries(TRAINING_TEMPLATES).map(([id, t]) => [id, t.label]), id => `GM.actions.applyTrainingTemplate('${id}')`)}
-        <div class="week">${team.training.schedule.map((day, d) => `<div><h4>Day ${d + 1}</h4>${day.map((id, slot) => sessionButton(id, `GM.actions.pickWeekSession(${d}, ${slot})`, `Repeating day ${d + 1}, session ${slot + 1}`)).join('')}</div>`).join('')}</div>
-        <p class="note">Fills every day you have not planned. Weekly load: <b class="${load > 12 ? 'text-rose-300' : load > 7 ? 'text-amber-300' : 'text-emerald-300'}">${load > 12 ? 'Heavy' : load > 7 ? 'Medium' : 'Light'}</b>. Heavy weeks drain fitness, which hurts performance and raises injury risk.</p>`, run)}`;
+        <div class="week">${team.training.schedule.map((day, d) => `<div><h4>Day ${d + 1}</h4>${day.map((id, slot) => sessionButton(id, `GM.actions.pickWeekSession(${d}, ${slot})`, `Repeating day ${d + 1}, session ${slot + 1}`)).join('')}</div>`).join('')}</div>`, run || `<span>Load: <b class="${load > 12 ? 'text-rose-300' : load > 7 ? 'text-amber-300' : 'text-emerald-300'}">${load > 12 ? 'Heavy' : load > 7 ? 'Medium' : 'Light'}</b></span>`)}`;
   }
 
   // ---- the weight room ---------------------------------------------------------------------------
@@ -120,10 +115,10 @@
     });
     return card('Weight room', `
       <div class="film-row">
-        <p>${days.length ? `Next weight training: day ${GM.core.listOf(days.map(x => x.day))}.` : 'No weight training planned in the next three weeks, so nothing here will grow.'} Each session adds to what a player's program works on, up to 6 points. It fades slowly without work.</p>
+        <p>${days.length ? `Next: day ${GM.core.listOf(days.map(x => x.day))}` : 'No weight training planned'}</p>
         <div class="tools">
           ${coaches.length > 1 ? `<label class="weights-by">Run by ${select(coaches.map(c => [c.id, `${c.name} (${c.rating})`]), coach.id, 'GM.actions.setWeightCoach(this.value)')}</label>` : `<span>Run by <b>${coach?.name || 'nobody'}</b></span>`}
-          ${button('Use all recommendations', 'GM.actions.takeWeightAdvice()')}
+          ${button('Use recommendations', 'GM.actions.takeWeightAdvice()')}
         </div>
       </div>
       ${table(['Player', 'Program', 'Fitness', 'Strength', 'Vertical', 'Speed', 'Stamina'], rows)}`);

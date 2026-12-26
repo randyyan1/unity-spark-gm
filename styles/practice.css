@@ -1,21 +1,11 @@
 /* Leading a practice, and the practice card on the training screen. */
 
-.practice { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 1.5fr) minmax(180px, 0.7fr); gap: 20px 32px; align-items: start; }
-.practice-plan, .practice-go { display: grid; gap: 12px; justify-items: stretch; }
-.practice-sessions { display: grid; gap: 8px; }
-.practice-sessions .control { width: 100%; }
-.practice-drills { display: grid; margin: 0; padding: 0; list-style: none; }
-.practice-drills li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-.practice-drills li:first-child { border-top: 0; padding-top: 0; }
-.practice-drills span { color: var(--dim); }
+.today-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 8px 24px; align-items: center; min-height: 58px; padding: 10px 0; border-top: 1px solid var(--line); }
+.today-row:first-child { border-top: 0; padding-top: 0; }
+.today-row > strong { font: 600 22px/1 var(--copy); }
+.today-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 8px; }
 .practice-marks { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
-.practice-marks li { display: grid; grid-template-columns: 34px 160px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
-.practice-marks small { font-size: 14px; color: var(--dim); }
-@media (max-width: 1180px) {
-  .practice { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
-  .practice-go { grid-column: 1 / -1; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; }
-  .practice-drills li { grid-template-columns: minmax(0, 1fr); gap: 0; }
-}
+.practice-marks li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
 
 /* The court fills the window. Everything else lies on it. */
 #practice-view { position: fixed; inset: 0; z-index: 55; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--copy); font-size: 15px; }
@@ -57,15 +47,11 @@
 #pv-talk .pv-facts dd { font-weight: 600; }
 #pv-talk .good { color: var(--good); }
 #pv-talk .warn { color: var(--warn); }
-.pv-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 0; padding: 0; list-style: none; }
-.pv-plan li { display: grid; align-content: start; }
-.pv-plan span { font-size: 14px; color: var(--dim); }
 .pv-options { display: grid; margin: 0 -24px -20px; border-top: 1px solid var(--line); }
 .pv-options button { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 13px 24px; border-bottom: 1px solid var(--line); text-align: left; }
 .pv-options button:last-child { border-bottom: 0; }
 .pv-options button:hover, .pv-options button:focus-visible { background: var(--on); }
 .pv-options b { font-weight: 600; }
-.pv-options span { flex: none; font-size: 14px; color: var(--dim); }
 .pv-mark { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
 .pv-mark > b { min-width: 58px; font: 600 40px/1 var(--copy); }
 
@@ -77,18 +63,19 @@
 @media (max-width: 1240px) {
   #pv-top { grid-template-columns: auto minmax(0, 1fr) auto; }
   #pv-top ol { gap: 14px; justify-content: center; font-size: 14px; }
-  .pv-options button { display: grid; gap: 0; }
 }
 
 /* ---- choosing sessions ---- */
 .pick-open { display: block; width: 100%; text-align: left; cursor: pointer; }
-.week .pick-open, .practice-sessions .pick-open { border-left-width: 4px; }
+.pick-open[data-load] { border-left-width: 4px; }
 .pick-open[data-load='high'] { border-left-color: var(--bad); }
 .pick-open[data-load='medium'] { border-left-color: var(--warn); }
 .pick-open[data-load='rest'] { border-left-color: var(--good); }
 .table .pick-open { min-width: 150px; }
-.plan p { font-size: 13px; color: var(--dim); }
+.plan p { font-size: 13px; }
 .picks { display: grid; margin: 0 -18px; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.pick-grid .on { background: var(--on); }
 .pick { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 2px 16px; align-items: baseline; padding: 9px 18px; border-top: 1px solid var(--line); text-align: left; }
 .picks .pick:first-child { border-top: 0; }
 .pick:hover, .pick:focus-visible, .pick.on { background: var(--on); }
@@ -121,7 +108,6 @@
 .film-facts dt { color: var(--dim); }
 .film-talk { display: grid; gap: 16px; }
 .film-talk h3 { font: 600 22px/1.3 var(--copy); text-wrap: balance; }
-.film-talk h4 { font: 600 17px/1.35 var(--copy); }
 .film-talk p { color: var(--soft); }
 .film-talk dl { display: grid; gap: 6px; margin: 0; }
 .film-talk dl div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }

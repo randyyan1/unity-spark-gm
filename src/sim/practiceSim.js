@@ -246,15 +246,15 @@
       const right = (p.fitness || 90) < 70 ? 'rest' : Math.max(r.three, r.mid) >= 78 ? 'keep' : 'closer';
       return {
         playerId: p.id,
-        text: `${last(p)} made ${made} of ${n}, the fewest in the group. What do you tell him?`,
+        text: `${last(p)} made ${made} of ${n}.`,
         facts: [['Three-point', r.three], ['Mid-range', r.mid], ['Fitness', Math.round(p.fitness || 90)]],
         options: [
-          ['keep', 'Same shot. Keep letting it go.', 'For a good shooter on a cold day'],
-          ['closer', 'Step in, then build back out.', 'For a shot that still needs work'],
-          ['rest', 'Get some water. Your legs are gone.', 'For tired legs']
+          ['keep', 'Keep shooting.'],
+          ['closer', 'Step in closer.'],
+          ['rest', 'Get some water.']
         ],
         right,
-        why: { keep: 'He is a real shooter. Confidence was all he needed.', closer: 'The shot is not there from range yet. Closer in, he can feel it.', rest: 'His legs were gone, and a short shot was the sign.' }[right]
+        why: { keep: 'He is a real shooter.', closer: 'He does not have the range yet.', rest: 'His legs were gone.' }[right]
       };
     },
     ones(result, groups) {
@@ -269,15 +269,15 @@
       const right = best([['crowd', r.three], ['gap', r.speedBall], ['low', big ? r.post : 0]]);
       return {
         playerId: d.id,
-        text: `${last(p)} scored on ${last(d)}. How should ${last(d)} guard him next time?`,
-        facts: [[`${last(p)}, three-point`, r.three], ['Speed with ball', r.speedBall], ['Post game', r.post]],
+        text: `${last(p)} scored on ${last(d)}.`,
+        facts: [['Three-point', r.three], ['Speed with ball', r.speedBall], ['Post game', r.post]],
         options: [
-          ['crowd', 'Get up into him. Take away the shot.', 'Against a shooter'],
-          ['gap', 'Give him a step and stay in front.', 'Against a driver'],
-          ['low', 'Get low early and hold your ground.', 'Against a post player']
+          ['crowd', 'Take away his shot.'],
+          ['gap', 'Stay in front of him.'],
+          ['low', 'Hold the post.']
         ],
         right,
-        why: { crowd: `The jumper is what ${last(p)} does best.`, gap: `${last(p)} wins with the first step, so a step of room takes it away.`, low: `${last(p)} wants the block. Hold it and he has nothing.` }[right]
+        why: { crowd: 'His jumper is his best weapon.', gap: 'He wins with his first step.', low: 'He scores in the post.' }[right]
       };
     },
     offense(result) {
@@ -285,15 +285,15 @@
       const made = hit(s);
       const right = s.to >= 2 ? 'care' : s.ast * 2 <= made ? 'move' : 'trust';
       return {
-        text: 'You bring them in. What do you want to see next time?',
-        facts: [['Turnovers', s.to], ['Assisted baskets', `${s.ast} of ${made}`], ['Shots made', `${made} of ${taken(s)}`]],
+        text: `${made} of ${taken(s)} shots went in.`,
+        facts: [['Turnovers', s.to], ['Assisted baskets', `${s.ast} of ${made}`]],
         options: [
-          ['care', 'Slow down. Come to meet every pass.', 'When the ball is being lost'],
-          ['move', 'One more pass. Make them guard twice.', 'When it sticks in one pair of hands'],
-          ['trust', 'Those are our shots. Keep taking them.', 'When the looks are good']
+          ['care', 'Take care of the ball.'],
+          ['move', 'One more pass.'],
+          ['trust', 'Keep taking those shots.']
         ],
         right,
-        why: { care: 'The lost balls were the problem, not the shots.', move: 'Too many baskets came from one man on his own.', trust: 'The ball moved and nobody threw it away. The shots will fall.' }[right]
+        why: { care: 'Too many lost balls.', move: 'The ball stuck.', trust: 'The looks were good.' }[right]
       };
     },
     walk(result, groups, state) {
@@ -303,9 +303,9 @@
       const ranked = Object.keys(GM.data.OFFENSE_NEEDS).map(name => [name, GM.core.counterOf(name, shell)]).sort((a, b) => b[1] - a[1]);
       const shown = [ranked[0], ranked[Math.floor(ranked.length / 2)], ranked[ranked.length - 1]].sort((a, b) => a[0].localeCompare(b[0]));
       return {
-        text: `The ${GM.core.nickname(rival)} play ${shell}. The group asks what hurts it most.`,
+        text: `The ${GM.core.nickname(rival)} play ${shell}.`,
         facts: [['Your offense', GM.core.getUserTeam().tactics.offense]],
-        options: shown.map(([name]) => [name, name, GM.data.OFFENSE_NEEDS[name].about.replace(/\.$/, '')]),
+        options: shown.map(([name]) => [name, name]),
         right: ranked[0][0],
         why: `${ranked[0][0]} hurts ${shell} the most.`
       };
@@ -314,15 +314,15 @@
       const s = result.sides[1];
       const right = best([['close', s.three[0] * 3], ['paint', s.rim[0] * 2], ['box', s.oreb * 2.2]]);
       return {
-        text: 'You stop them and gather the defense. What do they clean up first?',
+        text: 'What do they clean up first?',
         facts: [['Threes given up', s.three[0]], ['Baskets at the rim', s.rim[0]], ['Second chances', s.oreb]],
         options: [
-          ['close', 'Get out to shooters with a hand up.', 'When threes hurt you'],
-          ['paint', 'Protect the paint first.', 'When they get to the rim'],
-          ['box', 'Finish it. Find a body and box out.', 'When they get second chances']
+          ['close', 'Get out to shooters.'],
+          ['paint', 'Protect the paint.'],
+          ['box', 'Box out.']
         ],
         right,
-        why: { close: 'The points came from outside.', paint: 'They lived at the rim.', box: 'You got the stop and gave the ball back.' }[right]
+        why: { close: 'The points came from outside.', paint: 'They lived at the rim.', box: 'Too many second chances.' }[right]
       };
     },
     sprints(result, groups) {
@@ -331,30 +331,30 @@
       const morale = mean(real, 'morale');
       const right = fitness < 74 ? 'stop' : morale < 72 ? 'praise' : 'again';
       return {
-        text: 'Hands on knees all along the line. What now?',
+        text: 'Hands on knees.',
         facts: [['Average fitness', fitness], ['Average morale', morale]],
         options: [
-          ['again', 'One more, and we finish together.', 'For fresh legs in a good mood'],
-          ['praise', 'That was honest work. Well done.', 'For a group that is feeling low'],
-          ['stop', 'That is enough. Stretch it out.', 'For heavy legs']
+          ['again', 'One more run.'],
+          ['praise', 'Good work.'],
+          ['stop', 'That is enough.']
         ],
         right,
-        why: { again: 'They had one more in them, and they liked being asked.', praise: 'They needed to hear it.', stop: 'Another run would only have hurt them.' }[right]
+        why: { again: 'They had one more in them.', praise: 'They needed to hear it.', stop: 'Their legs were gone.' }[right]
       };
     },
     scrimmage(result) {
       const gap = result.score[0] - result.score[1];
       const right = gap >= 4 ? 'level' : gap <= -3 ? 'challenge' : 'finish';
       return {
-        text: `It ends ${result.score[0]}-${result.score[1]}, first group's score first. What do they hear?`,
-        facts: [['First group', result.score[0]], ['Second group', result.score[1]]],
+        text: `First group ${result.score[0]}, second group ${result.score[1]}.`,
+        facts: [],
         options: [
-          ['level', 'That is our level. Same again tomorrow.', 'When the first group was better'],
-          ['challenge', 'First group, they wanted it more than you.', 'When the second group was better'],
-          ['finish', 'That is a close game. Every trip counts.', 'When nothing was in it']
+          ['level', 'That is our level.'],
+          ['challenge', 'First group, wake up.'],
+          ['finish', 'Every trip counts.']
         ],
         right,
-        why: { level: 'The first group did what it should.', challenge: 'The second group earned it, and the first group knows.', finish: 'Close games are won on the trips nobody remembers.' }[right]
+        why: { level: 'They won clearly.', challenge: 'The second group was better.', finish: 'It was that close.' }[right]
       };
     }
   };
@@ -425,13 +425,13 @@
     };
     GM.core.logDecision('training', practice.how === 'led' ? 'practice_led' : 'practice_simulated', { sessions: practice.sessions, pace: practice.pace, grade: state.practice.grade });
     GM.core.saveState();
-    return { ok: true, message: `${practice.how === 'led' ? 'Practice over' : 'The staff ran practice'}: ${state.practice.grade}. ${plural(practice.marks.length, 'drill')}, and training counts ${effectText(state.practice)}.` };
+    return { ok: true, message: `Practice ${state.practice.grade}. ${effectText(state.practice)}.` };
   }
 
-  /** "12% more than usual" */
+  /** "Training +12%" */
   function effectText(practice) {
     const by = Math.round((practice.effect - 1) * 100);
-    return by === 0 ? 'the same as usual' : `${Math.abs(by)}% ${by > 0 ? 'more' : 'less'} than usual`;
+    return `Training ${by < 0 ? '-' : '+'}${Math.abs(by)}%`;
   }
 
   function simulatePractice() {

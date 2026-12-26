@@ -98,22 +98,22 @@
 
     const { offense, defense, familiarity } = team.tactics;
     const [knowOff, knowDef] = [familiarity?.offense[offense] ?? 25, familiarity?.defense[defense] ?? 25];
-    if (knowOff < 80 && !beside.includes('offense_install')) add('assistantOffense', 'offense_install', `The team knows ${offense} at ${Math.round(knowOff)} of 100.`);
-    else if (places.pass > places.three) add('assistantOffense', 'skills', `You are ${nth(places.pass)} in the league for passing.`);
-    else add('assistantOffense', 'shooting', `You are ${nth(places.three)} in the league for three-point shooting.`);
-    if (knowDef < 80 && !beside.includes('defense_install')) add('assistantDefense', 'defense_install', `The team knows ${defense} at ${Math.round(knowDef)} of 100.`);
-    else add('assistantDefense', 'defense', `You are ${nth(places.perimD)} in the league for perimeter defense.`);
+    if (knowOff < 80 && !beside.includes('offense_install')) add('assistantOffense', 'offense_install', `${offense} at ${Math.round(knowOff)}%`);
+    else if (places.pass > places.three) add('assistantOffense', 'skills', `${nth(places.pass)} in passing`);
+    else add('assistantOffense', 'shooting', `${nth(places.three)} in three-point shooting`);
+    if (knowDef < 80 && !beside.includes('defense_install')) add('assistantDefense', 'defense_install', `${defense} at ${Math.round(knowDef)}%`);
+    else add('assistantDefense', 'defense', `${nth(places.perimD)} in perimeter defense`);
 
     const eight = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall).slice(0, 8);
     const legs = Math.round(avg(eight.map(p => p.fitness || 90)));
     const soon = day == null || day - state.dayOfYear <= 3;
     const near = around.slice(2, 4).flat();
     const lifts = [...around.flat(), ...beside].filter(id => id === 'strength').length;
-    if (soon && legs < 64) add('fitnessCoach', loadOf(beside) > 1 ? 'recovery' : 'rest', `Your top eight are down to ${legs} fitness.`);
-    else if (loadOf([...near, ...beside]) > 5.5) add('fitnessCoach', 'recovery', 'The days around it are heavy.');
-    else if (lifts < 1) add('fitnessCoach', 'strength', 'Nobody lifts in the days around it.');
-    else if (lifts < 2 && !near.includes('strength')) add('fitnessCoach', 'strength', 'Two lifts a week build muscle. One only keeps it.');
-    else add('fitnessCoach', 'recovery', 'There is enough weight work around it.');
+    if (soon && legs < 64) add('fitnessCoach', loadOf(beside) > 1 ? 'recovery' : 'rest', `Top eight at ${legs} fitness`);
+    else if (loadOf([...near, ...beside]) > 5.5) add('fitnessCoach', 'recovery', 'Heavy days around it');
+    else if (lifts < 1) add('fitnessCoach', 'strength', 'No weights that week');
+    else if (lifts < 2 && !near.includes('strength')) add('fitnessCoach', 'strength', 'Only one lift that week');
+    else add('fitnessCoach', 'recovery', 'Enough weights that week');
 
     const game = day == null ? null : gameOn(state, day);
     if (game) {
@@ -122,8 +122,8 @@
       const [[best, high], [worst, low]] = [list[0], list[list.length - 1]];
       const answer = { three: 'defense', post: 'strength', rebound: 'strength', perimD: 'skills', interiorD: 'shooting', speed: 'recovery', pass: 'defense' };
       const attack = { perimD: 'shooting', interiorD: 'skills', rebound: 'strength' };
-      if (attack[worst]) add('gameAnalyst', attack[worst], `The ${them} are only ${nth(low)} in ${EDGE_WORDS[worst]}. Go after it.`);
-      else add('gameAnalyst', answer[best], `The ${them} are ${nth(high)} in ${EDGE_WORDS[best]}. Get ready for it.`);
+      if (attack[worst]) add('gameAnalyst', attack[worst], `${them} ${nth(low)} in ${EDGE_WORDS[worst]}`);
+      else add('gameAnalyst', answer[best], `${them} ${nth(high)} in ${EDGE_WORDS[best]}`);
     }
     return said;
   }

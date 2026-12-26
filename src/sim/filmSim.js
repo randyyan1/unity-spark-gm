@@ -36,26 +36,24 @@
       const shell = rival.tactics.defense;
       const ranked = Object.keys(GM.data.OFFENSE_NEEDS).map(name => [name, GM.core.counterOf(name, shell)]).sort((a, b) => b[1] - a[1]);
       return {
-        title: `Their defense: ${shell}`,
+        title: `Beat ${shell}`,
         board: shell,
-        text: 'What do we run at it?',
-        facts: [['How it works', GM.data.DEFENSE_NEEDS[shell].about], ['You run', GM.core.getUserTeam().tactics.offense]],
-        options: three(ranked).map(([name]) => [name, name, GM.data.OFFENSE_NEEDS[name].about.replace(/\.$/, '')]),
+        facts: [['You run', GM.core.getUserTeam().tactics.offense]],
+        options: three(ranked).map(([name]) => [name, name]),
         right: ranked[0][0],
-        why: `${ranked[0][0]} hurts ${shell} the most.`
+        why: GM.data.OFFENSE_NEEDS[ranked[0][0]].about
       };
     },
     stop(state, rival) {
       const set = rival.tactics.offense;
       const ranked = Object.keys(GM.data.DEFENSE_NEEDS).map(name => [name, GM.core.counterOf(set, name)]).sort((a, b) => a[1] - b[1]);
       return {
-        title: `Their offense: ${set}`,
+        title: `Stop ${set}`,
         board: set,
-        text: 'What takes it away?',
-        facts: [['How it works', GM.data.OFFENSE_NEEDS[set].about], ['You play', GM.core.getUserTeam().tactics.defense]],
-        options: three(ranked).map(([name]) => [name, name, GM.data.DEFENSE_NEEDS[name].about.replace(/\.$/, '')]),
+        facts: [['You play', GM.core.getUserTeam().tactics.defense]],
+        options: three(ranked).map(([name]) => [name, name]),
         right: ranked[0][0],
-        why: `${ranked[0][0]} gives ${set} the most trouble.`
+        why: GM.data.DEFENSE_NEEDS[ranked[0][0]].about
       };
     },
     star(state, rival) {
@@ -66,14 +64,13 @@
       const word = v => (v >= 85 ? 'Elite' : v >= 75 ? 'Strong' : v >= 65 ? 'Average' : 'Weak');
       const { STAR_THREATS } = GM.data;
       return {
-        title: `Their best man: ${p.name}`,
+        title: `Stop ${p.name}`,
         playerId: p.id,
-        text: `How do we guard ${last(p)}?`,
         // Two things he does equally well are told apart, so the card always holds what is needed to answer.
         facts: [...(word(ways[0][1]) === word(ways[1][1]) ? [['Goes to first', { outside: 'The three', drive: 'The drive', post: 'The post' }[ways[0][0]]]] : []), ['Outside', word(r.three)], ['Driving', word((r.layup + r.dunk) / 2)], ['Post', word(r.post)]],
-        options: Object.entries(STAR_THREATS).map(([id, t]) => [id, t.say, t.hint]),
+        options: Object.entries(STAR_THREATS).map(([id, t]) => [id, t]),
         right: ways[0][0],
-        why: { outside: 'Most of his damage starts behind the line.', drive: 'He wants the rim. Make him pull up.', post: 'Once he has it down there it is too late.' }[ways[0][0]]
+        why: { outside: 'He lives behind the line.', drive: 'He wants the rim.', post: 'He wants it down low.' }[ways[0][0]]
       };
     },
     edge(state, rival) {
@@ -81,12 +78,11 @@
       const list = GM.sim.placesOf(state, rival.id);
       const [weak, mid, strong] = [list[list.length - 1], list[3], list[0]];
       return {
-        title: `Where the ${GM.core.nickname(rival)} can be beaten`,
-        text: 'What do we go after?',
-        facts: [strong, mid, weak].sort((a, b) => a[0].localeCompare(b[0])).map(([key, n]) => [EDGE_WORDS[key].replace(/^./, c => c.toUpperCase()), `${nth(n)} in the league`]),
-        options: [strong, mid, weak].sort((a, b) => a[0].localeCompare(b[0])).map(([key]) => [key, GM.data.TARGETS[key], `If ${EDGE_WORDS[key]} is their soft spot`]),
+        title: `Beat the ${GM.core.nickname(rival)}`,
+        facts: [strong, mid, weak].sort((a, b) => a[0].localeCompare(b[0])).map(([key, n]) => [EDGE_WORDS[key].replace(/^./, c => c.toUpperCase()), nth(n)]),
+        options: [strong, mid, weak].sort((a, b) => a[0].localeCompare(b[0])).map(([key]) => [key, GM.data.TARGETS[key]]),
         right: weak[0],
-        why: `They are only ${nth(weak[1])} in ${EDGE_WORDS[weak[0]]}.`
+        why: `${nth(weak[1])} in ${EDGE_WORDS[weak[0]]}.`
       };
     },
     last(state) {
@@ -96,16 +92,15 @@
       const man = GM.core.findPlayerById(g.oppBest?.id);
       const right = g.boards[1] - g.boards[0] >= 6 ? 'boards' : g.oppBest && g.oppBest.pts > g.oppBest.expected + 5 ? 'star' : 'own';
       return {
-        title: `Last game: ${g.won ? 'won' : 'lost'} ${g.us}-${g.them} against the ${GM.core.nickname(them)}`,
-        text: 'What do they need to see again?',
-        facts: [['Rebounds', `${g.boards[0]} to ${g.boards[1]}`], ...(man ? [[last(man), `${g.oppBest.pts} points, ${Math.round(g.oppBest.expected)} on a normal night`]] : [])],
+        title: `Last game: ${g.won ? 'beat' : 'lost to'} the ${GM.core.nickname(them)} ${g.us}-${g.them}`,
+        facts: [['Rebounds', `${g.boards[0]} to ${g.boards[1]}`], ...(man ? [[last(man), `${g.oppBest.pts} points, usually ${Math.round(g.oppBest.expected)}`]] : [])],
         options: [
-          ['boards', 'Every shot we did not box out.', 'When they won the glass'],
-          ['star', 'Their best man, all his baskets.', 'When one man got loose'],
-          ['own', 'Our own best trips.', 'When neither hurt you']
+          ['boards', 'Show the missed box-outs.'],
+          ['star', 'Show their best man.'],
+          ['own', 'Show our best trips.']
         ],
         right,
-        why: { boards: 'They beat you to too many rebounds.', star: 'He scored well above his average.', own: 'Nothing they did needs fixing. Your own good trips are worth repeating.' }[right]
+        why: { boards: 'You lost the glass.', star: 'He got loose.', own: 'Nothing to fix.' }[right]
       };
     }
   };
@@ -145,7 +140,7 @@
     state.film = { season: state.season, day: next(state), club: state.userTeamId, how: film.how, rivalId: film.rivalId, score, grade: GM.sim.practiceGrade(score), marks: film.marks };
     GM.core.logDecision('training', film.how === 'led' ? 'film_led' : 'film_simulated', { grade: state.film.grade });
     GM.core.saveState();
-    return { ok: true, message: `${film.how === 'led' ? 'Film session over' : 'The staff ran the film session'}: ${state.film.grade}. ${good} of ${film.marks.length} points came across.` };
+    return { ok: true, message: `Film session ${state.film.grade}. ${good} of ${film.marks.length} points came across.` };
   }
 
   function simulateFilm() {
