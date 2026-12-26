@@ -279,6 +279,7 @@ namespace Bm.Match.View
             if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
             bool room = show.Speech.Active;
             if (room) { centre = new Vector3(0, 0, 0.4f); close = true; }
+            Shader.SetGlobalFloat("_BmIndoor", room ? 1 : 0);
             var lamp = show.Stands.Lamp;
             Shader.SetGlobalVector(lights, room ? new Vector4(show.Speech.Light, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
             var gap = show.Stands.Gap;

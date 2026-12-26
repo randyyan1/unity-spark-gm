@@ -336,7 +336,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         c += 0.007 * (0.6 + 0.8 * falls);
         rough = 0.95; spec = 0.02;
     }
-    else if (part == 8) { c = shoe * 0.4; rough = 0.25; spec = 0.5; }
+    else if (part == 8) { c = min(shoe * 0.4, 0.035); rough = 0.44; spec = 0.14; }
     else
     {
         // Headbands and cuffs are terry cloth: loops that swallow light and leave a soft, dull edge.

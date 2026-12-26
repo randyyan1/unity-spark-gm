@@ -20,7 +20,8 @@ namespace Bm.Match
             float speed = c.Speed.Length(), k = 1 - MathF.Exp(-dt * 7), lean, drop;
             if ((c.Tags & MotionLibrary.Dribble) != 0) { lean = 0.2f + Math.Min(0.1f, speed * 0.015f); drop = 0.1f; }
             else if ((c.Tags & MotionLibrary.Defend) != 0) { lean = 0.14f + 0.2f * c.Low; drop = 0.05f + 0.13f * c.Low; }
-            else if ((c.Tags & MotionLibrary.Idle) != 0) { lean = 0.05f + 0.1f * c.Low; drop = 0.022f + 0.06f * c.Low; }
+            else if ((c.Tags & MotionLibrary.Idle) != 0) { lean = 0.05f + 0.1f * c.Low; drop = 0.012f + 0.07f * c.Low; }
+            else if ((c.Tags & MotionLibrary.Walk) != 0) { lean = 0.06f; drop = 0.012f + 0.01f * speed; }
             else { lean = 0.07f + Math.Min(0.17f, speed * 0.024f); drop = 0.035f + Math.Min(0.035f, speed * 0.006f) + 0.03f * c.Low; }
             if (!started) k = 1;
             straight += ((special || tumble > 0.05f ? 0 : 1) - straight) * k;
