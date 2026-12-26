@@ -124,6 +124,7 @@ namespace Bm.Match
             Vector3 raw = f.Ball == next.Ball || next.Ball == BallState.Held ? Vector3.Lerp(ballNow, new Vector3(next.BallX, next.BallY, next.BallZ) * Foot, mix) : ballNow;
 
             carry = null;
+            shotAt = null;
             for (int i = 0; i < 10; i++)
             {
                 var who = f.Agents[i].Who;
@@ -137,7 +138,10 @@ namespace Bm.Match
                 c.Speed = (c.Ahead1 - c.At) / 0.2f;
                 float speed = c.Speed.Length();
                 bool carries = f.Holder == i && f.Dribbling;
-                c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
+                // Close to the ball a defender sits down in his stance; away from it he stands up and watches.
+                float near = 1 - Math.Max(0, Math.Min(1, (Vector2.Distance(c.At, new Vector2(raw.X, raw.Z)) - 3.2f) / 4.5f));
+                c.Low = f.Agents[i].Stance ? near : 0.25f * near;
+                c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c);
                 c.Hand = f.Hand;
                 c.Form = who.Style.form;
@@ -151,6 +155,7 @@ namespace Bm.Match
             for (int i = 0; i < 10; i++) OnFloor[i].Update(cues[i], dt);
             Collide(f, dt);
             MoveBall(tape, f, raw, dt);
+            Grip(f);
         }
 
         /// <summary>Looks a little ahead on the tape, so a pass or a jump can wind up before it happens.</summary>
@@ -278,7 +283,8 @@ namespace Bm.Match
                 Agent who = f.Agents[f.Holder].Who;
                 Act act = f.Agents[f.Holder].Act;
                 bool shooting = act >= Act.JumpShot && act <= Act.FreeThrow;
-                if (shooting)
+                if (shooting && shotAt is Vector3 aim && act <= Act.Fade) { want = h.From(aim); dribble = 0; }
+                else if (shooting)
                 {
                     Vector3 r = h.Palm(true), l = h.Palm(false);
                     float together = Math.Max(0, Math.Min(1, 1.6f - Vector3.Distance(r, l) / 0.35f));
@@ -369,6 +375,23 @@ namespace Bm.Match
             }
         }
 
+        /// <summary>Hands on the ball, now that both are where they will be drawn.</summary>
+        void Grip(Frame f)
+        {
+            if (f.Holder < 0 || f.Ball != BallState.Held) return;
+            var h = OnFloor[f.Holder];
+            Act act = f.Agents[f.Holder].Act;
+            bool one = act == Act.DunkOne || act == Act.Hook;
+            if (f.Dribbling && carry == null) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
+            else
+            {
+                // Up at the face the ball sits on the shooting hand.
+                float set = act >= Act.JumpShot && act <= Act.FreeThrow ? Smooth01((Ball.Y - h.Chest.Y - 0.05f) / 0.3f) : 0;
+                h.Grasp(Ball, BallRadius, true, !one, set);
+            }
+        }
+
+        Vector3? shotAt;
         int lastGrip;
         bool loose, wasFalling;
         float looseFor, toss;

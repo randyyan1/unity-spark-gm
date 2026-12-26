@@ -16,13 +16,15 @@ namespace Bm.Match
         /// <summary>Which way a pass or a finish is done, the hand the ball is in, and the shape of his jumper.</summary>
         public int How, Hand;
         public string Form;
+        /// <summary>How low he has to be, 0 at ease to 1 in a full stance.</summary>
+        public float Low;
     }
 
     /// <summary>
     /// Turns cues into a moving body: motion matching for the legs and torso, captured clips for shots and jumps
     /// timed to the instant the match says the ball leaves, and reaching arms on top.
     /// </summary>
-    public sealed class Performer
+    public sealed partial class Performer
     {
         readonly MotionLibrary library;
         readonly Skeleton body;
@@ -72,6 +74,8 @@ namespace Bm.Match
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
             footL = body.Find("FootL"); footR = body.Find("FootR");
+            tipsL = body.Find("TipsL"); tipsR = body.Find("TipsR");
+            palmL = new Hands.Frame(rest, handL); palmR = new Hands.Frame(rest, handR);
             head = body.Find("Head"); neck = body.Find("Neck"); chest = body.Find("Chest");
         }
 
@@ -99,14 +103,25 @@ namespace Bm.Match
         public Vector3 Palm(bool shooting)
         {
             int h = shooting != Lefty ? handR : handL;
-            return ToWorld(Pose.Pos[h] + (Pose.Pos[h + 1] - Pose.Pos[h]) * 1.1f);
+            return ToWorld(Pose.Pos[h] + Vector3.Transform((h == handR ? palmR : palmL).Palm, Pose.World[h]));
         }
         public Vector3 Chest => Joint(chest);
 
         /// <summary>Ask for a hand to be somewhere in the world this frame.</summary>
         public void Reach(bool shootingHand, Vector3 at, float weight)
         {
-            if (shootingHand != Lefty) { reachR = at; wantR = weight; } else { reachL = at; wantL = weight; }
+            if (shootingHand != Lefty) { reachR = at; wantR = weight; fromR = null; } else { reachL = at; wantL = weight; fromL = null; }
+        }
+
+        Vector3? fromL, fromR;
+        /// <summary>
+        /// A place measured from his chest, wherever that is by the time it is drawn: towards his shooting side, up, and
+        /// ahead. In a jump the hands rise with the body this way instead of a frame behind it.
+        /// </summary>
+        public Vector3 From(Vector3 v) => Chest + Vector3.Transform(new Vector3(Lefty ? -v.X : v.X, v.Y, v.Z) * Scale, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+        public void ReachFrom(bool shootingHand, Vector3 v, float weight)
+        {
+            if (shootingHand != Lefty) { fromR = v; wantR = weight; } else { fromL = v; wantL = weight; }
         }
 
         // ---- choosing motion ---------------------------------------------------
@@ -222,9 +237,9 @@ namespace Bm.Match
                     float side = k == 0 ? -1 : 1;
                     Vector3 hang = Vector3.Normalize(new Vector3(-side * 0.25f, -0.75f, 0.6f)), flat = rest[hand + 1] - rest[hand];
                     Pose.World[hand] = Bm.Match.Pose.Between(flat, hang);
-                    Pose.Local[hand + 1] = Quaternion.Identity;
                     Pose.Refresh(body, rest, hand);
                 }
+            Fingers(HandShape.Loose, dt);
             Gaze(dt);
             // Remembered as it looks, so getting up starts from here.
             for (int i = 0; i < shown.Length; i++) { int up = body.Parents[i]; shown[i] = up < 0 ? Pose.World[i] : Quaternion.Conjugate(Pose.World[up]) * Pose.World[i]; }
@@ -287,6 +302,7 @@ namespace Bm.Match
             Settle(dt);
             Yaw += spin;
             Pose.Solve(body, rest);
+            Posture(c, on && !upper, dt);
             Pose.Hips.Y += Lift / Scale;
             Land(dt);
             Weigh(c, dt);
@@ -296,6 +312,7 @@ namespace Bm.Match
             Split();
             Plant(dt);
             Arms(dt);
+            Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
             Gaze(dt);
             Trail(dt);
         }
@@ -566,8 +583,10 @@ namespace Bm.Match
             float k = Math.Min(1, dt * 13);
             haveL += (wantL - haveL) * k;
             haveR += (wantR - haveR) * k;
-            Pose.Reach(body, rest, armL, ToBody(reachL), haveL);
-            Pose.Reach(body, rest, armR, ToBody(reachR), haveR);
+            Pose.Reach(body, rest, armL, ToBody(fromL is Vector3 l ? From(l) : reachL), haveL);
+            Elbow(armL, haveL);
+            Pose.Reach(body, rest, armR, ToBody(fromR is Vector3 r ? From(r) : reachR), haveR);
+            Elbow(armR, haveR);
             wantL = wantR = 0;
         }
 

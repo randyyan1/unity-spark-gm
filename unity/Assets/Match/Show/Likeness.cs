@@ -113,7 +113,7 @@ namespace Bm.Match
             if (!suit) People.Define(skin, at, n, groove, i =>
             {
                 float hand = 0;
-                for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == handL || skin.Bones[k] == handR) hand += skin.Weights[k] / 255f;
+                for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == handL || skin.Bones[k] == handR || skin.Bones[k] >= MotionLibrary.Bones) hand += skin.Weights[k] / 255f;
                 return (at[i].Y > shoulder + 0.10f ? 0.3f : 1.5f) * (1 - 0.7f * hand);
             });
             Append(m, skin, detail, at, n, i =>

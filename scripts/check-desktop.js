@@ -85,7 +85,7 @@ async function main() {
   }
 
   const before = await progress(page);
-  await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(); });
+  await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(true); }); // true skips the press interview
   await page.waitForSelector('#match-view:not(.hidden)');
   const opened = Date.now();
   // Without the Unity build, or when Unity fails, the game quietly plays on the simpler court.
@@ -95,7 +95,20 @@ async function main() {
   assert(await onUnity(), 'the Unity match did not start');
   facts.secondsToMatch = (Date.now() - opened) / 1000;
   await shot('3-match-ready');
-  await page.evaluate(() => GM.ui.matchView.run('tip'));
+  // Clicked in the page, because a real click waits for frames that come seconds apart without a graphics card.
+  const passTheCamera = () => page.waitForFunction(() => {
+    const leave = document.querySelector('[data-leave]');
+    if (leave) leave.click();
+    return !!leave;
+  }, null, { timeout: 8000, polling: 200 }).catch(() => {});
+  await page.evaluate(() => GM.ui.matchView.run('intro'));
+  await passTheCamera();
+  await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 60000 });
+  await shot('3-match-intro');
+  await page.waitForFunction(() => {
+    if (GM.ui.matchView.session.stage === 'intro') GM.ui.matchView.run('nextintro');
+    return GM.ui.matchView.session.stage === 'live';
+  }, null, { timeout: 240000, polling: 500 });
   // Without a graphics card the match plays in slow motion, so this only waits for the ball to be live.
   await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 720 || !GM.ui.matchView.session.unity, null, { timeout: 240000 });
   assert(await onUnity(), 'the Unity match stopped during play');
@@ -111,6 +124,7 @@ async function main() {
   assert(await onUnity(), 'the Unity match stopped before the end');
   facts.score = await page.evaluate(() => GM.ui.matchView.session.match.sides.map(side => side.score));
   await pause(1000);
+  await passTheCamera();
   await shot('4-final-score');
   await page.evaluate(() => GM.ui.matchView.run('finish'));
   const after = await progress(page);

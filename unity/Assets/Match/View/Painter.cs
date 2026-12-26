@@ -29,8 +29,8 @@ namespace Bm.Match.View
         readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
         readonly Dictionary<Actor, Dressed> wardrobe = new Dictionary<Actor, Dressed>();
         readonly List<Object> made = new List<Object>();
-        readonly N.Vector4[] rows = new N.Vector4[69];
-        readonly Vector4[] matrix = new Vector4[69];
+        readonly N.Vector4[] rows = new N.Vector4[81];
+        readonly Vector4[] matrix = new Vector4[81];
 
         readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
@@ -328,7 +328,7 @@ namespace Bm.Match.View
             {
                 var d = Dress(a);
                 a.Body.Rows(rows);
-                for (int i = 0; i < 69; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+                for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
                 d.Look.w = a.Player == null ? 0 : 1 - a.Player.Energy / 100;
                 d.Block.SetVectorArray(bones, matrix);
                 d.Mirror.SetVectorArray(bones, matrix);
@@ -392,7 +392,7 @@ namespace Bm.Match.View
             Mesh body = who == null ? d.Body : Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, Match.Detail.Full))),
                 head = who == null ? d.Hair : Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
             pose.Rows(rows);
-            for (int i = 0; i < 69; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+            for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
             d.Block.SetVectorArray(bones, matrix);
             Vector3 face = Convert.V(pose.Joint(data.Skeleton.Find("Head"))) + new Vector3(0, 0.045f, 0.02f), from = face + Convert.V(pose.Forward) * 2.2f;
             Matrix4x4 view = Matrix4x4.TRS(from, Quaternion.LookRotation(face - from, Vector3.up), new Vector3(1, 1, -1)).inverse;

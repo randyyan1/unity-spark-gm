@@ -151,12 +151,14 @@ namespace Bm.Match
             // The hand rides the top of the ball, from the side it is on, and lets go smoothly as it drops away.
             Vector3 palm = world + new Vector3(0, 0.12f, 0) - h.Forward * 0.03f;
             bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(at.X) > 0.08f ? at.X > 0 : side > 0;
+            strongHand = strong;
             h.Reach(strong, palm, 0.35f + 0.65f * hold);
             // The other arm guards it when somebody is close.
             if (guarded > 0) h.Reach(!strong, Spot(h, strong ? -0.34f : 0.34f, 1.12f, 0.42f), 0.6f * guarded);
             return world;
         }
         Vector3 here;
+        bool strongHand = true;
         float guarded;
 
         static Vector3 Flip(Vector3 p, float side) { p.X *= side; return p; }
@@ -223,7 +225,7 @@ namespace Bm.Match
                 Shoot(p, c, into, hand);
                 // First both hands collect the ball where it is; then the shot takes them up together.
                 float collect = Bump(into, -0.12f, 0.03f, 0.24f);
-                if (f.Holder == i && collect > 0.05f)
+                if (f.Holder == i && collect > 0.05f && c.Act > Act.Fade)
                 {
                     Vector3 across = Spot(p, 0.12f, 0, 0) - p.World;
                     p.Reach(true, Ball + across, collect);
@@ -295,39 +297,43 @@ namespace Bm.Match
         {
             float rel = into - Math.Max(0.05f, c.ActLength - 0.5f);
             if (rel < -0.75f || rel > 0.6f) return;
-            float air = Math.Max(0, 1 - MathF.Pow(rel / 0.3f, 2)), up = Bump(rel, -0.35f, -0.12f, 0.02f), after = Bump(rel, 0, 0.1f, 0.6f);
+            float air = Math.Max(0, 1 - MathF.Pow(rel / 0.3f, 2));
             if (c.Act == Act.JumpShot || c.Act == Act.StepbackShot || c.Act == Act.Fade)
             {
-                float tall = 2.28f + p.Lift / p.Scale;
+                // Low hand, face, set and release, measured from the chest; every shooter has his own set point.
+                Vector3 set = new Vector3(0.1f, 0.47f, 0.2f), let = new Vector3(0.1f, 0.92f, 0.42f);
+                float quick = 1;
                 switch (c.Form)
                 {
                     case "high":
-                        // Set above the forehead, let go at the top, the hand left up there.
-                        p.Lift = 0.09f * air;
-                        p.Reach(true, Spot(p, 0.12f, 2.02f + p.Lift, 0.12f), up); p.Reach(false, Spot(p, -0.06f, 1.98f + p.Lift, 0.16f), up);
-                        p.Reach(true, Spot(p, 0.16f, tall + 0.08f, 0.34f), after * 0.9f);
+                        // Set above the forehead and let go at the top.
+                        p.Lift = 0.09f * air; set = new Vector3(0.1f, 0.57f, 0.14f); let = new Vector3(0.09f, 1f, 0.36f);
                         break;
                     case "compact":
                         // No dip: from the chest to the target in one motion.
-                        p.Lift = 0.02f * air; p.Crouch = 0.05f * Bump(rel, -0.6f, -0.35f, -0.1f);
-                        p.Reach(true, Spot(p, 0.14f, 1.52f, 0.3f), Bump(rel, -0.45f, -0.28f, -0.12f) * 0.8f);
-                        p.Reach(true, Spot(p, 0.14f, tall - 0.06f, 0.44f), after * 0.7f);
+                        p.Lift = 0.02f * air; p.Crouch = 0.05f * Bump(rel, -0.6f, -0.35f, -0.1f); set = new Vector3(0.1f, 0.4f, 0.24f); let = new Vector3(0.1f, 0.86f, 0.46f); quick = 0.75f;
                         break;
                     case "push":
                         // Off the shoulder with both hands behind it, hardly leaving the floor.
-                        p.Crouch = 0.12f * Bump(rel, -0.7f, -0.32f, 0);
-                        p.Reach(true, Spot(p, 0.13f, 1.56f, 0.26f), Bump(rel, -0.55f, -0.25f, -0.06f)); p.Reach(false, Spot(p, -0.09f, 1.54f, 0.28f), Bump(rel, -0.55f, -0.25f, -0.06f));
-                        p.Reach(true, Spot(p, 0.12f, tall - 0.18f, 0.56f), after * 0.8f); p.Reach(false, Spot(p, -0.16f, tall - 0.3f, 0.5f), after * 0.5f);
+                        p.Crouch = 0.12f * Bump(rel, -0.7f, -0.32f, 0); set = new Vector3(0.05f, 0.2f, 0.27f); let = new Vector3(0.04f, 0.74f, 0.56f);
                         break;
                     case "drift":
-                        p.Lift = 0.07f * air; p.Kick = 0.5f * Bump(rel, -0.18f, 0.08f, 0.36f); p.Bend = -0.12f * Bump(rel, -0.3f, 0, 0.45f);
-                        p.Reach(true, Spot(p, 0.18f, tall, 0.36f), after * 0.85f);
+                        p.Lift = 0.07f * air; p.Kick = 0.5f * Bump(rel, -0.18f, 0.08f, 0.36f); p.Bend = -0.12f * Bump(rel, -0.3f, 0, 0.45f); set = new Vector3(0.13f, 0.5f, 0.17f);
                         break;
                     default:
                         p.Lift = 0.04f * air; p.Kick = 0.12f * Bump(rel, -0.1f, 0.08f, 0.35f);
-                        p.Reach(true, Spot(p, 0.15f, tall, 0.4f), after * 0.85f);
                         break;
                 }
+                Vector3 low = new Vector3(0.06f, -0.22f, 0.36f), face = new Vector3(set.X, set.Y * 0.45f, 0.34f);
+                float rise = Smooth01((rel + 0.46f * quick) / (0.17f * quick)), raise = Smooth01((rel + 0.33f * quick) / (0.17f * quick)), go = Smooth01((rel + 0.14f) / 0.14f);
+                Vector3 at = Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(low, face, rise), set, raise), let, go);
+                if (rel < 0.02f) shotAt = at;
+                float has = Smooth01((rel + 0.62f) / 0.12f);
+                // The shooting hand ends up over the front of the rim, wrist broken, and stays there; the other lets go and comes down.
+                float held = 1 - Smooth01((rel - 0.34f) / 0.22f), other = 1 - Smooth01((rel - 0.12f) / 0.25f);
+                p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + new Vector3(0, -0.06f, -0.03f), has * held);
+                p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), has * other);
+                if (rel > -0.02f) p.Follow(true, held);
                 if (c.Act != Act.JumpShot) { p.Bend = -0.24f * Bump(rel, -0.4f, 0, 0.5f); p.Kick = Math.Max(p.Kick, 0.32f * Bump(rel, -0.2f, 0.06f, 0.4f)); }
                 return;
             }
