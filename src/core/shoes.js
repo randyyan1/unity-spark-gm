@@ -6,7 +6,7 @@
 
   const FEEL_RATE = 0.06;
   const TRUST = 2; // seasons in a shoe before a player's own feet count as much as the league's guess
-  const SWITCH = 0.28; // how much better another pair must look before a player changes
+  const SWITCH = 0.08; // how much better another pair must look before a player changes
   // How each feel suits: nobody in particular, the quick, the jumpers, the tall and heavy, the old, the hurt.
   const START = [[0.1, 0.5, 0.1, -0.5, -0.2, -0.1], [0.25, 0.4, 0, 0.1, 0, 0], [0.1, -0.1, 0.4, 0.5, 0.3, 0.2], [0, -0.2, 0, 0.35, 0.4, 0.6]];
 
