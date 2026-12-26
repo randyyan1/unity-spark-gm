@@ -7,7 +7,7 @@ namespace Bm.Match
 {
     /// <summary>
     /// The timeout. Five on stools facing the coach, everyone else in a ring behind them, the whole building beyond.
-    /// The main view is from behind the coach's back, with the players looking up at them. Whoever asks something gets a close-up.
+    /// The view stays behind the coach's back throughout, with the players looking up at them.
     /// </summary>
     public sealed class Huddle
     {
@@ -21,8 +21,7 @@ namespace Bm.Match
         readonly Random rng = new Random(11);
         readonly Gesturer coachHands = new Gesturer();
         Beat beat = Beat.Done;
-        float clock, shotAt, coachMove;
-        int shot;
+        float clock, coachMove;
         Place speaker;
 
         public Vector2 Centre;
@@ -39,8 +38,7 @@ namespace Bm.Match
             Centre = new Vector2(side.Index == 0 ? -7.6f : 7.6f, -4.7f);
             beat = Beat.Gather;
             clock = 0;
-            shot = -1;
-            shotAt = 0;
+            framed = false;
             coachMove = 1.5f;
             speaker = null;
             places.Clear();
@@ -74,7 +72,7 @@ namespace Bm.Match
             var c = coach.Walk;
             c.Via.Clear();
             c.Goal = Centre - new Vector2(0, 0.55f);
-            c.At = c.Goal - new Vector2(0.6f, 2.4f);
+            c.At = c.Goal - new Vector2(0.4f, 1.1f);
             c.Yaw = c.Face = 0;
             c.Top = 1.8f;
         }
@@ -129,33 +127,27 @@ namespace Bm.Match
             speaker = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
             coachHands.Do(g, clock, 1.8f, speaker != null ? speaker.Who.Body.Chest : new Vector3(Centre.X, 1, Centre.Y + 2));
             coachMove = clock + 3;
-            if (shot == 0 || shot == 3) { shot = 2; shotAt = clock; }
         }
 
-        Place asking;
-        /// <summary>A player speaks up: the camera finds them and the coach turns.</summary>
+        /// <summary>A player speaks up: the coach turns to them, and the view turns with the coach.</summary>
         public void Ask(string playerId)
         {
-            asking = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
+            var asking = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
             if (asking == null || beat == Beat.Break || beat == Beat.Done) return;
             asking.Hands.Do(Gesture.Hands, clock + 0.3f, 1.7f);
             speaker = asking;
             coachMove = clock + 9;
-            if (beat == Beat.Talk) { shot = 5; shotAt = clock; }
         }
 
         /// <summary>The coach answers, over the shoulder, and the player takes it in.</summary>
         public void Answer(string playerId, bool suits)
         {
             var p = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
-            asking = null;
             if (p == null || beat != Beat.Talk) return;
             Speak(Gesture.Point, playerId);
             p.Nod = clock + 0.7f;
             p.NodSize = suits ? 1 : 0.5f;
             if (suits) p.Hands.Do(Gesture.Clap, clock + 1.1f, 1.1f);
-            shot = 2;
-            shotAt = clock;
         }
 
         public void End() { if (beat == Beat.Gather || beat == Beat.Talk) { beat = Beat.Break; clock = 0; } }
@@ -164,7 +156,7 @@ namespace Bm.Match
         public void Update(float dt, List<Actor> into, Eye eye)
         {
             clock += dt;
-            if (beat == Beat.Gather && clock > 3.4f) { beat = Beat.Talk; shot = asking != null ? 5 : 2; shotAt = clock; }
+            if (beat == Beat.Gather && clock > 3.4f) beat = Beat.Talk;
             if (beat == Beat.Break && clock > 2.3f) beat = Beat.Done;
             Vector3 middle = new Vector3(Centre.X, 1.15f, Centre.Y);
             Vector3 coachHead = coach.Body.Chest + new Vector3(0, 0.3f, 0);
@@ -201,7 +193,7 @@ namespace Bm.Match
             }
             var c = coach.Walk;
             // Held here, because on the way in the sideline still has its own idea of where the coach belongs.
-            c.Goal = Centre + (beat == Beat.Break ? new Vector2(Centre.X < 0 ? -0.4f : 0.4f, -0.6f) : new Vector2(0, -0.55f));
+            c.Goal = Centre + (beat == Beat.Break ? new Vector2(Centre.X < 0 ? -0.35f : 0.35f, -0.6f) : new Vector2(0, -0.55f));
             if (beat == Beat.Talk && clock > coachMove)
             {
                 // Works round the group, player by player, with the odd look at the board.
@@ -221,8 +213,7 @@ namespace Bm.Match
             BoardFace = Vector3.Normalize(new Vector3(0, 1, 0) + f * 0.6f);
             BoardUp = Vector3.Normalize(Vector3.Cross(Vector3.Cross(BoardFace, f), BoardFace));
             BoardAt = coach.Body.Left + f * 0.12f + r * 0.06f + new Vector3(0, 0.05f, 0);
-            // From the coach's own eyes there is no coach in the way.
-            if (shot != 1 && shot != 5 || beat == Beat.Break) into.Add(coach);
+            into.Add(coach);
             Frame(dt, eye, middle);
         }
 
@@ -259,62 +250,20 @@ namespace Bm.Match
             }
         }
 
+        /// <summary>One view from start to finish: third person, just behind the coach's shoulder. It turns with whoever is being spoken to and never cuts away.</summary>
         void Frame(float dt, Eye eye, Vector3 mid)
         {
             float s = Centre.X < 0 ? 1 : -1;
-            if (beat == Beat.Gather)
-            {
-                // Low across the floor as they come together, scoreboard and far stand behind.
-                float t = Math.Min(1, clock / 3.4f);
-                t = t * t * (3 - 2 * t);
-                eye.Set(new Vector3(Centre.X + s * (4.6f - 1.9f * t), 1.15f + 0.4f * t, Centre.Y - 4.6f + 0.9f * t), mid + new Vector3(0, 0.55f - 0.2f * t, 0.6f), 46 - 5 * t, shot != 0);
-                shot = 0;
-                return;
-            }
-            if (beat == Beat.Break)
-            {
-                // From the open corner of the ring, with the coach stepping to the other side of it.
-                eye.Set(new Vector3(Centre.X + s * 2.0f, 0.6f, Centre.Y - 1.75f), mid + new Vector3(0, 0.5f, 0.35f), 58, shot != 9);
-                shot = 9;
-                return;
-            }
+            Vector3 him = coach.Body.World;
+            float lean = 0;
+            if (beat != Beat.Break && speaker != null) lean = Math.Max(-1, Math.Min(1, (speaker.At.X - Centre.X) / 1.6f));
+            // Level with the bench at the furthest, so no chair or head comes between.
+            Vector3 stand = new Vector3(him.X + s * 0.5f - lean * 0.22f, 1.98f, Math.Max(-7.9f, him.Z - 1.85f));
             // The talk card covers the foot of the picture, so everyone sits a little high in it.
-            float held = clock - shotAt;
-            bool cut = false;
-            if (held > (shot == 2 ? 13 : shot == 5 ? 60 : 6)) { shot = shot != 2 ? 2 : (turns = (turns + 1) % 3) == 0 ? 1 : turns + 2; shotAt = clock; held = 0; }
-            if (shot != lastShot) { cut = true; lastShot = shot; }
-            if (shot == 1)
-            {
-                // Inside the ring. Eyes drift from face to face and settle on whoever is being spoken to.
-                float pan = MathF.Sin(held * 0.33f) * 0.55f;
-                Vector3 look = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.38f, 0) : mid + new Vector3(MathF.Sin(pan) * 2, 0.02f, MathF.Cos(pan) * 2);
-                eye.Ease(new Vector3(Centre.X + 0.05f * MathF.Sin(held * 0.9f), 1.36f + 0.02f * MathF.Sin(held * 1.3f), Centre.Y - 0.95f), look - new Vector3(0, 0.2f, 0), 58, 2.2f, dt, cut);
-            }
-            else if (shot == 2)
-            {
-                // Over the coach's back: the suit fills the middle of the foreground, the faces look up past it.
-                Vector3 to = speaker != null ? new Vector3((speaker.At.X - Centre.X) * 0.22f, 0, 0) : Vector3.Zero;
-                eye.Ease(new Vector3(coach.Body.World.X + s * (0.42f - held * 0.012f), 1.9f, coach.Body.World.Z - 1.75f - held * 0.02f), mid + to + new Vector3(-s * 0.05f, -0.12f, 1.3f), 54, 2.5f, dt, cut);
-            }
-            else if (shot == 5 && asking != null)
-            {
-                // From beside the coach, close on whoever has something to say.
-                Vector3 face = asking.Who.Body.Chest + new Vector3(0, 0.3f, 0);
-                Vector2 way = Vector2.Normalize(Centre - new Vector2(0, 0.5f) - asking.At), off = new Vector2(way.Y, -way.X);
-                Vector3 stand = new Vector3(asking.At.X + way.X * 1.85f + off.X * 0.4f * s, face.Y + 0.1f, asking.At.Y + way.Y * 1.85f + off.Y * 0.4f * s);
-                eye.Ease(stand, face - new Vector3(0, 0.26f, 0), 38, 3, dt, cut);
-            }
-            else if (shot == 3)
-            {
-                float a = 0.5f + held * 0.05f;
-                eye.Set(new Vector3(Centre.X + s * 6.5f * MathF.Sin(a), 2.7f + held * 0.12f, Centre.Y - 6.5f * MathF.Cos(a)), mid + new Vector3(0, -0.1f, 0.8f), 40, cut);
-            }
-            else
-            {
-                // Past a player's shoulder, looking back at the coach.
-                eye.Set(new Vector3(Centre.X - s * (1.5f - held * 0.03f), 1.62f, Centre.Y + 2.15f), new Vector3(coach.Body.World.X, 1.24f, coach.Body.World.Z), 36, cut);
-            }
+            Vector3 look = mid + new Vector3(lean * 0.55f - s * 0.05f, beat == Beat.Break ? 0.02f : -0.12f, 1.3f);
+            eye.Ease(stand, look, 54, 2.2f, dt, !framed);
+            framed = true;
         }
-        int lastShot, turns;
+        bool framed;
     }
 }

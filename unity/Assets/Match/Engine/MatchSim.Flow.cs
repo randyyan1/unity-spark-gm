@@ -27,6 +27,8 @@ namespace Bm.Match
         void StartTrip(string how)
         {
             Trip++;
+            tripAt = Time;
+            tripHow = how;
             Highlight = how == "tip" ? "Tip-off" : "";
             if (Q >= 4 && Clock < 150 && Math.Abs(Margin(0)) <= 8) Highlight = "Clutch time";
             ShotClock = MathF.Min(24, Clock);
@@ -41,6 +43,7 @@ namespace Bm.Match
         {
             Offense = a.Team.Index;
             StartTrip(how);
+            lastBoarder = how == "rebound" ? a : null;
             TakeBall(a);
         }
 
@@ -51,7 +54,11 @@ namespace Bm.Match
             caughtAt = Time;
             movesSinceCatch = 0;
             drive = null;
+            a.TouchUntil = Time + TouchTime(a);
+            a.ProbeUntil = 0;
             a.DecideAt = Time + 0.12f + 0.25f * (1 - M.R(a.Rt.shotIq));
+            if (a == turnCorner) StartDrive(a, turnVia);
+            turnCorner = null;
         }
 
         void StepLive(float dt)

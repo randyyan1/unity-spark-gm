@@ -413,12 +413,13 @@ namespace Bm.Match
                 for (int i = 0; i < 6; i++) Set.Tube(new Vector3(x - 0.3f + i * 0.12f, 0.72f, BenchZ + 0.1f), new Vector3(x - 0.3f + i * 0.12f, 0.81f, BenchZ + 0.1f), 0.03f, new Vector3(0.1f, 0.5f, 0.2f), 0.3f, 7);
                 // The mark the coach's box starts at.
                 Set.Box(new Vector3(end * 5.79f, 0.003f, -HalfZ + 0.45f), new Vector3(0.05f, 0.004f, 0.9f), white, 0.3f);
-                // Photographers sit on the floor either side of each basket.
+                // Photographers sit on low cases either side of each basket.
                 for (int i = 0; i < 6; i++)
                 {
                     float z = (i < 3 ? -1 : 1) * (4.9f + (i % 3) * 0.78f), px = end * (HalfX + 1.15f);
-                    Fans.Add(new Fan { At = new Vector3(px, -0.06f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
-                    Vector3 lens = new Vector3(px - end * 0.33f, 0.74f, z);
+                    Fans.Add(new Fan { At = new Vector3(px, 0.12f, z), Yaw = -end * MathF.PI / 2, Luck = 1.6f + 0.1f * i, Size = 0.95f, Who = (i * 3 + s) % 16, Shirt = new Vector3(0.05f, 0.05f, 0.055f) });
+                    Set.Box(new Vector3(px + end * 0.05f, 0.21f, z), new Vector3(0.4f, 0.42f, 0.42f), dark, 0.4f);
+                    Vector3 lens = new Vector3(px - end * 0.33f, 0.92f, z);
                     Set.Box(lens, new Vector3(0.1f, 0.12f, 0.16f), dark, 0.4f);
                     Set.Tube(lens, lens - new Vector3(end * 0.3f, 0, 0), 0.05f, i % 2 == 0 ? white * 0.8f : dark, 0.4f, 9);
                 }

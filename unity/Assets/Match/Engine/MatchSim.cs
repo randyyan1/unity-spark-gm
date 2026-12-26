@@ -62,6 +62,8 @@ namespace Bm.Match
 
         public MatchSim(MatchSpec spec)
         {
+            // Unity fills in a plan with nothing in it when the game sent none.
+            if (spec.plan != null && (spec.plan.offense == null || spec.plan.defense == null)) spec.plan = null;
             this.spec = spec;
             rng = new Rng(spec.seed);
             Sides = new[] { new Side(spec.teams[0], 0), new Side(spec.teams[1], 1) };
@@ -231,7 +233,7 @@ namespace Bm.Match
                     var on = Guarding(a);
                     if (on != null && Vec2.Distance(on.Pos, a.Pos) < 4) top *= 1 - 0.035f * on.Perk("clamps");
                 }
-                else if (a.Stance) top *= 0.80f + 0.12f * M.R(a.Rt.perimD);
+                else if (a.Stance) top *= 0.86f + 0.12f * M.R(a.Rt.perimD);
                 bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
                 if (Time < a.StunUntil) top *= 0.28f;
                 if (a.Act == Act.Screen || rooted) top = 0;
@@ -241,9 +243,12 @@ namespace Bm.Match
                 float accel = a.Accel;
                 float want = dist < 0.35f ? 0 : MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist));
                 Vec2 dv = to.Normal * want - a.Vel;
-                float max = accel * dt * (want < a.Vel.Length ? 1.6f : 1);
-                float need = dv.Length;
-                a.Vel = need <= max ? a.Vel + dv : a.Vel + dv * (max / need);
+                // Weight: legs push harder to stop than to start, and no push arrives all at once.
+                float max = accel * (want < a.Vel.Length ? 1.35f : 1), need = dv.Length / dt;
+                Vec2 push = need <= max ? dv * (1 / dt) : dv * (max / (need * dt));
+                a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
+                a.Vel += a.Thrust * dt;
+                if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
                 float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
                 float turn = face - a.Heading;
@@ -270,9 +275,16 @@ namespace Bm.Match
                     if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
                     float sa = Mass(a), sb = Mass(b);
-                    float push = body - gap;
+                    // They lean on each other and give way over a few steps, never in one jump.
+                    float push = (body - gap) * M.Clamp01(dt * (gap < 1.7f ? 16 : 7));
                     a.Pos += n * (push * sb / (sa + sb));
                     b.Pos -= n * (push * sa / (sa + sb));
+                    // Running into somebody costs you your speed. It does not carry you through them.
+                    float closing = Vec2.Dot(b.Vel - a.Vel, n);
+                    if (closing <= 0) continue;
+                    float lost = closing * M.Clamp01(dt * 7);
+                    a.Vel += n * (lost * sb / (sa + sb));
+                    b.Vel -= n * (lost * sa / (sa + sb));
                 }
         }
 

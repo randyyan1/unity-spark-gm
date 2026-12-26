@@ -26,7 +26,7 @@ namespace Bm.Match
         /// <summary>Marks a play as settled by a badge, for the name over the player and the commentary. Quiet if they had one in the last minute, or anyone did moments ago, so a name still means something.</summary>
         void Show(Agent a, string badge, bool flaw = false)
         {
-            if (a.Badge(badge) == 0 || lastShown.TryGetValue(a, out float t) && Time - t < 60 || BadgeMoments.Count > 0 && Time - BadgeMoments[BadgeMoments.Count - 1].time < 30) return;
+            if (a.Badge(badge) == 0 || lastShown.TryGetValue(a, out float t) && Time - t < 60 || BadgeMoments.Count > 0 && Time - BadgeMoments[BadgeMoments.Count - 1].time < 36) return;
             lastShown[a] = Time;
             BadgeMoments.Add(new BadgeMoment { time = Time, playerId = a.Spec.id, badge = badge, flaw = flaw });
             Log("badge", BadgeLine(a, badge), a.Team, a);

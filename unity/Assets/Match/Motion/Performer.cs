@@ -35,7 +35,7 @@ namespace Bm.Match
         Vector3 shownHips;
         readonly Pose over;
         readonly float[] query = new float[MotionLibrary.Features];
-        int clip, armR, armL, thighL, thighR, handL, handR, head, chest, footL, footR;
+        int clip, armR, armL, thighL, thighR, handL, handR, head, neck, chest, footL, footR;
         float frame, searchAt, act, tumble;
         bool started, staged;
         Vector3 lockL, lockR;
@@ -69,7 +69,7 @@ namespace Bm.Match
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
             footL = body.Find("FootL"); footR = body.Find("FootR");
-            head = body.Find("Head"); chest = body.Find("Chest");
+            head = body.Find("Head"); neck = body.Find("Neck"); chest = body.Find("Chest");
         }
 
         public Vector3 ToWorld(Vector3 p) => World + Vector3.Transform(p * Scale, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
@@ -343,7 +343,7 @@ namespace Bm.Match
         {
             var now = library.Clips[clip];
             float speed = c.Speed.Length() / Scale, rate = 1;
-            if (speed > 0.8f && now.Speed > 0.8f) rate = Math.Max(0.78f, Math.Min(1.3f, speed / LocalSpeed(now, (int)frame)));
+            if (speed > 0.8f && now.Speed > 0.8f) rate = Math.Max(0.6f, Math.Min(1.45f, speed / LocalSpeed(now, (int)frame)));
             frame += dt * MotionLibrary.Fps * rate;
             searchAt -= dt;
             bool ended = frame > now.Length - 3;
@@ -494,35 +494,52 @@ namespace Bm.Match
             wantL = wantR = 0;
         }
 
-        Quaternion gaze = Quaternion.Identity;
+        float gazeTurn, gazeTip, gazeOn;
+        /// <summary>
+        /// Eyes on something: the neck takes part of the turn and the head the rest. The turn is measured from the shoulders,
+        /// so a step or a sway never throws it about, and it moves no faster than a person can. What is behind is let go of, gently.
+        /// </summary>
         void Gaze(float dt)
         {
-            Quaternion want = Quaternion.Identity;
+            const float Side = 1.15f, Ease = 5.5f, Fastest = 4.2f;
+            float wantTurn = 0, wantTip = 0, wantOn = 0;
+            Vector3 fwd = Vector3.Transform(Vector3.UnitZ, Pose.World[chest]);
+            float shoulders = MathF.Atan2(fwd.X, fwd.Z);
             if (LookAt is Vector3 p)
             {
-                Vector3 to = ToBody(p) - Pose.Pos[head], from = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
+                Vector3 to = ToBody(p) - Pose.Pos[head];
+                float flat = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
                 if (to.LengthSquared() > 0.04f)
                 {
-                    // Turn, then tip: a neck does not roll the head over to look at something.
-                    float turn = MathF.Atan2(to.X, to.Z) - MathF.Atan2(from.X, from.Z);
-                    if (turn > MathF.PI) turn -= 2 * MathF.PI;
-                    if (turn < -MathF.PI) turn += 2 * MathF.PI;
-                    float tip = MathF.Atan2(from.Y, MathF.Sqrt(from.X * from.X + from.Z * from.Z)) - MathF.Atan2(to.Y, MathF.Sqrt(to.X * to.X + to.Z * to.Z));
-                    if (MathF.Abs(turn) < 2.3f)
-                    {
-                        turn = Math.Max(-1.0f, Math.Min(1.0f, turn * 0.8f));
-                        tip = Math.Max(-0.5f, Math.Min(0.6f, tip * 0.8f));
-                        Vector3 side = Vector3.Normalize(new Vector3(from.Z, 0, -from.X));
-                        want = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * Quaternion.CreateFromAxisAngle(side, tip);
-                    }
+                    float turn = Wrap(MathF.Atan2(to.X, to.Z) - shoulders), far = MathF.Abs(turn);
+                    wantOn = 1 - Math.Max(0, Math.Min(1, (far - 1.6f) / 0.8f));
+                    wantTurn = Math.Max(-Side, Math.Min(Side, turn));
+                    // Straight behind, left and right are the same: stay on the side the head is already on.
+                    if (far > 1.9f && MathF.Abs(gazeTurn) > 0.1f) wantTurn = MathF.Sign(gazeTurn) * Side;
+                    wantTip = Math.Max(-0.45f, Math.Min(0.55f, -MathF.Atan2(to.Y, Math.Max(flat, 0.2f))));
                 }
             }
+            float Toward(float at, float want) => at + Math.Max(-Fastest * dt, Math.Min(Fastest * dt, (want - at) * (1 - MathF.Exp(-dt * Ease))));
+            gazeOn = Toward(gazeOn, wantOn);
+            gazeTurn = Toward(gazeTurn, wantTurn);
+            gazeTip = Toward(gazeTip, wantTip);
             // Captured idles cock the head; bring it most of the way back to level.
             Vector3 ear = Vector3.Transform(Vector3.UnitX, Pose.World[head]), nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
             if (act < 0.5f && tumble < 0.05f) Pose.World[head] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(nose, -0.8f * MathF.Asin(Math.Max(-1, Math.Min(1, ear.Y)))) * Pose.World[head]);
-            gaze = Quaternion.Slerp(gaze, want, Math.Min(1, dt * 7));
-            Pose.World[head] = Quaternion.Normalize(gaze * Pose.World[head]);
+            if (gazeOn < 0.005f) { Pose.Refresh(body, rest, head); return; }
+            // Where the head should face, against where the captured motion already has it.
+            nose = Vector3.Transform(Vector3.UnitZ, Pose.World[head]);
+            float has = Wrap(MathF.Atan2(nose.X, nose.Z) - shoulders), tips = -MathF.Atan2(nose.Y, MathF.Sqrt(nose.X * nose.X + nose.Z * nose.Z));
+            float yaw = (gazeTurn - Math.Max(-1.2f, Math.Min(1.2f, has))) * gazeOn, tip = (gazeTip - tips) * gazeOn * 0.85f;
+            // The neck turns first, and brings the head along.
+            Quaternion skull = Pose.World[head];
+            Pose.World[neck] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * 0.4f) * Pose.World[neck]);
+            Pose.Refresh(body, rest, neck);
+            float face = shoulders + has + yaw;
+            Vector3 side = new Vector3(MathF.Cos(face), 0, -MathF.Sin(face));
+            Pose.World[head] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(side, tip) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) * skull);
             Pose.Refresh(body, rest, head);
         }
+        static float Wrap(float a) { a %= 2 * MathF.PI; return a > MathF.PI ? a - 2 * MathF.PI : a < -MathF.PI ? a + 2 * MathF.PI : a; }
     }
 }

@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Bm.Match;
 
 // Usage: dotnet run -c Release -- <spec.json> [games]          averages over many games
+//        dotnet run -c Release -- <spec.json> flow [games]     how much the players move, pass and work for a shot
+//        dotnet run -c Release -- <spec.json> stars [rounds]   what the biggest scorers average
 //        dotnet run -c Release -- <spec.json> check [games]    ratings, archetypes and orders all have to matter
 // The spec comes from the game itself (see scripts/export-match-specs.js), so the balance is checked on real rosters.
 static class Program
@@ -22,6 +24,8 @@ static class Program
             var pool = Load(args[0]);
             return Checks.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 100);
         }
+        if (args.Length > 1 && args[1] == "flow") return Flow.Run(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24);
+        if (args.Length > 1 && args[1] == "stars") return Stars(Load(args[0]), args.Length > 2 ? int.Parse(args[2]) : 12);
         int games = args.Length > 1 ? int.Parse(args[1]) : 60;
         int count = Load(args[0]).Length;
         var watch = Stopwatch.StartNew();
@@ -61,6 +65,24 @@ static class Program
             Console.WriteLine($"  {g.Key,-15}{g.Sum(x => x.a.Box.pts) / min,6:0.0}{g.Sum(x => x.a.Box.tpa) / min,6:0.0}{rim / Math.Max(1, g.Sum(x => x.a.Box.fga)),6:P0}{g.Sum(x => x.a.Box.ast) / min,6:0.0}{g.Sum(x => x.a.Box.oreb + x.a.Box.dreb) / min,6:0.0}{g.Sum(x => x.a.Box.stl) / min,6:0.0}{g.Sum(x => x.a.Box.blk) / min,6:0.0}{g.Sum(x => x.a.Box.to) / min,6:0.0}");
         }
         return sims.All(s => s.Phase == Phase.Over) ? 0 : 1;
+    }
+
+    /// <summary>Season averages of the biggest scorers. Around the real thing: a leader near 32 to 35 on under 25 shots, a handful at 30.</summary>
+    static int Stars(MatchSpec[] pool, int rounds)
+    {
+        var sims = new MatchSim[pool.Length * rounds];
+        Parallel.For(0, sims.Length, i =>
+        {
+            var spec = Copy(pool[i % pool.Length]);
+            spec.seed = i + 1;
+            sims[i] = new MatchSim(spec) { AutoCoach = true };
+            sims[i].SimToEnd();
+        });
+        var rows = sims.SelectMany(s => s.Sides.SelectMany(t => t.Roster)).GroupBy(a => a.Spec.id)
+            .Select(g => (who: g.First(), pts: g.Average(a => a.Box.pts), fga: g.Average(a => a.Box.fga), min: g.Average(a => a.Box.min), ast: g.Average(a => a.Box.ast))).OrderByDescending(r => r.pts).ToList();
+        foreach (var r in rows.Take(8)) Console.WriteLine($"{r.who.Spec.pos} {r.who.Spec.overall} {r.who.Archetype,-15} {r.pts,5:0.0} points on {r.fga:0.0} shots, {r.ast:0.0} assists in {r.min:0} minutes");
+        Console.WriteLine($"players at 30 or more: {rows.Count(r => r.pts >= 30)}, 25 or more: {rows.Count(r => r.pts >= 25)}, 20 or more: {rows.Count(r => r.pts >= 20)}");
+        return 0;
     }
 
     static double Strength(MatchSim s, int i) => s.Sides[i].Roster.Sum(a => a.Spec.overall * a.Spec.targetMin);
