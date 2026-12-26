@@ -147,6 +147,17 @@ namespace Bm.Match
         public int tier;
     }
 
+    /// <summary>What a player wears besides his kit. GM.core.lookOf decides it.</summary>
+    [Serializable]
+    public class GearSpec
+    {
+        public string band = "none";        // none, terry, slim, tied
+        public string armL = "none", armR = "none";     // none, full, half, forearm, pad
+        public string wristL = "none", wristR = "none"; // none, band
+        public string legL = "none", legR = "none";     // none, tights, capri, calf, knee, kneepad
+        public string tint = "white", legTint = "black";    // white, black, team
+    }
+
     /// <summary>How the player looks. The engine ignores it and passes it to the renderer.</summary>
     [Serializable]
     public class LookSpec
@@ -158,6 +169,7 @@ namespace Bm.Match
         public bool beard;
         public bool sleeve;
         public bool lefty;
+        public GearSpec gear;
 
         // The rest comes from GM.core.lookOf, which ages with the player. Without shapes the plain bodies are used.
         public string beardStyle = "";      // none, stubble, goatee, short, full

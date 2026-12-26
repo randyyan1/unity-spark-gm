@@ -22,6 +22,8 @@ namespace Bm.Match
         public Person Who;                  // null for the plain bodies
         public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
+        public Vector4[] Worn = new Vector4[4];         // sleeves and tights, see Gear.Reach
+        public Vector3 GearTint, LegTint;
         public int Build;
         public byte[] Print;                // 1024 square RGBA, name and number
         public const int PrintSize = 1024;

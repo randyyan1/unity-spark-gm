@@ -74,3 +74,15 @@ test('club-mates never share a shirt number, and a man keeps his', () => {
   assert.strictEqual(a.number, before.get(a.id), 'the man who was there first keeps it');
   state.players.filter(p => p !== b).forEach(p => assert.strictEqual(p.number, before.get(p.id)));
 });
+
+test('every player has gear of his own, and keeps it', () => {
+  const gear = p => plain(lookOf(p).gear);
+  const wears = (names, value) => crowd.filter(p => names.some(n => gear(p)[n] === value)).length / crowd.length;
+  assert.ok(new Set(crowd.map(p => JSON.stringify(gear(p)))).size > 300, 'plenty of combinations');
+  ['full', 'half', 'forearm', 'pad'].forEach(piece => assert.ok(wears(['armL', 'armR'], piece) > 0.02, piece));
+  ['tights', 'capri', 'calf', 'knee', 'kneepad'].forEach(piece => assert.ok(wears(['legL', 'legR'], piece) > 0.02, piece));
+  ['terry', 'slim', 'tied'].forEach(band => assert.ok(wears(['band'], band) > 0.01, band));
+  crowd.forEach(p => assert.strictEqual(lookOf(p).headband, gear(p).band !== 'none'));
+  crowd.slice(0, 50).forEach(p => assert.deepStrictEqual(gear(p), gear({ ...p })));
+  assert.ok(average(38, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)) > average(22, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)), 'older knees need help');
+});

@@ -342,7 +342,22 @@
         p.lessons[topic] = { answer, times: had && had.answer === answer ? had.times + 1 : 1 };
       });
     });
+    settleTalks(live);
     return result;
+  }
+
+  /** What the coach said afterwards carries into the next day, and the same speech twice running falls flat. */
+  function settleTalks(live) {
+    const state = GM.core.getState();
+    const talks = live.talks || [];
+    state.lastTalks = { ...state.lastTalks, ...Object.fromEntries(talks.filter(t => t.step === 'open').map(t => [t.moment, t.id])) };
+    const next = talks.find(t => t.next);
+    if (!next) return;
+    GM.core.getTeamPlayers(state.userTeamId, 'NBA').forEach(p => {
+      if (next.next === 'rest') p.fitness = GM.core.clamp((p.fitness || 90) + 4, 40, 100);
+      if (next.next === 'film') GM.core.learnVision(p, 0.8);
+      if (next.next === 'forward') p.morale = GM.core.clamp((p.morale || 76) + 1, 1, 100);
+    });
   }
 
   Object.assign(GM.sim, {

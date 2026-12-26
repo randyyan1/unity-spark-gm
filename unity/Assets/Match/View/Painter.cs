@@ -18,6 +18,9 @@ namespace Bm.Match.View
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
             oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
 
+        static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
+        readonly Vector4[] worn = new Vector4[4];
+
         sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
         bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
 
@@ -35,7 +38,7 @@ namespace Bm.Match.View
         readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         readonly int footL, footR;
-        Mesh shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
+        Mesh roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -207,6 +210,10 @@ namespace Bm.Match.View
                 b.SetTexture(eyeTex, Picture(o.EyeTex));
                 b.SetVector(age, new Vector4(o.Age.X, o.Age.Y, o.Age.Z, o.Age.W));
                 b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
+                for (int i = 0; i < 4; i++) worn[i] = new Vector4(o.Worn[i].X, o.Worn[i].Y, o.Worn[i].Z, o.Worn[i].W);
+                b.SetVectorArray(wornId, worn);
+                b.SetVector(gearTint, Convert.V4(o.GearTint));
+                b.SetVector(legTint, Convert.V4(o.LegTint));
             }
             wardrobe[a] = d;
             return d;
@@ -261,8 +268,10 @@ namespace Bm.Match.View
             Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
             var intro = show.Intro;
             if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
+            bool room = show.Speech.Active;
+            if (room) { centre = new Vector3(0, 0, 0.4f); close = true; }
             var lamp = show.Stands.Lamp;
-            Shader.SetGlobalVector(lights, show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
+            Shader.SetGlobalVector(lights, room ? new Vector4(show.Speech.Light, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
             var gap = show.Stands.Gap;
             Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
             Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
@@ -281,10 +290,11 @@ namespace Bm.Match.View
                 Detail(a, d, out var body, out var head);
                 Draw(body, person, d.Block);
                 if (head != null) Draw(head, hair, d.Block);
-                if (Quality < 1 || !a.Near) continue;
+                if (room || Quality < 1 || !a.Near) continue;
                 Draw(d.Faint ?? d.Body, mirror, d.Mirror);
                 if (Quality == 2 && d.Hair != null) Draw(d.Hair, hairMirror, d.Mirror);
             }
+            if (room) { Room(); return; }
             Draw(setMesh, set);
             Draw(seatMesh, set);
             Draw(boardTextMesh, label);
@@ -309,6 +319,31 @@ namespace Bm.Match.View
             Draw(glassMesh, glass);
             Solid();
             Signs();
+        }
+
+        /// <summary>The locker room has its own four walls, and nothing of the arena is drawn while they are up.</summary>
+        void Room()
+        {
+            if (roomMesh == null) roomMesh = Convert.Fill(null, show.Speech.Room.Set);
+            Draw(roomMesh, set);
+            if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
+            scratch.Clear();
+            Arena.Shades(scratch, show.Actors, footL, footR);
+            Draw(shadeMesh = Convert.Fill(shadeMesh, scratch), shade);
+            if (show.Ink.P.Count > 0) Draw(inkMesh = Convert.Fill(inkMesh, show.Ink), ink);
+            scratch.Clear();
+            Haze();
+            if (scratch.P.Count > 0) Draw(labelMesh = Convert.Fill(labelMesh, scratch), label);
+        }
+
+        void Haze()
+        {
+            N.Vector3 right = To(camera.transform.right), up = To(camera.transform.up);
+            foreach (var h in show.Haze)
+            {
+                N.Vector3 x = right * h.size, y = up * h.size;
+                scratch.Sheet(h.at - x - y, h.at + x - y, h.at + x + y, h.at - x + y, new N.Vector2(2, 2), new N.Vector2(4, 2), new N.Vector2(4, 4), new N.Vector2(2, 4), h.col);
+            }
         }
 
         void Shadows(Vector3 centre, float reach)
@@ -432,11 +467,7 @@ namespace Bm.Match.View
             if (show.Ink.P.Count > 0) Draw(inkMesh = Convert.Fill(inkMesh, show.Ink), ink);
             scratch.Clear();
             N.Vector3 right = To(camera.transform.right), up = To(camera.transform.up);
-            foreach (var h in show.Haze)
-            {
-                N.Vector3 x = right * h.size, y = up * h.size;
-                scratch.Sheet(h.at - x - y, h.at + x - y, h.at + x + y, h.at - x + y, new N.Vector2(2, 2), new N.Vector2(4, 2), new N.Vector2(4, 4), new N.Vector2(2, 4), h.col);
-            }
+            Haze();
             float away(N.Vector3 p) => Mathf.Clamp(N.Vector3.Distance(p, show.Eye.At) * Mathf.Tan(show.Eye.Fov * Mathf.Deg2Rad / 2), 1.2f, 12);
             if (!show.Huddle.Active && !show.Intro.Active && !show.Stands.Active)
             {
@@ -486,7 +517,7 @@ namespace Bm.Match.View
         {
             nearFans?.Dispose();
             foreach (var o in made) if (o != null) Object.Destroy(o);
-            foreach (var o in new Object[] { shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();
             Object.Destroy(shadowMap);
             shadowDraws.Release();

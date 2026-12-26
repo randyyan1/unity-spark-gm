@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace Bm.Match
@@ -21,6 +22,7 @@ namespace Bm.Match
         public readonly Huddle Huddle;
         public readonly Officials Officials;
         public readonly Intro Intro;
+        public readonly Speech Speech;
         public readonly Stands Stands;
         public readonly Cutscenes Cutscenes;
         /// <summary>Set when this is a practice; it then runs everything.</summary>
@@ -72,6 +74,7 @@ namespace Bm.Match
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
             Intro = new Intro(this, library, body);
+            Speech = new Speech(this, letters);
             Stands = new Stands(this, library, body, letters);
             Cutscenes = new Cutscenes(this);
             Camera.View = Views.Broadcast;
@@ -159,6 +162,12 @@ namespace Bm.Match
             Fade = Math.Max(0, Fade - real * 3.2f);
             Feel(real);
             if (Practice != null) { Practice.Update(real, Actors, Eye); return; }
+            if (Speech.Active)
+            {
+                Speech.Update(real, Actors, Eye);
+                if (!Speech.Active) LeaveRoom();
+                return;
+            }
             if (Intro.Active)
             {
                 Intro.Update(real, Actors, Eye);
@@ -223,6 +232,21 @@ namespace Bm.Match
             Sideline.Place();
             Cut();
             Started = true;
+        }
+
+        /// <summary>Out of the locker room, to wherever the night has got to.</summary>
+        void LeaveRoom()
+        {
+            Outbox.Enqueue(new Json().Open().Add("type", "room").Add("moment", Speech.Moment).Add("beat", "out").Close().ToString());
+            Actors.Clear();
+            Props.Clear();
+            Ink.Clear();
+            Haze.Clear();
+            Sideline.Place();
+            Cut();
+            if (Over) Cutscenes.Finish();
+            else if (AtBreak) AfterBreak();
+            else Cutscenes.Again();
         }
 
         /// <summary>Straight to the tip, whatever is on.</summary>
@@ -398,7 +422,8 @@ namespace Bm.Match
                 AtBreak = true;
                 if (kind != "timeout") Sounds.Add(Sound.Buzzer);
                 Fade = 1;
-                Huddle.Begin(body);
+                // At the half the coach's screen sends them to the locker room, once the television is done with the coach.
+                if (kind != "half" || Sim.UserSide < 0) Huddle.Begin(body);
                 Sounds.Add(Sound.Whistle);
             }
             Outbox.Enqueue(new Json().Open().Add("type", "break").Add("kind", kind).Add("side", Sim.BreakSide).Close().ToString());
@@ -445,23 +470,37 @@ namespace Bm.Match
                 case "intro": if (Play < 1 && !Started) Intro.Begin(); break;
                 case "skipintro": SkipIntro(); break;
                 case "nextintro": if (Intro.Active) { Intro.Next(); if (!Intro.Active) TipOff(); } break;
-                case "ask": Huddle.Ask(a); break;
+                case "room": Intro.End(); Stands.Skip(); Speech.Begin(a, b == "1"); break;
+                case "roomnext": Speech.NextShot(); break;
+                case "roomout": Speech.End(); break;
+                case "roomskip": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } break;
+                case "single": Speech.Single(a, b); break;
+                case "lift":
+                    // "id:3,id:-2", then "effort:calm:seconds".
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var feel = (b ?? "").Split(':').Select(x => float.TryParse(x, System.Globalization.NumberStyles.Float, inv, out float v) ? v : 0).ToArray();
+                    r = Sim.Lift((a ?? "").Split(',').Select(x => x.Split(':')).Where(x => x.Length == 2).Select(x => (x[0], int.Parse(x[1], inv))), feel[0], feel.Length > 1 ? feel[1] : 0, feel.Length > 2 ? feel[2] : 0);
+                    if (string.IsNullOrEmpty(c)) Speech.Speak(feel[0] >= 0.5f ? Gesture.Hands : feel.Length > 1 && feel[1] >= 0.5f ? Gesture.Palms : Gesture.Clap);
+                    Speech.React(r.reactions);
+                    break;
+                case "ask": Huddle.Ask(a); if (Speech.Active) Speech.Ask(a); break;
                 case "brief":
                     // "1:4.5" is whether it suits the player, then what they learn from it.
                     var word = (c ?? "").Split(':');
                     float gain = word.Length > 1 && float.TryParse(word[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : 0;
                     Sim.Brief(a, b, word[0] == "1", gain);
                     Huddle.Answer(a, word[0] == "1");
+                    if (Speech.Active) Speech.Answer(a, word[0] == "1");
                     break;
-                case "start": SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
+                case "start": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "viewing": KeyMoments = a == "key"; keyUntil = Play; break;
                 case "replays": Replays = a == "1"; if (!Replays) StopReplay(); break;
                 case "skipreplay": StopReplay(); if (Stands.Active || Cutscenes.Active) { Stands.Skip(); Cutscenes.Skip(); Cut(); } break;
                 case "camera": Camera.View = a; Camera.Cut(); break;
-                case "resume": Sim.AutoCoach = false; if (Huddle.Active) Huddle.End(); else if (AtBreak) AfterBreak(); Paused = false; Started = true; break;
-                case "resumenow": Huddle.Skip(); if (AtBreak) AfterBreak(); Paused = false; break;
+                case "resume": Sim.AutoCoach = false; if (Speech.Active) Speech.End(); else if (Huddle.Active) Huddle.End(); else if (AtBreak) AfterBreak(); Paused = false; Started = true; break;
+                case "resumenow": Speech.Skip(); Huddle.Skip(); if (AtBreak) AfterBreak(); Paused = false; break;
                 case "timeout": r = Sim.CallTimeout(); if (r.ok) { Sideline.Signal(me, Gesture.Palms, Play, 1.5f); Post(true); } break;
                 case "sub": r = Sim.QueueSub(a, b); break;
                 case "unsub": Sim.CancelSub(a); break;
@@ -500,7 +539,8 @@ namespace Bm.Match
 
         void Signal(Gesture g)
         {
-            if (Huddle.Active) Huddle.Speak(g);
+            if (Speech.Active) Speech.Speak(g);
+            else if (Huddle.Active) Huddle.Speak(g);
             else Sideline.Signal(Math.Max(0, Sim.UserSide), g, Play, 1.6f, Stage.Ball);
         }
 
@@ -508,6 +548,7 @@ namespace Bm.Match
         void Skip(string to)
         {
             bool end = to == "end", auto = Sim.AutoCoach;
+            Speech.Skip();
             if (Huddle.Active || AtBreak) { Huddle.Skip(); AtBreak = false; }
             InReplay = false;
             Intro.End();

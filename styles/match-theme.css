@@ -14,7 +14,7 @@
 }
 
 /* The app's square corners and quiet type. */
-#match-view :is(.mv-panel, .mv-sheet, #mv-bottom, #mv-banner) { border-radius: var(--r-lg); }
+#match-view :is(.mv-panel, .mv-sheet, .mv-huddle, #mv-bottom, #mv-banner) { border-radius: var(--r-lg); }
 #match-view :is(.mv-btn, .mv-seg, .mv-timeout, select),
 #match-view :is(.mv-plays, .mv-talks) button { border-radius: var(--r-sm); }
 #match-view .mv-bug { border-radius: var(--r-md); }
@@ -77,7 +77,7 @@
 #match-view .mv-mom { background: #2a2a30; }
 
 #match-view .mv-sheet { background: color-mix(in oklab, var(--club) 9%, rgba(24, 26, 29, 0.98)); }
-#match-view .mv-sheet h2, #match-view #mv-banner { font: 600 20px/1.25 var(--copy); }
+#match-view :is(.mv-sheet, .mv-huddle) h2, #match-view #mv-banner { font: 600 20px/1.25 var(--copy); }
 #match-view .mv-table td, #match-view .mv-table th, #match-view .mv-event { border-color: var(--line); }
 
 /* Quiet controls: outlined, never filled, except the one that moves the game on. */

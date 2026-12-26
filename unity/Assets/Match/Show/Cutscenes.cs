@@ -61,7 +61,8 @@ namespace Bm.Match
         public const int Shooting = 6;
         /// <summary>Decides whether a player's next one goes in, by how many he has taken. Left out, it is only for show.</summary>
         public Func<Agent, int, bool> Drops;
-        /// <summary>Everybody back to their spots.</summary>
+
+        /// <summary>Back out to shoot, from the locker room.</summary>
         public void Again() => shooters.Clear();
 
         void Gather()
@@ -169,7 +170,7 @@ namespace Bm.Match
             b.Reach(b.Lefty, ball - r, w);
         }
 
-        static void Globe(Shape into, Vector3 at, float radius, Vector3 col)
+        internal static void Globe(Shape into, Vector3 at, float radius, Vector3 col)
         {
             const int Around = 10, Rows = 6;
             int first = into.P.Count;

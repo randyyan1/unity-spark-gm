@@ -50,7 +50,7 @@ namespace Bm.Match
             var hi = new Vector4(col, ao);
             var lo = new Vector4(col, ao * 0.7f);
             void Face(Vector3 n, Vector3 u, Vector3 v) => Quad(at + n - u - v, at + n + u - v, at + n + u + v, at + n - u + v, v == Y ? lo : hi, hi, uv);
-            Face(Z, -X, Y); Face(-Z, X, Y); Face(X, Z, Y); Face(-X, -Z, Y); Face(Y, X, Z); Face(-Y, -X, Z);
+            Face(Z, X, Y); Face(-Z, -X, Y); Face(X, -Z, Y); Face(-X, Z, Y); Face(Y, X, -Z); Face(-Y, X, Z);
         }
 
         /// <summary>
