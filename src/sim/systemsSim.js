@@ -14,6 +14,7 @@
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
     GM.sim.ensureDraft(state);
+    GM.story.ensure(state);
     [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;

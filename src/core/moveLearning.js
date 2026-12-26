@@ -43,7 +43,8 @@
 
   const traitsOf = p => {
     const rated = GM.core.attributesFor(p);
-    return TRAITS.map(key => clamp((rated[key] - 70) / 20, -2, 2));
+    // Ratings first, then the player's past, so the network can find out which moves suit which kind of story.
+    return [...TRAITS.map(key => clamp((rated[key] - 70) / 20, -2, 2)), ...GM.story.features(p)];
   };
 
   /** How often the whole league gets a move right. Coached and simulated games count results differently, so each has its own. */
@@ -65,7 +66,7 @@
 
   const guess = (traits, kind, id) => {
     const w = shared().fit[`${kind}.${id}`];
-    return w ? clamp(traits.reduce((sum, x, i) => sum + x * w[i], 0), -0.3, 0.3) : 0;
+    return w ? clamp(traits.reduce((sum, x, i) => sum + x * (w[i] || 0), 0), -0.3, 0.3) : 0;
   };
 
   // ---- one player -------------------------------------------------------------

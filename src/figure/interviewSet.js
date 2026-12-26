@@ -506,5 +506,7 @@
     }
   }
 
+  // The office (officeSet.js) is another room with the same people in it.
+  Object.assign(GM.figure, { InterviewSet, posing: { worldQ, worldP, turnWorld, point, reach, yaw } });
   GM.figure.interviewSet = (canvas, kind, people, colours, row) => new InterviewSet(canvas, kind, people, colours, row);
 })(window.GM = window.GM || {});

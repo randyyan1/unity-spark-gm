@@ -354,6 +354,20 @@
       return s && s.over && s.won && !s.title ? signal(1, { opp: theClub(team(c.game.oppId)), series: s.score }) : null;
     },
 
+    homecoming: c => {
+      const p = c.next && !c.next.home && c.roster.slice(0, 10).find(x => !x.injury && GM.story.homeClub(x) === c.next.oppId);
+      return p ? about(p, 0.5 + (p.overall - 74) / 25, { town: GM.story.of(p).town.split(',')[0] }) : null;
+    },
+    old_club: c => {
+      const p = c.next && c.roster.slice(0, 10).find(x => !x.injury && GM.story.formerClubs(x).includes(c.next.oppId));
+      return p ? about(p, 0.45 + (p.overall - 74) / 25, { opp: theClub(c.next.opp) }) : null;
+    },
+    past: c => {
+      // A different player each time it comes round.
+      const p = c.next && c.roster[Math.floor(c.played / 7) % Math.min(9, c.roster.length)];
+      return p && !p.injury ? about(p, 0.5, { story: GM.story.line(p) }) : null;
+    },
+
     said_today: c => {
       const s = spoken(c, c.slot === 'tvPre' ? ['pressPre'] : ['pressPre', 'tvPre']);
       if (!s) return null;

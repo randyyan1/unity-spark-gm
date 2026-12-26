@@ -51,9 +51,10 @@
 
   function develop(p, bucket, amount) {
     p.dev = p.dev || {};
-    p.dev[bucket] = (p.dev[bucket] || 0) + amount;
+    // Four digits are plenty, and a whole league's worth of longer ones fills the save.
+    p.dev[bucket] = Number(((p.dev[bucket] || 0) + amount).toFixed(4));
     if (p.dev[bucket] < 1) return;
-    p.dev[bucket] -= 1;
+    p.dev[bucket] = Number((p.dev[bucket] - 1).toFixed(4));
     if (p.overall >= GM.potential.trainingCap(p)) return;
     p.buckets[bucket] = GM.core.clamp((p.buckets[bucket] || 70) + 1, 40, 99);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);

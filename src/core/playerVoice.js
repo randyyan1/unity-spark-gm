@@ -4,7 +4,7 @@
   // How a player talks to the media, and how that changes over a career.
   //
   // Four things decide the tone of an answer:
-  //   1. Personality (temperament, professionalism, leadership, ambition, loyalty).
+  //   1. Personality (temperament, professionalism, leadership, ambition, loyalty) and the player's past (GM.story).
   //   2. The moment: the result, their own night, morale, and how much they trust you.
   //   3. What they have learned: each player keeps their own record of which tones went well
   //      for them, and players who trust you start to sound like you.
@@ -41,13 +41,14 @@
     const lead = trait(q, 'leadership');
     const amb = trait(q, 'ambition');
     const det = trait(q, 'determination');
+    const past = GM.story.voiceLean(p, TONES);
     return [
       amb * 1.6 + (1 - temper) * 0.3 - 0.4,
       temper * 1.3 + pro * 0.7 - 0.6,
       pro * 1.1 + lead * 0.9 - 0.7,
       (1 - temper) * 1.5 + det * 0.6 + amb * 0.3 - 0.9,
       (1 - lead) * 0.9 + (1 - pro) * 0.7 - 0.8
-    ];
+    ].map((lean, k) => lean + past[k]);
   }
 
   // ---- the shared voice head -----------------------------------------------------------------
@@ -71,12 +72,15 @@
       ctx.won == null ? 0.5 : ctx.won ? 1 : 0,
       clamp(ctx.night || 0, -1, 1),
       ctx.pregame ? 1 : 0
-    ]);
+    ], GM.story.features(p));
   }
 
   function ensureHead(dim) {
     const net = GM.neural.ensureNet();
     const h = net.voiceHead;
+    // Older saves trained the head before it knew the players' pasts. It keeps what it learned.
+    const past = GM.story.NEEDS.length;
+    if (h && Array.isArray(h.W)) h.W.forEach(r => { if (r.length === dim - past) r.push(...new Array(past).fill(0)); });
     const ok = h && Array.isArray(h.W) && h.W.length === TONES.length && h.W.every(r => r.length === dim);
     if (!ok) net.voiceHead = { W: TONES.map(() => new Array(dim).fill(0)), b: TONES.map(() => 0), n: 0, hit: 0.5, baseHit: 0.5, good: 1, seen: 2 };
     return net.voiceHead;
@@ -239,5 +243,5 @@
     };
   }
 
-  GM.playerVoice = { TONES, ensureVoice, prior, chooseTone, answerEffect, learnFromAnswer, treatment, headTrusted, exportSummary };
+  GM.playerVoice = { TONES, learningRate, ensureVoice, prior, chooseTone, answerEffect, learnFromAnswer, treatment, headTrusted, exportSummary };
 })(window.GM = window.GM || {});
