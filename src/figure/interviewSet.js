@@ -5,13 +5,15 @@
 
   /**
    * The 3D pictures of an interview: two people round a microphone on the arena floor, or one or two behind the table
-   * in the press room. It borrows the photo studio (studio.js), so it adds no graphics context of its own.
+   * in the press room, with the journalists in the front row before them. It borrows the photo studio (studio.js), so it adds no graphics context of its own.
    */
 
   const UP = [0, 1, 0];
   const FLOOR = { left: -0.4, right: 0.4 };
   const SEAT = -0.44; // how far a seated person sinks behind the table
   const MAX_HIGH = 1100;
+  // The front row sits lower than the table, which stands on a small stage, so the camera sees over their heads.
+  const ROW = { z: 1.95, down: 1.0, x: [-0.84, 0.86, -0.27, 0.3] };
 
   const T3 = () => window.THREE;
   const worldQ = o => o.getWorldQuaternion(new (T3().Quaternion)());
@@ -103,10 +105,36 @@
     return g;
   }
 
+  /** A name card that stands on the table. */
+  function nameCard(text, x) {
+    const T = T3();
+    const pad = document.createElement('canvas');
+    Object.assign(pad, { width: 768, height: 160 });
+    const pen = pad.getContext('2d');
+    pen.fillStyle = '#e4e5e7';
+    pen.fillRect(0, 0, 768, 160);
+    pen.fillStyle = '#17191c';
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    let size = 92;
+    do { pen.font = `600 ${size}px 'Source Sans 3', sans-serif`; size -= 4; } while (pen.measureText(text).width > 700 && size > 40);
+    pen.fillText(text, 384, 86);
+    const print = new T.CanvasTexture(pad);
+    print.colorSpace = T.SRGBColorSpace;
+    print.anisotropy = 8;
+    const card = new T.Mesh(new T.PlaneGeometry(0.43, 0.09), new T.MeshBasicMaterial({ map: print, color: '#c4c4c4' }));
+    card.position.set(x, 0.81, 0.9);
+    card.rotation.x = -0.12;
+    return card;
+  }
+
   class InterviewSet {
-    /** `kind` is 'air' or 'press'. people: [{ p, id }], for 'air' the reporter comes first. */
-    constructor(canvas, kind, people, colours) {
-      Object.assign(this, { canvas, kind, people, colours, pen: canvas.getContext('2d'), speaker: null, view: 'two', since: 0, last: 0, now: null, gone: false, detail: 1, slow: 0 });
+    /**
+     * `kind` is 'air' or 'press'. people: [{ p, id, name }], for 'air' the reporter comes first.
+     * `row` is the journalists in the press room. They walk in one by one, after the first picture is up.
+     */
+    constructor(canvas, kind, people, colours, row = []) {
+      Object.assign(this, { canvas, kind, people, colours, row, press: [], seating: 0, pen: canvas.getContext('2d'), speaker: null, view: 'two', since: 0, last: 0, now: null, gone: false, detail: 1, slow: 0 });
       this.ready = this.build().catch(err => { console.warn('Interview picture failed:', err); return false; });
     }
 
@@ -118,29 +146,73 @@
       this.still = F.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.root = new T.Group();
       this.cast = [];
-      for (const [i, who] of this.people.entries()) {
-        const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
-        const figure = F.create(model, look, F.kitFor(who.p, look), { full: false });
-        const place = new T.Group();
-        const air = this.kind === 'air';
-        const pair = this.people.length > 1;
-        place.position.set(air ? (i ? FLOOR.right : FLOOR.left) : pair ? (i ? 0.42 : -0.42) : 0, air ? 0 : SEAT, 0);
-        place.rotation.y = air ? (i ? -0.62 : 0.62) : 0;
-        place.add(figure.root);
-        this.root.add(place);
-        this.cast.push({ ...who, figure, place, look: 0 });
-        await F.ready({ root: this.root });
-        if (this.gone) return this.free();
-      }
-      if (this.kind === 'air') this.root.add(this.mic = handMic(this.colours[0]));
-      else this.root.add(table(this.colours[0], this.colours[1], this.cast.map(c => c.place.position.x)));
-      await F.ready({ root: this.root });
-      if (this.gone) return this.free();
+      if (!(await this.sit(this.people))) return false;
       this.frame = requestAnimationFrame(t => this.tick(t));
+      for (const [i, who] of this.row.entries()) {
+        const seat = await this.person(who);
+        if (!seat) return false;
+        seat.place.position.set(ROW.x[i], -ROW.down - (seat.figure.look.heightCm - 185) / 125, ROW.z + (i > 1 ? 0.12 : 0));
+        seat.place.rotation.y = Math.PI - ROW.x[i] * 0.3;
+        const chair = box(0.5, 0.9, 0.05, '#23262b', 0.8);
+        chair.position.set(0, ROW.down - 0.1 + (seat.figure.look.heightCm - 185) / 125, -0.2);
+        seat.place.add(chair);
+        await GM.figure.ready({ root: chair });
+        if (this.gone) { seat.figure.dispose(); return false; }
+        this.root.add(seat.place);
+        this.press.push(seat);
+        this.dirty = 4;
+      }
       return true;
     }
 
-    /** Who is talking now, and what the camera shows: 'two', or one person's id for a close shot. */
+    async person(who) {
+      const F = GM.figure;
+      const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
+      const figure = F.create(await F.load(), look, F.kitFor(who.p, look), { full: false });
+      const place = new (T3().Group)();
+      place.add(figure.root);
+      await F.ready({ root: place });
+      if (!this.gone) return { ...who, figure, place };
+      figure.dispose();
+      return null;
+    }
+
+    /** Who is in front of the camera, or behind the table. Can be called again when somebody joins or leaves. */
+    async sit(people) {
+      const turn = ++this.seating;
+      const air = this.kind === 'air';
+      const next = [];
+      for (const who of people) {
+        const seat = this.cast.find(c => c.id === who.id) || await this.person(who);
+        if (!seat) return false;
+        next.push(seat);
+        if (turn === this.seating) continue;
+        next.filter(c => !this.cast.includes(c)).forEach(c => c.figure.dispose());
+        return true; // somebody else was asked to sit down meanwhile
+      }
+      const pair = next.length > 1;
+      next.forEach(({ place }, i) => {
+        place.position.set(air ? (i ? FLOOR.right : FLOOR.left) : pair ? (i ? 0.4 : -0.4) : 0, air ? 0 : SEAT, 0);
+        place.rotation.y = air ? (i ? -0.62 : 0.62) : 0;
+      });
+      const set = air ? handMic(this.colours[0]) : table(this.colours[0], this.colours[1], next.map(c => c.place.position.x));
+      if (!air) {
+        next.forEach(c => set.add(nameCard(c.name, c.place.position.x)));
+        this.mic = this.mic || handMic('#2b2e33');
+        this.root.add(this.mic);
+      }
+      await GM.figure.ready({ root: set });
+      if (this.gone) return false;
+      this.cast.filter(c => !next.includes(c)).forEach(c => { this.root.remove(c.place); c.figure.dispose(); });
+      if (this.set) { this.root.remove(this.set); this.scrap(this.set); }
+      next.forEach(c => this.root.add(c.place));
+      Object.assign(this, { cast: next, set, dirty: 4 });
+      if (air) this.mic = set;
+      this.root.add(set);
+      return true;
+    }
+
+    /** Who is talking now, and what the camera shows: 'two', or one person's id for a close shot. A journalist's id turns the camera round. */
     cut(speaker, view = 'two') {
       Object.assign(this, { speaker, view, dirty: 4 });
     }
@@ -148,7 +220,9 @@
     pose(seconds) {
       const T = T3();
       const t = this.still ? null : seconds;
+      this.root.rotation.y = 0;
       this.root.updateMatrixWorld(true);
+      const asks = this.press.find(c => c.id === this.speaker);
       this.cast.forEach((c, i) => {
         GM.figure.stand(c.figure, t == null ? null : t + i * 7.3);
         c.place.updateMatrixWorld(true);
@@ -161,7 +235,7 @@
         if (this.kind === 'air') {
           turnWorld(bones.Neck, yaw((i ? -1 : 1) * 0.16 + turn));
           turnWorld(bones.Head, yaw((i ? -1 : 1) * 0.2));
-        } else turnWorld(bones.Head, yaw(turn * 1.6 + (this.speaker && !talks && this.cast.length > 1 ? (i ? -0.42 : 0.42) : 0)));
+        } else turnWorld(bones.Head, yaw(turn * 1.6 + (asks ? asks.place.position.x * 0.45 : this.speaker && !talks && this.cast.length > 1 ? (i ? -0.42 : 0.42) : 0)));
         bones.Head.rotateX(nod);
         bones.Head.updateMatrixWorld(true);
       });
@@ -173,7 +247,40 @@
           reach(c.figure, 'R', new T.Vector3(x - 0.13, 0.8, 0.42 + (c.id === this.speaker && t != null ? Math.sin(seconds * 2.1) * 0.02 : 0)), new T.Vector3(-1, -0.5, -0.5));
           ['L', 'R'].forEach(s => point(c.figure.bones[`Hand${s}`], c.figure.bones[`Fingers${s}`], new T.Vector3(x + (s === 'L' ? -0.05 : 0.05), 0.785, 0.62)));
         });
+        this.listen(seconds, t);
       }
+    }
+
+    /** The front row looks at whoever speaks. The one who asks holds the microphone. */
+    listen(seconds, t) {
+      const T = T3();
+      const talker = this.cast.find(c => c.id === this.speaker) || this.cast[0];
+      this.mic.visible = false;
+      this.press.forEach((c, i) => {
+        const { bones } = c.figure;
+        GM.figure.stand(c.figure, t == null ? null : t + 31 + i * 5.7);
+        c.place.updateMatrixWorld(true);
+        const asks = c.id === this.speaker;
+        const at = c.place.position;
+        const goal = Math.atan2(talker.place.position.x - at.x, talker.place.position.z - at.z) - c.place.rotation.y;
+        const talk = asks && t != null ? 1 : 0;
+        turnWorld(bones.Head, yaw(Math.atan2(Math.sin(goal), Math.cos(goal)) * 0.7 + talk * Math.sin(seconds * 1.9) * 0.05));
+        bones.Head.rotateX(talk * (Math.sin(seconds * 5.1) * 0.016 + Math.sin(seconds * 2.3) * 0.03));
+        bones.Head.updateMatrixWorld(true);
+        if (!asks) return;
+        const ahead = new T.Vector3(0, 0, 1).applyQuaternion(worldQ(bones.Head));
+        const lean = ahead.clone().multiplyScalar(-0.45).add(new T.Vector3(0, 1, 0)).normalize();
+        this.mic.visible = true;
+        this.mic.position.copy(worldP(bones.Head)).addScaledVector(ahead, 0.17).add(new T.Vector3(0, -0.085, 0));
+        this.mic.quaternion.setFromUnitVectors(new T.Vector3(...UP), lean);
+        const grip = this.mic.position.clone().addScaledVector(lean, -0.17);
+        const out = new T.Vector3(1, 0, 0).applyQuaternion(c.place.quaternion);
+        reach(c.figure, 'L', grip.clone().addScaledVector(out, 0.06).addScaledVector(ahead, 0.03).add(new T.Vector3(0, -0.04, 0)), out.clone().multiplyScalar(0.5).add(new T.Vector3(0, -1, 0)));
+        point(bones.HandL, bones.FingersL, grip.clone().addScaledVector(out, -0.02));
+        turnWorld(bones.HandL, new T.Quaternion().setFromAxisAngle(worldP(bones.FingersL).sub(worldP(bones.HandL)).normalize(), -1.6));
+        bones.FingersL.rotation.set(1.45, 0, 0);
+        bones.FingersL.updateMatrixWorld(true);
+      });
     }
 
     /** The reporter's microphone goes to whoever is talking. */
@@ -216,14 +323,20 @@
         const side = this.kind === 'air' ? (one === this.cast[0] ? 0.3 : -0.3) : 0;
         return { centre: [h.x + (this.kind === 'air' ? -side * 0.2 : 0), h.y - 0.13, h.z], tall: Math.max(0.78, 0.7 / wide), turn: side, lift: 0 };
       }
+      const asks = this.press.find(c => c.id === this.view);
+      if (asks) {
+        const h = headOf(asks);
+        // The whole room is turned round instead of the camera, so the light stays in front of the face.
+        return { back: true, centre: [-h.x - (h.x > 0 ? 0.08 : -0.08), h.y - 0.2, -h.z], tall: Math.max(0.96, 0.86 / wide), turn: h.x > 0 ? 0.22 : -0.22, lift: 0.05 };
+      }
       const top = Math.max(...this.cast.map(c => headOf(c).y)) + 0.27;
       if (this.kind === 'air') {
         const tall = Math.max(1.24, 1.5 / wide);
         return { centre: [0, top - tall / 2, 0], tall, turn: 0, lift: 0 };
       }
-      // The table edge stays near the bottom, whatever the shape of the window.
-      const tall = Math.max(1.05, (this.cast.length > 1 ? 1.62 : 1.05) / wide);
-      return { centre: [0, 0.36 + tall / 2, 0.1], tall, turn: 0, lift: 0.08 };
+      // Over the heads of the front row.
+      const tall = Math.max(1.6, (this.cast.length > 1 ? 1.78 : 1.5) / wide);
+      return { centre: [0, top - tall / 2 + 0.02, 0.1], tall, turn: 0.1, lift: tall * 0.55, front: 2.9 };
     }
 
     tick(time) {
@@ -231,7 +344,8 @@
       if (!this.canvas.isConnected) return this.stop();
       this.frame = requestAnimationFrame(t => this.tick(t));
       const gap = time - this.last;
-      if (document.hidden || gap < 38 || (this.still && !this.dirty && this.last && !this.resized())) return;
+      // A room where everybody waits needs fewer pictures than one where somebody talks.
+      if (document.hidden || gap < (this.kind === 'air' ? 38 : this.speaker ? 48 : 80) || (this.still && !this.dirty && this.last && !this.resized())) return;
       this.last = time;
       if (this.dirty) this.dirty -= 1;
       this.draw(time / 1000);
@@ -258,7 +372,11 @@
       const scale = Math.min(1, MAX_HIGH / high) * this.detail;
       const [w, h] = [Math.round(wide * scale), Math.round(high * scale)];
       this.pose(seconds);
-      const shot = GM.figure.shoot({ root: this.root }, w, h, this.shot());
+      const view = this.shot();
+      this.root.rotation.y = view.back ? Math.PI : 0;
+      if (this.kind === 'press') [this.set, ...this.cast.map(c => c.place)].forEach(o => { o.visible = !view.back; });
+      canvas.parentElement.classList.toggle('house', !!view.back);
+      const shot = GM.figure.shoot({ root: this.root }, w, h, view);
       if (shot.lost) return;
       this.pen.clearRect(0, 0, wide, high);
       this.pen.imageSmoothingQuality = 'high';
@@ -266,10 +384,14 @@
       canvas.classList.add('ready');
     }
 
+    scrap(group) {
+      group.traverse(o => { if (o.isMesh) { if (o.material.map) o.material.map.dispose(); o.geometry.dispose(); o.material.dispose(); } });
+    }
+
     free() {
-      this.cast.forEach(c => c.figure.dispose());
-      this.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-      this.cast = [];
+      [...this.cast, ...this.press].forEach(c => { this.root.remove(c.place); c.figure.dispose(); this.scrap({ traverse: go => c.place.children.filter(o => o !== c.figure.root).forEach(go) }); });
+      this.scrap(this.root);
+      this.cast = this.press = [];
       return false;
     }
 
@@ -281,5 +403,5 @@
     }
   }
 
-  GM.figure.interviewSet = (canvas, kind, people, colours) => new InterviewSet(canvas, kind, people, colours);
+  GM.figure.interviewSet = (canvas, kind, people, colours, row) => new InterviewSet(canvas, kind, people, colours, row);
 })(window.GM = window.GM || {});

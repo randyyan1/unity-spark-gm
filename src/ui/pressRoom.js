@@ -43,24 +43,30 @@
 
   // ---- the picture ---------------------------------------------------------------------------
 
-  /** Puts people behind the table. It is only rebuilt when someone sits down or leaves. */
+  /** Puts people behind the table and the journalists in front of it. */
   function seatPeople() {
     const seat = room.seat ? GM.core.findPlayerById(room.seat) : null;
     const key = seat ? seat.id : 'alone';
     if (room.seated === key) return;
     room.seated = key;
-    if (room.set) room.set.stop();
-    const old = el().querySelector('.pr-stage canvas');
-    const canvas = document.createElement('canvas');
-    old.replaceWith(canvas);
-    const people = [{ p: GM.core.coachPerson(), id: 'coach' }];
-    if (seat) people.push({ p: seat, id: seat.id });
-    room.set = GM.figure.interviewSet(canvas, 'press', people, GM.data.TEAM_COLORS[state().userTeamId] || ['#1f5fae', '#ffffff']);
-    const coach = GM.core.coachPerson().name;
-    el().querySelector('.pr-names').innerHTML = `<span>${esc(coach && coach !== 'You' ? coach : 'Head coach')}</span>${seat ? `<span>${esc(seat.name)}</span>` : ''}`;
+    const coach = GM.core.coachPerson();
+    const people = [{ p: coach, id: 'coach', name: coach.name && coach.name !== 'You' ? coach.name : 'Head coach' }];
+    if (seat) people.push({ p: seat, id: seat.id, name: seat.name });
+    if (room.set) return void room.set.ready.then(ok => { if (ok && room && room.seated === key) room.set.sit(people); });
+    const row = GM.interviews.frontRow(state()).map(j => ({ id: j.id, p: { isCoach: true, id: j.id, name: j.name, look: j.look, age: j.age, teamId: null } }));
+    room.set = GM.figure.interviewSet(el().querySelector('.pr-stage canvas'), 'press', people, GM.data.TEAM_COLORS[state().userTeamId] || ['#1f5fae', '#ffffff'], row);
   }
 
-  const speak = id => room.set && room.set.cut(id, 'two');
+  /** Runs the cameras: each step is [who speaks, whose close-up or 'two', for how long]. The last one stays. */
+  function cameras(steps) {
+    clearTimeout(room.cue);
+    const [[speaker, view, ms], ...rest] = steps;
+    const mine = room;
+    const j = GM.interviews.ensurePress(state()).journalists.find(x => x.id === view);
+    if (room.set) room.set.cut(speaker, view);
+    el().querySelector('.pr-names').innerHTML = j ? `<span>${esc(j.name)}<small>${esc(j.outlet)}</small></span>` : '';
+    if (rest.length) room.cue = setTimeout(() => { if (room === mine) cameras(rest); }, ms);
+  }
 
   function frame() {
     const team = GM.core.getUserTeam();
@@ -122,7 +128,7 @@
   function openPressConference({ then = null } = {}) {
     if (room) closePressRoom(true);
     GM.ui.closeModal();
-    room = { step: 'lobby', conf: null, chosen: null, seat: null, seated: null, then, set: null };
+    room = { step: 'lobby', conf: null, chosen: null, seat: undefined, seated: null, then, set: null };
     frame();
     lobby();
   }
@@ -145,12 +151,14 @@
     const seats = inv && inv.type !== 'general' ? GM.interviews.seatOptions(s, inv.type) : [];
     const wants = seats.length && GM.interviews.mediaWantsPlayer(s, inv.type);
     room.seats = seats;
+    // On a day they ask for a player, that player is already at the table. You can still send them home.
+    if (room.seat === undefined) room.seat = wants ? seats[0].id : null;
     if (room.seat && !seats.some(o => o.id === room.seat)) room.seat = null;
     draw(`
       <h2>${inv ? inv.label : 'Press room'}</h2>
       <p class="pr-note">${esc(note)}</p>
       ${inv ? matrixHtml(post) : ''}
-      ${seats.length ? `<h3>${wants ? 'They would like to hear from a player too' : 'Bring a player if you like'}</h3>
+      ${seats.length ? `<h3>${wants ? 'They asked for a player too' : 'Bring a player if you like'}</h3>
         <div class="pr-seats">
           <button class="${room.seat ? '' : 'on'}" aria-pressed="${!room.seat}" onclick="GM.actions.seatPress('')"><b>On your own</b><small>Nobody else at the table</small></button>
           ${seats.map(o => `<button class="${room.seat === o.id ? 'on' : ''}" aria-pressed="${room.seat === o.id}" onclick="GM.actions.seatPress('${o.id}')"><b>${esc(o.name)}</b><small>${esc(o.why)}</small></button>`).join('')}
@@ -161,7 +169,7 @@
       ${inv && inv.type !== 'general' ? `${room.then ? '' : button(post ? 'Turn them away' : 'Skip it', 'GM.actions.skipPress()')}${button('Send the head coach', 'GM.actions.delegatePress()')}` : ''}
       ${inv ? button('Take questions', 'GM.actions.startPress()', 'primary') : ''}`);
     seatPeople();
-    speak(null);
+    cameras([[null, 'two']]);
   }
 
   function seatPress(id) {
@@ -197,7 +205,9 @@
         ${q.answers.map((a, i) => `<button role="radio" aria-checked="false" data-tone="${a.id}" onclick="GM.actions.choosePress('${a.id}')"><kbd>${i + 1}</kbd><b>${a.label}</b><span>${esc(a.text)}</span></button>`).join('')}
       </div>`}`,
     q.player ? button('Let them answer', "GM.actions.answerPress('')", 'primary') : button('Say it', 'GM.actions.answerPress()', 'primary', true));
-    speak(null);
+    // You see who asks, and then the table again. Whoever just spoke finishes the sentence first.
+    const spoke = last && conf.questions[conf.index - 1];
+    cameras([...(spoke ? [[spoke.player ? spoke.playerId : 'coach', 'two', 2600]] : []), [j.id, j.id, 4200], [null, 'two']]);
   }
 
   /** Picking an answer is the first press, "Say it" the second, so a slip never makes the papers. */
@@ -218,14 +228,10 @@
     const asked = room.conf.questions[room.conf.index];
     if (!asked.player && !id) return;
     GM.interviews.answerQuestion(room.conf, id);
-    if (room.conf.done) {
-      GM.ui.renderAll();
-      summary('Tomorrow’s headline');
-    } else renderQuestion();
-    // Whoever just spoke is still finishing the sentence.
-    speak(asked.player ? asked.playerId : 'coach');
-    const mine = room;
-    setTimeout(() => { if (room === mine) speak(null); }, 2600);
+    if (!room.conf.done) return void renderQuestion();
+    GM.ui.renderAll();
+    summary('Tomorrow’s headline');
+    cameras([[asked.player ? asked.playerId : 'coach', 'two', 2600], [null, 'two']]);
   }
 
   function summary(kicker) {
@@ -258,6 +264,7 @@
 
   function closePressRoom(quiet) {
     if (!room) return;
+    clearTimeout(room.cue);
     if (room.set) room.set.stop();
     room = null;
     el().classList.add('hidden');

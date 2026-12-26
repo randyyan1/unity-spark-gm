@@ -74,6 +74,15 @@
     return press.tv;
   }
 
+  /** The journalists as people you can see. They keep their faces for the whole career. */
+  function frontRow(state) {
+    return ensurePress(state).journalists.map(j => {
+      if (!j.age) j.age = 29 + Math.floor(Math.random() * 30);
+      if (!j.look) j.look = GM.core.randomLook(j.age);
+      return j;
+    });
+  }
+
   // ---- when you are asked -----------------------------------------------------------------------
 
   const special = state => {
@@ -721,6 +730,7 @@
   Object.assign(GM.interviews, {
     TYPE_LABELS,
     ensurePress,
+    frontRow,
     tvReporter,
     pregame,
     invitation,

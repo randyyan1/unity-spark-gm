@@ -91,9 +91,9 @@
 
   /**
    * Draws one frame. `shot` is { centre: [x, y, z], tall, turn } in metres: what to look at, how much height fits
-   * in the picture, and how far the camera has walked round him.
+   * in the picture, and how far the camera has walked round him. `front` is how far before that spot things still show.
    */
-  function shoot(figure, width, height, { centre, tall, turn = 0, lift = 0 }) {
+  function shoot(figure, width, height, { centre, tall, turn = 0, lift = 0, front = 1.5 }) {
     const { renderer, scene, camera, key, lamps } = open();
     const canvas = renderer.domElement;
     // The canvas only ever grows, because resizing it for every picture is slow. The picture is its bottom left corner.
@@ -105,7 +105,7 @@
     GM.figure.pixel.value = tall / height;
     camera.fov = 20;
     const away = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
-    camera.near = Math.max(0.1, away - 1.5);
+    camera.near = Math.max(0.1, away - front);
     camera.far = away + 2;
     camera.updateProjectionMatrix();
     camera.position.set(centre[0] + Math.sin(turn) * away, centre[1] + lift, centre[2] + Math.cos(turn) * away);

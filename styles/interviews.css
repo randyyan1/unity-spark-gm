@@ -20,8 +20,11 @@
 .pr-board i { font: 600 19px/46px var(--copy); color: #fff; }
 .pr-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s var(--ease); z-index: 1; }
 .pr-stage canvas.ready { opacity: 1; }
-.pr-names { position: absolute; z-index: 2; left: 0; right: 0; bottom: 26px; display: flex; justify-content: space-around; padding: 0 8%; }
-.pr-names span { padding: 6px 16px; border-radius: var(--r-sm); background: var(--solid); color: var(--text); font-weight: 600; font-size: 16px; }
+.pr-stage.house { background: #1c1f22; }
+.pr-stage.house .pr-board { display: none; }
+.pr-names { position: absolute; z-index: 2; left: 0; bottom: 34px; padding: 0 30px; }
+.pr-names span { display: block; padding: 9px 18px 10px; border-radius: var(--r-sm); background: var(--solid); color: var(--text); font-weight: 600; font-size: 18px; line-height: 1.25; }
+.pr-names small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
 .pr-side { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; background: var(--panel); }
 .pr-body { overflow-y: auto; padding: 34px 34px 24px; display: grid; align-content: start; gap: 14px; }
 .pr-body h2 { font-size: 30px; font-weight: 600; line-height: 1.15; }
