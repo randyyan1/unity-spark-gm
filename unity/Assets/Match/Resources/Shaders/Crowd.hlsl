@@ -13,7 +13,7 @@ float4 _BmCrowd3;           // free-throw distraction end (-1, 0 or 1), boo, unu
 float4 _BmGiveaway, _BmTowel;
 
 struct FanIn { float3 pos : POSITION; float2 uv : TEXCOORD0; float4 who : TEXCOORD1; float4 col : COLOR; };   // who: person, seat direction, random, size
-struct FanOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 col : TEXCOORD1; float light : TEXCOORD2; float3 flash : TEXCOORD3; float3 phone : TEXCOORD4; float3 world : TEXCOORD5; };
+struct FanOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 col : TEXCOORD1; float light : TEXCOORD2; float3 flash : TEXCOORD3; float3 phone : TEXCOORD4; float3 world : TEXCOORD5; float up : TEXCOORD6; };
 
 float Hash(float r, float k) { return frac(r * k + 0.137 * k); }
 
@@ -85,12 +85,14 @@ FanOut FanVert(FanIn i)
     // Under the row in front it is dark: legs and laps get less of the light than heads.
     o.light = HouseLight(i.pos) * lerp(0.42, 1, smoothstep(0.1, 0.62, i.uv.y));
     o.world = world;
+    o.up = i.uv.y;
     // Phone lights and camera flashes, rarely; for the lights-out intros, phones held up all round the bowl.
     o.flash = float3((i.uv - float2(0.5, 0.68)) * float2(1.2, 2.4), step(0.9994, frac(r * 91.7 + floor(t * 9 + r * 100) * 0.37)) * 6 * _BmHouse.z);
     float phone = d.fan * step(Hash(r, 41.3), _BmCrowd2.y) * (0.75 + 0.25 * sin(t * 2.3 + r * 20));
     o.phone = float3((i.uv - float2(0.5 + 0.2 * flip, 0.88)) * float2(1.2, 2.4), phone);
     float2 gap = i.pos.xz - _BmGap.xy;
-    if (dot(gap, gap) < _BmGap.z) o.pos = float4(0, 0, -9, 1);
+    // Nor right at the lens, where a flat picture of a person would show.
+    if (dot(gap, gap) < _BmGap.z || dot(to.xz, to.xz) < 2.2) o.pos = float4(0, 0, -9, 1);
     return o;
 }
 float4 FanFrag(FanOut i) : SV_Target
@@ -101,7 +103,10 @@ float4 FanFrag(FanOut i) : SV_Target
     float glow = i.phone.z * exp(-dot(i.phone.xy, i.phone.xy) * 900);
     edge = max(edge, saturate(glow * 4));
     clip(edge - 0.2);
-    float3 c = lerp(t.rgb, t.rgb * i.col * 1.2, tex2D(_CrowdMask, i.uv).r) * i.light + i.flash.z * exp(-dot(i.flash.xy, i.flash.xy) * 260);
+    // Dark skin and hair get a little more light than cloth, or a head disappears against the dark rows behind it.
+    float shirt = tex2D(_CrowdMask, i.uv).r;
+    float3 own = t.rgb * (1 + 0.9 * saturate(1 - dot(t.rgb, 1.6)) * smoothstep(0.35, 0.5, i.up)) + 0.006;
+    float3 c = lerp(own, t.rgb * i.col * 1.2, shirt) * i.light + i.flash.z * exp(-dot(i.flash.xy, i.flash.xy) * 260);
     c = Air(c, i.world) + glow * float3(3.2, 3.4, 3.8);
     return float4(BM_OUT(Film(c)), edge);
 }
@@ -137,7 +142,8 @@ TowelOut TowelVert(FanIn i)
     o.uv = i.uv;
     o.light = HouseLight(i.pos);
     float2 gap = i.pos.xz - _BmGap.xy;
-    if (dot(gap, gap) < _BmGap.z) o.pos = float4(0, 0, -9, 1);
+    // Nor right at the lens, where a flat picture of a person would show.
+    if (dot(gap, gap) < _BmGap.z || dot(to.xz, to.xz) < 2.2) o.pos = float4(0, 0, -9, 1);
     return o;
 }
 float4 TowelFrag(TowelOut i) : SV_Target
