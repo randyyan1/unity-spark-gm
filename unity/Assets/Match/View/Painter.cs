@@ -236,15 +236,38 @@ namespace Bm.Match.View
             return d;
         }
 
-        /// <summary>The detailed body and hair, once this person is big enough in the picture to need them.</summary>
+        readonly List<(float size, Actor who)> closest = new List<(float size, Actor who)>();
+        readonly HashSet<Actor> detailed = new HashSet<Actor>();
+
+        /// <summary>
+        /// Who gets the detailed body and hair this frame. Together they are over 60,000 triangles, so a huddle cannot give them to
+        /// everybody: only the few who stand biggest in the picture, and whoever has them already keeps them in a close call.
+        /// </summary>
+        void Closest()
+        {
+            closest.Clear();
+            float tall = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 2, far = Quality == 0 ? 3.5f : 5.5f;
+            foreach (var a in show.Actors)
+            {
+                if (a.Outfit.Who == null || !Seen(a)) continue;
+                // Metres from the bottom of the picture to the top, where they stand.
+                float size = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * tall;
+                if (size > far) continue;
+                closest.Add((detailed.Contains(a) ? size * 0.85f : size, a));
+            }
+            closest.Sort((x, y) => x.size.CompareTo(y.size));
+            detailed.Clear();
+            int most = Rich ? 10 : Quality == 0 ? 2 : Quality == 1 ? 3 : 5;
+            for (int i = 0; i < closest.Count && i < most; i++) detailed.Add(closest[i].who);
+        }
+
+        /// <summary>The detailed body and hair, for those who are big enough in the picture to need them.</summary>
         void Detail(Actor a, Dressed d, out Mesh body, out Mesh head)
         {
             body = d.Body;
             head = d.Hair;
             var who = a.Outfit.Who;
-            if (who == null) return;
-            float seen = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 2;
-            if (seen > (Quality == 0 ? 3.5f : 5.5f)) return;     // metres from the bottom of the picture to the top, where they stand
+            if (who == null || !detailed.Contains(a)) return;
             if (d.NearBody == null)
             {
                 if (tailored) return;
@@ -302,6 +325,7 @@ namespace Bm.Match.View
             tailored = false;
             costumes?.Begin();
             GeometryUtility.CalculateFrustumPlanes(camera, sight);
+            Closest();
             foreach (var a in show.Actors)
             {
                 if (!Seen(a)) continue;
