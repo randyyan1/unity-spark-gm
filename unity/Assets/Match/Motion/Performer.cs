@@ -513,8 +513,8 @@ namespace Bm.Match
             lastL = l;
             lastR = r;
             bool ground = tumble < 0.05f && Lift < 0.02f && split < 0.25f;
-            Hold(footL, ground && (Pose.Contact & 1) != 0, ref lockL, ref holdL, dt);
-            Hold(footR, ground && (Pose.Contact & 2) != 0, ref lockR, ref holdR, dt);
+            Hold(footL, ground && (Pose.Contact & 1) != 0, ref lockL, ref holdL, ref stepL, dt);
+            Hold(footR, ground && (Pose.Contact & 2) != 0, ref lockR, ref holdR, ref stepR, dt);
             float floor = rest[footL].Y;
             for (int k = 0; k < 2; k++)
             {
@@ -540,13 +540,16 @@ namespace Bm.Match
             Pose.Refresh(body, rest, f);
         }
 
-        void Hold(int foot, bool planted, ref Vector3 at, ref float hold, float dt)
+        bool stepL, stepR;
+        void Hold(int foot, bool planted, ref Vector3 at, ref float hold, ref bool stepping, float dt)
         {
             Vector3 now = ToWorld(Pose.Pos[foot]);
-            if (planted && hold <= 0) { at = now; hold = 1; }
+            if (planted && hold <= 0) { at = now; hold = 1; stepping = false; }
             float drift = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(now.X, now.Z));
-            bool keep = planted && drift < 0.34f;
-            hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 9)));
+            // Lifted, or left too far behind: the foot comes off and only lands again where the body now is.
+            if (!planted || drift > 0.42f) stepping = true;
+            bool keep = !stepping;
+            hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 13)));
             if (hold <= 0) return;
             if (!keep) at = Vector3.Lerp(at, now, Math.Min(1, dt * 12));
             // A foot that has to catch up with the body steps there, lifted in a small arc, instead of sliding
