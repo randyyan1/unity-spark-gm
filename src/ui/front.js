@@ -352,8 +352,17 @@
 
   const setScreen = kind => (kind === 'full' ? document.documentElement.requestFullscreen() : document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => null);
 
+  // Free work the game is built with. The licences of the shot videos and the logo shapes ask for these names.
+  const CREDITS = [
+    ['Movement', 'CMU Graphics Lab Motion Capture Database'],
+    ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted'],
+    ['Bodies', 'MakeHuman Community'],
+    ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted'],
+  ];
+  const credits = () => GM.ui.card('Credits', CREDITS.map(([what, who]) => `<p><b>${what}</b> ${who}</p>`).join(''));
+
   function openSettings() {
-    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
+    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}${credits()}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
   }
 
   // ---- keys -----------------------------------------------------------------

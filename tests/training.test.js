@@ -249,3 +249,8 @@ test('film: the court is told what to play for every clip', () => {
   assert.strictEqual(last.id, 'last');
   assert.strictEqual(GM.match.createFilmSpec(last.oppId, [last], 3).teams[1].id, last.oppId);
 });
+
+test('the staff can recommend a session on the first days of a season', () => {
+  const { state } = newGame();
+  [0, 1, 2, 3].forEach(day => assert.ok(GM.sim.adviceFor(state, day, 0).length >= 2, `day ${day}`));
+});
