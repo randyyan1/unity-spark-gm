@@ -189,13 +189,15 @@ namespace Bm.Match
             Pose.Hips.Y += landed / Scale;
         }
 
+        /// <summary>How high the floor is under someone who sits: the rows of a cinema rise.</summary>
+        public float Ground;
         /// <summary>
         /// Seated on something: hips on the seat, feet flat in front, upper body still breathing with a captured
         /// idle. Lean is how far they fold towards their knees.
         /// </summary>
         public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1)
         {
-            World = new Vector3(at.X, 0, at.Y);
+            World = new Vector3(at.X, Ground, at.Y);
             Yaw = yaw;
             var idle = Idle();
             float f = now * 12 % (idle.Length - 2);

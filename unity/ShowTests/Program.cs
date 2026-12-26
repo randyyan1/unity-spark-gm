@@ -37,6 +37,7 @@ static class Program
         if (args.Length > 0 && args[0] == "timeline") return Timeline(args);
         if (args.Length > 0 && args[0] == "fans") return Fans(args);
         if (args.Length > 1 && args[0] == "practice") return PracticeRun.Measure(args);
+        if (args.Length > 0 && args[0] == "film") { FilmRun.Checks(Check); return failed; }
         Console.WriteLine("Pregame");
         var c = new Crowd(Spec());
         Check(c.Now.Empty > 0.3f, $"doors open with seats still filling ({c.Now.Empty:P0} empty)");
@@ -125,6 +126,7 @@ static class Program
         Check(fans >= 17000 && fans <= 21000, $"an NBA-size crowd: {fans:N0} fans (real arenas seat 17,000 to 21,000)");
 
         PracticeRun.Checks(Check);
+        FilmRun.Checks(Check);
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
     }
