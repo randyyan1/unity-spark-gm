@@ -327,7 +327,7 @@
 
   // ---- settings -------------------------------------------------------------
 
-  const FONTS = [['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
+  const FONTS = [['source', 'Source Sans'], ['lexend', 'Lexend'], ['inter', 'Inter'], ['barlow', 'Barlow']];
 
   /** Cards for the settings page here and for the game menu inside a career. `again` draws the place that holds them. */
   function settingCards(again) {
@@ -345,7 +345,7 @@
       GM.core.saveState();
     }
     try {
-      localStorage.setItem('bm_font', id);
+      localStorage.setItem('bm_type', id);
     } catch { /* only the look of the menu */ }
     GM.ui.applyFont(id);
   }
