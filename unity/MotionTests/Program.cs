@@ -26,6 +26,11 @@ static class Program
         int slips = 0; double palmGap = 0; int palmN = 0, palmFar = 0; int crosses = 0, lastSide = 0, lastHolderP = -1, dribFrames = 0; int frames = 0, close = 0, overlap = 0, nan = 0;
         double minGap = 9, slide = 0; int slideN = 0;
         var lastFoot = new Vector3[10, 2]; var wasDown = new bool[10, 2]; var lastWorld = new Vector3[10]; var bSlide = new double[6]; var bN = new int[6];
+        // A joint that is thrown one way and straight back between three pictures: what the eye sees as a glitch.
+        string[] watched = { "Hips", "Head", "ForearmL", "ForearmR", "HandL", "HandR", "ShinL", "ShinR", "FootL", "FootR" };
+        var bone = watched.Select(bodies.Skeleton.Find).ToArray();
+        var was = new Vector3[10, bone.Length]; var speedWas = new Vector3[10, bone.Length]; var pushWas = new Vector3[10, bone.Length];
+        var whoWas = new Agent[10]; var known = new int[10]; int jumps = 0; float worst = 0;
         while (play < tape.End - 0.5f)
         {
             stage.Update(tape, play, dt);
@@ -49,6 +54,15 @@ static class Program
             for (int i = 0; i < 10; i++)
             {
                 var p = stage.OnFloor[i];
+                if (whoWas[i] != fr.Agents[i].Who) { whoWas[i] = fr.Agents[i].Who; known[i] = 0; }
+                known[i]++;
+                for (int k = 0; k < bone.Length; k++)
+                {
+                    Vector3 at = p.Joint(bone[k]), v = (at - was[i, k]) / dt, push = v - speedWas[i, k];
+                    float back = -Vector3.Dot(push, pushWas[i, k]);
+                    if (known[i] > 3 && back > 9) { jumps++; worst = Math.Max(worst, MathF.Sqrt(back)); }
+                    was[i, k] = at; speedWas[i, k] = v; pushWas[i, k] = push;
+                }
                 for (int j = i + 1; j < 10; j++)
                 {
                     var q = stage.OnFloor[j];
@@ -84,6 +98,7 @@ static class Program
         Console.WriteLine($"chest pairs under 0.50 m: {close}   under 0.36 m (bodies inside each other): {overlap}   closest {minGap:0.000} m");
         Console.WriteLine($"dribbling {dribFrames / 60f:0}s, ball crossed sides {crosses} times");
         Console.WriteLine($"planted foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm, slips over 12 mm: {slips} of {slideN}");
+        Console.WriteLine($"jumps of a joint, over 3 m/s there and back in three pictures: {jumps} ({jumps / (frames / 60f):0.0} a second for all ten), worst {worst:0.0} m/s");
         Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
         return nan > 0 ? 1 : 0;
     }

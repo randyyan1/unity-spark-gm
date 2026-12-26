@@ -8,7 +8,7 @@ namespace Bm.Match
     {
         // ---- posture -----------------------------------------------------------
 
-        float straight = 1, mayLean = 0.1f, sink = 0.03f, raised;
+        float straight = 1, mayLean = 0.1f, sink = 0.03f, raised, risen;
 
         /// <summary>
         /// The capture was made by people playing in a small room, so they stoop and shuffle even when they only stand or
@@ -28,7 +28,8 @@ namespace Bm.Match
             mayLean += (lean - mayLean) * k;
             sink += (drop - sink) * k;
             // Slowly, so the rise and fall of every stride stays.
-            raised += (Math.Max(0, Math.Min(0.17f, rest[0].Y - sink - Pose.Hips.Y)) - raised) * (1 - MathF.Exp(-dt * (raised == 0 ? 60 : 4)));
+            float higher = Math.Max(0, Math.Min(0.17f, rest[0].Y - sink - Pose.Hips.Y));
+            raised = started ? raised + (higher - raised) * (1 - MathF.Exp(-dt * 4)) : higher;
             if (straight < 0.01f) return;
 
             Vector3 l = Pose.Pos[footL], r = Pose.Pos[footR];
@@ -56,7 +57,9 @@ namespace Bm.Match
                 float flat = (hip.X - at.X) * (hip.X - at.X) + (hip.Z - at.Z) * (hip.Z - at.Z);
                 lift = Math.Min(lift, at.Y + MathF.Sqrt(Math.Max(0, leg * leg - flat)) - hip.Y);
             }
-            Pose.Hips.Y += Math.Max(0, lift);
+            // A foot that comes down or leaves changes how far that is; the hips take a few pictures to follow.
+            risen = started ? risen + (Math.Max(0, lift) - risen) * (1 - MathF.Exp(-dt * 13)) : Math.Max(0, lift);
+            Pose.Hips.Y += risen;
             Pose.Solve(body, rest);
             for (int e = 0; e < 2; e++)
             {
@@ -94,9 +97,16 @@ namespace Bm.Match
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));
             // Only as far as it is wrong: an elbow anywhere near is left as it was captured.
-            float off = MathF.Abs(angle) - 0.35f;
-            if (off <= 0) return;
-            var turn = Quaternion.CreateFromAxisAngle(line, MathF.Sign(angle) * off * weight * Math.Min(1, (MathF.PI - MathF.Abs(angle)) / 0.4f));
+            float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle) * Math.Min(1, (MathF.PI - MathF.Abs(angle)) / 0.4f);
+            // On an arm that is nearly straight there is no telling which way the elbow points.
+            off *= Smooth(has.Length() / 0.08f);
+            if (off != 0) Swing(arm, line, off * weight);
+        }
+
+        /// <summary>Turns the elbow about the line from shoulder to hand, which both stay where they are.</summary>
+        void Swing(int arm, Vector3 line, float angle)
+        {
+            var turn = Quaternion.CreateFromAxisAngle(line, angle);
             Quaternion hand = Pose.World[arm + 2], fore = Pose.World[arm + 1];
             Pose.World[arm] = Quaternion.Normalize(turn * Pose.World[arm]);
             Pose.Refresh(body, rest, arm);
@@ -104,6 +114,25 @@ namespace Bm.Match
             Pose.Refresh(body, rest, arm + 1);
             Pose.World[arm + 2] = hand;
             Pose.Refresh(body, rest, arm + 2);
+        }
+
+        /// <summary>An elbow follows from where it was: on a stretched arm it would otherwise flip from one side to the other.</summary>
+        void Steer(int arm, ref Vector3 pole, float busy, float dt)
+        {
+            Vector3 a = Pose.Pos[arm], line = Pose.Pos[arm + 2] - a, to = Pose.Pos[arm + 1] - a;
+            if (line.LengthSquared() < 1e-4f) return;
+            line = Vector3.Normalize(line);
+            to -= line * Vector3.Dot(to, line);
+            Vector3 had = pole - line * Vector3.Dot(pole, line);
+            float bent = to.Length();
+            if (pole == Vector3.Zero || had.LengthSquared() < 1e-4f || bent < 1e-4f) { if (bent > 0.02f) pole = to / bent; return; }
+            had = Vector3.Normalize(had);
+            float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(to, had), line), Vector3.Dot(to, had));
+            float stay = MathF.Exp(-dt * (45 - 29 * busy) * Smooth(bent / 0.07f)), turn = angle * stay, most = 16 * dt;
+            // Never faster than an elbow can swing.
+            if (MathF.Abs(angle - turn) > most) turn = angle - MathF.Sign(angle) * most;
+            Swing(arm, line, turn);
+            pole = Vector3.Transform(to / bent, Quaternion.CreateFromAxisAngle(line, turn));
         }
 
         // ---- hands -------------------------------------------------------------
@@ -164,7 +193,7 @@ namespace Bm.Match
                 int hand = e == 0 ? handL : handR;
                 Wrist(hand);
                 var way = e == 0 ? faceL : faceR;
-                if (way is Vector3 to) Roll(hand, e == 0 ? palmL : palmR, Vector3.Transform(to, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw)), 0.95f * (e == 0 ? haveL : haveR));
+                if (way is Vector3 to) Roll(hand, e == 0 ? palmL : palmR, Vector3.Transform(to, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw)), 0.95f * (e == 0 ? grabL.Have : grabR.Have));
                 float follow = e == 0 ? followL : followR;
                 if (follow > 0.01f) Break(hand, e == 0 ? palmL : palmR, follow);
                 Curl(hand, e == 0 ? tipsL : tipsR, e == 0 ? palmL : palmR, e == 0 ? shapeL : shapeR);
@@ -203,6 +232,25 @@ namespace Bm.Match
             Forearm(hand);
         }
 
+        /// <summary>A hand that lets go of the ball leaves from where the ball was, and is back in the motion a moment later.</summary>
+        void Leave(int hand, ref Grab g, float dt)
+        {
+            g.Free = Pose.Pos[hand];
+            g.FreeTurn = Pose.World[hand];
+            if (!g.Gripped) g.Grip = 0;
+            g.Gripped = false;
+            float keep = MathF.Exp(-dt * 13);
+            g.Stays *= keep;
+            g.Turned = Quaternion.Slerp(Quaternion.Identity, g.Turned, keep);
+            if (g.Stays.LengthSquared() > 1e-6f)
+            {
+                Pose.Reach(body, rest, hand - 2, g.Free + g.Stays, 1);
+                Pose.World[hand] = Quaternion.Normalize(g.Turned * g.FreeTurn);
+                Pose.Refresh(body, rest, hand);
+            }
+            Steer(hand - 2, ref g.Pole, Math.Min(1, g.Have + g.Grip + g.Stays.Length() * 10), dt);
+        }
+
         /// <summary>
         /// Puts his palms on the ball: turned to face its middle, touching its skin, fingers spread round it. A hand that is
         /// too far away to be on it is left alone, so it opens and leaves as the ball goes.
@@ -217,6 +265,10 @@ namespace Bm.Match
                 var f = right ? palmR : palmL;
                 Vector3 centre = ToBody(ball), palm = Pose.Pos[hand] + Vector3.Transform(f.Palm, Pose.World[hand]), away = palm - centre;
                 float r = radius / Scale, gap = away.Length() - r, w = Smooth(1 - (gap - 0.05f) / 0.16f);
+                ref var g = ref (right ? ref grabR : ref grabL);
+                // It closes on the ball over a few pictures.
+                w = g.Grip = Math.Min(w, g.Grip + lastDt * 9);
+                w = Smooth(w);
                 if (w <= 0.01f || away.LengthSquared() < 1e-6f) continue;
                 // The palm may stay on the side it is on; if it faces elsewhere, go by where the wrist is.
                 Vector3 u = Vector3.Normalize(Vector3.Normalize(away) + Vector3.Normalize(Pose.Pos[hand] - centre) * 0.6f);
@@ -237,9 +289,13 @@ namespace Bm.Match
                 Vector3 wrist = centre + u * (r + 0.004f) - Vector3.Transform(f.Palm, turn);
                 Pose.Reach(body, rest, hand - 2, wrist, w);
                 Elbow(hand - 2, w);
+                Steer(hand - 2, ref g.Pole, 1, lastDt);
                 Pose.World[hand] = turn;
                 Pose.Refresh(body, rest, hand);
                 Forearm(hand);
+                g.Gripped = true;
+                g.Stays = Pose.Pos[hand] - g.Free;
+                g.Turned = Quaternion.Normalize(turn * Quaternion.Conjugate(g.FreeTurn));
                 var s = HandShape.Mix(right ? shapeR : shapeL, HandShape.Ball, w);
                 if (right) shapeR = s; else shapeL = s;
                 Curl(hand, right ? tipsR : tipsL, f, s);
