@@ -43,3 +43,32 @@
 #match-view .mv-sheet { background: color-mix(in oklab, var(--club) 9%, rgba(12, 12, 15, 0.97)); }
 #match-view .mv-sheet h2, #match-view #mv-banner { font: 600 24px/1.2 var(--copy); }
 #match-view .mv-table td, #match-view .mv-table th, #match-view .mv-event { border-color: var(--line); }
+
+/* On the picture, not on a strip: buttons are glass, and only what is chosen or urgent is solid. */
+#match-view :is(#mv-top, #mv-bottom) :is(.mv-btn, .mv-seg, select):not(.warn):not(.go),
+#match-view .mv-plays button:not(.on) { background: rgba(255, 255, 255, 0.09); border-color: transparent; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+#match-view :is(#mv-top, #mv-bottom) :is(.mv-btn, select):not(.warn):not(.go):hover,
+#match-view .mv-plays button:not(.on):hover { background: rgba(255, 255, 255, 0.9); color: #0b0d12; text-shadow: none; }
+#match-view #mv-top select option { background: #14161c; color: #f4f4f2; }
+#match-view :is(#mv-top, #mv-bottom) .mv-seg button.on { text-shadow: none; }
+#match-view #mv-bottom h4 { text-shadow: 0 1px 4px #000; }
+/* The score fades out at both ends instead of stopping at a box. */
+#match-view .mv-bug { background: none; border: 0; border-radius: 0; overflow: visible; }
+#match-view .mv-team { border-top: 0; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); background: linear-gradient(var(--from), transparent, color-mix(in oklab, var(--kit), transparent 25%) 55%, color-mix(in oklab, var(--kit), black 35%)); }
+#match-view .mv-team:first-child { --from: 90deg; padding-left: 40px; }
+#match-view .mv-team:nth-child(3) { --from: 270deg; padding-right: 40px; }
+#match-view .mv-clock { background: rgba(6, 7, 11, 0.82); }
+#match-view .mv-mom { left: 40px; right: 40px; height: 3px; background: rgba(255, 255, 255, 0.16); }
+.mv-more { position: relative; z-index: 2; }
+#mv-top .mv-tools { position: relative; z-index: 1; }
+#match-view .mv-more .mv-btn.open { background: #f4f4f2 !important; color: #0b0d12; text-shadow: none !important; }
+.mv-menu { position: absolute; top: calc(100% + 8px); left: 0; display: grid; grid-template-columns: auto auto; gap: 10px 14px; align-items: center; justify-items: start; width: max-content; padding: 14px 16px; border-radius: 14px; background: color-mix(in oklab, var(--club) 12%, rgba(14, 14, 18, 0.98)); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+.mv-menu > span { color: var(--dim); font-weight: 500; }
+@media (max-width: 1240px) {
+  #match-view .mv-team { min-width: 0; column-gap: 8px; padding: 4px 10px; }
+  #match-view .mv-team:first-child { padding-left: 24px; }
+  #match-view .mv-team:nth-child(3) { padding-right: 24px; }
+  #match-view .mv-clock { min-width: 70px; }
+  #match-view #mv-top .mv-btn, #match-view #mv-top .mv-seg button { padding-left: 8px; padding-right: 8px; }
+  #match-view #mv-top select { max-width: 150px; }
+}

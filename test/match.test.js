@@ -222,3 +222,9 @@ test('the assistant replaces a tired guard with a guard, even when the best play
   const note = m.advice().find(n => n.action.type === 'sub' && n.action.outId === tired.id);
   assert.equal(note.action.inId, guard.id);
 });
+
+test('team-mates with one surname get an initial', () => {
+  const GM = loadGame();
+  const names = GM.match.shortNames([{ id: 'a', name: 'Jay Broussard' }, { id: 'b', name: 'Tim Broussard' }, { id: 'c', name: 'Leo Ingles' }]);
+  assert.deepEqual({ ...names }, { a: 'J. Broussard', b: 'T. Broussard', c: 'Ingles' });
+});

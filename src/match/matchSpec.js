@@ -78,6 +78,7 @@
     const { players: rotation, minutesById } = GM.sim.selectRotation(team);
     const available = squad.filter(p => !p.injury);
     const numbers = GM.match.jerseys(available);
+    const called = GM.match.shortNames(available);
     const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
     const starters = [...rotation]
@@ -110,7 +111,7 @@
         return {
           id: p.id,
           name: p.name,
-          last: p.name.split(' ').slice(1).join(' ') || p.name,
+          last: called[p.id],
           number: numbers[p.id],
           pos: p.pos,
           archetype: p.archetype,
