@@ -29,7 +29,7 @@
 
   /** Letters in a row, `tall` high and at most `most` wide, with every letter placed on the arch by itself. `paint` draws one. */
   function letter(g, value, x, y, tall, most, font, { arch = 0, slant = 0 } = {}, paint) {
-    if (!value) return;
+    if (!value) return 0;
     const [family, weight, wide, cap] = fontOf(font);
     g.save();
     g.font = `${weight} ${tall / cap}px "${family}", "Barlow Condensed", sans-serif`;
@@ -57,7 +57,11 @@
       g.restore();
     });
     g.restore();
+    return full * fit;
   }
+
+  /** The college face is thin, so it is sewn a little fatter. */
+  const stroke = (font, tall) => (font === 'college' ? tall * 0.05 : 0);
 
   /** Letters with a rim, and with a second one outside it where the club has a second colour to show. */
   function sewn(g, value, x, y, tall, most, font, shape, { ink, rim, outer }) {
@@ -71,8 +75,8 @@
     });
     if (outer) pass(outer, width * 2.3);
     if (rim) pass(rim, width * 1.2);
-    pass(ink, font === 'college' ? tall * 0.05 : 0); // a thin face, so it is sewn a little fatter
+    pass(ink, stroke(font, tall));
   }
 
-  Object.assign(GM.figure, { uniform: { FONTS, cutOf, numbersOf, lettering, letter, sewn } });
+  Object.assign(GM.figure, { uniform: { FONTS, cutOf, numbersOf, lettering, letter, sewn, stroke } });
 })(window.GM = window.GM || {});

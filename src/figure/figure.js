@@ -93,10 +93,10 @@
     // The word over the number in front, the name over a bigger number at the back.
     const { sewn, cutOf, numbersOf } = GM.figure.uniform;
     const cut = cutOf(kit.club), digits = numbersOf(kit.club), colours = { ink: kit.ink, rim: kit.outline };
-    if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 92 : 66, 292, cut.font, cut, colours);
-    sewn(g, kit.number, 349, 384, 134, 250, digits, {}, colours);
-    if (kit.name) sewn(g, kit.name, 1047, 178, 46, 330, 'block', {}, { ink: kit.ink });
-    sewn(g, kit.number, 1047, 340, 210, 340, digits, {}, colours);
+    if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 96 : 74, 318, cut.font, cut, colours);
+    sewn(g, kit.number, 349, 392, 150, 270, digits, {}, colours);
+    if (kit.name) sewn(g, kit.name, 1047, 172, 50, 340, 'block', {}, { ink: kit.ink });
+    sewn(g, kit.number, 1047, 346, 236, 350, digits, {}, colours);
     const t = new T.CanvasTexture(canvas);
     t.flipY = false;
     t.colorSpace = T.SRGBColorSpace;

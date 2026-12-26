@@ -16,7 +16,7 @@ namespace Bm.Match.View
         static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
             trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
-            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
+            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style"), cut = Shader.PropertyToID("_Cut"), markTex = Shader.PropertyToID("_MarkTex");
 
         static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
         readonly Vector4[] worn = new Vector4[4];
@@ -208,6 +208,8 @@ namespace Bm.Match.View
                 b.SetVector(hairTint, Convert.V4(o.Hair));
                 b.SetVector(kit, Convert.V4(o.Kit));
                 b.SetVector(trim, Convert.V4(o.Trim));
+                b.SetVector(cut, new Vector4(o.Cut.X, o.Cut.Y, o.Cut.Z, o.Cut.W));
+                b.SetTexture(markTex, Logo(o.Club));
                 b.SetVector(shoe, Convert.V4(o.Shoe));
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
