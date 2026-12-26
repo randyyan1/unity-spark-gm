@@ -52,6 +52,71 @@
     point(fore, hand, a.clone().addScaledVector(line, far));
   }
 
+  /** The turn that takes one pair of directions to another. The first of each pair is kept exactly. */
+  function frameTurn(a, b, toA, toB) {
+    const T = T3();
+    const basis = (x, y) => {
+      const u = x.clone().normalize();
+      const v = y.clone().projectOnPlane(u).normalize();
+      return new T.Matrix4().makeBasis(u, v, u.clone().cross(v));
+    };
+    return new T.Quaternion().setFromRotationMatrix(basis(toA, toB).multiply(basis(a, b).transpose()));
+  }
+
+  /**
+   * Brings a hand to a thing it holds: `at` is where the middle of the grip goes and `axis` where the handle points.
+   * The hand turns round the handle until the wrist is in line with the forearm, and the forearm takes part of the twist.
+   */
+  function carry(figure, side, hold, at, axis, out) {
+    const T = T3();
+    const { bones } = figure;
+    const [arm, fore, hand] = [`Arm${side}`, `Forearm${side}`, `Hand${side}`].map(n => bones[n]);
+    const [handle, along, middle] = [hold.handle, hold.along, hold.middle].map(v => new T.Vector3(...v));
+    middle.multiplyScalar(figure.scale);
+    const shoulder = worldP(arm);
+    const upper = worldP(fore).distanceTo(shoulder);
+    const lower = worldP(hand).distanceTo(worldP(fore));
+    let way = at.clone().sub(shoulder).add(new T.Vector3(0, 0.25, 0));
+    let turn;
+    let wrist;
+    for (let i = 0; i < 7; i++) {
+      turn = frameTurn(handle, along, axis, way);
+      wrist = at.clone().sub(middle.clone().applyQuaternion(turn));
+      const line = wrist.clone().sub(shoulder);
+      const far = Math.min(line.length(), (upper + lower) * 0.985);
+      line.normalize();
+      const near = (far * far + upper * upper - lower * lower) / (2 * far);
+      const elbow = shoulder.clone().addScaledVector(line, near).addScaledVector(out.clone().projectOnPlane(line).normalize(), Math.sqrt(Math.max(0, upper * upper - near * near)));
+      way = wrist.clone().sub(elbow);
+    }
+    reach(figure, side, wrist, out);
+    way = worldP(hand).sub(worldP(fore)).normalize();
+    const left = turn.clone().multiply(worldQ(fore).invert());
+    const twist = 2 * Math.atan2(left.x * way.x + left.y * way.y + left.z * way.z, left.w);
+    turnWorld(fore, new T.Quaternion().setFromAxisAngle(way, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.6));
+    hand.quaternion.copy(worldQ(fore).invert().multiply(turn));
+    bones[`Fingers${side}`].quaternion.identity();
+    hand.updateMatrixWorld(true);
+  }
+
+  const GRIP = 0.178; // from the head of the microphone down to the middle of the fist
+
+  /** Puts the microphone's head somewhere and the reporter's fist on its handle. */
+  function holdMic(mic, seat, head, axis, out) {
+    axis.normalize();
+    mic.position.copy(head);
+    mic.quaternion.setFromUnitVectors(new (T3().Vector3)(...UP), axis);
+    carry(seat.figure, 'L', seat.holds.L, head.clone().addScaledVector(axis, -GRIP), axis, out);
+  }
+
+  /** Where somebody's mouth is and which way it points. */
+  function mouthOf(seat) {
+    const T = T3();
+    const h = seat.figure.bones.Head;
+    const ahead = new T.Vector3(0, 0, 1).applyQuaternion(worldQ(h));
+    return { ahead, at: worldP(h).addScaledVector(ahead, 0.1 * seat.figure.scale).add(new T.Vector3(0, 0.015, 0)) };
+  }
+
   const yaw = angle => new (T3().Quaternion)().setFromAxisAngle(new (T3().Vector3)(...UP), angle);
 
   function box(w, h, d, colour, rough = 0.6) {
@@ -73,7 +138,19 @@
     };
     part(new T.SphereGeometry(0.027, 20, 14), '#17181b', 0, 0.95);
     part(new T.BoxGeometry(0.058, 0.05, 0.058), colour, -0.052, 0.4);
-    part(new T.CylinderGeometry(0.014, 0.011, 0.17, 16), '#1b1c20', -0.155, 0.35, 0.5);
+    part(new T.CylinderGeometry(0.0165, 0.0135, 0.19, 18), '#1b1c20', -0.165, 0.35, 0.5);
+    return g;
+  }
+
+  /** The reporter's notes, held in the other hand. */
+  function noteCard(colour) {
+    const T = T3();
+    const g = new T.Group();
+    const card = box(0.105, 0.15, 0.0012, '#e9e8e3', 0.8);
+    const band = box(0.105, 0.022, 0.0016, colour, 0.7);
+    band.position.y = 0.064;
+    g.add(card, band);
+    g.visible = false;
     return g;
   }
 
@@ -149,7 +226,7 @@
       if (!(await this.sit(this.people))) return false;
       this.frame = requestAnimationFrame(t => this.tick(t));
       for (const [i, who] of this.row.entries()) {
-        const seat = await this.person(who);
+        const seat = await this.person(who, { L: 'grip' });
         if (!seat) return false;
         seat.place.position.set(ROW.x[i], -ROW.down - (seat.figure.look.heightCm - 185) / 125, ROW.z + (i > 1 ? 0.12 : 0));
         seat.place.rotation.y = Math.PI - ROW.x[i] * 0.3;
@@ -165,14 +242,17 @@
       return true;
     }
 
-    async person(who) {
+    /** Somebody, dressed and with their hands in the shape they need: { L: 'grip' } and so on. */
+    async person(who, shapes = {}) {
       const F = GM.figure;
       const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
       const figure = F.create(await F.load(), look, F.kitFor(who.p, look), { full: false });
       const place = new (T3().Group)();
+      const holds = {};
+      Object.keys(shapes).forEach(side => { holds[side] = F.shapeHand(figure, side, shapes[side]); });
       place.add(figure.root);
       await F.ready({ root: place });
-      if (!this.gone) return { ...who, figure, place };
+      if (!this.gone) return { ...who, figure, place, holds };
       figure.dispose();
       return null;
     }
@@ -183,7 +263,7 @@
       const air = this.kind === 'air';
       const next = [];
       for (const who of people) {
-        const seat = this.cast.find(c => c.id === who.id) || await this.person(who);
+        const seat = this.cast.find(c => c.id === who.id) || await this.person(who, !air ? {} : who === people[0] ? { L: 'grip', R: 'card' } : { L: 'rest', R: 'rest' });
         if (!seat) return false;
         next.push(seat);
         if (turn === this.seating) continue;
@@ -207,7 +287,10 @@
       if (this.set) { this.root.remove(this.set); this.scrap(this.set); }
       next.forEach(c => this.root.add(c.place));
       Object.assign(this, { cast: next, set, dirty: 4 });
-      if (air) this.mic = set;
+      if (air) {
+        this.mic = set;
+        this.root.add(this.notes = this.notes || noteCard(this.colours[0]));
+      }
       this.root.add(set);
       return true;
     }
@@ -224,7 +307,7 @@
       this.root.updateMatrixWorld(true);
       const asks = this.press.find(c => c.id === this.speaker);
       this.cast.forEach((c, i) => {
-        GM.figure.stand(c.figure, t == null ? null : t + i * 7.3);
+        GM.figure.stand(c.figure, t == null ? null : t + i * 7.3, this.kind === 'air' ? 1.5 : 1);
         c.place.updateMatrixWorld(true);
         const talks = c.id === this.speaker;
         const { bones } = c.figure;
@@ -268,18 +351,9 @@
         bones.Head.rotateX(talk * (Math.sin(seconds * 5.1) * 0.016 + Math.sin(seconds * 2.3) * 0.03));
         bones.Head.updateMatrixWorld(true);
         if (!asks) return;
-        const ahead = new T.Vector3(0, 0, 1).applyQuaternion(worldQ(bones.Head));
-        const lean = ahead.clone().multiplyScalar(-0.45).add(new T.Vector3(0, 1, 0)).normalize();
         this.mic.visible = true;
-        this.mic.position.copy(worldP(bones.Head)).addScaledVector(ahead, 0.17).add(new T.Vector3(0, -0.085, 0));
-        this.mic.quaternion.setFromUnitVectors(new T.Vector3(...UP), lean);
-        const grip = this.mic.position.clone().addScaledVector(lean, -0.17);
-        const out = new T.Vector3(1, 0, 0).applyQuaternion(c.place.quaternion);
-        reach(c.figure, 'L', grip.clone().addScaledVector(out, 0.06).addScaledVector(ahead, 0.03).add(new T.Vector3(0, -0.04, 0)), out.clone().multiplyScalar(0.5).add(new T.Vector3(0, -1, 0)));
-        point(bones.HandL, bones.FingersL, grip.clone().addScaledVector(out, -0.02));
-        turnWorld(bones.HandL, new T.Quaternion().setFromAxisAngle(worldP(bones.FingersL).sub(worldP(bones.HandL)).normalize(), -1.6));
-        bones.FingersL.rotation.set(1.45, 0, 0);
-        bones.FingersL.updateMatrixWorld(true);
+        const { at: lips, ahead } = mouthOf(c);
+        holdMic(this.mic, c, lips.addScaledVector(ahead, 0.085).add(new T.Vector3(0, -0.1, 0)), ahead.clone().multiplyScalar(-0.6).add(new T.Vector3(0, 1, 0)), new T.Vector3(0.55, -1, -0.2).applyQuaternion(c.place.quaternion));
       });
     }
 
@@ -287,31 +361,60 @@
     hold(seconds, moving) {
       const T = T3();
       const [reporter, guest] = this.cast;
-      const mouth = c => {
-        const h = c.figure.bones.Head;
-        const ahead = new T.Vector3(0, 0, 1).applyQuaternion(worldQ(h));
-        return worldP(h).add(new T.Vector3(0, 0.02, 0)).addScaledVector(ahead, 0.17);
-      };
+      const v = (x, y, z) => new T.Vector3(x, y, z);
       const goal = this.speaker === guest.id ? 1 : 0;
       this.now = this.now == null || !moving ? goal : this.now + (goal - this.now) * 0.16;
-      const [mine, theirs] = [mouth(reporter), mouth(guest)];
-      const at = mine.lerp(theirs, 0.1 + this.now * 0.84);
-      at.y -= 0.075;
-      at.z += 0.05;
-      // The handle leans back towards the hand that holds it.
-      const lean = new T.Vector3(0.5 * this.now + 0.12, 1, -0.05).normalize();
-      this.mic.position.copy(at);
-      this.mic.quaternion.setFromUnitVectors(new T.Vector3(...UP), lean);
-      const grip = at.clone().addScaledVector(lean, -0.17);
-      const b = reporter.figure.bones;
-      const palm = grip.clone().add(new T.Vector3(-0.062, -0.03, -0.045));
-      reach(reporter.figure, 'L', palm, new T.Vector3(-0.1, -1, 0.35));
-      point(b.HandL, b.FingersL, grip.clone().add(new T.Vector3(0.02, 0.02, 0.03)));
-      // The palm turns towards the handle and the fingers close round it.
-      const along = worldP(b.FingersL).sub(worldP(b.HandL)).normalize();
-      turnWorld(b.HandL, new T.Quaternion().setFromAxisAngle(along, -1.5 * this.now));
-      b.FingersL.rotation.set(1.45, 0, 0);
-      b.FingersL.updateMatrixWorld(true);
+      const [mine, theirs] = [mouthOf(reporter), mouthOf(guest)];
+      const across = worldP(guest.place).sub(worldP(reporter.place)).normalize();
+      // A hand's width below the mouth and a little before it, leaning towards whoever talks.
+      const near = mine.at.clone().addScaledVector(mine.ahead, 0.085).add(v(0, -0.1, 0));
+      const far = theirs.at.clone().addScaledVector(theirs.ahead, 0.1).addScaledVector(across, -0.05).add(v(0, -0.1, 0));
+      const k = this.now * this.now * (3 - 2 * this.now);
+      const head = near.lerp(far, k);
+      head.z += Math.sin(k * Math.PI) * 0.06;
+      const axis = mine.ahead.clone().multiplyScalar(-0.62).lerp(across.clone().multiplyScalar(0.75), k).add(v(0, 1, 0));
+      const facing = c => new T.Quaternion().copy(worldQ(c.place));
+      const from = (c, x, y, z) => v(x, y, z).applyQuaternion(facing(c));
+      holdMic(this.mic, reporter, head, axis, from(reporter, 0.5 - 0.2 * k, -1, -0.25));
+
+      // The other hand has the questions, in front of the lower ribs.
+      const tall = reporter.figure.look.heightCm / 185;
+      const breath = moving ? Math.sin(seconds * 1.3) * 0.004 : 0;
+      const at = worldP(reporter.place).add(from(reporter, -0.05, 1.17 * tall + breath, 0.3));
+      const { R } = reporter.holds;
+      carry(reporter.figure, 'R', R, at, from(reporter, -0.25, 0.25, 0.9), from(reporter, -0.75, -1, -0.2));
+      const turn = worldQ(reporter.figure.bones.HandR);
+      const [along, palm] = [R.along, R.palm].map(a => v(...a).applyQuaternion(turn));
+      this.notes.visible = true;
+      this.notes.position.copy(at).addScaledVector(along, 0.055);
+      this.notes.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(along.clone().cross(palm), along, palm));
+
+      this.wait(guest, from, breath);
+    }
+
+    /** What the guest does with their hands: a coach folds them, a player has them on the hips. */
+    wait(guest, from, breath) {
+      const T = T3();
+      const tall = guest.figure.look.heightCm / 185;
+      const here = worldP(guest.place);
+      ['L', 'R'].forEach(side => {
+        const s = side === 'L' ? 1 : -1;
+        const { bones } = guest.figure;
+        const hold = guest.holds[side];
+        const hand = bones[`Hand${side}`];
+        const set = (wrist, along, palm, out) => {
+          reach(guest.figure, side, here.clone().add(from(guest, ...wrist)), from(guest, ...out));
+          const turn = frameTurn(new T.Vector3(...hold.along), new T.Vector3(...hold.palm), from(guest, ...along), from(guest, ...palm));
+          const way = worldP(hand).sub(worldP(bones[`Forearm${side}`])).normalize();
+          const left = turn.clone().multiply(worldQ(bones[`Forearm${side}`]).invert());
+          const twist = 2 * Math.atan2(left.x * way.x + left.y * way.y + left.z * way.z, left.w);
+          turnWorld(bones[`Forearm${side}`], new T.Quaternion().setFromAxisAngle(way, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.6));
+          hand.quaternion.copy(worldQ(bones[`Forearm${side}`]).invert().multiply(turn));
+          hand.updateMatrixWorld(true);
+        };
+        if (guest.p.isCoach) set([s * 0.1, 1.07 * tall + breath, side === 'L' ? 0.265 : 0.235], [-s * 0.9, -0.3, 0.2], [-s * 0.2, 0.1, -1], [s, -0.45, -0.4]);
+        else set([s * 0.225, 1.09 * tall + breath, 0.02], [-s * 0.35, -0.5, 0.75], [-s * 0.95, 0, -0.2], [s, -0.15, -0.55]);
+      });
     }
 
     shot() {

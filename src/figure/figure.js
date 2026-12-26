@@ -599,13 +599,13 @@
     return g;
   }
 
-  /** At ease: weight on one leg, the other knee loose, arms hanging. Every man stands his own way. `time` in seconds adds breathing. */
-  function stand(figure, time = null) {
+  /** At ease: weight on one leg, the other knee loose, arms hanging. Every man stands his own way. `time` in seconds adds breathing, and more `slack` makes him lean on that one leg more. */
+  function stand(figure, time = null, slack = 1) {
     const T = window.THREE;
     const { bones, at, look } = figure;
     const own = trait => GM.core.hash01(`${idOf(look)}:${trait}`) * 2 - 1;
     const lead = own('leg') > 0 ? 1 : -1; // the side that carries him
-    const loose = 0.75 + own('ease') * 0.25;
+    const loose = (0.75 + own('ease') * 0.25) * slack;
     const t = time || 0;
     const live = time == null ? 0 : 1;
     const breath = Math.sin(t * 1.5) * live;
