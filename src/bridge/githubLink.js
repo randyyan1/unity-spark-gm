@@ -124,7 +124,7 @@
     if ((await api(conn, 'GET', `/git/ref/heads/${BRANCH}`, null, [404, 409])).status === 200) return;
     let head = await api(conn, 'GET', `/git/ref/heads/${defaultBranch}`, null, [404, 409]);
     if (head.status !== 200) {
-      await api(conn, 'PUT', '/contents/README.md', { message: 'Set up app link', content: encode('Private link data between Study Forge and Unity Spark GM.\n') });
+      await api(conn, 'PUT', '/contents/README.md', { message: 'Set up app link', content: encode('Private link data between Study Forge and Basketball Manager.\n') });
       head = await api(conn, 'GET', `/git/ref/heads/${defaultBranch}`);
     }
     // 422: the other app created the branch in the meantime

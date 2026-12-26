@@ -9,6 +9,13 @@ const unityMatch = require('./unityMatch');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
+const GAME_NAME = 'Basketball Manager';
+
+// The save folder is named after "name" in package.json, from before the game was called Basketball
+// Manager. Careers and the Study Forge file live there, so the folder stays when the name changes.
+const saveFolder = app.getPath('userData');
+app.setName(GAME_NAME);
+app.setPath('userData', saveFolder);
 
 // The self-check starts a new career and resets it, so it must never see the player's save.
 if (isSmokeTest) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'unity-spark-gm-check-')));
@@ -134,7 +141,7 @@ function createWindow() {
     height: Math.min(900, room.height),
     minWidth: Math.min(1024, room.width),
     minHeight: Math.min(680, room.height),
-    title: 'Unity Spark GM — Hoops Front Office',
+    title: GAME_NAME,
     backgroundColor: '#090d16',
     show: false,
     autoHideMenuBar: true,

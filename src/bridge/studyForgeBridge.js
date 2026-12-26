@@ -147,7 +147,7 @@
     });
     return {
       schema: EXPORT_SCHEMA,
-      game: 'Unity Spark GM',
+      game: 'Unity Spark GM', // the game's old name, kept because Study Forge reads this file
       exportedAt: new Date().toISOString(),
       play: GM.playLog.summary(),
       pressAnswers: answers,
