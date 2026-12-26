@@ -94,9 +94,22 @@ namespace Bm.Match
             for (int i = 1; i < c.Length; i++) d += Vector2.Distance(c.Root[i], c.Root[i - 1]);
             c.Speed = d / Math.Max(1, c.Length - 1) * Fps;
             // Real walking, not a run that starts slowly: anyone strolling is shown with these alone.
-            if ((c.Tags & Run) != 0 && (c.Tags & Action) == 0 && c.Speed < 1.6f) c.Tags |= Walk;
+            if ((c.Tags & Run) != 0 && (c.Tags & Action) == 0 && c.Speed < 1.6f && Strolls(c)) c.Tags |= Walk;
             named[c.Name] = Clips.Count;
             Clips.Add(c);
+        }
+
+        /// <summary>Never faster than a walk and never sideways or backwards: jogging to a stop and side-steps are slow on average too, but no way for a coach to cross a room.</summary>
+        static bool Strolls(Clip c)
+        {
+            const int span = 10;
+            for (int f = 0; f + span < c.Length; f += 5)
+            {
+                Vector2 step = Turn(c.Root[f + span] - c.Root[f], c.Yaw[f + span / 2]);
+                float speed = step.Length() * Fps / span;
+                if (speed > 2.2f || speed > 0.7f && step.Y < step.Length() * 0.7f) return false;
+            }
+            return true;
         }
 
         public Clip Named(string name) => Clips[named[name]];
