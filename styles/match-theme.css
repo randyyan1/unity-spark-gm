@@ -14,21 +14,55 @@
 }
 
 /* The app's square corners and quiet type. */
-#match-view :is(.mv-panel, .mv-card, .mv-sheet, #mv-bottom, #mv-banner) { border-radius: var(--r-lg); }
+#match-view :is(.mv-panel, .mv-sheet, #mv-bottom, #mv-banner) { border-radius: var(--r-lg); }
 #match-view :is(.mv-btn, .mv-seg, .mv-timeout, select),
-#match-view :is(.mv-plays, .mv-note, .mv-row, .mv-opp, .mv-pick, .mv-talks) button { border-radius: var(--r-sm); }
+#match-view :is(.mv-plays, .mv-talks) button { border-radius: var(--r-sm); }
 #match-view .mv-bug { border-radius: var(--r-md); }
 #match-view :is(.mv-btn, .mv-seg button, .mv-tabs button, .mv-plays button, .mv-timeout) { font-family: inherit; font-size: 13.5px; font-weight: 500; }
-#match-view .mv-seg.wide button { padding-left: 4px; padding-right: 4px; font-size: 13px; letter-spacing: -0.01em; }
 #match-view .mv-btn.go, #match-view .mv-plays button.on { color: var(--act-ink) !important; }
 #match-view :is(h4, .mv-panel header h3) { font: 600 14.5px/1.3 var(--copy); }
 #match-view h4 small { font: 500 13px var(--copy); }
-#match-view :is(.num, .rate) { font: 600 16px/1 var(--copy); }
-#match-view :is(.mv-note, .mv-row, .mv-opp, .mv-pick) button { background: var(--raised); }
-#match-view :is(.mv-note, .mv-row, .mv-opp, .mv-pick) button:hover:enabled, #match-view .mv-plays button:hover:not(.on) { background: var(--on); }
-#match-view .mv-toggle.on i { background: var(--good); }
-#match-view .mv-toggle i { background: #3a3e44; }
-#match-view .bar { background: rgba(0, 0, 0, 0.5); }
+#match-view .num { font: 600 16px/1 var(--copy); }
+#match-view .mv-plays button:hover:not(.on) { background: var(--on); }
+
+/* Side panels: words on one flat ground, no boxes inside. */
+#match-view .mv-panel { border: 0; background: rgba(20, 22, 25, 0.88); }
+#match-view .mv-panel header { padding: 12px 12px 6px; }
+#match-view #mv-left .mv-scroll { padding: 0 0 6px; }
+#match-view #mv-right .mv-scroll { padding: 12px 14px 14px; }
+#match-view #mv-right .mv-man { padding-left: 0; padding-right: 0; }
+#match-view .mv-man > b, #match-view .mv-man strong { font-weight: 600; }
+#match-view .mv-man em.good { color: var(--good); }
+#match-view .mv-man em.warn { color: var(--warn); }
+#match-view .mv-man em.bad { color: var(--bad); }
+#match-view button.mv-man:hover, #match-view button.mv-man.on { background: var(--on); }
+#match-view .mv-man .more, #match-view .mv-man > em, #match-view .mv-opp small, #match-view .mv-hint { font-size: 13px; }
+#match-view .mv-man .more { padding: 1px 0 4px; line-height: 1.4; }
+.mv-shirt { border-radius: 2px; background: rgba(0, 0, 0, 0.35); }
+.mv-shirt i { background: rgba(255, 255, 255, 0.17); }
+.mv-shirt.warn i { background: rgba(205, 174, 116, 0.42); }
+.mv-shirt.bad i { background: rgba(208, 142, 142, 0.5); }
+#match-view .mv-shirt b { font-weight: 600; }
+#match-view .mv-link { color: var(--act); font-weight: 500; }
+#match-view .mv-link.warn { color: var(--warn); }
+#match-view .mv-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+#match-view .mv-tabs { gap: 14px; padding: 0 14px; }
+#match-view .mv-tabs button { flex: none; padding: 11px 0 8px; }
+#match-view .mv-plan, #match-view .mv-say { font-size: 16px; line-height: 1.55; color: var(--soft); }
+#match-view .mv-word, #match-view .mv-opp select { padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 600; text-align: left; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.4); }
+#match-view .mv-word { display: inline; }
+#match-view .mv-word:hover, #match-view .mv-word.on, #match-view .mv-opp select:hover { color: var(--act); box-shadow: inset 0 -2px 0 var(--act); }
+#match-view .mv-opp select option { background: #1b1e21; color: var(--text); }
+#match-view .mv-choices { margin: 6px -14px 4px; padding: 4px 0; background: rgba(0, 0, 0, 0.28); font-size: 14px; line-height: 1.35; }
+#match-view .mv-choices > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+#match-view .mv-choices button { padding: 7px 14px; border: 0; border-radius: 0; box-shadow: none; text-align: left; }
+#match-view .mv-choices button:hover { background: var(--raised); }
+#match-view .mv-choices button.on { background: none; box-shadow: inset 2px 0 0 var(--act); }
+#match-view .mv-choices b { font-weight: 600; }
+/* What a set asks for is in its tooltip here, and in full on the Tactics screen. */
+#match-view .mv-choices .plan-sets em + small { display: none; }
+#match-view .mv-choices .good { color: var(--good); }
+#match-view .mv-choices small { display: block; color: var(--dim); }
 
 /* Scoreboard */
 #match-view .mv-bug { background: var(--panel); font-family: inherit; }
@@ -51,8 +85,6 @@
 #match-view .mv-timeout:hover:enabled { background: var(--raised); }
 #match-view .mv-seg button.on { background: var(--on); color: var(--text); }
 #match-view .mv-btn.warn { border-color: var(--warn); background: var(--panel); color: var(--warn); }
-#match-view .mv-toggle i::after { border-radius: 2px; }
-#match-view .mv-toggle i { border-radius: var(--r-sm); }
 #match-view #mv-banner { background: var(--panel); color: var(--text); }
 #match-view .mv-sheet footer { background: #1b1e21; }
 

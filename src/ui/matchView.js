@@ -45,6 +45,8 @@
       stage: 'pre',
       overlay: 'pre',
       tab: 'tactics',
+      word: null,
+      details: false,
       selected: null,
       keepPlay: false,
       timeoutAsked: false,
@@ -173,14 +175,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, quality = 'auto', panels = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, quality, panels };
+      const { camera = 'broadcast', sound = true, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, quality, panels, details };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality, panels: s.panels }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality, panels: s.panels, details: s.details }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -534,7 +536,14 @@
       if (s.stage === 'live' && !s.paused && !s.overlay) commands.pause();
       GM.actions.openPlayerModal(id);
     },
+    /** Opens the choices behind a word of the plan, or folds them away. */
+    word(id) { s.word = s.word === id ? null : id; },
+    details() {
+      s.details = !s.details;
+      savePrefs();
+    },
     style(id) {
+      s.word = null;
       const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
       ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'].forEach(k => s.match.setTactic(k, p[k]));
       GM.ui.showToast(`${p.label}. The players know the plan.`);
@@ -858,37 +867,53 @@
   }
 
   const mood = (c, box) => (c >= 66 && box && box.fgm >= 3 && box.fgm * 2 >= box.fga ? ['Hot', 'good'] : c >= 54 ? ['Confident', 'good'] : c >= 42 ? ['Steady', ''] : c >= 30 ? ['Unsure', 'warn'] : ['Rattled', 'bad']);
-  const energyClass = e => (e >= 72 ? 'good' : e >= 55 ? 'warn' : 'bad');
 
   /** A name that opens the player's page. */
   const nameLink = p => `<button class="mv-name" data-do="player:${p.id}">${esc(p.last)}</button>`;
 
-  function playerCard(id, command) {
+  /** The shirt number, filled like a tank: it empties as the player tires. */
+  function shirt(p, energy = 100) {
+    const left = Math.max(0, Math.min(100, Math.round(energy / 5) * 5));
+    return `<span class="mv-shirt ${left >= 72 ? '' : left >= 55 ? 'warn' : 'bad'}" title="Energy ${left}%"><i style="height:${left}%"></i><b>${p.number}</b></span>`;
+  }
+
+  /** The one thing worth knowing about a player now, or his position when all is well. */
+  function word(p, box, c, queued) {
+    if (queued) return ['Off soon', 'warn'];
+    if (c.out) return ['Fouled out', 'bad'];
+    if (box.pf >= 4) return [`${box.pf} fouls`, box.pf >= 5 ? 'bad' : 'warn'];
+    if (c.energy < 55) return ['Tired', 'bad'];
+    const [feel, tone] = mood(c.confidence, box);
+    return ['Hot', 'Unsure', 'Rattled'].includes(feel) ? [feel, tone] : [p.pos, ''];
+  }
+
+  /** One line per player. Picking him, or Details, opens the rest. */
+  function playerRow(id) {
     const p = user().players[id];
     const b = s.snap.box[id];
     const c = s.snap.sides[s.match.userSide].cond[id];
-    const [word, tone] = mood(c.confidence, b);
     const rating = s.snap.ratings[id];
     const queued = user().subQueue.find(q => q.outId === id);
+    const [note, tone] = word(p, b, c, queued);
+    const [feel, feelTone] = mood(c.confidence, b);
+    const on = s.selected === id;
     return `
-      <button class="mv-card ${s.selected === id ? 'on' : ''}" data-do="${command}:${id}">
-        <span class="num">${p.number}</span>
-        <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.overall)} · <em class="${tone}">${word}</em></small></span>
-        <span class="rate">${rating == null ? '–' : rating.toFixed(1)}</span>
-        <span class="bar" title="Energy ${Math.round(c.energy)}%"><i class="${energyClass(c.energy)}" style="width:${Math.round(c.energy)}%"></i></span>
-        <span class="line"><span>${b.pts} pts</span><span>${b.oreb + b.dreb} reb</span><span>${b.ast} ast</span><span class="${b.pf >= 5 ? 'bad' : b.pf >= 4 ? 'warn' : ''}">${b.pf} PF</span></span>
-        ${queued ? `<span class="queued">Off for ${esc(user().players[queued.inId].last)} at the next stoppage</span>` : ''}
+      <button class="mv-man ${on ? 'on' : ''}" data-do="pick:${id}" aria-pressed="${on}">
+        ${shirt(p, c.energy)}
+        <b>${esc(p.last)}</b><em class="${tone}">${note}</em><strong title="Points">${b.pts}</strong>
+        ${queued ? `<span class="more">${esc(user().players[queued.inId].last)} comes on at the next stoppage</span>` : ''}
+        ${on || s.details ? `<span class="more"><span>${p.pos}, ${Math.round(p.overall)}. <em class="${feelTone}">${feel}</em>${rating == null ? '' : `, form ${rating.toFixed(1)}`}</span><span>${b.oreb + b.dreb} reb, ${b.ast} ast, ${b.pf} ${b.pf === 1 ? 'foul' : 'fouls'}</span></span>` : ''}
       </button>`;
   }
 
   function leftHtml() {
-    const lineup = s.snap.sides[s.match.userSide].lineup;
+    const { lineup } = s.snap.sides[s.match.userSide];
     const notes = s.stage === 'live' ? s.snap.advice : [];
     return `
-      <header><h3>On the floor</h3><small>${esc(user().short)}</small></header>
+      <header><h3>On the floor</h3><button class="mv-link" data-do="details" aria-pressed="${s.details}">${s.details ? 'Less' : 'Details'}</button></header>
       <div class="mv-scroll">
-        ${lineup.map(id => playerCard(id, 'pick')).join('')}
-        ${notes.length ? `<h4>Assistant coach</h4>${notes.map((n, i) => `<div class="mv-note"><p>${esc(n.text)}</p><button data-do="advice:${i}">${esc(n.label)}</button></div>`).join('')}` : ''}
+        ${lineup.map(playerRow).join('')}
+        ${notes.map((n, i) => `<p class="mv-tip">${esc(n.text)} <button class="mv-link" data-do="advice:${i}">${esc(n.label)}</button></p>`).join('')}
       </div>`;
   }
 
@@ -899,26 +924,48 @@
       <div class="mv-scroll">${body}</div>`;
   }
 
+  // The plan reads as the coach would say it. Every underlined word opens the choices behind it.
+  const SAY = {
+    pace: { 92: 'walk it up', 96: 'stay patient', 100: 'run when it is there', 105: 'push the tempo', 110: 'run on everything' },
+    threeVolume: { Low: 'few threes', Balanced: 'open threes', High: 'plenty of threes' },
+    defIntensity: { Conservative: 'no gambling', Balanced: 'steady pressure', Aggressive: 'heavy pressure' },
+    crashBoards: { 'Get Back': 'get back on defense', Balanced: 'send two to the glass', Crash: 'crash the boards' }
+  };
+
   function tacticsHtml() {
-    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
     const us = user();
     const them = s.match.sides[1 - s.match.userSide];
     const t = us.tactics;
     const five = s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings);
-    const choose = (label, field, options) => `<div class="mv-field"><span>${label}</span><div class="mv-seg wide">${options.map(o => `<button data-do="tactic:${field}:${o}" class="${t[field] === o ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
+    const pace = GM.core.tempoOf(t.pace).pace;
     const press = field => v => `data-do="tactic:${field}:${v}"`;
+    const list = (field, now, items) => `<div class="mv-picks">${items.map(([v, label, hint]) => `<button ${press(field)(v)} class="${v === now ? 'on' : ''}" aria-pressed="${v === now}"><b>${label}</b><small>${hint}</small></button>`).join('')}</div>`;
+    const said = (field, options) => list(field, t[field], options.map(o => [o, o, SAY[field][o]]));
     const sets = side => GM.ui.planSets({ side, current: t[side], five, theirs: them.tactics[side === 'offense' ? 'defense' : 'offense'], known: us.known[side], press: press(side) });
+    const style = PHILOSOPHIES.find(p => ['offense', 'defense', 'threeVolume', 'defIntensity', 'crashBoards'].every(k => p[k] === t[k]) && p.pace === pace);
+    const choices = {
+      style: () => GM.ui.planStyles(t, id => `data-do="style:${id}"`),
+      offense: () => sets('offense'),
+      pace: () => list('pace', pace, TEMPOS.map(x => [x.pace, x.label, x.hint])),
+      threeVolume: () => said('threeVolume', THREE_VOLUME),
+      defense: () => sets('defense'),
+      defIntensity: () => said('defIntensity', DEF_INTENSITY),
+      crashBoards: () => said('crashBoards', CRASH_BOARDS)
+    };
+    const say = (id, text) => `<button class="mv-word ${s.word === id ? 'on' : ''}" data-do="word:${id}" aria-expanded="${s.word === id}">${esc(text)}</button>`;
+    const line = (text, ids) => `<p>${text}</p>${ids.includes(s.word) ? `<div class="mv-choices">${choices[s.word]()}</div>` : ''}`;
     return `
-      <p class="mv-hint">They run ${esc(them.tactics.offense)} and defend with ${esc(them.tactics.defense)}. Your choices start on the next possession and last for this game.</p>
-      <h4>With the ball</h4>${sets('offense')}
-      <h4>Without the ball</h4>${sets('defense')}
-      <h4>Tempo</h4>${GM.ui.planTempos(t.pace, press('pace'))}
-      ${choose('Threes', 'threeVolume', THREE_VOLUME)}
-      ${choose('Pressure on defense', 'defIntensity', DEF_INTENSITY)}
-      ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}
-      <h4>Change everything at once</h4>${GM.ui.planStyles(t, id => `data-do="style:${id}"`)}`;
+      <div class="mv-plan">
+        ${line(`Tonight we play ${say('style', style ? style.label : 'our own mix')}.`, ['style'])}
+        ${line(`With the ball we run ${say('offense', t.offense)}, ${say('pace', SAY.pace[pace])} and take ${say('threeVolume', SAY.threeVolume[t.threeVolume])}.`, ['offense', 'pace', 'threeVolume'])}
+        ${line(`Without it we play ${say('defense', t.defense)} with ${say('defIntensity', SAY.defIntensity[t.defIntensity])}.`, ['defense', 'defIntensity'])}
+        ${line(`When a shot goes up we ${say('crashBoards', SAY.crashBoards[t.crashBoards])}.`, ['crashBoards'])}
+      </div>
+      <p class="mv-hint">They run ${esc(them.tactics.offense)} and defend with ${esc(them.tactics.defense)}. Changes start on the next possession and last for this game.</p>`;
   }
   commands.tactic = arg => {
+    s.word = null;
     const i = arg.indexOf(':');
     const field = arg.slice(0, i);
     s.match.setTactic(field, field === 'pace' ? Number(arg.slice(i + 1)) : arg.slice(i + 1));
@@ -943,8 +990,8 @@
       .filter(p => !mine.lineup.includes(p.id))
       .sort((a, b) => (out ? (b.pos === out.pos) - (a.pos === out.pos) : 0) || b.overall - a.overall);
     return `
-      <button class="mv-toggle ${s.match.autoSubs ? 'on' : ''}" data-do="autosubs"><i></i><span>Assistant handles the rotation<small>Your own subs are left alone for five minutes</small></span></button>
-      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offense' : 'Make first option'}</button></div>${badgesHtml(out)}` : ''}
+      <p class="mv-say">${s.match.autoSubs ? 'The assistant' : 'Only you'} <button class="mv-word" data-do="autosubs" aria-pressed="${s.match.autoSubs}" title="Your own subs are left alone for five minutes">${s.match.autoSubs ? 'handles the rotation' : 'make the subs'}</button>.</p>
+      ${out ? `<p class="mv-say">${esc(out.name)} is <button class="mv-word" data-do="focus:${out.id}" aria-pressed="${user().focusTarget === out.id}" title="The first option gets the ball most">${user().focusTarget === out.id ? 'our first option' : 'one of five options'}</button>.</p>${badgesHtml(out)}` : ''}
       <h4>${out ? `Replace ${esc(out.last)} with` : 'Bench'}</h4>
       ${out ? '' : '<p class="mv-hint">Pick a player on the left, then choose who replaces them.</p>'}
       ${bench.map(p => {
@@ -952,10 +999,10 @@
         const b = s.snap.box[p.id];
         const queued = user().subQueue.find(q => q.inId === p.id);
         return `
-          <div class="mv-row">
-            <span class="num">${p.number}</span>
-            <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.overall)} · ${Math.round(c.energy)}% · ${b.pts} pts · ${b.pf} PF</small></span>
-            ${c.out ? '<small class="bad">Fouled out</small>' : queued ? `<button data-do="unsub:${queued.outId}">Cancel</button>` : `<button data-do="subin:${p.id}" ${out ? '' : 'disabled'}>Sub in</button>`}
+          <div class="mv-man" title="${b.pts} points, ${b.pf} fouls">
+            ${shirt(p, c.energy)}
+            <b>${esc(p.last)}</b><em>${p.pos}, ${Math.round(p.overall)}</em>
+            ${c.out ? '<small class="bad">Fouled out</small>' : queued ? `<button class="mv-link" data-do="unsub:${queued.outId}">Cancel</button>` : out ? `<button class="mv-link" data-do="subin:${p.id}">Bring on</button>` : `<strong title="Points">${b.pts}</strong>`}
           </div>`;
       }).join('')}`;
   }
@@ -966,17 +1013,16 @@
     const mine = s.snap.sides[u].lineup;
     const map = s.match.matchupsFor({ ...user(), lineup: mine }, { ...them, lineup: s.snap.sides[1 - u].lineup });
     return `
-      <p class="mv-hint">Choose who guards each opponent, or send a second defender to take the ball out of someone's hands.</p>
+      <p class="mv-hint">Pick who guards each man. A double sends a second defender at him.</p>
       ${s.snap.sides[1 - u].lineup.map(id => {
         const p = them.players[id];
         const b = s.snap.box[id];
         const doubled = user().doubleId === id;
         return `
           <div class="mv-opp ${s.selected === id ? 'on' : ''}">
-            <span class="num">${p.number}</span>
-            <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.heightCm)} cm · ${b.pts} pts · ${b.fgm}/${b.fga} FG</small></span>
-            <button data-do="double:${id}" class="${doubled ? 'on' : ''}">${doubled ? 'Doubling' : 'Double'}</button>
-            <label>Guarded by<select data-matchup="${id}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)} (${user().players[d].pos})</option>`).join('')}</select></label>
+            <p><select data-matchup="${id}" aria-label="Who guards ${esc(p.last)}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)}</option>`).join('')}</select> guards <b>${esc(p.last)}</b></p>
+            <small>No. ${p.number}, ${p.pos}, ${Math.round(p.heightCm)} cm. ${b.pts} pts on ${b.fgm}/${b.fga}</small>
+            <button class="mv-link ${doubled ? 'warn' : ''}" data-do="double:${id}" aria-pressed="${doubled}">${doubled ? 'Doubling' : 'Double'}</button>
             ${s.selected === id ? badgesHtml(p) : ''}
           </div>`;
       }).join('')}`;
