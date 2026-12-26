@@ -41,6 +41,7 @@ namespace Bm.Match
 
         void GainPossession(Agent a, string how)
         {
+            if (EndsRep(a.Team.Index)) return;
             Offense = a.Team.Index;
             StartTrip(how);
             lastBoarder = how == "rebound" ? a : null;
@@ -106,6 +107,7 @@ namespace Bm.Match
         /// <summary>Stops play and hands the ball to a side out of bounds.</summary>
         void Restart(string kind, int offense, Vec2 spot, bool sameTrip = false)
         {
+            if (EndsRep(offense)) return;
             bool stoppage = kind != "baseline";
             Offense = offense;
             restart = kind;
@@ -128,6 +130,7 @@ namespace Bm.Match
 
         void StepDead(float dt)
         {
+            if (restart == "check") { StepCheck(dt); return; }
             if (clockRuns)
             {
                 RunClock(dt);
@@ -174,7 +177,8 @@ namespace Bm.Match
                 Log("foulout", $"{fouler.Spec.name} fouls out.", def, fouler);
             }
             if (shots == 0 && def.Fouls >= Bonus) shots = 2;
-            if (shots > 0) StartFreeThrows(on, shots);
+            if (shots > 0 && Drill != null) PlayOn(on, andOne);
+            else if (shots > 0) StartFreeThrows(on, shots);
             else Restart("side", Offense, ClampToSide(Ball.Floor), true);
         }
 
@@ -291,6 +295,7 @@ namespace Bm.Match
         {
             if (Ball.State == BallState.Shot) return;
             Clock = 0;
+            if (Drill != null) { EndDrill(); return; }
             bool tied = Sides[0].Score == Sides[1].Score;
             foreach (var s in Sides) while (s.ByQuarter.Count < Q) s.ByQuarter.Add(0);
             if (Q >= 4 && !tied)

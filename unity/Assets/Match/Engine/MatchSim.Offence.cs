@@ -123,6 +123,7 @@ namespace Bm.Match
             playStage = 0;
             calledPlay = s.PlayType != "auto";
             playMan = null;
+            if (one != null) { playMan = one; play = one.Big && one.Rt.post > 62 ? "post" : "iso"; calledPlay = false; return; }
             if (calledPlay)
             {
                 play = s.PlayType;
@@ -500,7 +501,7 @@ namespace Bm.Match
             bool lob = false, settled = Time > h.TouchUntil || driving && drive.Stuck > 0.3f;
             foreach (var m in side.Five)
             {
-                if (m == h || !InFrontcourt(m.Pos, Offense) || (m.Act == Act.Screen)) continue;
+                if (m == h || Parked(m) || !InFrontcourt(m.Pos, Offense) || (m.Act == Act.Screen)) continue;
                 float value = ReceiverValue(h, m, waiting, settled, out bool up);
                 float risk = PassRisk(h, m, m.Pos + m.Vel * 0.3f, out _);
                 float ev = value * (1 - risk) - risk * 1.6f - (settled ? 0 : value > waiting + 0.15f ? 0.02f : 0.15f) + rng.Gauss() * (0.03f + 0.13f * (1 - see));

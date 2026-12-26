@@ -15,6 +15,7 @@ namespace Bm.Match
         public TeamSpec[] teams;
         public OccasionSpec occasion = new OccasionSpec();   // left out, a plain regular-season night
         public PlanSpec plan;
+        public PracticeSpec practice;       // left out, or without drills, it is a match
     }
 
     /// <summary>What every set asks for and how each offence fares against each defence. The tables live in src/data/planData.js.</summary>

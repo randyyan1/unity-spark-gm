@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   quit: () => ipcRenderer.send('bm-quit'),
   // Null when this copy of the game was made without the Unity match.
   unityMatchUrl: ipcRenderer.sendSync('bm-unity-match-url'),
+  // Whether that match has a part with this name, as builds are made less often than the game.
+  unityMatchKnows: (part) => ipcRenderer.sendSync('bm-unity-match-knows', part),
   readStudyForgeSignals: () => ipcRenderer.sendSync('bm-read-sf-signals'),
   writeBmSignals: (payload) => ipcRenderer.sendSync('bm-write-signals', payload)
 });

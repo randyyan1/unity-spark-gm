@@ -63,8 +63,12 @@
   function trainDay(state, team) {
     const { clamp } = GM.core;
     const { TRAINING_SESSIONS } = GM.data;
-    const day = (team.training.schedule[state.dayOfYear % 7] || []).map(id => TRAINING_SESSIONS[id]).filter(Boolean);
-    const load = day.reduce((s, x) => s + x.load, 0);
+    // A practice the user led or simulated for today replaces the scheduled one, and pays out by how it went.
+    const practice = GM.sim.practiceToday(state, team);
+    const worth = practice ? practice.effect : 1;
+    const day = (practice ? practice.sessions : team.training.schedule[state.dayOfYear % 7] || []).map(id => TRAINING_SESSIONS[id]).filter(Boolean);
+    // Going harder costs more, going easier costs less; neither makes a rest day more restful.
+    const load = day.reduce((s, x) => s + (x.load > 0 && practice ? x.load * practice.load : x.load), 0);
     const roster = state.players.filter(p => p.teamId === team.id);
 
     roster.forEach(p => {
@@ -73,7 +77,7 @@
       p.fitness = clamp((p.fitness || 90) - load * 0.7, 40, 100);
       const today = 5 + q.professionalism * 0.11 + (p.morale - 60) * 0.015 + (p.fitness - 75) * 0.012 + (Math.random() - 0.5) * 2.4;
       p.trainRating = Number(clamp((p.trainRating || 6.6) * 0.9 + today * 0.1, 3, 10).toFixed(2));
-      const quality = 0.7 + (p.trainRating - 5) * 0.18;
+      const quality = (0.7 + (p.trainRating - 5) * 0.18) * worth * (1 + (practice?.bonus[p.id] || 0));
       day.forEach(session => {
         Object.entries(session.gains).forEach(([bucket, w]) => {
           develop(p, bucket, BASE_GAIN * w * quality * growthFactor(state, team, p, bucket));
@@ -91,7 +95,7 @@
     ['offense', 'defense'].forEach(side => {
       const known = tactics.familiarity[side];
       const active = tactics[side];
-      const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain + 0.25;
+      const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain * worth + 0.25;
       Object.keys(known).forEach(key => {
         if (key !== active) known[key] = Number(Math.max(10, known[key] - 0.15).toFixed(2));
       });
@@ -99,7 +103,10 @@
       known[active] = Number(clamp(now + gain * (1 - now / 115) - 0.12, 5, 100).toFixed(2));
     });
     const talk = day.reduce((s, x) => s + (x.famOff || 0) + (x.famDef || 0), 0);
-    if (talk) roster.forEach(p => { if (!p.injury && p.league === 'NBA') GM.core.learnVision(p, talk * 0.12); });
+    roster.forEach(p => {
+      const learned = talk * 0.12 * worth + (practice?.learn[p.id] || 0);
+      if (learned && !p.injury && p.league === 'NBA') GM.core.learnVision(p, learned);
+    });
     const bond = day.reduce((s, x) => s + (x.cohesion || 0), 0);
     if (bond) team.dynamics.cohesion = clamp(team.dynamics.cohesion + bond, 5, 100);
   }

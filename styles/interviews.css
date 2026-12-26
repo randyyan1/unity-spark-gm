@@ -1,7 +1,7 @@
 /* Interviews: the press room (src/ui/pressRoom.js), the television interview (src/ui/broadcast.js) and the game day on Home. */
 
 /* ---- game day on Home ---- */
-.game-day { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 14px 18px; list-style: none; border-radius: var(--r-lg); background: var(--panel); }
+.game-day { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 14px 18px; list-style: none; border-radius: var(--r-lg); background: var(--panel); }
 .game-day li { position: relative; display: grid; align-content: start; gap: 1px; padding: 14px 10px 0 0; font-size: 13px; }
 .game-day li::before { content: ''; position: absolute; top: 4px; left: 0; right: 0; height: 1px; background: var(--line); }
 .game-day li:last-child::before { right: 60%; }
@@ -11,6 +11,7 @@
 .game-day time { font-weight: 600; color: var(--dim); }
 .game-day b { font-size: 14px; font-weight: 600; }
 .game-day span { color: var(--dim); }
+.game-day .link { text-align: left; }
 
 /* ---- the press room ---- */
 #press-room { position: fixed; inset: 0; z-index: 56; display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 46%); background: var(--bg); color: var(--text); }
