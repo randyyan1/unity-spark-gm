@@ -61,6 +61,8 @@ namespace Bm.Match
         public bool Paused, Started, KeyMoments, Replays = true, InReplay;
         public bool AtBreak { get; private set; }
         public bool Over { get; private set; }
+        /// <summary>Whether anybody sits in the stands. Off while the crowd waits for its turn to be made better; "fans" turns it on.</summary>
+        public bool Fans;
         public float Fade;                  // 1 is black: dips between scenes
         string replayName = "";
         int moments;                        // how many have been shown
@@ -359,6 +361,7 @@ namespace Bm.Match
                     string scene = scenes[turn++ % scenes.Length];
                     // Those two only have something to dance about when it was the home side.
                     if ((scene == "mascot" || scene == "dance") && (Spirit == null || fansOf.Team.Index != 0)) scene = "star";
+                    if (scene == "fans" && !Fans) scene = "star";
                     if (scene == "fans") Stands.Begin(fansOf, fansFor);
                     else Cutscenes.Begin(scene, fansOf);
                     Fade = 1;
@@ -486,6 +489,7 @@ namespace Bm.Match
             switch (name)
             {
                 case "crowd": Crowd.Pregame(a); break;
+                case "fans": Fans = a == "1"; break;
                 case "intro": if (Play < 1 && !Started) Intro.Begin(); break;
                 case "skipintro": SkipIntro(); break;
                 case "nextintro": if (Intro.Active) { Intro.Next(); if (!Intro.Active) TipOff(); } break;

@@ -344,17 +344,21 @@ namespace Bm.Match.View
             Draw(seatMesh, set);
             Draw(boardTextMesh, label);
             if (!Overhead) Draw(rigMesh, set);
-            if (Rich && nearFans == null && Bodies.Possible) nearFans = new Bodies(show.Arena);
-            if (Rich && nearFans != null) nearFans.Draw(camera, show.Eye);
-            else Bodies.Rest();
-            Draw(crowdMesh, crowd, null, 0);
-            if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
-            Faces();
-            if (show.Crowd.Now.Towels > 0.01f || show.Crowd.Now.Distract != 0)
+            if (show.Fans)
             {
-                Draw(towelMesh, towel, null, 0);
-                if (Quality == 2) Draw(towelMesh, towel, null, 1);
+                if (Rich && nearFans == null && Bodies.Possible) nearFans = new Bodies(show.Arena);
+                if (Rich && nearFans != null) nearFans.Draw(camera, show.Eye);
+                else Bodies.Rest();
+                Draw(crowdMesh, crowd, null, 0);
+                if (Quality == 2) Draw(crowdMesh, crowd, null, 1);
+                Faces();
+                if (show.Crowd.Now.Towels > 0.01f || show.Crowd.Now.Distract != 0)
+                {
+                    Draw(towelMesh, towel, null, 0);
+                    if (Quality == 2) Draw(towelMesh, towel, null, 1);
+                }
             }
+            else Bodies.Rest();
             if (!Overhead) Draw(bannerMesh, label);
             Draw(courtMesh, floor);
             Draw(paintMesh, paint);
