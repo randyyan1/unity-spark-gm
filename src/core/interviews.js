@@ -600,6 +600,7 @@
     conf.headline = clash ? `${team.short} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${team.short} ${delegated ? 'assistant' : 'GM'}: "${quote || last.text}"`;
     conf.coverage = total > 2 ? 'The coverage was warm.' : total < -2 ? 'The coverage was harsh.' : 'The coverage was even-handed.';
     if (quote) GM.core.pushSocial({ type: 'mail', author: 'Press Pool', tag: 'QUOTED', title: conf.headline, body: conf.coverage });
+    if (!delegated) GM.fans.talked(state, { quote, answer: conf.log.find(l => l.answer === quote)?.tone || last.answer, liked: conf.totals.fan, after: conf.slot === 'pressPost' });
     if (save) GM.core.saveState();
   }
 
@@ -740,6 +741,10 @@
     }
     if (conf.index >= conf.questions.length) {
       conf.done = true;
+      const mine = conf.log.filter(l => !l.player);
+      const said = mine[mine.length - 1];
+      // At halftime everyone is watching the game.
+      if (said && conf.slot !== 'tvHalf') GM.fans.talked(state, { quote: said.answer, answer: said.tone, liked: conf.totals.fan, after: conf.slot === 'tvPost' });
       GM.core.saveState();
     }
     return entry;

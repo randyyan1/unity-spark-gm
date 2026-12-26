@@ -86,6 +86,13 @@
     ];
   }
 
+  /** What the first fan to text said about today, when there was something to talk about. */
+  function fanLine(state) {
+    const chat = GM.fans.today(state);
+    const [first] = chat ? GM.fans.messages(chat) : [];
+    return first ? [['Fans', `“${first.text}” ${first.name}`]] : [];
+  }
+
   function dayReport(state, before) {
     const played = state.lastMatch && state.lastMatch !== before.match ? state.lastMatch : null;
     const news = (state.inbox || []).filter(m => !before.inbox.has(m.id));
@@ -106,7 +113,8 @@
         ['Medical', medicalLine(state, news)],
         ['Scouting', scoutingLine(state, before)],
         ['Finances', moneyLine(before)],
-        ['Inbox', post.length ? `${GM.core.plural(post.length, 'new message')}: ${post[0].title}` : 'Nothing new']
+        ['Inbox', post.length ? `${GM.core.plural(post.length, 'new message')}: ${post[0].title}` : 'Nothing new'],
+        ...fanLine(state)
       ]
     };
   }

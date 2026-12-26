@@ -235,6 +235,7 @@
         }
         p.leftTeamId = p.teamId;
         const wasUser = p.teamId === state.userTeamId;
+        if (wasUser && p.league === 'NBA') GM.fans.left(state, p);
         const name = p.name;
         p.teamId = null;
         p.league = 'FA';

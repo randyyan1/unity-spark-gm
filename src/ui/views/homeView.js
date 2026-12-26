@@ -150,7 +150,7 @@
             ${objectives.map(GM.ui.objectiveRow).join('')}
             ${state.promises.filter(pr => pr.status === 'Active' || pr.season === state.season).slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
-          ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span>${s.title ? `<div>${s.title}</div>` : ''}<div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}
+          ${card('Fans', GM.ui.fanGlimpse(state) || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Social</button>')}
         </div>
       </div>
     `);

@@ -498,6 +498,20 @@ input[type='checkbox'] { accent-color: var(--act); }
 .post h4 { margin-top: 4px; font: 600 15px/1.35 var(--copy); }
 .post p { margin-top: 3px; color: var(--soft); }
 
+/* The fans' chats: the list on the left, the texts on the right. */
+.chat header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--dim); }
+.chat h3 { margin: 8px 0 22px; font: 600 23px/1.3 var(--copy); max-width: 40ch; text-wrap: balance; }
+.texts { display: grid; gap: 14px; max-width: 620px; margin: 0; padding: 0; list-style: none; }
+.texts li { display: grid; grid-template-columns: 36px minmax(0, max-content); column-gap: 12px; align-items: end; }
+.texts .post-mark { grid-row: 2; width: 36px; height: 36px; background: color-mix(in oklab, var(--club) 34%, #2a2d31); font-size: 15px; }
+.texts small { grid-column: 2; margin-bottom: 3px; color: var(--dim); font-size: 13px; }
+.texts p { grid-column: 2; margin: 0; padding: 8px 13px 9px; background: var(--line); font-size: 15.5px; line-height: 1.4; border-radius: var(--r-lg); overflow-wrap: anywhere; }
+.glimpse { display: block; width: 100%; text-align: left; }
+.glimpse > b { display: block; margin-bottom: 12px; font-weight: 600; }
+.glimpse .texts { gap: 10px; }
+.glimpse .texts p { font-size: 14.5px; }
+.glimpse:hover > b { color: #fff; }
+
 /* ---- squad ---------------------------------------------------------------- */
 
 .squad-layout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 16px; align-items: start; }

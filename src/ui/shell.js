@@ -51,7 +51,7 @@
   function badgeCounts(state) {
     return {
       draft: state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : 0,
-      unread: state.socials.filter(s => s.unread).length,
+      unread: state.socials.filter(s => s.unread).length + GM.fans.unread(state),
       inbox: (state.inbox || []).filter(s => s.unread).length,
       promises: state.promises.filter(p => p.status === 'Active').length,
       concerns: (state.concerns || []).filter(c => c.status === 'open').length
