@@ -53,6 +53,7 @@ namespace Bm.Match
             calledPlay = false;
             spotsSet = false;
             drive = null;
+            ResetFlow();
         }
 
         static T Pick<T>(IEnumerable<T> items, Func<T, float> score) => items.OrderByDescending(score).First();
@@ -96,6 +97,7 @@ namespace Bm.Match
                 spotsSet = true;
             }
             Vec2 rim = Rim(Offense);
+            var guard = Handler(side);
             foreach (var a in side.Five)
             {
                 if (a == Ball.Holder) continue;
@@ -104,8 +106,11 @@ namespace Bm.Match
                 if (Ball.State == BallState.Pass && Ball.To == a) { a.Effort = 1; continue; }
                 if (Time < a.CutUntil) { a.Target = rim + new Vec2(-Dir(Offense) * 1.5f, MathF.Sign(a.Pos.z) * 2.5f); a.Effort = 1; continue; }
                 if (Time < a.ScreenUntil) continue;
+                if (Phase == Phase.Live && a.Pos.x * Dir(Offense) < 4 && a != inbounder) { RunLane(a, guard); continue; }
                 a.Target = At(Offense, a.Spot.x, a.Spot.z);
-                a.Effort = MathF.Max(effort, InFrontcourt(a.Pos, Offense) ? 0.5f : 0.55f + 0.3f * M.R(a.Rt.motor));
+                bool there = Vec2.Distance(a.Pos, a.Target) < 2;
+                if (there) a.Hustle = 0;
+                a.Effort = MathF.Max(MathF.Max(effort, a.Hustle), InFrontcourt(a.Pos, Offense) ? 0.5f : 0.55f + 0.3f * M.R(a.Rt.motor));
             }
         }
 
@@ -192,6 +197,9 @@ namespace Bm.Match
             if (h == null) return;
             float age = Time - playSince;
             if (play != "" && play != "motion" && age > 9) { play = "motion"; screener = null; }
+            // One action flows into the next.
+            bool spent = play == "motion" ? age > 5 : play == "pnr" ? playStage == 2 && age > 2.6f : play == "three" ? playStage >= 2 && age > 3 : play == "cut" && playStage == 1 && age > 3;
+            if (spent && drive == null && !calledPlay && Ball.State == BallState.Held && ShotClock > 5) { CallPlay(); age = 0; }
 
             if (play == "pnr" && screener != null && h == playMan && h != screener)
             {
@@ -262,6 +270,7 @@ namespace Bm.Match
             }
             float hold = 0.5f + 0.09f * by.Perk("brick_wall") + 0.6f * by.Skill(by.Rt.strength) - 0.5f * d.Skill(d.Rt.agility) - 0.2f * d.Skill(d.Rt.perimD) + rng.Gauss() * 0.14f;
             if (onBall && def == "Ice Side P&R") hold -= 0.2f;
+            if (!onBall) hold *= 0.62f;
             if (hold > 0.7f) Show(by, "brick_wall");
             d.StunUntil = MathF.Max(d.StunUntil, Time + M.Clamp(hold, 0.05f, 1.1f));
         }
@@ -274,13 +283,14 @@ namespace Bm.Match
             // Tight and pressing defences get back-cut. A sagging or switched-on defender sees it coming.
             float tight = d.Team.Tactics.defIntensity == "Aggressive" || d.Team.Tactics.defense == "Full-Court Press" ? 0.2f : 0;
             float edge = a.Skill(a.Rt.offball) - d.Skill(d.Rt.help) + tight + bonus + rng.Gauss() * 0.22f;
-            if (edge > 0) d.StunUntil = MathF.Max(d.StunUntil, Time + M.Clamp(0.25f + edge, 0, 0.8f));
+            if (edge > 0.25f) d.StunUntil = MathF.Max(d.StunUntil, Time + M.Clamp(edge * 0.8f, 0, 0.6f));
         }
 
         /// <summary>The four without the ball read it: cut behind a ball watcher, slide to space when a team-mate drives.</summary>
         void ThinkOffBall()
         {
             PlaceOffence(0.5f);
+            Flow(0.1f);
             foreach (var a in Sides[Offense].Five)
             {
                 if (a == Ball.Holder || Time < a.DecideAt || Time < a.CutUntil || Time < a.ScreenUntil) continue;
@@ -302,12 +312,6 @@ namespace Bm.Match
                 if (play == "motion") want *= 1.5f;
                 float lane = Sides[1 - Offense].Five.Count(d => Vec2.Distance(d.Pos, Rim(Offense)) < 9);
                 if (RimDistance(a) > 12 && rng.Chance(want / (0.7f + lane * 0.5f))) StartCut(a, 0);
-                else if (play == "motion" && rng.Chance(0.02f))
-                {
-                    // Two players trade places, which keeps the weak side honest.
-                    var b = Sides[Offense].Five[(int)(rng.Next() * 4.99f)];
-                    if (b != a && b != Ball.Holder) { Vec2 t = a.Spot; a.Spot = b.Spot; b.Spot = t; }
-                }
             }
         }
 
@@ -353,11 +357,12 @@ namespace Bm.Match
             }
             if (play == "post" && h == playMan) { h.Target = h.Pos; h.Effort = 0.5f; return; }
             if (secondChance > Time) { h.Target = h.Pos; return; }
-            // Probe around the spot rather than standing still.
-            Vec2 spot = At(Offense, h.Spot.x, h.Spot.z);
-            if (Vec2.Distance(h.Pos, spot) > 7) spot = h.Pos;
-            h.Target = spot + new Vec2(0, MathF.Sin(Time * 1.3f + h.Spec.number) * 1.8f);
-            h.Effort = 0.4f;
+            // A caught ball is held a beat, then worked off the dribble.
+            if (Time - caughtAt < 0.55f && movesSinceCatch == 0 && Time > h.ProbeUntil) { h.Target = h.Pos; h.Effort = 0.4f; return; }
+            if (handTo != null) { h.Target = h.Probe; h.Effort = 0.55f; return; }
+            h.Target = ProbeSpot(h);
+            h.Effort = h.ProbeEffort;
+            h.Spot = new Vec2(h.Pos.x * Dir(Offense), h.Pos.z * Dir(Offense));
         }
 
         /// <summary>Defenders between the ball and the rim.</summary>
@@ -371,10 +376,12 @@ namespace Bm.Match
         bool Hurrying(int side) => Q >= 4 && Clock < 60 && Margin(side) < -3;
 
         /// <summary>What the possession is still worth if nobody shoots now. It falls as the shot clock runs.</summary>
+        const float PatientWorth = 1.63f;
+
         float WorthWaiting()
         {
             float sc = MathF.Min(ShotClock, Clock);
-            float v = sc > 17 ? 1.42f : sc > 7 ? M.Lerp(1.1f, 1.42f, (sc - 7) / 10f) : sc > 2.5f ? M.Lerp(0.72f, 1.1f, (sc - 2.5f) / 4.5f) : sc > 1 ? 0.42f : 0.05f;
+            float v = sc > 17 ? PatientWorth : sc > 7 ? M.Lerp(1.12f, PatientWorth, (sc - 7) / 10f) : sc > 2.5f ? M.Lerp(0.72f, 1.12f, (sc - 2.5f) / 4.5f) : sc > 1 ? 0.42f : 0.05f;
             var s = Sides[Offense];
             if (sc > 7)
             {
@@ -403,12 +410,9 @@ namespace Bm.Match
             }
             if (three) ev += t.threeVolume == "High" ? 0.09f : t.threeVolume == "Low" ? -0.11f : 0;
             // The maths undersells a clean pull-up: it is the shot defences leave, so good shooters take it in rhythm.
-            if (zone == 1) ev += 0.1f + 0.14f * M.R(a.Rt.mid) + (drive != null && drive.By == a ? 0.1f : 0) - contest * 0.1f;
+            if (zone == 1) ev += 0.06f + 0.14f * M.R(a.Rt.mid) + (drive != null && drive.By == a ? 0.1f : 0) - contest * 0.1f;
             if (zone == 2) ev -= 0.13f;
-            // Take too many and the defence starts to lean on it.
-            int team = 0;
-            foreach (var p in a.Team.Five) team += p.Box.fga;
-            if (team > 15) ev -= M.Clamp((a.Box.fga / (float)team - 0.2f) * 0.55f, -0.06f, 0.16f);
+            ev -= Hogging(a);
             ev += tripTaste[zone] + BriefTaste(a, zone);
             switch (a.Archetype)
             {
@@ -426,7 +430,17 @@ namespace Bm.Match
             return ev;
         }
 
-        float ReceiverValue(Agent from, Agent to, float waiting, out bool lob)
+        /// <summary>Take too many and the defence leans on it, and team-mates want the ball. Those who have had few get a little more.</summary>
+        static float Hogging(Agent a)
+        {
+            float team = 0;
+            foreach (var p in a.Team.Five) team += p.Box.fga + 0.44f * p.Box.fta;
+            if (team < 8) return 0;
+            float fair = 0.21f + (a.Spec.overall - 80) * 0.004f, over = (a.Box.fga + 0.44f * a.Box.fta) / team - fair;
+            return over > 0 ? MathF.Min(over * 2.6f, 0.5f) : MathF.Max(over * 0.5f, -0.07f);
+        }
+
+        float ReceiverValue(Agent from, Agent to, float waiting, bool settled, out bool lob)
         {
             lob = false;
             float dist = RimDistance(to);
@@ -445,6 +459,8 @@ namespace Bm.Match
             if (play == "post" && to == playMan && RimDistance(to) < 14) keep = waiting + 0.12f;
             if (play == "iso" && to == playMan) keep = waiting + 0.15f;
             if (play == "pnr" && to == playMan && playStage == 0) keep = waiting + 0.1f;
+            // The ball is only moved on for its own sake once he has had a real go himself.
+            if (!settled) return v;
             return MathF.Max(v, keep);
         }
 
@@ -476,13 +492,13 @@ namespace Bm.Match
             // 2. Every team-mate, as well as this player can see them.
             Agent open = null;
             float best = -9;
-            bool lob = false;
+            bool lob = false, settled = Time > h.TouchUntil || driving && drive.Stuck > 0.3f;
             foreach (var m in side.Five)
             {
                 if (m == h || !InFrontcourt(m.Pos, Offense) || (m.Act == Act.Screen)) continue;
-                float value = ReceiverValue(h, m, waiting, out bool up);
+                float value = ReceiverValue(h, m, waiting, settled, out bool up);
                 float risk = PassRisk(h, m, m.Pos + m.Vel * 0.3f, out _);
-                float ev = value * (1 - risk) - risk * 1.6f + rng.Gauss() * (0.03f + 0.13f * (1 - see));
+                float ev = value * (1 - risk) - risk * 1.6f - (settled ? 0 : value > waiting + 0.15f ? 0.02f : 0.15f) + rng.Gauss() * (0.03f + 0.13f * (1 - see));
                 if (m == lastPasser && Time - caughtAt < 1.2f) ev -= 0.12f;
                 if (side.FocusId == m.Spec.id) ev += 0.05f;
                 ev -= 0.07f * h.Perk("ball_stopper");
@@ -580,7 +596,7 @@ namespace Bm.Match
             if (h.Archetype == "3&D Wing") v -= 0.04f;
             if (play == "iso" && h == playMan) v += 0.12f;
             if (h.Big && h.Rt.handle < 60) v -= 0.18f;
-            return v;
+            return v - Hogging(h);
         }
 
         /// <summary>Mid-drive: is it still on?</summary>
@@ -640,7 +656,9 @@ namespace Bm.Match
             if (!thenGo && Phase == Phase.Live && h.Rt.mid > 74 && flair > 0.55f && edge > -0.1f && rng.Chance(h.Archetype == "Shot Creator" ? 0.35f : 0.12f) && RimDistance(h) < 27 && ShotClock < 17)
             {
                 Vec2 away = (h.Pos - man.Pos).Normal;
-                h.Pos += away * 1.2f;
+                h.Vel = away * 11;
+                h.Probe = h.Pos + away * 4;
+                h.ProbeUntil = Time + 0.6f;
                 man.StunUntil = MathF.Max(man.StunUntil, Time + 0.25f);
                 float c = Contest(h, h.Pos, false, out _);
                 if (ShotValue(h, Act.StepbackShot, h.Pos, c, false, false) > WorthWaiting() - 0.12f) StartShot(h, Act.StepbackShot);
@@ -656,8 +674,8 @@ namespace Bm.Match
             float edge = h.Perk("post_technician") * 0.05f + h.Skill(h.Rt.post) * 0.6f + M.R(h.Rt.strength) * 0.4f - man.Skill(man.Rt.interiorD) * 0.6f - M.R(man.Rt.strength) * 0.4f + rng.Gauss() * 0.2f;
             Vec2 to = (Rim(Offense) - h.Pos).Normal;
             float gain = M.Clamp(1 + edge * 2.5f, 0, 2.6f);
-            h.Pos += to * gain;
-            man.Pos += to * gain;
+            h.Push = man.Push = to * (gain / 0.42f);
+            h.ShoveUntil = man.ShoveUntil = Time + 0.42f;
             if (edge > 0.22f) man.StunUntil = Time + 0.35f + edge * 0.6f;
             if (edge < -0.4f && rng.Chance(0.16f * man.Skill(man.Rt.steal))) Strip(h, man);
         }

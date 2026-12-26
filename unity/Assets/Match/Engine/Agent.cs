@@ -31,6 +31,8 @@ namespace Bm.Match
         readonly Dictionary<string, int> badges = new Dictionary<string, int>();
 
         public Vec2 Pos, Vel, Target, Look;
+        /// <summary>The push of the legs right now, in feet per second squared.</summary>
+        public Vec2 Thrust;
         public float Heading, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
@@ -45,6 +47,9 @@ namespace Bm.Match
         // What this player believes and intends right now.
         public float DecideAt, StunUntil, Hunch, HunchUntil, LookUntil, HelpUntil, CutUntil, ScreenUntil;
         public Vec2 Seen;
+        // Movement without the ball, and the handler's own.
+        public float Hustle, IdleFor, Patience = 0.8f, ProbeUntil, ProbeEffort, TouchUntil, ShoveUntil;
+        public Vec2 Probe, Push;
         public Vec2 Spot;
         public Agent Man;
 
@@ -94,7 +99,7 @@ namespace Bm.Match
         }
 
         public float TopSpeed => (16.5f + 10.5f * M.R(Rt.speed)) * (0.8f + 0.2f * M.Clamp01(Energy / 75f));
-        public float Accel => 20f + 22f * M.R(Rt.agility);
+        public float Accel => 17f + 15f * M.R(Rt.agility);
         /// <summary>How high the fingertips get on a full jump, in feet.</summary>
         public float Reach => HeightFt * 1.33f + 1.7f + 1.5f * M.R(Rt.vertical);
         /// <summary>How much a defence has to respect this player's jumper, 0 to 1.</summary>

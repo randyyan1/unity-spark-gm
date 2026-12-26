@@ -44,7 +44,7 @@ namespace Bm.Match
                 c *= 0.72f + 0.28f * M.Clamp01(front + 0.3f);
                 float rating = atRim ? d.Skill(d.Rt.interiorD) + d.Perk("anchor_rim") * 0.05f : d.Skill(d.Rt.perimD) + d.Perk("challenger") * 0.05f;
                 c *= 0.52f + 0.52f * rating;
-                if (Time < d.StunUntil) c *= 0.45f;
+                if (Time < d.StunUntil) c *= 0.55f;
                 if (c > best) { best = c; by = d; }
                 sum += c;
             }
@@ -69,7 +69,7 @@ namespace Bm.Match
                     p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
-                    p = (0.415f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
+                    p = (0.400f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
                     break;
                 case Act.Hook:
                     p = (0.32f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
@@ -80,13 +80,13 @@ namespace Bm.Match
                 default:
                     if (IsThree(from, a.Team.Index))
                     {
-                        p = (0.235f + 0.33f * a.Skill(a.Rt.three)) * (1 - (0.48f - deadeye * 0.03f) * contest);
+                        p = (0.230f + 0.33f * a.Skill(a.Rt.three)) * (1 - (0.48f - deadeye * 0.03f) * contest);
                         float deep = dist - 25.5f;
                         if (deep > 0) p *= MathF.Max(0.1f, 1 - deep * (0.05f - a.Perk("limitless_range") * 0.009f));
                     }
                     else
                     {
-                        p = (0.24f + 0.32f * a.Skill(a.Rt.mid)) * (1 - (0.42f - deadeye * 0.03f) * contest);
+                        p = (0.232f + 0.32f * a.Skill(a.Rt.mid)) * (1 - (0.42f - deadeye * 0.03f) * contest);
                         p += MathF.Max(0, 12 - dist) * 0.012f;
                     }
                     if (act == Act.StepbackShot || act == Act.Fade) p *= 0.88f + 0.1f * a.Skill(a.Rt.shotIq);
@@ -391,9 +391,11 @@ namespace Bm.Match
                     if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 0.4f);
                 }
                 else if (Ball.State == BallState.Loose && !nearest.Contains(d) && d != boarder) d.Target = Beside(d, to, 4.5f);
-                else d.Target = Vec2.Lerp(d.Pos, to, d.Big || Vec2.Distance(d.Pos, to) < 10 ? 1 : 0.5f);
+                else if (d != boarder) d.Target = Beside(d, to, 3.2f);
+                else d.Target = to;
                 d.Effort = 0.85f;
             }
+            Spread();
             if (Ball.State == BallState.Loose && Ball.Length - Ball.Time < 0.42f)
             {
                 boarder = boarder ?? PickBoarder();
@@ -414,6 +416,30 @@ namespace Bm.Match
         }
 
         /// <summary>A spot near the ball on the side the player is already on.</summary>
+        /// <summary>Everyone going to the glass finds a spot of their own. Rivals lean on each other, team-mates never share a patch of floor.</summary>
+        void Spread()
+        {
+            for (int i = 0; i < all.Length; i++)
+                for (int j = i + 1; j < all.Length; j++)
+                {
+                    Agent a = all[i], b = all[j];
+                    float room = a.Team == b.Team ? 5.5f : 2.6f;
+                    Vec2 gap = b.Target - a.Target;
+                    float d = gap.Length;
+                    if (d >= room) continue;
+                    // From the same spot they part along the line they arrive on.
+                    if (d < 0.2f) gap = b.Pos - a.Pos;
+                    if (gap.Length < 0.1f) gap = new Vec2(0, 1);
+                    Vec2 push = gap.Normal * (room - d);
+                    if (a == boarder) b.Target += push;
+                    else if (b == boarder) a.Target -= push;
+                    else if (a.Team == b.Team) { a.Target -= push * 0.5f; b.Target += push * 0.5f; }
+                    // The man boxing out keeps his ground; the one behind him goes round.
+                    else if (a.Team.Index == Offense) a.Target -= push;
+                    else b.Target += push;
+                }
+        }
+
         static Vec2 Beside(Agent a, Vec2 ball, float gap)
         {
             Vec2 off = a.Pos - ball;
@@ -435,7 +461,7 @@ namespace Bm.Match
                     if (d > range) continue;
                     float skill = a.Skill(offence ? a.Rt.orb : a.Rt.drb) + a.Perk("rebound_chaser") * 0.06f;
                     float w = MathF.Pow(1.05f - d / (range + 1), 2) * MathF.Pow(0.25f + skill, 2) * MathF.Pow(M.Clamp(a.Reach / 11.5f, 0.7f, 1.4f), 3);
-                    if (offence) w *= ftBoard ? 0.42f : 0.56f;
+                    if (offence) w *= ftBoard ? 0.33f : 0.38f;
                     weight[i] = w;
                     total += w;
                 }

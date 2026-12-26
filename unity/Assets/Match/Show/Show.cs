@@ -150,6 +150,7 @@ namespace Bm.Match
             Ink.Clear();
             Haze.Clear();
             Clock += real;
+            lastReal = real;
             Fade = Math.Max(0, Fade - real * 3.2f);
             Feel(real);
             if (Intro.Active)
@@ -191,6 +192,7 @@ namespace Bm.Match
             Hud(f);
         }
 
+        float rest, lastReal;
         void TipOff()
         {
             Outbox.Enqueue(new Json().Open().Add("type", "caption").Add("kind", "end").Close().ToString());
@@ -228,8 +230,10 @@ namespace Bm.Match
                 Actors.Add(a);
             }
             bool seesBench = Camera.View != Views.Broadcast && Camera.View != Views.Top || InReplay;
-            Sideline.Update(Play, dt, Stage.Ball, f.Offense, Actors, seesBench);
-            Officials.Update(Play, dt, Stage.Ball, Attack(f), Actors);
+            // After the horn the players are still, and everybody round them comes to rest rather than freezing in stride.
+            if (Over) { rest += lastReal; dt = Math.Min(lastReal, 0.1f); }
+            Sideline.Update(Play + rest, dt, Stage.Ball, f.Offense, Actors, seesBench);
+            Officials.Update(Play + rest, dt, Stage.Ball, Attack(f), Actors);
             foreach (var n in Nets) n.Step(dt, Stage.Ball);
         }
 
@@ -263,6 +267,8 @@ namespace Bm.Match
                 replayTotal = total;
                 if (replayHero != null && !Stopped(replayName) && Play - lastFans > 75) { fansAt = Play; fansOf = replayHero; fansFor = replayName; }
             }
+            // At high speed the moment is long gone by the time the picture slows down, so it is let go.
+            if (Speed > 2 || Play > replayAt + 22) { replayAt = -99; if (Speed > 2) fansAt = -99; }
             bool special = replayName == "Poster" || replayName == "Ankle breaker" || replayName == "Buzzer beater";
             // A steal or a block starts a break the other way, so its replay waits for that to finish.
             bool ready = !Stopped(replayName) || f.Phase != Phase.Live || total != replayTotal || Play > replayAt + 14;
