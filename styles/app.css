@@ -582,6 +582,10 @@ input[type='checkbox'] { accent-color: var(--act); }
 .stack-s { display: grid; gap: 6px; }
 .stack-s small { font-size: 13px; color: var(--dim); }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.across { display: grid; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.across details { display: grid; gap: 12px; }
+.across summary { color: var(--soft); cursor: pointer; }
+.across details[open] > * + * { margin-top: 12px; }
 .note { max-width: 78ch; color: var(--dim); font-size: 14px; }
 .row b { font-weight: 600; }
 .row-main > small, .row-side > small { font-size: 13.5px; color: var(--dim); }

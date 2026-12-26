@@ -247,6 +247,28 @@
     });
   }
 
+  function afterLink(result) {
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+  }
+
+  const typed = id => document.getElementById(id).value;
+  const joinGithubLink = () => GM.githubLink.connectCode(typed('github-link-code')).then(afterLink);
+  const startGithubLink = () => GM.githubLink.connect(typed('github-link-repo'), typed('github-link-key')).then(afterLink);
+  const syncGithubLink = () => GM.githubLink.sync({ force: true }).then(ok => afterLink({ message: ok ? 'Shared through GitHub.' : GM.githubLink.status().error }));
+
+  function copyGithubCode() {
+    return navigator.clipboard.writeText(GM.githubLink.code()).then(
+      () => GM.ui.showToast('Code copied. Paste it in Study Forge or on your other device.'),
+      () => GM.ui.showToast('The code could not be copied.')
+    );
+  }
+
+  function leaveGithubLink() {
+    GM.githubLink.disconnect();
+    afterLink({ message: 'This device no longer shares through GitHub.' });
+  }
+
   /** The way to the arena goes past the reporters, unless you have already talked to them or `straight` is true. */
   function openMatch(straight = false) {
     GM.ui.closeModal();
@@ -366,6 +388,11 @@
     finishCoachedMatch,
     exportLinkFile,
     importLinkFile,
+    joinGithubLink,
+    startGithubLink,
+    syncGithubLink,
+    copyGithubCode,
+    leaveGithubLink,
     setInboxFilter,
     openInboxItem,
     markAllInboxRead,

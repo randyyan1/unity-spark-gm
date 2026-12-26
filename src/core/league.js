@@ -10,8 +10,6 @@
   // Real clubs lean on one or two men, so the starting five steps down from the star instead of being level.
   const STARTERS = [5, 1.5, -0.5, -2.5, -3.5];
   const BENCH_GAP = 11;
-  // Generated players come out about this much better than asked for.
-  const LIFT = 2.4;
   const AGE_SHIFT = { win_now: 1, balanced: 0, rebuild: -2 };
 
   const inConference = (state, conf) => state.teams.filter(t => t.conf === conf);
@@ -81,7 +79,7 @@
     pos: POSITIONS[i % 5],
     archetype: GM.core.archetypeFor(POSITIONS[i % 5]),
     age: 19 + (i % 4),
-    baseOvr: 67 + (i % 4) * 2,
+    baseOvr: 70 + (i % 4) * 2,
     nationality: GM.core.randNation()
   });
 
@@ -90,7 +88,7 @@
   /** Five starters, five on the bench and four in the G League, as good as the club's `level`. */
   function createSquad(team, idx) {
     const { clamp, archetypeFor, createPlayer, randNation } = GM.core;
-    const level = (team.level || team.prestige - 6) - LIFT;
+    const level = team.level || team.prestige - 6;
     const order = shuffled(POSITIONS);
     // On the court and in the box score players go by surname, so a new squad has no two alike.
     const teammates = [];

@@ -208,6 +208,9 @@
     const { getState } = GM.core;
     const homeId = ht.id;
     const awayId = at.id;
+    // Learned from first, while the records and form are still what they were at tip-off.
+    GM.neural.learnMatch(GM.neural.matchFeatures(ht, at, hRot, aRot), hScore > aScore);
+    if (!live) GM.moves.practise([...hRot.players, ...aRot.players]);
 
     if (!isPlayoff) {
       ht.ptsFor += hScore;
@@ -323,6 +326,7 @@
       playIn,
       live
     });
+    GM.moves.learnGame(live.moves);
     Object.entries(live.moraleDelta || {}).forEach(([id, delta]) => {
       const p = findPlayerById(id);
       if (p) p.morale = clamp((p.morale || 76) + delta, 1, 100);
