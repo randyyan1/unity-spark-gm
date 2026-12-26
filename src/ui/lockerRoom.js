@@ -14,8 +14,12 @@
   const CEILING = 3.9;
 
   // How sharp the room is drawn, in pixels for each point of the window. A graphics chip that cannot keep up steps down.
-  const SHARP = [1.5, 1.15, 0.85, 0.65];
-  const SLOW = 24; // milliseconds between frames
+  const SHARP = [1.25, 1, 0.8, 0.65];
+  // Milliseconds between frames. The room is only a backdrop, so it never runs at the screen's full pace.
+  const WALK = 33;
+  const DRIFT = 45;
+  const SLOW = 68; // a drift this slow means the chip cannot keep up
+  const REST = 15000; // without a key, a click or a mouse move for this long, the room stands still
   const SAMPLE = 40; // frames before judging
 
   let room = null;
@@ -540,6 +544,11 @@
     void T;
   }
 
+  let touched = 0; // when the user last did something
+
+  /** Whether anyone is looking: the window is in front, and it was used a moment ago. */
+  const watched = now => document.hasFocus() && !document.hidden && now - touched < REST;
+
   /** Counts how long the menu's frames take, and draws the room less sharp when they come too slowly. At the last step it stops drifting. */
   function judge(r, now) {
     const gap = now - (r.lastFrame || now);
@@ -564,12 +573,6 @@
     if (!r) return;
     r.raf = 0;
     judge(r, now);
-    // The drift on the menu is slow, so every other frame is enough and leaves the graphics chip for the coach.
-    r.odd = !r.odd;
-    if (r.odd && !r.still && r.phase === 'menu' && r.progress - r.shown < 0.02) {
-      r.raf = requestAnimationFrame(frame);
-      return;
-    }
     const dt = Math.min(0.5, (now - (r.tick || now)) / 1000);
     r.tick = now;
     r.clock += dt; // stands still while the room does, so the camera never jumps
@@ -577,22 +580,35 @@
     pose(r, now);
     r.renderer.render(r.scene, r.camera);
     // A computer with no graphics card draws every frame on the processor, so it gets a still picture.
-    const moving = Math.abs(r.progress - r.shown) > 0.002 || (r.phase === 'load' ? now - r.began < 6000 : r.phase === 'menu' && !r.calm);
+    const walking = Math.abs(r.progress - r.shown) > 0.002;
+    const moving = walking || (r.phase === 'load' ? now - r.began < 6000 : r.phase === 'menu' && !r.calm && watched(now));
     // Behind a page it is blurred, and blurring a moving picture is heavy, so there it stands still.
     if (!moving && (r.still || r.phase !== 'load')) return;
     // Without a graphics card, a few pictures a second are enough and leave the processor for the game.
-    r.raf = r.still ? setTimeout(() => frame(performance.now()), 250) : requestAnimationFrame(frame);
-    r.timer = r.still;
+    const pause = r.still ? 250 : (walking || r.phase === 'load' ? WALK : DRIFT) - 12;
+    r.timer = true;
+    r.raf = setTimeout(() => {
+      r.timer = false;
+      r.raf = requestAnimationFrame(frame);
+    }, pause);
   }
 
   function wake() {
     if (room && !room.raf) {
       room.timer = false;
       room.lastFrame = 0;
-      room.odd = true;
+      room.tick = 0;
       room.raf = requestAnimationFrame(frame);
     }
   }
+
+  /** Someone is at the computer again, so a resting room goes on drifting. */
+  function touch() {
+    touched = performance.now();
+    if (room && room.phase === 'menu' && !room.calm && !room.still) wake();
+  }
+
+  const SIGNS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus'];
 
   function resize() {
     const r = room;
@@ -621,7 +637,7 @@
     const host = ensureHost();
     try {
       if (!room) {
-        const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
         renderer.outputColorSpace = T.SRGBColorSpace;
         renderer.toneMapping = T.ACESFilmicToneMapping;
         const camera = new T.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -633,6 +649,8 @@
         room = { renderer, camera, target: new T.Vector3(), teamId: null, phase, progress: phase === 'load' ? 0 : 1, shown: 0, began: performance.now(), clock: 0, raf: 0, still, sharp: 0, gaps: [], calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
         setSharp(room);
         window.addEventListener('resize', resize);
+        SIGNS.forEach(sign => window.addEventListener(sign, touch, { passive: true }));
+        touched = performance.now();
         resize();
       }
       if (room.teamId !== teamId) {
@@ -643,6 +661,8 @@
         room.teamId = teamId;
       }
       if (phase !== room.phase) {
+        touched = performance.now();
+        room.gaps = [];
         room.phase = phase;
         if (phase === 'load') {
           room.progress = 0;
@@ -682,6 +702,7 @@
     if (!room) return;
     free(room);
     window.removeEventListener('resize', resize);
+    SIGNS.forEach(sign => window.removeEventListener(sign, touch));
     room.renderer.dispose();
     const host = el();
     if (host) host.innerHTML = '';
@@ -696,5 +717,5 @@
     open(id, room.phase);
   }
 
-  GM.locker = { open, progress, close, refresh, isOpen: () => !!room, sharpness: () => (room ? { step: room.sharp, still: room.still, calm: room.calm, drawing: !!room.raf } : null) };
+  GM.locker = { open, progress, close, refresh, isOpen: () => !!room, sharpness: () => (room ? { step: room.sharp, still: room.still, calm: room.calm, drawing: !!room.raf, frames: room.renderer.info.render.frame } : null) };
 })(window.GM = window.GM || {});
