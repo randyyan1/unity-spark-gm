@@ -332,17 +332,13 @@ namespace Bm.Match
             show.Everyone(f, step);
             if (dt > 0)
             {
-                if (show.Stage.Bounced) show.Sounds.Add(Sound.Bounce);
-                int total = f.HomeScore + f.AwayScore;
-                if (total > lastTotal) show.Sounds.Add(Sound.Swish);
-                lastTotal = total;
+                show.Hear();
             }
             show.Camera.Live(eye, show.Stage, show.Sideline, f, Show.Attack(f), Math.Max(real, dt * 0.6f), 0);
             if (show.Play < tape.End - 0.001f || show.Paused) { held = 0; return; }
             held += real;
             if (held > Hold) Stop();
         }
-        int lastTotal;
 
         void Stop()
         {
@@ -361,7 +357,6 @@ namespace Bm.Match
                     // The first time there is a look at the room before the clip runs.
                     bool opening = b == "1";
                     index = i;
-                    lastTotal = 0;
                     Record(clips[i]);
                     if (scene != Scene.Talk || !opening) Gather();
                     until = clock + (opening ? Lead : 0.7f);
@@ -371,7 +366,6 @@ namespace Bm.Match
                     if (scene != Scene.Clip) break;
                     show.Play = Math.Max(from, show.Play - Back);
                     held = 0;
-                    lastTotal = 0;
                     Cut();
                     break;
                 case "skip": if (scene == Scene.Clip) Stop(); break;

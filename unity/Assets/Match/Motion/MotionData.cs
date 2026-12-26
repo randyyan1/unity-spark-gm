@@ -260,7 +260,9 @@ namespace Bm.Match
             for (int i = 0; i < count; i++)
             {
                 var c = Clips[frameClip[i]];
-                if ((c.Tags & tags) == 0) { i += c.Length - 1 - frameIndex[i]; continue; }
+                // Nobody dribbles without a ball, and nobody out of the game slides about in a defender's stance.
+                bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
+                if ((c.Tags & tags) == 0 || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
                 if (frameIndex[i] > c.Length - 6) continue;
                 float cost = ((c.Tags & tags) == tags ? 0 : 0.4f) + upright * crouched[i];
                 int o = i * Features;
@@ -327,12 +329,30 @@ namespace Bm.Match
             if (weight <= 0.001f) return;
             int mid = root + 1, end = root + 2;
             Vector3 a = Pos[root], b = Pos[mid], c = Pos[end];
-            Vector3 goal = Vector3.Lerp(c, target, weight);
+            Vector3 goal = target;
+            if (weight < 0.999f && (c - a).LengthSquared() > 1e-4f && (target - a).LengthSquared() > 1e-4f)
+            {
+                // Part of the way there is part of the way round the shoulder, not straight through it.
+                float reach = Vector3.Distance(c, a), far = Math.Min(Vector3.Distance(target, a), Vector3.Distance(a, b) + Vector3.Distance(b, c));
+                Vector3 from = (c - a) / reach, to = Vector3.Normalize(target - a), way = Vector3.Transform(from, Quaternion.Slerp(Quaternion.Identity, Between(from, to), weight));
+                // From hanging down to straight up, an arm goes by the front.
+                float turned = Math.Max(0, Math.Min(1, (-0.2f - Vector3.Dot(from, to)) / 0.6f));
+                if (turned > 0) way = Vector3.Normalize(Vector3.Lerp(way, from * ((1 - weight) * (1 - weight)) + Vector3.UnitZ * (2 * weight * (1 - weight)) + to * (weight * weight), turned));
+                goal = a + way * (reach + (far - reach) * weight);
+            }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
-            float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Math.Min(ab + bc - 0.004f, Vector3.Distance(a, goal)));
+            // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
+            const float Give = 0.015f;
+            float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
+            if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
             Vector3 dir = Vector3.Normalize(goal - a);
             // Keep the joint bending the way it already does.
-            Vector3 pole = b - a - dir * Vector3.Dot(b - a, dir);
+            // The limb swings over to the new line as a whole, or a knee that ended up behind it would bend backwards.
+            Vector3 pole = b - a;
+            if ((c - a).LengthSquared() > 1e-4f) pole = Vector3.Transform(pole, Between(c - a, dir));
+            pole -= dir * Vector3.Dot(pole, dir);
+            // A knee that is all but straight has hardly any way to bend, and it is always forwards.
+            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.04f), World[root]);
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);

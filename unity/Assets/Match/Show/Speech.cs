@@ -281,7 +281,7 @@ namespace Bm.Match
                 {
                     for (int i = 0; i < seats.Count; i++)
                     {
-                        float g = i * 2.4f, r = seats[i] == star ? 0 : 0.7f + 0.115f * i;
+                        float g = i * 2.4f, r = seats[i] == star ? 0 : 0.70f + 0.062f * i; // inside the ring the staff stand in
                         Vector2 at = new Vector2(MathF.Sin(g), MathF.Cos(g)) * r + new Vector2(0, 0.4f);
                         seats[i].Up = all;
                         Place(seats[i].Who, at, r == 0 ? MathF.PI : MathF.Atan2(-at.X, 0.4f - at.Y));
