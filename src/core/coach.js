@@ -138,6 +138,7 @@
       weightKg: Math.round(BUILDS.reduce((s, name) => s + BMI[name] * build[name], 0) * metres * metres),
       headband: false,
       sleeve: false,
+      gear: null,
       glasses: look.clothes.glasses === 'none' ? null : look.clothes.glasses
     };
   }

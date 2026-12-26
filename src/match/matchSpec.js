@@ -28,9 +28,9 @@
       add(`child:${k}`, w * l.child);
     });
     [l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
-    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows } = l;
+    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear } = l;
     return {
-      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts,
+      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear,
       beard: !['none', 'stubble'].includes(l.beard.style),
       beardStyle: l.beard.style,
       beardAmount: l.beard.amount
@@ -47,7 +47,7 @@
       return { ...lookFor(me), outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, glasses: me.look.clothes.glasses };
     }
     const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
-    return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
+    return { ...look, headband: false, sleeve: false, gear: null, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
   /** How a player goes about it: his shares of every move as plain lists, and what he looks like doing them. */
