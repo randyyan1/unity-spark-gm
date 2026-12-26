@@ -147,7 +147,8 @@ async function main() {
   await shot('3-match-timeout');
   const paused = await clock();
   await page.evaluate(() => GM.ui.matchView.run('resume'));
-  await page.waitForFunction(c => GM.ui.matchView.session.playback.frame().clock < c, paused, { timeout: 180000 });
+  // The clock waits for the huddle to break up and the ball to come in, which takes minutes in slow motion.
+  await page.waitForFunction(c => GM.ui.matchView.session.playback.frame().clock < c, paused, { timeout: 420000 });
   await page.evaluate(() => GM.ui.matchView.run('skip:end'));
   await page.waitForFunction(() => GM.ui.matchView.session.stage === 'final', null, { timeout: 180000 });
   assert(await onUnity(), 'the Unity match stopped before the end');
