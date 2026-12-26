@@ -60,6 +60,11 @@
     { id: 'champions', rest: 0, label: 'The title', theme: 'stage', cells: { tvPost: [10, 'tv_champions'], pressPost: [10, 'champions'] } },
     { id: 'advanced', rest: 0, label: 'Going through', theme: 'stage', cells: { tvPost: [10, 'tv_advanced'], pressPost: [10, 'advanced'] } },
 
+    // ---- where a player comes from (src/core/story.js)
+    { id: 'homecoming', rest: 6, label: 'A player going home', theme: 'past', cells: { pressPre: [8, 'homecoming'], tvPre: [8, 'tv_homecoming'] } },
+    { id: 'old_club', rest: 6, label: 'A player against a former club', theme: 'past', cells: { pressPre: [7, 'old_club'], tvPre: [7, 'tv_old_club'] } },
+    { id: 'past', rest: 10, label: 'A player’s backstory', theme: 'past', cells: { pressPre: [6, 'backstory'], tvPre: [5, 'tv_backstory'] } },
+
     // ---- your own words
     { id: 'said_today', rest: 4, label: 'What you said before the game', theme: 'words', cells: { tvPre: [8, 'tv_said_today'], tvHalf: [5, 'tv_half_said'], tvPost: [7, 'tv_said_result'], pressPost: [9, 'said_result'] } },
     { id: 'said_half', rest: 0, label: 'What you said at halftime', theme: 'words', cells: { tvPost: [7, 'tv_said_half'], pressPost: [7, 'sideline_callback'] } },
@@ -172,6 +177,19 @@
     tv_wants_out: {
       q: ['There is noise around {player} and a trade. Is that a distraction tonight?'],
       a: { calm: 'Not in that room. We are here to play.', confident: '{player} is one of ours, and you will see it tonight.', demanding: 'If you wear the shirt, you play for the shirt.' }
+    },
+
+    tv_homecoming: {
+      q: ['{player} grew up in {town}. How do you keep tonight normal?', 'Plenty of people here have known {player} since school. Does that help or hurt?'],
+      a: { calm: 'Say hello early, then it is a game like any other.', confident: '{player} has been waiting for this one. Watch.', demanding: 'Family can wait until the buzzer. I said that this morning.' }
+    },
+    tv_old_club: {
+      q: ['{player} used to play for {opp}. Is there something extra tonight?'],
+      a: { calm: 'A little, and that is healthy. We keep it in the plan.', confident: 'They let {player} go. Tonight they see what they missed.', demanding: 'I do not want a revenge game. I want good shots.' }
+    },
+    tv_backstory: {
+      q: ['Not everyone knows that {player} {story}. Do you see that out there?'],
+      a: { calm: 'Every day. It is in the small habits.', confident: 'That is why I would never bet against {player}.', demanding: 'It is a good story. I still need the next chapter tonight.' }
     },
 
     // ---- halftime

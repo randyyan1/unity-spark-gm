@@ -730,7 +730,7 @@ sock = at[is_sock & (at[:, 0] > 0)]
 ring = (sock - start)[(sock[:, 1] - floor_y > 1.1) & (sock[:, 1] - floor_y < 1.45)]
 collar_at = ((ring @ line_up).min() - .02, (ring @ line_up).max() + .06, np.abs(ring @ across - (ring @ across).mean()).max() + .06)
 print('shoe collar', np.round(collar_at, 2), 'foot length', round(float(np.ptp(REST[feet] @ line_up)), 2))
-shoe_pos, shoe_tris, shoe_uv, shoe_sheet = build_shoe(collar_at)
+shoe_pos, shoe_tris, shoe_uv, shoe_sheets = build_shoe(collar_at)
 off_centre = (ring @ across).mean()
 shoe_pos[:, 0] += off_centre * smoothstep(.3, 1.1, shoe_pos[:, 1])
 
@@ -759,7 +759,7 @@ socks_n = normals(np.array([at[same == k][0] for k in range(same.max() + 1)]), w
 keep = is_sock[old_shoes.tris].all(1) & (at[old_shoes.tris][..., 1].min(1) > floor_y + .9)
 ids, inv = np.unique(old_shoes.tris[keep], return_inverse=True)
 sock_uv = np.stack([.2 + .7 * (at[ids, 0] % .5), .92 + .07 * np.clip((at[ids, 1] - floor_y) / 3.2, 0, 1)], 1)
-sock = Part('Shoes', old_shoes.ref[ids], old_shoes.w[ids], old_shoes.off[ids] + socks_n[ids] * (.05 * smoothstep(J['FootL'][1] + .2, J['FootL'][1] + .7, at[ids, 1]))[:, None], sock_uv, inv.reshape(-1, 3))
+sock = Part('Shoes', old_shoes.ref[ids], old_shoes.w[ids], old_shoes.off[ids] + socks_n[ids] * (.05 * smoothstep(J['FootL'][1] + .2, J['FootL'][1] + .7, at[ids, 1]) - .17 * smoothstep(1.55, 1.15, at[ids, 1] - floor_y))[:, None], sock_uv, inv.reshape(-1, 3))
 base = 0
 for p in shoe_parts + [sock]:
     p.tris = p.tris + base
@@ -1143,5 +1143,6 @@ Image.open(SRC / 'eyelashes/eyelashes01/eyelashes01.png').convert('RGBA').resize
 for h in HAIRS:
     im = Image.open(next((SRC / f'hair/{h}').glob('*diffuse.png'))).convert('RGBA').resize((1024, 1024), Image.LANCZOS)
     im.save(TEX / f'hair_{h}.webp', quality=84, method=4)
-shoe_sheet.save(TEX / 'shoes.webp', quality=90, method=4)
+for name, im in zip(('', *(f'_{b}' for b in range(6))), shoe_sheets):
+    im.save(TEX / f'shoes{name}.webp', quality=88, method=4)
 print('textures', round(sum(f.stat().st_size for f in TEX.iterdir()) / 1e6, 2), 'MB')

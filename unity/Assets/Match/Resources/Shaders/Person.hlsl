@@ -10,7 +10,8 @@ float4 _Age;                // for people with a face of their own: lines, grey 
 float4 _Worn[4];            // left arm, right arm, left leg, right leg: from, to, thickness, padded
 float4 _GearTint, _LegTint;
 float4 _Style;              // curl, cornrows, comb, beard curl
-float4 _Cut;                // collar, side panels, whether the club's logo is on the shorts
+float4 _ShoeAccent, _ShoeSole, _Sock;     // sock: colour, and how far up it the shoe's knit collar runs
+float4 _Cut;                // collar, side panels, whether the club's logo is on the shorts, body hair
 sampler2D _MarkTex;
 sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex;
 
@@ -126,6 +127,34 @@ PersonOut PersonVert(PersonIn i)
     return o;
 }
 
+/// Short hairs on the forearms and shins, lying down the limb, each with its own place, slant and length. Finer than a pixel
+/// they become the faint shade they would leave. From the resting body, so they never crawl. Metres in, cover out.
+float Hairs(float2 at, float px)
+{
+    float cover = 0;
+    for (int k = 0; k < 3; k++)
+    {
+        float2 q = at / float2(0.0120, 0.0032) + float2(k * 5.37, k * 0.41);
+        q.x += 0.5 * frac(floor(q.y) * 0.618);
+        float2 id = floor(q), f = frac(q);
+        float a = Hash3(float3(id, k + 0.5)), b = Hash3(float3(id.yx, k + 7.5));
+        float off = abs(f.y - 0.5 - (a - 0.5) * 0.5 - (f.x - 0.5) * (b - 0.35) * 0.9) * 0.0032;
+        float thick = 0.00026 * smoothstep(0.0, 0.15, f.x) * smoothstep(1.0, 0.45 + 0.4 * b, f.x), soft = max(px, 0.00005);
+        cover += step(0.2, a) * saturate((thick + soft * 0.5 - off) / soft) * min(1, thick / soft + 0.25 * step(soft, 0.0004));
+    }
+    return min(cover, 1);
+}
+/// How hairy this spot is: x along the limb, y round it, z how much grows there. `down` is 1 at the elbow or knee, 2 at the wrist or ankle.
+float3 HairAt(float3 rest, float limb, float down)
+{
+    bool leg = limb > 2.5;
+    float3 q = float3(abs(rest.x), rest.yz) - (leg ? float3(0.174, 0.654, 0.006) : float3(0.476, 1.55, 0.0));
+    float3 way = leg ? float3(0.119, -0.992, -0.045) : float3(0.494, -0.482, 0.720);
+    float3 e1 = normalize(cross(way, float3(0, 0.6, 0.8))), e2 = cross(way, e1);
+    float grows = leg ? smoothstep(0.55, 1.2, down) : smoothstep(0.7, 1.1, down) * smoothstep(2.02, 1.85, down);
+    return float3(dot(q, way), atan2(dot(q, e2), dot(q, e1)) * (leg ? 0.052 : 0.040), grows * (0.75 + 0.5 * Noise3(rest * 31)));
+}
+
 // Where a beard grows, from the face's own measures: along the jaw from the ears, round the mouth, never on the lips.
 float Beard(float3 rest)
 {
@@ -202,6 +231,13 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
+        if (i.part.y < -4.02 && _Cut.w > 0)
+        {
+            // On dark skin the same hair hardly shows, as in life.
+            float3 fuzz = HairAt(i.rest, i.part.z, -4 - i.part.y);
+            float hairs = Hairs(fuzz.xy, width) * saturate(fuzz.z) * _Cut.w;
+            c = lerp(c, c * 0.25 + _HairTint.rgb * 0.35, hairs * 0.8);
+        }
         // Sleeves, pads and tights (Show/Gear.cs). Places run along the limb: 0 at the shoulder or hip, 1 at the joint, 2 at the end.
         float down = -4 - i.part.y, sleeve = 0;
         int limb = i.part.y < -4.02 ? (int)(i.part.z + 0.5) : 0;
@@ -306,9 +342,16 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
     else if (part == 16)
     {
         // The picture holds shade, how much of the second colour, and how much of the white sole.
-        c = lerp(lerp(_Shoe.rgb, _Trim.rgb, shoe.g), 0.72, shoe.b) * shoe.r * shoe.r;
+        // Laces and socks share the last strip of it: laces on the left, a ribbed sock that a high shoe's knit collar covers.
+        bool cord = i.uv.y > 0.915, sock = cord && i.uv.x > 0.15;
+        // Inside the shoe a wide foot would push the sock through its side.
+        if (sock) { clip(i.uv.y - 0.9452); shoe.r = 0.9; }
+        float ribs = 0.88 + 0.12 * sin(i.rest.x * 1500 + i.rest.z * 1500) * saturate(1.4 - length(fwidth(i.rest)) * 700);
+        c = lerp(lerp(_Shoe.rgb, _ShoeAccent.rgb, shoe.g), _ShoeSole.rgb, shoe.b) * shoe.r * shoe.r;
+        if (cord) c = lerp(_ShoeAccent.rgb, 0.72, step(dot(abs(_ShoeAccent.rgb - _Shoe.rgb), 1), 0.25)) * shoe.r;
+        if (sock) c = i.uv.y < _Sock.w ? _Shoe.rgb * ribs * 0.85 : _Sock.rgb * ribs;
         n = normalize(lerp(n, Bumped(n, i.world, shoe.r * 0.002), saturate(1.4 - length(fwidth(i.rest)) * 500)));
-        rough = 0.5; spec = 0.25;
+        rough = sock ? 0.95 : 0.68; spec = sock ? 0.015 : 0.09;
     }
     else if (part == 1)
     {

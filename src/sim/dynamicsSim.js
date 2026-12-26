@@ -90,8 +90,8 @@
     return groups;
   }
 
-  /** Each factor runs from -10 to +10. */
-  function happinessFactors(state, p, team) {
+  /** How things stand for a player. Each factor runs from -10 to +10. */
+  function situation(state, p, team) {
     const q = GM.core.ensurePersonality(p);
     const expected = GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].minutes;
     const games = team.w + team.l;
@@ -100,12 +100,18 @@
     const c = GM.core.clamp;
     const minutes = p.avgMin == null || p.league !== 'NBA' ? 0 : c((p.avgMin - expected) * 0.7 + 1, -10, 6);
     return {
-      minutes: Math.round(minutes),
-      winning: games < 5 ? 0 : Math.round(c((winPct - 0.45) * (10 + q.ambition * 0.8), -10, 10)),
-      contract: Math.round(c(((p.salary || 0) - market) * 0.7 + 1, -8, 6)),
-      training: Math.round(c(((p.trainRating || 6.6) - 6.4) * 4, -5, 6)),
-      treatment: Math.round(c(((p.trust == null ? 60 : p.trust) - 58) * 0.2, -10, 8))
+      minutes,
+      winning: games < 5 ? 0 : c((winPct - 0.45) * (10 + q.ambition * 0.8), -10, 10),
+      contract: c(((p.salary || 0) - market) * 0.7 + 1, -8, 6),
+      training: c(((p.trainRating || 6.6) - 6.4) * 4, -5, 6),
+      treatment: c(((p.trust == null ? 60 : p.trust) - 58) * 0.2, -10, 8)
     };
+  }
+
+  /** The same factors as this player feels them: the backstory says which ones matter more. */
+  function happinessFactors(state, p, team) {
+    const felt = GM.story.feel(p, situation(state, p, team));
+    return Object.fromEntries(Object.entries(felt).map(([key, v]) => [key, Math.round(GM.core.clamp(v, -10, 10))]));
   }
 
   function happinessLabel(p) {
@@ -156,6 +162,7 @@
       const roster = nbaRoster(state, team.id);
       if (!roster.length) return;
       roster.forEach(p => {
+        GM.story.live(p, situation(state, p, team));
         const f = happinessFactors(state, p, team);
         const target = clamp(77 + f.minutes * 1.6 + f.winning * 0.7 + f.contract * 0.8 + f.training * 0.5 + f.treatment, 25, 95);
         p.morale = Number(clamp((p.morale || 75) + (target - (p.morale || 75)) * 0.09, 1, 100).toFixed(1));

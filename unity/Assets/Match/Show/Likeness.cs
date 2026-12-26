@@ -69,10 +69,11 @@ namespace Bm.Match
             o.Scalp = cut.Stubble;
             if (!o.Suit) o.Sleeve = 0;
             o.Bands = 0;
+            o.Cut.W = l.fuzz;
             o.Headband = l.headband;
             o.Worn = Gear.Of(o.Suit ? null : l.gear);
             o.GearTint = Gear.Tint(l.gear?.tint, o.Trim);
-            o.LegTint = Gear.Tint(l.gear?.legTint, o.Trim);
+            o.LegTint = l.gear?.legL == "sock" ? o.Sock : Gear.Tint(l.gear?.legTint, o.Trim);
             string tone = l.tight ? "dark" : "light";
             o.SkinTex = $"people_{tone}_young";
             o.OldTex = $"people_{tone}_old";

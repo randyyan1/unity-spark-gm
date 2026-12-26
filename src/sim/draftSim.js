@@ -406,7 +406,7 @@
     GM.core.pushInbox({
       category: 'draft',
       title,
-      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together.`,
+      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together. ${p.name} ${GM.story.line(p)}.`,
       entityType: 'player',
       entityId: p.id
     });
@@ -553,6 +553,9 @@
     score += add(((team.staff?.headCoach?.rating || 78) - 80) * 0.5, 'rates you as a coach', '');
     score += ((team.prestige || 85) - 88) * 0.5;
     score += (GM.core.hash01(`${teamId}:${p.id}:home`) - 0.5) * 12;
+    const tie = GM.story.pull(state, p, teamId);
+    score += tie.points * 5;
+    reasons.push(...tie.reasons);
     if (teamId === state.userTeamId) {
       score += add((p.newgen?.known.length || 0) * 4, 'enjoyed talking to you', '');
       if (p.draft.worked) score += add(9, 'came away from the workout impressed', '');

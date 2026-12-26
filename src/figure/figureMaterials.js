@@ -130,8 +130,37 @@
       head: `${SKIN_VARYINGS}
         uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1;
         uniform vec3 uTone, uHairTone; uniform float uLines, uOld, uStubble, uBeardShade, uGrey, uContrast, uYouth;
-        uniform vec4 uWorn[4]; uniform vec3 uGearTint, uLegTint; varying vec2 vLimb; float worn, gathered;
+        uniform vec4 uWorn[4]; uniform vec3 uGearTint, uLegTint; varying vec2 vLimb; uniform float uFuzz; float worn, gathered;
         ${HAIRLINE}
+        // Short hairs on the forearms and shins, lying down the limb, each with its own place, slant and length. Finer than a pixel
+        // they become the faint shade they would leave. From the resting body, so they never crawl. Metres in, cover out.
+        float sat(float v) { return clamp(v, 0.0, 1.0); }
+        float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+        float hairs(vec2 at, float px)
+        {
+            float cover = 0.0;
+            for (int k = 0; k < 3; k++)
+            {
+                vec2 q = at / vec2(0.0120, 0.0032) + vec2(float(k) * 5.37, float(k) * 0.41);
+                q.x += 0.5 * fract(floor(q.y) * 0.618);
+                vec2 id = floor(q), f = fract(q);
+                float a = hash3(vec3(id, float(k) + 0.5)), b = hash3(vec3(id.yx, float(k) + 7.5));
+                float off = abs(f.y - 0.5 - (a - 0.5) * 0.5 - (f.x - 0.5) * (b - 0.35) * 0.9) * 0.0032;
+                float thick = 0.00026 * smoothstep(0.0, 0.15, f.x) * smoothstep(1.0, 0.45 + 0.4 * b, f.x), soft = max(px, 0.00005);
+                cover += step(0.2, a) * sat((thick + soft * 0.5 - off) / soft) * min(1.0, thick / soft + 0.25 * step(soft, 0.0004));
+            }
+            return min(cover, 1.0);
+        }
+        // How hairy this spot is: x along the limb, y round it, z how much grows there. Down is 1 at the elbow or knee, 2 at the wrist or ankle.
+        vec3 hairAt(vec3 rest, float limb, float down)
+        {
+            bool leg = limb > 2.5;
+            vec3 q = vec3(abs(rest.x), rest.yz) - (leg ? vec3(0.174, -0.191, 0.036) : vec3(0.476, 0.705, 0.03));
+            vec3 way = leg ? vec3(0.119, -0.992, -0.045) : vec3(0.494, -0.482, 0.720);
+            vec3 e1 = normalize(cross(way, vec3(0.0, 0.6, 0.8))), e2 = cross(way, e1);
+            float grows = leg ? smoothstep(0.55, 1.2, down) : smoothstep(0.7, 1.1, down) * smoothstep(2.02, 1.85, down);
+            return vec3(dot(q, way), atan(dot(q, e2), dot(q, e1)) * (leg ? 0.052 : 0.040), grows * (0.75 + 0.5 * noise3(rest * 31.0)));
+        }
         vec3 sheetAt(vec2 at) {
           vec2 px = vec2(at.x, 1.0 - at.y) * 2048.0;
           vec2 h = (px - vec2(1296.0, 352.0)) / vec2(752.0, 1408.0);
@@ -177,6 +206,10 @@
         float hollow = mix(1.0, max(vBeard.w, 0.55), 0.85);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(hollow, hollow * hollow, hollow * hollow) , 0.45);
         diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);
+        if (vLimb.x > 0.98 && uFuzz > 0.0) {
+          vec3 fuzz = hairAt(vRest, vLimb.x, vLimb.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.25 + uHairTone * 0.35, hairs(fuzz.xy, length(fwidth(vRest))) * sat(fuzz.z) * uFuzz * 0.8);
+        }
         // Tight knit: fine ribs, small creases gathered at the joint, a sewn hem at both ends, and foam cells on a pad.
         worn = 0.0; gathered = 0.0;
         vec4 piece = vLimb.x > 0.98 ? uWorn[int(vLimb.x - 0.5)] : vec4(0.0);
@@ -400,15 +433,23 @@
   }
 
   function shoe(T, u) {
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.6 });
+    // The shoe's lining lies close under its upper, so the upper is what throws the shadow.
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.6, shadowSide: T.FrontSide });
     return patch(m, 'player-shoe', u, {
       vertexHead: 'varying vec2 vSheet;',
       vertexMain: 'vSheet = uv;',
-      head: 'varying vec2 vSheet; uniform sampler2D uSheet; uniform vec3 uBase, uAccent, uSole; float panel;',
+      head: 'varying vec2 vSheet; uniform sampler2D uSheet; uniform vec3 uBase, uAccent, uSole, uSock; uniform float uCollar; float panel;',
       map: `
         vec3 sheet = texture2D(uSheet, vSheet).rgb;
         panel = sheet.r;
-        diffuseColor.rgb = mix(mix(uBase, uAccent, sheet.g), uSole, sheet.b) * sheet.r * sheet.r;`,
+        diffuseColor.rgb = mix(mix(uBase, uAccent, sheet.g), uSole, sheet.b) * sheet.r * sheet.r;
+        // Laces and socks share the last strip of the picture: laces on the left, a sock that a high shoe's knit collar covers.
+        if (vSheet.y > 0.915) {
+          if (vSheet.x > 0.15 && vSheet.y < 0.9452) discard; // inside the shoe, where a wide foot would push it through the side
+          if (vSheet.x > 0.15) panel = 0.9;
+          vec3 lace = dot(abs(uAccent - uBase), vec3(1.0)) < 0.25 ? vec3(0.8) : uAccent;
+          diffuseColor.rgb = vSheet.x < 0.15 ? lace * sheet.r : vSheet.y < uCollar ? uBase * 0.78 : uSock * 0.94;
+        }`,
       normal: 'normal = bumped(normal, -vViewPosition, panel * 0.0022, 1.0);'
     });
   }

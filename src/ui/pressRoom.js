@@ -290,7 +290,8 @@
       <div class="talks">
         ${playerCard(p, { rating: knownRating(p), line: p.archetype })}
         <div class="stack">
-          <p>${p.pos}, ${Math.floor(p.age)}, ${GM.core.formatHeight(p.heightCm)}. Came through a ${esc(p.newgen.route)}.</p>
+          <p>${p.pos}, ${Math.floor(p.age)}, ${GM.core.formatHeight(p.heightCm)}. From ${esc(GM.story.of(p).town)}, played for ${esc(p.story.school)}.</p>
+          ${GM.story.known(state(), p) ? `<p>${esc(GM.story.tell(p).text)}</p>` : ''}
           ${quote ? `<div class="question"><small>${esc(p.name)}</small><p>${esc(quote)}</p></div>` : ''}
           <div class="tools">
             ${Object.entries(GM.newgen.TOPICS).map(([id, t]) => {
@@ -299,7 +300,7 @@
             }).join('')}
           </div>
           ${known.length ? card('What you know', known.map(k => row(`<span class="capitalize">${k.trait}</span>`, `<b>${k.word}</b>`)).join('')) : ''}
-          ${p.newgen.known.length === 3 ? `<p>Your read: <b>${esc(GM.newgen.personalityLabel(p))}</b>, ${esc(p.newgen.media.toLowerCase())} with the media.</p>` : ''}
+          ${GM.newgen.readFully(p) ? `<p>Your read: <b>${esc(GM.newgen.personalityLabel(p))}</b>, ${esc(p.newgen.media.toLowerCase())} with the media.</p>` : ''}
         </div>
       </div>`);
   }

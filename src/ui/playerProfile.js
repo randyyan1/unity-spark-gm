@@ -100,26 +100,36 @@
     };
   }
 
-  function overviewTab({ p, state, mine, exact, prospect, seen, onRoster }) {
-    const { card, statBand, meter, empty } = GM.ui;
-    const s = GM.sim.perGame(p);
-    const post = GM.sim.playoffAverages(p);
-    const today = exact ? p.overall : prospect ? GM.core.avg(GM.draftClass.read(state, p).ovr) : null;
+  const factList = facts => `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  const cap = words => words[0].toUpperCase() + words.slice(1);
+
+  /** What made this player, in as few words as it takes. The rest of the past is on the Career tab. */
+  function storyCard(state, p) {
+    const story = GM.story.of(p);
+    const { text, hint } = GM.story.tell(p);
+    const heard = GM.story.known(state, p);
+    const cares = GM.story.cares(p);
+    const fan = state.teams.find(t => t.id === story.fan);
+    return GM.ui.card('Backstory', `
+      ${heard ? `<p>${text}${hint ? ` ${hint}` : ''}</p>` : GM.ui.empty('Scout or interview this player to hear it.')}
+      ${factList([
+        ['From', story.town],
+        ['Played for', story.school.replace(/^the /, '')],
+        ...(fan ? [['Grew up supporting', fan.name]] : []),
+        ...(heard && cares.length ? [['Cares about', cap(GM.core.listOf(cares))]] : [])
+      ])}`);
+  }
+
+  function overviewTab({ p, state, mine, exact, prospect, seen }) {
+    const { card } = GM.ui;
+    const condition = [['Morale', Math.round(p.morale)], ['Form', Math.round(p.form)], ['Fitness', Math.round(p.fitness)], ['Training', (p.trainRating || 6.6).toFixed(1)]];
     return `
-      ${GM.ui.potentialCard(state, p, today)}
-      ${prospect ? GM.ui.draftFile(p) : statBand([
-        [s.gp ? s.pts.toFixed(1) : '0', 'Points'],
-        [s.gp ? s.reb.toFixed(1) : '0', 'Rebounds'],
-        [s.gp ? s.ast.toFixed(1) : '0', 'Assists'],
-        [s.gp ? s.min.toFixed(0) : '0', s.gp ? `Minutes, ${s.gp} games` : 'Minutes, no games yet'],
-        onRoster && p.teamId ? [`$${p.salary}M`, `${GM.core.plural(p.contractYears || 0, 'year')} left`] : [`$${GM.sim.marketSalary(p)}M`, 'Market value']
-      ])}
-      ${post.gp ? `<p class="note">In these playoffs: ${post.pts.toFixed(1)} points, ${post.reb.toFixed(1)} rebounds and ${post.ast.toFixed(1)} assists over ${GM.core.plural(post.gp, 'game')}.</p>` : ''}
-      <div class="split web-row">
-        ${card('Skills', seen ? GM.ui.skillWeb(p, exact) : empty('Not scouted yet.'))}
-        ${seen ? GM.ui.reportCard(state, p, exact) : card('Staff report', empty('Send a scout to learn about this player.'))}
-      </div>
-      ${mine ? statBand([['Morale', p.morale], ['Form', p.form], ['Fitness', p.fitness], ['Training', (p.trainRating || 6.6) * 10]].map(([l, v]) => [l === 'Training' ? (v / 10).toFixed(1) : Math.round(v), l, '', meter(v)])) : ''}
+      ${prospect ? GM.ui.draftFile(p) : ''}
+      ${storyCard(state, p)}
+      ${seen ? `<div class="split web-row">
+        ${card('Skills', GM.ui.skillWeb(p, exact))}
+        <div class="stack">${GM.ui.reportCard(state, p, exact)}${mine ? card('Condition', factList(condition)) : ''}</div>
+      </div>` : ''}
     `;
   }
 
@@ -140,12 +150,12 @@
       ['Shots', most('shot', MOVES.shot)],
       ['At the rim', most('finish', MOVES.finish.filter(m => !m.dunk))],
       ['Dunks', most('finish', MOVES.finish.filter(m => m.dunk))],
-      ['Passes', most('pass', MOVES.pass)]
+      ['Passes', most('pass', MOVES.pass)],
+      ['Shoes', GM.shoes.of(p).model.label]
     ].filter(([, text]) => text);
     const log = (p.moves?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
     return card('Playing style', `
-      <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      <p class="note">Players lean towards what works for them in games.</p>
+      ${factList(rows)}
       ${log ? `<ul class="note">${log}</ul>` : ''}`);
   }
 
@@ -161,7 +171,7 @@
   }
 
   function contractTab({ p, mine, team, onRoster }) {
-    const { card, button } = GM.ui;
+    const { card } = GM.ui;
     const market = GM.sim.marketSalary(p);
     const held = onRoster && team;
     const facts = [
@@ -176,21 +186,46 @@
       ...(mine && p.squadRole ? [['Expected playing time', GM.data.SQUAD_ROLES[p.squadRole].label]] : [])
     ];
     return `
-      ${card('Contract', `
-        <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        <div class="tools">
-          ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'Talk about a new contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
-          ${!mine && held ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
-        </div>`)}
+      ${card('Contract', factList(facts))}
       ${mine ? talkPanel(p) : ''}`;
   }
 
-  function careerTab({ p, exact, prospect }) {
-    const { card, table, ovr, empty } = GM.ui;
+  /** This season and its playoffs so far, above the seasons that are over. */
+  function seasonRows(p, exact) {
+    const { ovr } = GM.ui;
+    const { seasonName } = GM.core;
+    const { season } = GM.core.getState();
+    const club = p.teamId ? GM.core.getTeam(p.teamId).short : '';
+    const line = (label, s) => (s.gp ? [[label, club, s.gp, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), exact ? ovr(Math.round(p.overall)) : '??']] : []);
+    return [
+      ...line(`${seasonName(season)} playoffs`, GM.sim.playoffAverages(p)),
+      ...line(seasonName(season), GM.sim.perGame(p)),
+      ...(p.history || []).map(h => [seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])
+    ];
+  }
+
+  /** The years before the first season on record: who believed in the player, the draft and old teammates. */
+  function beginnings(state, p) {
+    const story = GM.story.of(p);
+    const club = id => state.teams.find(t => t.id === id)?.name;
+    const first = club((p.draft && p.draft.teamId) || story.first);
+    const friends = GM.story.friends(state, p).slice(0, 2);
+    return [
+      [story.school.replace(/^the /, ''), GM.story.schoolYears(p)],
+      ...(first ? [['First NBA club', first]] : []),
+      ...(GM.story.known(state, p) ? [['First believer', cap(GM.story.believer(p))]] : []),
+      ...(friends.length ? [['Old teammates', friends.map(f => `${f.name} (${GM.core.getTeam(f.teamId).short})`).join(', ')]] : [])
+    ];
+  }
+
+  function careerTab({ p, state, exact }) {
+    const { card, table, empty } = GM.ui;
+    const seasons = seasonRows(p, exact);
     return `
-      ${prospect ? '' : GM.ui.draftFile(p)}
-      ${card('Seasons', (p.history || []).length ? table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], p.history.map(h => [GM.core.seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])) : empty('The first full season will show here.'))}
-      ${card('Honours', (p.honours || []).length ? `<p>${p.honours.slice(0, 8).join(', ')}</p>` : empty('None yet.'))}`;
+      ${card('Seasons', seasons.length ? table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], seasons) : empty('No games yet.'))}
+      ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
+      ${GM.ui.draftFile(p)}
+      ${card('Early years', factList(beginnings(state, p)))}`;
   }
 
   const BODIES = { overview: overviewTab, ratings: ratingsTab, contract: contractTab, career: careerTab };
@@ -241,6 +276,7 @@
             ${team && team.captainId === p.id ? tag('Captain', 'warn') : ''}
             ${p.tradeListed ? tag('On the trade block', 'warn') : ''}
             ${p.wantsOut ? tag('Wants out', 'bad') : ''}
+            ${state.scouts.filter(s => s.targetId === p.id).map(s => tag(`${s.name} is watching`, 'info')).join('')}
             ${p.injury ? tag(`${p.injury.name}, ${p.injury.daysLeft} days`, 'bad') : ''}
           </div>
           <div class="hero-actions">
@@ -248,12 +284,13 @@
             ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
             ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
             ${mine && !state.shortlist.includes(p.id) ? '' : button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
+            ${GM.ui.scoutButton(state, p)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
           ${GM.figure.controls(p)}
         </div>
         <div class="hero-ovr">
-          <div class="now-hero">${ovr(rating, 'big')}<span>${exact ? gem(rating).label : 'Scouts\' view'}</span></div>
+          <div class="now-hero" title="${exact ? gem(rating).label : 'Scouts\' view'}">${ovr(rating, 'big')}</div>
           ${GM.ui.potentialHero(p)}
         </div>
       </header>

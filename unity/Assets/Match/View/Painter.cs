@@ -16,7 +16,8 @@ namespace Bm.Match.View
         static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
             trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
-            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style"), cut = Shader.PropertyToID("_Cut"), markTex = Shader.PropertyToID("_MarkTex");
+            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style"), cut = Shader.PropertyToID("_Cut"), markTex = Shader.PropertyToID("_MarkTex"),
+            shoeAccent = Shader.PropertyToID("_ShoeAccent"), shoeSole = Shader.PropertyToID("_ShoeSole"), sockId = Shader.PropertyToID("_Sock");
 
         static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
         readonly Vector4[] worn = new Vector4[4];
@@ -213,10 +214,13 @@ namespace Bm.Match.View
                 b.SetVector(cut, new Vector4(o.Cut.X, o.Cut.Y, o.Cut.Z, o.Cut.W));
                 b.SetTexture(markTex, Logo(o.Club));
                 b.SetVector(shoe, Convert.V4(o.Shoe));
+                b.SetVector(shoeAccent, Convert.V4(o.ShoeTex == null ? o.Trim : o.ShoeAccent));
+                b.SetVector(shoeSole, Convert.V4(o.ShoeSole));
+                b.SetVector(sockId, new Vector4(o.Sock.X, o.Sock.Y, o.Sock.Z, o.ShoeCut));
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
-                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : o.Who != null ? "people_shoe" : "shoes"));
+                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : o.Who != null ? o.ShoeTex ?? "people_shoe" : "shoes"));
                 if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
                 if (o.Who == null) continue;
                 b.SetTexture(oldTex, Picture(o.OldTex));

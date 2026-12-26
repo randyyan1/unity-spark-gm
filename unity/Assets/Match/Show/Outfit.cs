@@ -28,6 +28,10 @@ namespace Bm.Match
         public byte[] Print;                // 1024 square RGBA, name and number
         public Vector4 Cut;                 // collar, side panels, logo on the shorts; see Kits.Cut
         public string Club;
+        public string ShoeTex;              // null for the plain pair
+        public Vector3 ShoeAccent, ShoeSole = new Vector3(0.72f), Sock = new Vector3(0.72f);
+        public float ShoeCut;               // how far up the sock the shoe's knit collar runs, as a place on its picture
+        public Vector3 Second;              // the club's second colour
         public const int PrintSize = 1024;
 
         static readonly Dictionary<string, string> hairOf = new Dictionary<string, string>
@@ -99,6 +103,8 @@ namespace Bm.Match
             var t = new byte[n * n * 4];
             Vector3 ink = ToSrgb(print), rim = ToSrgb(edge);
             o.Club = team.id;
+            o.Second = S(team.secondary, "#ffffff");
+            o.Lace(p.look?.shoe, S(team.primary, "#1f5fae"));
             o.Print = t;
             if (Kits.Loaded != null)
             {
@@ -125,10 +131,25 @@ namespace Bm.Match
         /// <summary>The print of a dancer's top: only the club, small, high on the chest.</summary>
         public static byte[] Chest(TeamSpec team, Letters letters)
         {
-            Colours(team, false, out _, out _, out var print, out _);
+            Colours(team, false, out _, out _, out var print, out var edge);
             var t = new byte[PrintSize * PrintSize * 4];
-            letters.Paint(t, PrintSize, PrintSize, team.Chest, 0.25f * PrintSize, 0.70f * PrintSize, 62, 0.73f, ToSrgb(print), 200);
+            if (Kits.Loaded != null) { Kits.Loaded.Name(t, PrintSize, team, ToSrgb(print), ToSrgb(edge)); return t; }
+            letters.Paint(t, PrintSize, PrintSize, team.Chest, 0.25f * PrintSize, 0.70f * PrintSize, 104, 0.73f, ToSrgb(print), 330);
             return t;
+        }
+
+        /// <summary>Puts on the pair the player chose: src/core/shoes.js.</summary>
+        void Lace(ShoeSpec s, Vector3 team)
+        {
+            ShoeAccent = Trim;
+            if (s == null || string.IsNullOrEmpty(s.model) || s.colours == null || s.colours.Length < 3) return;
+            Vector3 Of(string c) => c == "white" ? new Vector3(0.72f) : c == "black" ? new Vector3(0.012f) : c == "gum" ? new Vector3(0.42f, 0.21f, 0.09f) : c == "team" ? team : c == "second" ? Second : S(c, "#ffffff");
+            ShoeTex = "people_shoe_" + s.look;
+            Shoe = Of(s.colours[0]);
+            ShoeAccent = Of(s.colours[1]);
+            ShoeSole = Of(s.colours[2]);
+            Sock = Of(s.sock);
+            ShoeCut = s.cut == "high" ? 0.963f : s.cut == "mid" ? 0.953f : 0;
         }
 
         public static Outfit Coach(int seed, Vector3 tie, int build)
