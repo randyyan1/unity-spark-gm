@@ -161,7 +161,7 @@
 
   // ---- one player -----------------------------------------------------------------
 
-  const single = (p, how, id, label, hint, right) => ({ id: `${id}-${p.id}`, label, hint: `${hint}. ${(TAKES[how] || TAKES.back)(personOf(p.id))}`, tone: how === 'ball' ? 'back' : how, right, single: { id: p.id, how } });
+  const single = (p, how, id, label, hint, right) => ({ id: `${id}-${p.id}`, label, hint: how === 'ball' ? hint : `${hint}. ${TAKES[how](personOf(p.id))}`, tone: how === 'ball' ? 'back' : how, right, single: { id: p.id, how } });
 
   function leaders(f) {
     const five = fiveOf(f.us).sort((a, b) => b.overall - a.overall);

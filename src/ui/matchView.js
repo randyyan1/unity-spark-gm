@@ -1217,7 +1217,7 @@
         <footer>
           <p class="mv-hint">${moment === 'half' ? 'Subs, tactics and matchups in the side panels start with the second half.' : ''}</p>
           ${moment === 'pre' && s.unity ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}
-          <button class="mv-btn ${step ? '' : 'go'}" data-do="roomout">${step ? 'Say no more' : go}</button>
+          <button class="mv-btn ${step ? '' : 'go'}" data-do="roomout">${step ? 'End the talk' : go}</button>
         </footer>
       </div>`;
   }
