@@ -341,7 +341,7 @@ namespace Bm.Match
                 if (s.IndexOf(':') >= 0 || !s.EndsWith("+") || s.StartsWith("smile") || s.StartsWith("focus")) continue;
                 float v = (R() + R() + R()) / 1.5f - 1;
                 names.Add(v < 0 ? s.Substring(0, s.Length - 1) + "-" : s);
-                amounts.Add(Math.Abs(v) * 1.1f);
+                amounts.Add(Math.Abs(v) * (s.StartsWith("frame") ? 0.4f : 1.1f));
             }
             look.shapes = names.ToArray();
             look.amounts = amounts.ToArray();

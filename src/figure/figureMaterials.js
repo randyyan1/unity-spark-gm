@@ -332,21 +332,29 @@
       vertexHead: 'attribute float aEdge; attribute float aWaist; attribute float aSeam; attribute float aShade; varying float vShade; varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;',
       vertexMain: 'vEdge = aEdge; vWaist = aWaist; vSeam = aSeam; vShade = aShade; vSheet = uv; vRest = position;',
       head: `varying float vEdge; varying float vShade; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;
-        uniform sampler2D uPrint; uniform vec3 uMain, uTrim, uSecond; uniform float uHasPrint, uBand; float raise, letter, trimmed;`,
+        uniform sampler2D uPrint, uPatch; uniform vec2 uCut; uniform vec3 uMain, uTrim, uSecond; uniform float uHasPrint, uBand; float raise, letter, trimmed;`,
       map: `
         vec3 base = uMain;
         // A stripe down each side, then the printed name and number, then two bands of piping at every edge.
         float off = vSeam, ps = min(fwidth(vSeam), 0.004);
-        base = mix(uTrim, base, smoothstep(0.024 - ps, 0.024 + ps, off));
-        base = mix(uTrim, base, smoothstep(0.002 - ps, 0.002 + ps, abs(off - 0.031)));
+        float panel = 1.0 - smoothstep(0.024 - ps, 0.024 + ps, off), line = 1.0 - smoothstep(0.002 - ps, 0.002 + ps, abs(off - 0.031));
+        // A panel with a line at each edge, a plain panel, two thin stripes, or nothing.
+        float stripe = uCut.y < 0.5 ? max(panel, line) : uCut.y < 1.5 ? panel : uCut.y < 2.5 ? max(line, 1.0 - smoothstep(0.004 - ps, 0.004 + ps, abs(off - 0.016))) : 0.0;
+        base = mix(base, uTrim, stripe);
         // Sewn-on panels, letters and collars stand a little proud of the cloth, with a line of stitching along the edge.
-        raise = 0.0006 * smoothstep(0.036, 0.034, off);
+        float sewnOn = step(uCut.y, 1.5);
+        raise = 0.0006 * smoothstep(0.036, 0.034, off) * sewnOn;
+        vec2 spot = vec2(vRest.x - 0.172, vEdge - 0.085) / 0.088;
+        vec4 mark = texture2D(uPatch, clamp(spot + 0.5, 0.0, 1.0)) * (1.0 - uHasPrint) * step(0.0, vRest.z) * step(vRest.y, 0.15) * step(max(abs(spot.x), abs(spot.y)), 0.5);
+        base = mix(base, mark.rgb / max(mark.a, 0.01), mark.a);
         vec4 print = texture2D(uPrint, vec2(vSheet.x, 1.0 - vSheet.y));
-        letter = print.a * uHasPrint;
-        base = mix(base, print.rgb, letter);
+        letter = max(print.a * uHasPrint, mark.a);
+        base = mix(base, print.rgb, print.a * uHasPrint);
         float px = fwidth(vEdge);
-        base = mix(uTrim, base, smoothstep(uBand - px, uBand + px, vEdge));
-        base = mix(uSecond, base, 1.0 - smoothstep(uBand * 0.36 - px, uBand * 0.36 + px, vEdge) * (1.0 - smoothstep(uBand * 0.7 - px, uBand * 0.7 + px, vEdge)));
+        // Two lines of piping, one broad band, or one thin line.
+        float broad = uCut.x > 1.5 ? uBand * 0.4 : uBand;
+        base = mix(uTrim, base, smoothstep(broad - px, broad + px, vEdge));
+        if (uCut.x < 0.5) base = mix(uSecond, base, 1.0 - smoothstep(uBand * 0.36 - px, uBand * 0.36 + px, vEdge) * (1.0 - smoothstep(uBand * 0.7 - px, uBand * 0.7 + px, vEdge)));
         // The elastic of the shorts.
         float elastic = (1.0 - uHasPrint) * (1.0 - smoothstep(0.040, 0.0415, vWaist));
         base = mix(base, uTrim, elastic);
@@ -360,7 +368,7 @@
         // Collar and arm bands are ribbed, and sewn down.
         float ribs = sin(vEdge * 5200.0) * trimmed;
         base *= 1.0 + 0.07 * ribs * smoothstep(0.0009, 0.0004, uPixel);
-        float sewn = smoothstep(0.0011, 0.0005, abs(vEdge - uBand - 0.0016)) + smoothstep(0.0011, 0.0005, abs(off - 0.0365));
+        float sewn = smoothstep(0.0011, 0.0005, abs(vEdge - uBand - 0.0016)) + smoothstep(0.0011, 0.0005, abs(off - 0.0365)) * sewnOn;
         base *= 1.0 - 0.3 * min(1.0, sewn);
         raise += trimmed * 0.0012 + letter * 0.0009 - hole * 0.0003 * smoothstep(0.0012, 0.0006, uPixel) - 0.0005 * min(1.0, sewn);
         diffuseColor.rgb = base * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));

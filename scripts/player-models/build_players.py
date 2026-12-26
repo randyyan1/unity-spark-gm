@@ -209,7 +209,7 @@ for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)
     shapes['old:' + a] = aged('old', a)
     shapes['child:' + a] = aged('child', a)
-for group in ('face', 'aged', 'mood'):
+for group in ('frame', 'face', 'aged', 'mood'):
     for gene, sides in GENES[group].items():
         for side, sign in (('plus', '+'), ('minus', '-')):
             if side in sides:
@@ -226,7 +226,7 @@ _on = np.unique(_suit)
 _link = _link[_on][:, _on]
 _link = _link.multiply(1 / np.asarray(_link.sum(1))).tocsr()
 for k in list(shapes):
-    if k.startswith(('build:', 'ancestry:')):
+    if k.startswith(('build:', 'ancestry:', 'frame')):
         d = shapes[k][_on]
         for _ in range(12):
             d = d + (_link @ d - d) * .7
