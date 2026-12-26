@@ -341,6 +341,7 @@ namespace Bm.Match.View
         {
             var turn = show.Stage.BallTurn;
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
+            if (!show.Huddle.Active) stools = -1;                // the next timeout is somewhere else
             if (show.Intro.Active || show.Stands.Active) { }
             else if (!show.Huddle.Active) Draw(ballMesh, set, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one));
             else

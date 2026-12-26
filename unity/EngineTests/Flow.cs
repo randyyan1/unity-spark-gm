@@ -8,7 +8,7 @@ static class Flow
 {
     sealed class Tally
     {
-        public double Off, Still, Ball, BallStill, Def, DefStill, Spells, SpellTime, Longest, Set, SetTime, Pass, Touch, Quick, Acts, Speed, Break, BreakPack, OneAndDone, Sharp, Steps, Room, Near, Looks, Crowd;
+        public double Off, Still, Ball, BallStill, Def, DefStill, Spells, SpellTime, Longest, Set, SetTime, Pass, Touch, Quick, Acts, Speed, Break, BreakPack, OneAndDone, Sharp, Steps, Room, Near, Looks, Crowd, OneHand, TwoHand, Lob;
         public void Add(Tally t) { foreach (var f in typeof(Tally).GetFields()) f.SetValue(this, (double)f.GetValue(this) + (double)f.GetValue(t)); }
     }
 
@@ -36,6 +36,7 @@ static class Flow
         Console.WriteLine($"  room: the nearest team-mate is {all.Room / all.Looks:0.0} ft away, within 8 ft {all.Near / all.Looks:P0} of the time; {all.Crowd / all.Looks:0.0} others within 10 ft of the ball");
         Console.WriteLine($"  bringing it up: {all.BreakPack / all.Break:0.0} of the other nine within 8 ft of the ball");
         Console.WriteLine($"  jerks: {1000 * all.Sharp / all.Steps:0.0} in a thousand steps change speed by more than 45 ft/s²");
+        Console.WriteLine($"  dunks a game: one hand {all.OneHand / games:0.0}, two hands {all.TwoHand / games:0.0}, alley-oops {all.Lob / games:0.0}");
         for (int k = 0; k < 4; k++)
             Console.WriteLine($"  {Moves.Kinds[k]} a game (worked): " + string.Join(", ", Moves.Ids[k].Select((id, j) => $"{id} {(double)tried[k, j] / games:0.0} ({(double)worked[k, j] / Math.Max(1, tried[k, j]):P0})")));
         return 0;
@@ -91,6 +92,7 @@ static class Flow
                 was[i] = a.Vel;
                 bool off = a.Team.Index == m.Offense;
                 if (off && a.Act != acts[i] && (a.Act >= Act.Crossover && a.Act <= Act.PostBack || a.Act == Act.Screen) && x > 14) t.Acts++;
+                if (a.Act != acts[i]) { if (a.Act == Act.DunkOne) t.OneHand++; else if (a.Act == Act.DunkTwo) t.TwoHand++; else if (a.Act == Act.AlleyOop) t.Lob++; }
                 acts[i] = a.Act;
                 if (!carried || x < 14) { idle[i] = 0; continue; }
                 if (!off) { t.Def++; if (v < 2) t.DefStill++; continue; }

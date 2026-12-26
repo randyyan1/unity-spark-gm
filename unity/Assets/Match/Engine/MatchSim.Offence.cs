@@ -449,7 +449,7 @@ namespace Bm.Match
             contest = M.Clamp01(contest + 0.06f + 0.004f * Vec2.Distance(from.Pos, to.Pos));
             var act = ChooseShot(to, contest, out bool atRim);
             float v = ShotValue(to, act, to.Pos, contest, atRim, true) * 0.97f;
-            if (dist < 7 && to.Rt.dunk > 68 && to.HeightFt > 6.4f && Time < to.CutUntil)
+            if (dist < 7 && to.Rt.dunk > 68 && to.HeightFt > 6.4f && Time < to.CutUntil && Whim(to) < 0.08f + 0.18f * from.Skill(from.Rt.pass))
             {
                 float up = (MakeChance(to, Act.AlleyOop, to.Pos, contest * 0.7f) * 2 - 0.05f) * (0.72f + 0.2f * from.Skill(from.Rt.pass));
                 if (up > v) { v = up; lob = true; }

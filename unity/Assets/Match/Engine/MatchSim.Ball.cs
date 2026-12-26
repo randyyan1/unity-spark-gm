@@ -70,7 +70,7 @@ namespace Bm.Match
                     p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
-                    p = (0.475f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
+                    p = (0.535f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
                     break;
                 case Act.Hook:
                     p = (0.35f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
@@ -121,7 +121,7 @@ namespace Bm.Match
             {
                 bool rise = a.Rt.dunk >= 72 && a.HeightFt > 6 && a.Energy > 35;
                 float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Perk("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
-                if (moving && rise && urge > 0.62f) return a.Rt.dunk > 74 && contest < 0.65f && Whim(a) > TwoHanded(a) ? Act.DunkOne : Act.DunkTwo;
+                if (moving && rise && urge > 0.56f) return a.Rt.dunk > 74 && Whim(a) > TwoHanded(a) * 0.6f ? Act.DunkOne : Act.DunkTwo;
                 if (!moving && dist < 4.2f && a.HeightFt > 6.4f && M.R(a.Rt.standDunk) * (1.15f - contest) > 0.6f) return Act.DunkTwo;
                 if (!moving && a.Big && a.Rt.post > 62 && (play == "post" && a == playMan || dist > 4 && Whim(a) < 2 * Moves.Share(a.Style, Moves.Shot, 4))) return Act.Hook;
                 if (a.Rt.handle > 60 && contest > 0.25f && Whim(a) < 2.5f * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
