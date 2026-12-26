@@ -67,10 +67,9 @@ namespace Bm.Match
         string replayName = "";
         int moments;                        // how many have been shown
         float replayFrom = -1, replayTo, replayT, replayAt = -99, lastReplay = -99, keyUntil = -1, hudAt, stateAt = -9, squeakAt;
-        int replayAngle, lastScore, lastPhase = -1;
+        int replayAngle, lastPhase = -1;
         string crowdSaid = "";
         Agent replayHero;
-        BallState lastBall;
 
         public Show(MatchSpec spec, BodyData data, MotionLibrary library, Letters letters, byte[] mascot = null, byte[] squad = null)
         {
@@ -301,21 +300,18 @@ namespace Bm.Match
             foreach (var n in Nets) n.Step(dt, Stage.Ball);
         }
 
+        /// <summary>The ball is heard when it touches something, not when the score says so.</summary>
+        internal void Hear()
+        {
+            foreach (var on in Stage.Touched)
+                Sounds.Add(on == Hit.Floor ? Sound.Bounce : on == Hit.Rim ? Sound.Rim : on == Hit.Glass ? Sound.Thud : Sound.Swish);
+        }
+
         /// <summary>Things worth a sound, a cheer or a replay as the picture reaches them.</summary>
         void Watch(Frame f, float real)
         {
-            if (Stage.Bounced) Sounds.Add(Sound.Bounce);
+            Hear();
             int total = f.HomeScore + f.AwayScore;
-            if (lastBall == BallState.Shot && f.Ball != BallState.Shot)
-            {
-                if (total == lastScore) Sounds.Add(Sound.Rim);
-            }
-            if (total != lastScore)
-            {
-                if (total > lastScore) Sounds.Add(Sound.Swish);
-                lastScore = total;
-            }
-            lastBall = f.Ball;
             if (Play > squeakAt && f.Phase == Phase.Live)
             {
                 squeakAt = Play + 0.35f + (Play * 7919 % 1) * 1.1f;
@@ -594,7 +590,6 @@ namespace Bm.Match
             }
             Sim.AutoCoach = auto;
             Play = Tape.End;
-            lastScore = Sim.Sides[0].Score + Sim.Sides[1].Score;
             news.Clear();
             badges.Clear();
             moments = Sim.Moments;
