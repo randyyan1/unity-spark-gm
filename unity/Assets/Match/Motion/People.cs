@@ -334,8 +334,8 @@ namespace Bm.Match
                 hairstyle = bald > 0.6f ? "bald" : tight ? (R() < 0.6f ? "fade" : "buzz") : (R() < 0.5f ? "crop" : "slick"), brows = luck.Next(6)
             };
             if (!shaved && R() < 0.5f) { look.beardStyle = R() < 0.5f ? "stubble" : R() < 0.5f ? "goatee" : "short"; look.beard = look.beardStyle != "stubble"; look.beardAmount = 0.9f; look.beardGrey = Math.Min(1, look.grey * 1.4f); }
-            var names = new List<string> { "ancestry:african", "ancestry:caucasian", "old:african", "old:caucasian", "build:wing", "build:guard", "build:heavy" };
-            var amounts = new List<float> { african, 1 - african, african * old, (1 - african) * old, 0.4f, 0.6f * (1 - size) , 0.6f * size };
+            var names = new List<string> { "ancestry:african", "ancestry:caucasian", "old:african", "old:caucasian", "build:wing", "build:guard", "build:heavy", "build:plain" };
+            var amounts = new List<float> { african, 1 - african, african * old, (1 - african) * old, 0.4f, 0.6f * (1 - size), 0.6f * size, 1 };
             foreach (string s in shapes.Keys)
             {
                 if (s.IndexOf(':') >= 0 || !s.EndsWith("+") || s.StartsWith("smile") || s.StartsWith("focus")) continue;

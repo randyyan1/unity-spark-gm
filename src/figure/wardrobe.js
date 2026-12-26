@@ -39,6 +39,7 @@
       const size = new DataView(buffer).getUint32(8, true);
       const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, size)));
       const read = (Kind, [at, n]) => new Kind(buffer.slice(12 + size + at, 12 + size + at + n * Kind.BYTES_PER_ELEMENT));
+      model.plain = GM.figure.bodyFor(model, PLAIN);
       const wardrobe = { parts: {}, bare: {}, near: nearest(model) };
       head.parts.forEach(p => {
         const rest = read(Float32Array, p.pos);
@@ -56,10 +57,13 @@
     return opening;
   }
 
+  // The clothes were cut for a man without an athlete's muscles; scripts/player-models/build_wardrobe.py.
+  const PLAIN = { build: { plain: 1 }, ancestry: {}, face: {}, aged: {}, mood: {}, old: 0, child: 0 };
+
   /** Finds the few closest points of the skin for every point of cloth, and how much to listen to each. */
   function nearest(model) {
     const CELL = 0.035;
-    const { rest } = model;
+    const rest = model.plain;
     const crown = jointOf(model, 'Head')[1];
     const cells = new Map();
     const code = (a, b, c) => (a + 60) * 40000 + (b + 60) * 200 + c + 60;
@@ -111,9 +115,9 @@
       for (let j = 0; j < NEAR; j++, k++) {
         const v = part.ref[k] * 3;
         const w = part.mix[k];
-        out[i] += (body[v] - model.rest[v]) * w;
-        out[i + 1] += (body[v + 1] - model.rest[v + 1]) * w;
-        out[i + 2] += (body[v + 2] - model.rest[v + 2]) * w;
+        out[i] += (body[v] - model.plain[v]) * w;
+        out[i + 1] += (body[v + 1] - model.plain[v + 1]) * w;
+        out[i + 2] += (body[v + 2] - model.plain[v + 2]) * w;
       }
     }
     return out;
@@ -227,7 +231,7 @@
 
   const jointOf = (model, name) => {
     const { at } = model.bones.find(b => b.name === name);
-    return [0, 1, 2].map(k => at.reduce((s, v) => s + model.rest[v * 3 + k], 0) / at.length);
+    return [0, 1, 2].map(k => at.reduce((s, v) => s + model.plain[v * 3 + k], 0) / at.length);
   };
 
   const badges = new Map();
