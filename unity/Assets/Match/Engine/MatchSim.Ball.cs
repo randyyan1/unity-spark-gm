@@ -121,10 +121,10 @@ namespace Bm.Match
             {
                 bool rise = a.Rt.dunk >= 72 && a.HeightFt > 6 && a.Energy > 35;
                 float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Perk("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
-                if (moving && rise && urge > 0.42f) return a.Rt.dunk > 74 && contest < 0.65f && Moves.Share(a.Style, Moves.Finish, Moves.TwoHand) < 0.3f ? Act.DunkOne : Act.DunkTwo;
+                if (moving && rise && urge > 0.42f) return a.Rt.dunk > 74 && contest < 0.65f && Whim(a) > TwoHanded(a) ? Act.DunkOne : Act.DunkTwo;
                 if (!moving && dist < 4.2f && a.HeightFt > 6.4f && M.R(a.Rt.standDunk) * (1.15f - contest) > 0.42f) return Act.DunkTwo;
                 if (!moving && a.Big && a.Rt.post > 62) return Act.Hook;
-                if (a.Rt.handle > 60 && contest > 0.55f - 2 * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
+                if (a.Rt.handle > 60 && contest > 0.25f && Whim(a) < 2.5f * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
                 return MathF.Abs((a.Pos - Rim(a.Team.Index)).z) > 4 && rngFlip(a) ? Act.Reverse : Act.Layup;
             }
             if (dist < 12 && a.Big && !moving && a.Rt.post > a.Rt.mid - 6) return Act.Hook;

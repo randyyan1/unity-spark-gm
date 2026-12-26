@@ -13,6 +13,9 @@ namespace Bm.Match
         public int Tags;
         public Act Act;
         public float ActStart, ActLength;
+        /// <summary>Which way a pass or a finish is done, the hand the ball is in, and the shape of his jumper.</summary>
+        public int How, Hand;
+        public string Form;
     }
 
     /// <summary>
@@ -110,9 +113,11 @@ namespace Bm.Match
 
         static Clip Pick(MotionLibrary lib, string name, bool mirror) => lib.Named(mirror ? name + "~" : name);
 
+        float rate = 1;
         /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
         Clip ClipFor(Cue c, out float moment, out float before, out float after, out bool upperOnly)
         {
+            rate = 1;
             float s = c.ActStart, release = c.ActStart + Math.Max(0.05f, c.ActLength - 0.5f);
             upperOnly = false;
             before = 0.5f;
@@ -120,15 +125,22 @@ namespace Bm.Match
             moment = release;
             switch (c.Act)
             {
-                case Act.JumpShot: case Act.StepbackShot: case Act.Fade: case Act.Hook: before = 0.62f; return Pick(library, "JumpShot", Lefty);
+                case Act.JumpShot: case Act.StepbackShot: case Act.Fade:
+                    // A quick release runs the same captured shot faster, a slow one lingers in it.
+                    rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
+                    before = 0.62f / rate;
+                    return Pick(library, c.Form == "push" ? "SetShot" : "JumpShot", Lefty);
+                case Act.Hook: before = 0.62f; return Pick(library, "Layup", Lefty);
                 case Act.FreeThrow: moment = s + 0.6f; before = 0.9f; return Pick(library, "FreeThrow", Lefty);
                 case Act.Layup: case Act.Euro: case Act.Reverse: case Act.Floater: before = 0.6f; return Pick(library, "Layup", Lefty);
                 case Act.DunkOne: case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, "Layup", Lefty);
                 case Act.Block: case Act.Rebound: case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.35f; after = 0.35f; return Pick(library, "Jump", Lefty);
+                case Act.Pass when c.How == Moves.BackPass || c.How == Moves.Whip: moment = s; return null;
+                case Act.Pass when c.How == Moves.Over: moment = s; before = 0.3f; after = 0.25f; upperOnly = true; return Pick(library, "OverheadPass", Lefty);
                 case Act.Pass: moment = s; before = 0.28f; after = 0.22f; upperOnly = true; return Pick(library, "ChestPass", Lefty);
                 case Act.LobPass: moment = s; before = 0.3f; after = 0.25f; upperOnly = true; return Pick(library, "OverheadPass", Lefty);
-                case Act.Spin: moment = s + 0.3f; before = 0.35f; after = 0.45f; return Pick(library, "SpinLeft", Lefty);
+                case Act.Spin: moment = s + 0.3f; before = 0.35f; after = 0.45f; return Pick(library, "SpinLeft", Lefty != (c.Hand > 0));
                 default: moment = s; return null;
             }
         }
@@ -231,7 +243,7 @@ namespace Bm.Match
             float spin = 0;
             if (on && !upper)
             {
-                float f = special.Event + into * MotionLibrary.Fps;
+                float f = special.Event + into * MotionLibrary.Fps * rate;
                 if (!staged) { Blend(); staged = true; }
                 Pose.Sample(special, f);
                 if (c.Act == Act.Spin)
@@ -268,8 +280,10 @@ namespace Bm.Match
             Pose.Hips.Y += Lift / Scale;
             Land(dt);
             Weigh(c, dt);
+            Carve(dt);
             Tumble(c, dt);
             Pose.Solve(body, rest);
+            Split();
             Plant(dt);
             Arms(dt);
             Gaze(dt);
@@ -417,6 +431,56 @@ namespace Bm.Match
             shownHips = Pose.Hips;
         }
 
+        // ---- personal style ------------------------------------------------------
+
+        /// <summary>
+        /// What a move asks of the body, on top of the captured motion: how low he gets (metres), how far he bends forward,
+        /// tips towards his right and turns his shoulders (radians), and how far one foot goes ahead of the other (1 a full
+        /// step, minus for the left foot). Asked for afresh every frame; it eases in and out by itself.
+        /// </summary>
+        public float Crouch, Bend, Tip, Twist, Stagger, Kick;
+        float crouch, bend, tip, twist, split, splitWay = 1, kick;
+
+        void Carve(float dt)
+        {
+            float k = 1 - MathF.Exp(-dt * 16);
+            crouch += (Crouch - crouch) * k;
+            bend += (Bend - bend) * k;
+            tip += (Tip - tip) * k;
+            twist += (Twist - twist) * k;
+            split += (MathF.Abs(Stagger) - split) * k;
+            kick += (Kick - kick) * k;
+            if (Stagger != 0 && split < 0.3f) splitWay = MathF.Sign(Stagger);
+            Crouch = Bend = Tip = Twist = Stagger = Kick = 0;
+            Pose.Hips.Y -= crouch;
+            Pose.Hips.X += tip * 0.18f;
+            Quaternion Turned(float share) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, twist * share) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -tip * share) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, bend * share);
+            Pose.Local[1] = Turned(0.55f) * Pose.Local[1];
+            Pose.Local[2] = Turned(0.45f) * Pose.Local[2];
+            if (kick > 0.01f)
+            {
+                // Legs drift forward together, one a little behind the other.
+                Pose.Local[thighL] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -kick * (Lefty ? 0.6f : 1)) * Pose.Local[thighL];
+                Pose.Local[thighR] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -kick * (Lefty ? 1 : 0.6f)) * Pose.Local[thighR];
+            }
+        }
+
+        /// <summary>One foot ahead of the other with room between them, for a ball that goes through the legs.</summary>
+        void Split()
+        {
+            if (split < 0.02f) return;
+            for (int k = 0; k < 2; k++)
+            {
+                int foot = k == 0 ? footL : footR;
+                float side = k == 0 ? -1 : 1;
+                Vector3 to = new Vector3(side * 0.2f, rest[foot].Y, 0.3f * side * splitWay);
+                Quaternion was = Pose.World[foot];
+                Pose.Reach(body, rest, foot - 2, Vector3.Lerp(Pose.Pos[foot], to, split), 1);
+                Pose.World[foot] = was;
+                Pose.Refresh(body, rest, foot);
+            }
+        }
+
         // ---- finishing touches -------------------------------------------------
 
         void Tumble(Cue c, float dt)
@@ -438,7 +502,7 @@ namespace Bm.Match
             if (dt > 0) { oldFootL = Vector3.Lerp(oldFootL, (l - lastL) / dt, 0.5f); oldFootR = Vector3.Lerp(oldFootR, (r - lastR) / dt, 0.5f); }
             lastL = l;
             lastR = r;
-            bool ground = tumble < 0.05f && Lift < 0.02f;
+            bool ground = tumble < 0.05f && Lift < 0.02f && split < 0.25f;
             Hold(footL, ground && (Pose.Contact & 1) != 0, ref lockL, ref holdL, dt);
             Hold(footR, ground && (Pose.Contact & 2) != 0, ref lockR, ref holdR, dt);
             float floor = rest[footL].Y;

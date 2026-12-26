@@ -129,6 +129,20 @@ namespace Bm.Match
 
         static int ShotKind(Act act, bool offCatch) => act == Act.StepbackShot ? 2 : act == Act.Fade ? 3 : act == Act.Hook ? 4 : offCatch ? 0 : 1;
 
+        /// <summary>What he has in mind this trip, 0 to 1. The same all through it, so weighing a shot twice gives one answer.</summary>
+        float Whim(Agent a)
+        {
+            float x = MathF.Sin(Trip * 12.9898f + a.Spec.number * 78.233f) * 43758.547f;
+            return x - MathF.Floor(x);
+        }
+
+        static float TwoHanded(Agent a)
+        {
+            float two = Moves.Share(a.Style, Moves.Finish, Moves.TwoHand), all = 0;
+            for (int i = Moves.OneHand; i < Moves.FinishCount; i++) all += Moves.Share(a.Style, Moves.Finish, i);
+            return all > 0 ? two / all : 1;
+        }
+
         /// <summary>Settles how a drive ends: which layup or which dunk.</summary>
         int PickFinish(Agent a, Act act)
         {

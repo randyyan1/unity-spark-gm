@@ -143,6 +143,7 @@ namespace Bm.Match
             if (look == null || look.shapes == null || look.shapes.Length == 0) look = Anyone(seed, age);
             var p = new Person { Look = look, Body = (Vector3[])rest.Clone(), Build = fixedBuilds + cast.Count, HeadSize = MathF.Pow(2 / heightMetres, 0.35f) };
             for (int i = 0; i < look.shapes.Length && i < look.amounts.Length; i++) Add(p.Body, look.shapes[i], look.amounts[i]);
+            RoundCrown(p.Body);
             Joint(p);
             // Back on the floor, hips over the origin.
             float floor = float.MaxValue, top = 0;
@@ -164,6 +165,53 @@ namespace Bm.Match
             if (!shapes.TryGetValue(shape, out var s)) return;
             float f = s.Step * amount;
             for (int i = 0, j = 0; i < s.At.Length; i++, j += 3) body[s.At[i]] += new Vector3(s.By[j], s.By[j + 1], s.By[j + 2]) * f;
+        }
+
+        int[] skull;
+        int crownAt, chinAt, eyeAt;
+        float eyeLine;
+        const float ToCrown = 0.127f, ToChin = 0.129f;   // from the eye line of the rest body, in metres
+        const int Slices = 12;
+
+        /// <summary>Several shapes together can leave a skull tall and narrow at the top, like an egg. No real one is, so it is
+        /// filled out again, the same way as roundCrown() in src/figure/figureData.js.</summary>
+        void RoundCrown(Vector3[] body)
+        {
+            if (skull == null)
+            {
+                float low = float.MaxValue, high = float.MinValue, deep = 0;
+                var eyes = Place(Get("Eyes"), rest, null);
+                foreach (var v in eyes) { low = Math.Min(low, v.Y); high = Math.Max(high, v.Y); deep += v.Z / eyes.Length; }
+                eyeLine = (low + high) / 2;
+                var list = new List<int>();
+                for (int i = 0; i < rest.Length; i++)
+                {
+                    var v = rest[i];
+                    if (v.Y > eyeLine && MathF.Abs(v.X) < 0.12f) list.Add(i);
+                    if (MathF.Abs(v.X) < 0.004f && v.Z > deep - 0.035f && MathF.Abs(v.Y - eyeLine + ToChin) < MathF.Abs(rest[chinAt].Y - eyeLine + ToChin)) chinAt = i;
+                }
+                int Near(float y) { int best = list[0]; foreach (int i in list) if (MathF.Abs(rest[i].Y - y) + MathF.Abs(rest[i].X) < MathF.Abs(rest[best].Y - y) + MathF.Abs(rest[best].X)) best = i; return best; }
+                crownAt = Near(eyeLine + ToCrown);
+                eyeAt = Near(eyeLine + 0.001f);
+                skull = list.ToArray();
+            }
+            float eye = body[eyeAt].Y, rise = (body[crownAt].Y - eye) / ToCrown, squash = Math.Min(1, 1.04f * (eye - body[chinAt].Y) / ToChin / rise);
+            float[] was = new float[Slices + 1], now = new float[Slices + 1], fill = new float[Slices + 1];
+            foreach (int i in skull)
+            {
+                int k = Math.Min(Slices, (int)MathF.Round((rest[i].Y - eyeLine) / ToCrown * Slices));
+                was[k] = Math.Max(was[k], MathF.Abs(rest[i].X));
+                now[k] = Math.Max(now[k], MathF.Abs(body[i].X));
+            }
+            float whole = now[3] / Math.Max(1e-4f, was[3]);
+            for (int k = 0; k <= Slices; k++) fill[k] = k < 3 || now[k] <= 0 ? 1 : Math.Min(1.3f, Math.Max(1, was[k] * whole / now[k]));
+            foreach (int i in skull)
+            {
+                float t = Math.Max(0, Math.Min(Slices - 0.001f, (rest[i].Y - eyeLine) / ToCrown * Slices));
+                int k = (int)t;
+                body[i].X *= fill[k] + (fill[k + 1] - fill[k]) * (t - k);
+                body[i].Y = eye + (body[i].Y - eye) * (1 + (squash - 1) * Math.Min(1, t / 3));
+            }
         }
 
         void Joint(Person p)

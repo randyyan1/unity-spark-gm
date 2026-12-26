@@ -156,6 +156,34 @@ def kit(name):
     return q
 
 
+def pressed(p):
+    """Lets the suit's legs fall straight from the thigh to the shoe, as press() in src/figure/wardrobe.js does in the menus."""
+    rest = p.at(REST) * DM
+    pos, low = rest.copy(), rest[:, 1] < .05
+    step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    for side in (-1, 1):
+        leg = low & (rest[:, 0] * side > 0)
+        ring = []
+        for y in (-.06, -.7):
+            q = rest[leg & (np.abs(rest[:, 1] - y) < .035)]
+            ring.append(np.array([(q[:, 0].min() + q[:, 0].max()) / 2, (q[:, 2].min() + q[:, 2].max()) / 2, np.ptp(q[:, 0]) / 2, np.ptp(q[:, 2]) / 2]))
+        ring[0][2] *= .94
+        ring[1][2] = max(ring[1][2] * 1.06, ring[0][2] * .76)
+        ring[1][3] = max(ring[1][3], ring[1][2] * 1.3)
+        x, y, z = rest[leg].T
+        t = np.minimum(1.06, (-.06 - y) / .64)[:, None]
+        cx, cz, hx, hz = (ring[0] * (1 - t) + ring[1] * t).T
+        a = np.arctan2((x - cx) / hx, (z - cz) / hz)
+        front, behind, instep = np.exp(-(a / .3) ** 2), np.exp(-((np.pi - np.abs(a)) / .3) ** 2), np.maximum(0, np.cos(a))
+        fold = instep * (.009 * np.exp(-((y + .635) / .03) ** 2) - .006 * np.exp(-((y + .68) / .018) ** 2))
+        free = step(.05, -.17, y)
+        pos[leg, 0] = x + (cx + np.sin(a) * hx - x) * free
+        pos[leg, 2] = z + (cz + np.cos(a) * hz + .007 * front - .005 * behind + fold - z) * free
+    p.off = p.off + (pos - rest) / DM
+    print('suit legs moved by up to', round(float(np.abs(pos - rest).max()) * 1000), 'mm')
+    return p
+
+
 def eased(pos, tris, bones, free):
     """Shares the pull of the two legs across the middle of the shorts, or the cloth crumples there in a deep crouch."""
     _, same = np.unique(np.round(pos, 4), axis=0, return_inverse=True)
@@ -212,7 +240,7 @@ def coarse(name, select):
 hair_edge, beard_edge, X, Y = G['hair_edge'], G['beard_edge'], G['X'], G['Y']
 parts = [skin('Skin', bare), skin('SkinHands', suited), far_skin('FarSkin', 'Skin'), far_skin('FarSkinHands', 'SkinHands'),
          coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.16) & (Y < .4)), menu['Eyes'],
-         kit('Jersey'), kit('Shorts'), menu['Shoes'], *[tie(k) for k in ('Suit', 'DressShoes')]]
+         kit('Jersey'), kit('Shorts'), menu['Shoes'], pressed(tie('Suit')), tie('DressShoes')]
 
 # ---- brows, lashes and longer hair, on one picture -----------------------------------
 TEX = Path(work) / 'textures'
@@ -290,12 +318,50 @@ PIC = RES / 'Textures'
 # Amounts, not colours: shade, how much of the second colour, how much of the white sole.
 Image.open(TEX / 'shoes.webp').convert('RGB').transpose(Image.FLIP_TOP_BOTTOM).save(PIC / 'people_shoe.png')
 card.save(PIC / 'people_hair.png')
+
+
+def faces():
+    """Where each spot of the head's picture lies on the face at rest, in metres."""
+    from scipy.interpolate import LinearNDInterpolator
+    p = parts[0]
+    px = np.stack([p.uv[:, 0] * W, (1 - p.uv[:, 1]) * H], 1)
+    on = px[:, 0] < HEAD_W
+    gx, gy = np.meshgrid(np.arange(HEAD_W) + .5, np.arange(HEAD_H) + .5)
+    pos = p.at(REST)
+    return np.nan_to_num(LinearNDInterpolator(px[on], np.hstack([pos * DM, G['normals'](pos, p.tris)[:, 1:2]])[on])(gx, gy), nan=-9)
+
+
+def zones(page, at, pale):
+    """Every face has its own regions: blood in the cheeks, nose and ears, a yellower brow, darker lids, and lips. The
+    same places and colours as skin() in src/figure/figureMaterials.js. Painted here, so they cost the match nothing."""
+    f = np.stack([np.abs(at[..., 0]), at[..., 1], at[..., 2]], -1)
+    spot = lambda c, r: np.exp(-(((f - c) / r) ** 2).sum(-1))
+    step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    much = np.minimum(1, spot([.05, 1.194, .155], [.022, .018, .03]) + spot([0, 1.19, .2], [.019, .013, .02]) + .9 * step(.08, .092, f[..., 0]) * step(1.15, 1.17, f[..., 1]) * step(1.27, 1.25, f[..., 1]))
+    brow = step(1.25, 1.275, f[..., 1]) * step(.07, .03, f[..., 0]) * step(.1, .15, f[..., 2])
+    lids = spot([.034, 1.237, .165], [.021, .014, .03])
+    mix = lambda colour, k: 1 + (np.array(colour) - 1) * k[..., None]
+    tint = mix([1.03, .86, .84], much) * mix([1.05, 1.035, .97], brow) * mix([.88, .78, .78] if pale else [.74, .70, .72], lids)
+    lips = .75 * step(1.25, .7, np.hypot(f[..., 0] / .0265, (f[..., 1] - 1.1525 - .002 * np.cos(f[..., 0] * 180)) / .0115)) * (f[..., 2] > .15)
+    mouth = np.array([.80, .56, .55] if pale else [.62, .46, .46]) * (1 + (np.array([1.35, 1.2, 1.2]) - 1) * step(1.1545, 1.149, f[..., 1])[..., None])
+    power = 1 / (1.3 if pale else .85)          # the shader raises the picture to this contrast
+    a = np.asarray(page).astype(float) / 255
+    lin = np.where(a < .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+    head = lin[:HEAD_H, :HEAD_W] * tint ** power
+    lin[:HEAD_H, :HEAD_W] = head + (.4 * mouth ** power * (.8 + .2 * head / .4) - head) * lips[..., None]
+    # The top of the lower lip lies in the shade of the upper one; lit like open skin it showed as a white line.
+    lin[:HEAD_H, :HEAD_W] *= 1 - .85 * (step(.2, .5, at[..., 3]) * (lips > 0) * step(1.16, 1.157, f[..., 1]))[..., None]
+    a = np.where(lin < .0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-6) ** (1 / 2.4) - .055)
+    return Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype('u1'))
+
+
+where = faces()
 for tone in ('dark', 'light'):
     for age in ('young', 'old'):
         page = Image.new('RGB', (W, H), (170, 170, 170))
         head = Image.open(TEX / f'head_{tone}_{age}.webp').convert('RGB').resize((X1 - X0, Y1 - Y0), Image.LANCZOS)
         page.paste(head.transpose(Image.ROTATE_90), (0, 0))
         page.paste(Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB').resize((SIDE, SIDE), Image.LANCZOS), (HEAD_W, 0))
-        page.save(PIC / f'people_{tone}_{age}.jpg', quality=90)
+        zones(page, where, tone == 'light').save(PIC / f'people_{tone}_{age}.jpg', quality=90)
 for iris in ('brown', 'brownlight', 'blue', 'green', 'grey'):
     Image.open(TEX / f'eye_{iris}.webp').convert('RGB').resize((256, 256), Image.LANCZOS).save(PIC / f'people_eye_{iris}.jpg', quality=92)

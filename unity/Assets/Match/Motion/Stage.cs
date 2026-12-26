@@ -8,7 +8,7 @@ namespace Bm.Match
     /// Plays the tape with bodies: cues every performer for where they are going, and keeps the ball in real hands
     /// between the moments the match engine decides. The renderer only has to draw what is here.
     /// </summary>
-    public sealed class Stage
+    public sealed partial class Stage
     {
         public const float Foot = 0.3048f;
         const float BallRadius = 0.121f;
@@ -21,7 +21,6 @@ namespace Bm.Match
         public float Now;
         public bool Bounced;
 
-        float dribble;
         int lastHolder = -1;
         Vector3 offset;
         BallState lastState = BallState.Dead;
@@ -43,7 +42,7 @@ namespace Bm.Match
         static float YawOf(float heading) => MathF.PI / 2 - heading;
         static float Near(float a, float b) { float d = b - a; while (d > MathF.PI) d -= 2 * MathF.PI; while (d < -MathF.PI) d += 2 * MathF.PI; return a + d; }
 
-        public void Cut() { foreach (var p in cast.Values) p.Restart(); offset = Vector3.Zero; lastHolder = -1; loose = false; nudges.Clear(); dribbler = null; }
+        public void Cut() { foreach (var p in cast.Values) p.Restart(); offset = Vector3.Zero; lastHolder = -1; loose = false; nudges.Clear(); dribbler = null; carry = null; }
 
         readonly Cue[] cues = new Cue[10];
         readonly Vector2[] room = new Vector2[10];
@@ -124,6 +123,7 @@ namespace Bm.Match
             Vector3 ballNow = new Vector3(f.BallX, f.BallY, f.BallZ) * Foot;
             Vector3 raw = f.Ball == next.Ball || next.Ball == BallState.Held ? Vector3.Lerp(ballNow, new Vector3(next.BallX, next.BallY, next.BallZ) * Foot, mix) : ballNow;
 
+            carry = null;
             for (int i = 0; i < 10; i++)
             {
                 var who = f.Agents[i].Who;
@@ -139,10 +139,13 @@ namespace Bm.Match
                 bool carries = f.Holder == i && f.Dribbling;
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c);
+                c.Hand = f.Hand;
+                c.Form = who.Style.form;
                 p.LookAt = f.Holder == i ? (Vector3?)null : Ball;
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
                 Body(p, f, i, c);
+                Style(p, ref c, f, i, speed);
             }
             Separate(f, dt);
             for (int i = 0; i < 10; i++) OnFloor[i].Update(cues[i], dt);
@@ -159,6 +162,7 @@ namespace Bm.Match
                 if (a.Who != who) return;
                 if (a.Act == Act.None) continue;
                 c.Act = a.Act;
+                c.How = a.How;
                 c.ActStart = tape[k].Time - a.ActTime;
                 c.ActLength = a.ActLength;
                 if (now < c.ActStart + c.ActLength) return;
@@ -233,8 +237,13 @@ namespace Bm.Match
                     if (i == f.Rejected) grab += new Vector3(-MathF.Sign(rim.X) * 0.5f, -0.12f, 0);
                     if (Vector3.Distance(p.World + new Vector3(0, 2.6f, 0), grab) < 1.9f)
                     {
-                        p.Reach(true, grab, close);
-                        if (c.Act == Act.DunkTwo) p.Reach(false, grab + new Vector3(0, 0, 0.15f), close);
+                        // The hand goes the way this dunker likes, then up and through.
+                        float before = hit - into, last = Smooth01((0.17f - before) / 0.13f);
+                        bool both = c.Act == Act.DunkTwo;
+                        float wind = before > 0 ? Smooth01((0.62f - before) / 0.16f) : 0;
+                        Vector3 cock = Windup(p, both ? Moves.TwoHand : c.How, before);
+                        p.Reach(true, Vector3.Lerp(cock, grab, last), Math.Max(close, wind));
+                        if (both) p.Reach(false, Vector3.Lerp(cock, grab, last) + new Vector3(0, 0, 0.15f), Math.Max(close, wind));
                     }
                     break;
                 case Act.Celebrate:
@@ -276,13 +285,14 @@ namespace Bm.Match
                     want = Vector3.Lerp(r + new Vector3(0, 0.1f, 0), (r + l) / 2, together * 0.6f);
                     dribble = 0;
                 }
-                else if (f.Dribbling) want = Dribble(h, dt);
+                else if (carry is Vector3 wound) { want = wound; dribble = 0.9f; }
+                else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
                 else
                 {
                     want = h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
                     dribble = 0;
                 }
-                if (!shooting && !f.Dribbling)
+                if (!shooting && !f.Dribbling && carry == null)
                 {
                     // The hands go where the ball really is, which is still on its way in for a moment after a
                     // catch, so the ball does not float into empty hands.
@@ -313,7 +323,7 @@ namespace Bm.Match
                     }
                 }
             }
-            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? 3 : f.Dribbling ? 2 : 1;
+            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? 3 : carry != null ? 4 : f.Dribbling ? 2 : 1;
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
             lastGrip = grip;
             if (f.Ball != lastState || f.Holder != lastHolder)
@@ -428,43 +438,6 @@ namespace Bm.Match
 
         static bool AtLine(Frame f, Performer p) => MathF.Abs(MathF.Abs(p.World.X) - 28.2f * Foot) < 0.9f && MathF.Abs(p.World.Z) < 0.9f;
 
-        /// <summary>
-        /// One bounce every six tenths or so, quicker on the run, with the hand riding the top half. A hard cut to the
-        /// other side takes the ball across in front of him on the next bounce, into the other hand.
-        /// </summary>
-        Vector3 Dribble(Performer h, float dt)
-        {
-            if (h != dribbler) { dribbler = h; hand = handNow = 1; lean = 0; lastSpot = h.World; }
-            float before = dribble;
-            Vector3 moved = (h.World - lastSpot) / Math.Max(dt, 1e-3f);
-            float speed = moved.Length();
-            lastSpot = h.World;
-            pace += (Math.Min(8, speed) - pace) * Math.Min(1, dt * 5);
-            dribble += dt * (1.75f + pace * 0.09f);
-            float t = dribble - MathF.Floor(dribble);
-            float top = 0.98f * h.Scale + pace * 0.02f;
-            // Falls faster than it rises off the hand: a pushed ball, not a dropped one.
-            float y = t < 0.42f ? 1 - MathF.Pow(t / 0.42f, 1.7f) : t < 0.84f ? 1 - MathF.Pow((0.84f - t) / 0.42f, 1.9f) : 1;
-            bool floor = before - MathF.Floor(before) < 0.42f && t >= 0.42f;
-            if (floor) Bounced = true;
-            Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * (h.Lefty ? -1 : 1);
-            // Which way he is going across his own body, in metres a second, smoothed so one stray frame does not count.
-            if (speed < 14) lean += (Vector3.Dot(moved, side) - lean) * Math.Min(1, dt * 6);
-            // Only switch hands as the ball hits the floor, and only for a real cut, so it does not flicker.
-            if (floor && MathF.Abs(lean) > 1.15f && MathF.Sign(lean) != hand) hand = MathF.Sign(lean);
-            // The ball travels across while it is low, never through his legs at hip height.
-            float low = 1 - Math.Max(0, Math.Min(1, (y - 0.15f) / 0.5f));
-            handNow += (hand - handNow) * Math.Min(1, dt * 16 * low);
-            Vector3 at = h.World + h.Forward * (0.38f + pace * 0.055f + 0.12f * (1 - MathF.Abs(handNow))) + side * (0.36f * h.Scale * handNow);
-            at.Y = BallRadius + (top - BallRadius) * y;
-            // The hand stays with the ball near the top and lets go smoothly as it drops away, instead of snapping.
-            float grip = 0.55f + 0.45f * Smooth01((y - 0.3f) / 0.3f);
-            h.Reach(handNow >= 0, at + new Vector3(0, 0.13f, 0) - h.Forward * 0.03f, grip * Math.Min(1, 0.25f + MathF.Abs(handNow)));
-            return at;
-        }
         static float Smooth01(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
-        Vector3 lastSpot;
-        float pace, lean, hand = 1, handNow = 1;
-        Performer dribbler;
     }
 }

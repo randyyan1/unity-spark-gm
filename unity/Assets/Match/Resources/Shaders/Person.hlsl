@@ -35,6 +35,13 @@ float3 Bumped(float3 n, float3 at, float h)
     return normalize(abs(det) * n - sign(det) * (ddx(h) * r1 + ddy(h) * r2));
 }
 
+/// How sharply a surface curves in. Creases and hollows catch less light; without that a body reads as one smooth lump.
+float Sunk(float3 n, float3 at, float from, float to)
+{
+    float3 ax = ddx(at), ay = ddy(at);
+    return smoothstep(from, to, -(dot(ddx(n), ax) / max(dot(ax, ax), 1e-10) + dot(ddy(n), ay) / max(dot(ay, ay), 1e-10)) * 0.5);
+}
+
 struct PersonIn
 {
     float3 pos : POSITION;
@@ -162,6 +169,8 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float width = length(fwidth(i.rest)), close = saturate(1.4 - width * 900), arm = step(0.26, abs(i.rest.x));
         float hollow = lerp(1, max(ao, 0.55), 0.38), follicle = Noise3(i.rest * Seen(i.world, 1500));
         c = _SkinTint.rgb * sheet * float3(hollow, hollow * hollow, hollow * hollow);
+        // The warm arena light pushes brown skin towards orange, so it starts a little less colourful.
+        c = lerp(dot(c, float3(0.3, 0.59, 0.11)), c, 0.84);
         float scalp = saturate(i.part.y + (Noise3(i.rest * Seen(i.world, 900)) - 0.5) * 0.8) * _Look.z * (0.62 + 0.5 * follicle) * (1 - arm);
         c = lerp(c, lerp(_HairTint.rgb, 0.42, _Age.y * lerp(step(follicle, 0.5), 0.6, saturate(length(fwidth(i.rest)) * 1800 - 0.4))), min(scalp, 0.94));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.5) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
@@ -173,22 +182,33 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float band = step(0.66, down) * step(down, 0.86) * step(1.2, i.rest.y) * step(0.5, fmod(floor((_Pass.y + 0.1) / (i.rest.x < 0 ? 1 : 2)), 2));
         c = lerp(c, _Trim.rgb * 0.8, max(sleeve, band));
         sleeve = max(sleeve, band);
+        // Creases are measured between pixels, so only while a crease is wider than one.
+        c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
+        float oily = 0;
         if (close > 0)
         {
-            float height = dot(sheet, float3(0.3, 0.5, 0.2)) * lerp(0.0003, 0.0011, _Age.x) + Noise3(i.rest * 1900) * lerp(0.00003, 0.00006, _Age.x);
+            // Skin is never one even colour or shine: blotches a few centimetres across, oilier and drier patches, and grain.
+            float blotch = Noise3(i.rest * 34), grain = Noise3(i.rest * 210);
+            c *= lerp(1, lerp(float3(0.94, 0.985, 1.0), float3(1.05, 0.975, 0.955), blotch) * (0.95 + 0.1 * grain), close * (1 - sleeve));
+            oily = ((blotch - 0.5) * 0.18 + (grain - 0.5) * 0.14) * close;
+            float height = grain * 0.0003 + dot(sheet, float3(0.3, 0.5, 0.2)) * lerp(0.0003, 0.0011, _Age.x) + Noise3(i.rest * 1900) * lerp(0.00003, 0.00006, _Age.x);
             n = normalize(lerp(n, Bumped(n, i.world, height), close * (1 - sleeve)));
         }
-        rough = lerp(0.66 + 0.06 * _Age.x - _Look.w * 0.16, 0.8, sleeve);
-        spec = lerp(0.10 + _Look.w * 0.20, 0.1, sleeve);
+        // The face is oilier than the arms and legs, which looked like polished plastic.
+        rough = lerp((i.part.y > -3.5 ? 0.66 : 0.74) + 0.06 * _Age.x - _Look.w * 0.12 + oily, 0.8, sleeve);
+        spec = lerp((i.part.y > -3.5 ? 0.10 : 0.075) + _Look.w * 0.12, 0.1, sleeve);
         bleed = lerp(float3(0.35, 0.17, 0.115), 0.12, sleeve);
-        ao = lerp(0.35 + 0.65 * ao, 1, sleeve);
+        ao = lerp(0.28 + 0.62 * ao, 0.9, sleeve);
+        // Where the picture is dark, as between the lips, no light gets in to shine back.
+        float open = lerp(1, smoothstep(0.1, 0.45, dot(sheet, 0.333)), step(1.7, i.rest.y));
+        ao *= open; spec *= open;
     }
     else if (part == 14 || part == 15)
     {
         bool shirt = part == 14;
         c = shirt ? lerp(_Kit.rgb, kit.rgb, kit.a) : _Kit.rgb;
         float width = length(fwidth(i.rest)), px = max(0.02, fwidth(i.part.y)), edge = i.part.y;
-        ao = shirt ? 1 : 0.75 + 0.25 * smoothstep(0.05, 0.16, abs(i.rest.x));
+        ao = shirt ? 0.9 : 0.65 + 0.25 * smoothstep(0.05, 0.16, abs(i.rest.x));
         // A stripe down each side under the print, a double line of piping at every edge, and the elastic of the shorts.
         float seam = i.part.w, ps = min(fwidth(seam), 0.006);
         float stripe = max(1 - smoothstep(0.024 - ps, 0.024 + ps, seam), 1 - smoothstep(0.002 - ps, 0.002 + ps, abs(seam - 0.031)));
@@ -198,11 +218,27 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         c = lerp(c, _Kit.rgb, (1 - smoothstep(1.2 - px, 1.2 + px, edge)) * (1 - piping));
         float elastic = shirt ? 0 : 1 - smoothstep(4.0, 4.15, i.part.z);
         c = lerp(c, _Trim.rgb * (1 - 0.25 * smoothstep(0.55, 1, sin(i.part.z * 14)) * saturate(1.5 - width * 400)), elastic);
-        // Mesh weave and soft folds, only where the camera is close enough to see them.
-        float2 knit = frac(float2(i.rest.x + i.rest.z, i.rest.y) * 420) - 0.5;
-        c *= 1 - 0.07 * saturate(1.3 - width * 900) * (1 - smoothstep(0.12, 0.3, length(knit)));
-        float folds = Noise3(i.rest * float3(16, 5.5, 16) + 3) * 0.7 + Noise3(i.rest * float3(34, 12, 34)) * 0.3;
-        n = normalize(lerp(n, Bumped(n, i.world, folds * 0.006), saturate(1.5 - width * 160)));
+        // White cloth is not a lamp: it gives back about four fifths of the light, so its folds can still be seen.
+        c /= 1 + 0.27 * dot(c, float3(0.3, 0.59, 0.11));
+        // Game cloth is a mesh, rows of small holes with every other row shifted. Collars and hems are ribbed and sewn down, and
+        // letters and stripes are sewn on, a little proud of the cloth.
+        float trimmed = 1 - smoothstep(1.14, 1.26, edge), near = saturate(1.5 - width * 1100);
+        float letter = shirt ? kit.a : 0, plain = max(max(trimmed, letter), elastic);
+        float2 weave = float2(i.rest.x + i.rest.z * 0.6, i.rest.y) / float2(0.0034, 0.0029);
+        weave.x += 0.5 * fmod(floor(weave.y), 2);
+        float hole = (1 - smoothstep(0.16, 0.34, length(frac(weave) - 0.5))) * (1 - plain);
+        c *= 1 - lerp(0.1 * (1 - plain), 0.45 * hole, near);
+        c *= 1 + 0.08 * sin(edge * 52) * trimmed * near;
+        float sewn = min(1, smoothstep(0.11, 0.05, abs(edge - 1.36)) + smoothstep(0.0011, 0.0005, abs(seam - 0.0365)));
+        c *= 1 - 0.3 * sewn * saturate(1.5 - width * 500);
+        float raise = trimmed * 0.0012 + letter * 0.0009 - hole * 0.0003 * near - 0.0005 * sewn;
+        // Folds that hang: long and upright, leaning in from the shoulders and the hips. They hold shade, so they show from far off too.
+        float across = abs(i.rest.x), y = i.rest.y;
+        float folds = Noise3(float3(across * 34 - y * 6, y * 3.5, i.rest.z * 20)) * 0.65 + Noise3(float3(across * 62 + y * 9, y * 7, i.rest.z * 34 + 5)) * 0.35;
+        folds = smoothstep(0.22, 0.78, folds) * smoothstep(0.4, 5, edge) * (1 - elastic);
+        c *= lerp(1, 0.80 + 0.26 * folds, smoothstep(0.4, 5, edge) * (1 - elastic));
+        c *= 1 - 0.4 * (inside ? 0 : Sunk(n, i.world, 2, 40)) * saturate(1.6 - width * 200);
+        n = normalize(lerp(n, Bumped(n, i.world, folds * 0.006 + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 110)));
         rough = 0.82; spec = 0.06;
         // Dark inside the leg openings. A fold between the legs shows its other side too, and keeps its colour.
         if (inside) { c *= lerp(0.35, 0.85, smoothstep(5, 12, edge)); spec = 0; }
@@ -222,7 +258,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
             // Whites are not white: they sit in the shade of the lid, and darken into the corners.
             float2 off = i.part.yz * 0.01;
             float white = smoothstep(0.0055, 0.0075, length(off));
-            float lid = lerp(1, 0.36, smoothstep(-0.001, 0.0062, off.y)) * lerp(1, 0.72, smoothstep(-0.003, -0.0065, off.y)) * lerp(1, 0.5, smoothstep(0.007, 0.0135, abs(off.x)));
+            float lid = lerp(1, 0.36, smoothstep(-0.001, 0.0062, off.y)) * lerp(1, 0.45, smoothstep(-0.002, -0.0060, off.y)) * lerp(1, 0.5, smoothstep(0.007, 0.0135, abs(off.x)));
             c = lerp(lerp(eye, dot(eye, float3(0.33, 0.5, 0.17)), 0.3) * 0.8, eye * 0.7, white) * lid;
         }
     }
@@ -237,7 +273,18 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         rough = 0.62; spec = 0.2;
     }
     else if (part == 5) { c = _Kit.rgb; rough = 0.6; spec = 0.2; }
-    else if (part == 7) { c = lerp(kit.rgb, 0.8, _Look.y) * (i.rest.y > 1.24 ? _Kit.rgb : _Shoe.rgb); rough = 0.8; spec = 0.08; }
+    else if (part == 7)
+    {
+        // The photographed knees and calves do not belong on trousers that hang straight.
+        float leg = smoothstep(0.98, 0.84, i.rest.y);
+        c = lerp(lerp(kit.rgb, 0.0232, leg), 0.8, _Look.y) * (i.rest.y > 1.24 ? _Kit.rgb : _Shoe.rgb);
+        float width = length(fwidth(i.rest)), falls = Noise3(float3(i.rest.x * 34, i.rest.y * 3, i.rest.z * 34)), gathers = Noise3(float3(i.rest.x * 9, i.rest.y * 52 + i.rest.z * 14, i.rest.z * 9)) * smoothstep(0.36, 0.2, i.rest.y);
+        c *= 1 + leg * ((falls - 0.5) * 0.3 + (gathers - 0.3) * 0.16 * smoothstep(0.36, 0.26, i.rest.y));
+        n = normalize(lerp(n, Bumped(n, i.world, leg * (falls * 0.005 + gathers * 0.003)), saturate(1.5 - width * 160)));
+        // Wool, not leather: no gloss, and even black wool gives a little light back.
+        c += 0.007 * (0.6 + 0.8 * falls);
+        rough = 0.95; spec = 0.02;
+    }
     else if (part == 8) { c = shoe * 0.4; rough = 0.25; spec = 0.5; }
     else { c = _Trim.rgb; rough = 0.6; spec = 0.2; }
     c = Lit(c, n, v, i.world, rough, spec, wrap, bleed, ao);
@@ -277,6 +324,9 @@ float4 HairFrag(PersonOut i) : SV_Target
         // Single grey hairs blend into one shade once they are finer than a pixel.
         silver = lerp(silver, saturate(grey * 1.1), saturate(width * 1800 - 0.4));
         tone = lerp(tone * (0.75 + 0.6 * fine), float3(0.30, 0.29, 0.28) * (0.7 + 0.5 * fine), silver * 0.6) * lerp(0.4, 1.15, pow(layer, 0.8)) * lerp(1, row, 0.5) * lerp(1, 0.7 + 0.6 * clump, curly);
+        // Light gets into the gaps between tufts, so even black hair is never one flat black.
+        float tuft = lerp(0.5, curl, saturate(1.5 - width * 250));
+        tone = (tone + 0.0145) * (0.45 + 1.1 * tuft);
         ao = 0.45 + 0.55 * layer;
         t = 0.4545;
     }
