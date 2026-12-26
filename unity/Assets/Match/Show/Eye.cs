@@ -28,6 +28,7 @@ namespace Bm.Match
     {
         public string View = Views.Broadcast;
         Vector3 focus, drift, pan;
+        Vector2 rear;
         float lead, over, zoomed;
         bool fresh = true;
         string last = "";
@@ -86,8 +87,16 @@ namespace Bm.Match
                 case Views.Follow:
                     var hero = f.Holder >= 0 ? stage.OnFloor[f.Holder] : null;
                     if (hero != null) drift += (hero.World - drift) * (cut ? 1 : 1 - MathF.Exp(-dt * 4));
-                    Vector3 to = new Vector3(attack * Arena.RimX, 1.6f, 0), back = Vector3.Normalize(drift - to + new Vector3(0, 0, 0.01f));
-                    eye.Ease(drift + back * 4.6f + new Vector3(0, 2.35f, 0), drift + (to - drift) * 0.35f + new Vector3(0, 0.6f, 0), 48, 3.2f, dt, cut);
+                    Vector3 to = new Vector3(attack * Arena.RimX, 1.6f, 0);
+                    // Behind him as he faces the basket. Right under it that way round means nothing, so keep the last one.
+                    Vector2 away = new Vector2(drift.X - to.X, drift.Z);
+                    if (cut) rear = new Vector2(-attack, 0);
+                    if (away.Length() > 1.6f) rear += (Vector2.Normalize(away) - rear) * (cut ? 1 : 1 - MathF.Exp(-dt * 2));
+                    Vector2 from = new Vector2(drift.X, drift.Z) + (rear.LengthSquared() > 0.01f ? Vector2.Normalize(rear) : new Vector2(-attack, 0)) * 4.6f;
+                    // Stay on the floor, clear of the baskets and the benches, and look down from higher when he is close.
+                    from = new Vector2(Math.Max(-11.6f, Math.Min(11.6f, from.X)), Math.Max(-8.2f, Math.Min(8.2f, from.Y)));
+                    float near = Math.Max(0, 4.6f - Vector2.Distance(from, new Vector2(drift.X, drift.Z)));
+                    eye.Ease(new Vector3(from.X, 2.35f + near * 0.35f, from.Y), drift + (to - drift) * 0.35f + new Vector3(0, 0.6f, 0), 48 + near * 3, 3.2f, dt, cut);
                     break;
                 default:
                     float zoom = Math.Max(0, 1 - MathF.Abs(MathF.Abs(focus.X) - 8) / 9);

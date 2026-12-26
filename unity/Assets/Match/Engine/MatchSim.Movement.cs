@@ -32,7 +32,7 @@ namespace Bm.Match
         static void Go(Agent a, Vec2 spot, float hustle) { a.Spot = spot; a.Hustle = hustle; a.IdleFor = 0; }
 
         bool Free(Agent a) => a != Ball.Holder && !(Ball.State == BallState.Pass && Ball.To == a) && Time >= a.CutUntil && Time >= a.ScreenUntil
-            && a != offScreener && a != offRunner && a != handTo && InFrontcourt(a.Pos, Offense) && !a.Busy
+            && !Parked(a) && a != offScreener && a != offRunner && a != handTo && InFrontcourt(a.Pos, Offense) && !a.Busy
             && !(play == "pnr" && a == screener && playStage < 2) && !(play == "three" && (a == playMan || a == screener) && playStage < 3) && !(play == "post" && a == playMan);
 
         /// <summary>One new action for the four off the ball, every second or so.</summary>

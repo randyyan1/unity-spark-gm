@@ -252,3 +252,21 @@ div.mv-man { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 @media (prefers-reduced-motion: reduce) { .mv-caption { animation: none; } }
 /* A player's page opens over the match. */
 #match-view:not(.hidden) ~ #generic-modal-backdrop, body:has(#match-view:not(.hidden)) #generic-modal-backdrop { z-index: 60; }
+
+/* The locker room: a card along the bottom, with the room above it. */
+#match-view.room #mv-bottom, #match-view.room #mv-line, #match-view.room #mv-top { display: none; }
+#match-view.room #mv-overlay { inset: 20px 296px 16px; align-items: flex-end; background: none; }
+#match-view.room:not(.huddle) #mv-overlay { left: 24px; right: 24px; }
+#match-view.room:not(.huddle) .mv-panel { display: none; }
+#match-view.room.huddle .mv-panel { max-height: calc(100% - 104px); }
+.mv-room .mv-talks { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.mv-room.mv-sheet .mv-talks { grid-template-columns: 1fr; }
+.mv-room h4 { margin: 8px 0 6px; }
+.mv-said { padding: 8px 0 2px; font-size: 14px; }
+.mv-said .good b { color: var(--go); }
+.mv-said .bad b { color: var(--bad); }
+.mv-took { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; font-size: 13px; color: var(--dim); }
+.mv-took .fired-up b, .mv-took .focused b { color: var(--go); }
+.mv-took .deflated b { color: var(--bad); }
+.mv-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-bottom: 12px; }
+.mv-facts dt { color: var(--dim); }

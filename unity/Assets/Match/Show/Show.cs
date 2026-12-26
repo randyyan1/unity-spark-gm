@@ -25,6 +25,8 @@ namespace Bm.Match
         public readonly Speech Speech;
         public readonly Stands Stands;
         public readonly Cutscenes Cutscenes;
+        /// <summary>Set when this is a practice; it then runs everything.</summary>
+        public readonly PracticeScene Practice;
         public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
         public readonly Crowd Crowd;
@@ -81,6 +83,7 @@ namespace Bm.Match
             Post(true);
             Pump(3);
             Play = Tape.Start + 0.05f;
+            if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec);
         }
 
         public Actor ActorOf(Agent a)
@@ -158,6 +161,7 @@ namespace Bm.Match
             lastReal = real;
             Fade = Math.Max(0, Fade - real * 3.2f);
             Feel(real);
+            if (Practice != null) { Practice.Update(real, Actors, Eye); return; }
             if (Speech.Active)
             {
                 Speech.Update(real, Actors, Eye);
@@ -457,6 +461,7 @@ namespace Bm.Match
         /// <summary>One order from the coach's screen. Returns a JSON reply when it asked for one with an id.</summary>
         public void Command(string id, string name, string a, string b, string c)
         {
+            if (Practice != null) { var said = Practice.Command(name, a, b); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
             Reply r = new Reply { ok = true };
             int me = Math.Max(0, Sim.UserSide);
             switch (name)
@@ -468,6 +473,7 @@ namespace Bm.Match
                 case "room": Intro.End(); Stands.Skip(); Speech.Begin(a, b == "1"); break;
                 case "roomnext": Speech.NextShot(); break;
                 case "roomout": Speech.End(); break;
+                case "roomskip": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } break;
                 case "single": Speech.Single(a, b); break;
                 case "lift":
                     // "id:3,id:-2", then "effort:calm:seconds".
@@ -486,7 +492,7 @@ namespace Bm.Match
                     Huddle.Answer(a, word[0] == "1");
                     if (Speech.Active) Speech.Answer(a, word[0] == "1");
                     break;
-                case "start": Speech.Skip(); SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
+                case "start": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "viewing": KeyMoments = a == "key"; keyUntil = Play; break;

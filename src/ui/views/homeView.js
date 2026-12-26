@@ -60,13 +60,16 @@
     const day = GM.interviews.gameDay(state);
     if (!day) return '';
     const talked = GM.interviews.pregame(state).status !== 'open';
+    const practice = GM.sim.practiceDone(state);
+    const rest = !practice && GM.sim.practiceBar(state);
     const steps = [
-      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`],
+      ['10:30 AM', 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
+      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`, talked],
       [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
       [day.tip, 'Tip-off', 'You coach it live'],
       [day.after, 'Press conference', 'And on air at the buzzer']
     ];
-    return `<ol class="game-day">${steps.map(([at, what, more], i) => `<li class="${i === 2 ? 'tip' : ''} ${i === 0 && talked ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
+    return `<ol class="game-day">${steps.map(([at, what, more, done], i) => `<li class="${i === 3 ? 'tip' : ''} ${done ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
   }
 
   function news(state) {

@@ -463,6 +463,7 @@ namespace Bm.Match
                 for (int i = 0; i < 10; i++)
                 {
                     var a = all[i];
+                    if (Parked(a)) continue;
                     bool offence = a.Team.Index == Offense;
                     float range = pass == 0 ? 7.5f : 60;
                     float d = Vec2.Distance(a.Pos, landing);

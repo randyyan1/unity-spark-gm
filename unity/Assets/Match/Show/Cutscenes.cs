@@ -55,7 +55,12 @@ namespace Bm.Match
 
         // ---- warm-ups --------------------------------------------------------------
 
-        const float Beat = 5.4f, Up = 2.1f, Lets = Up + 0.55f, Drops = Lets + 1.0f, Lands = Drops + 0.5f;
+        const float Beat = 5.4f, Up = 2.1f, Lets = Up + 0.55f, Falls = Lets + 1.0f, Lands = Falls + 0.5f;
+
+        /// <summary>How many of each squad take part; the last of them stands under the basket.</summary>
+        public const int Shooting = 6;
+        /// <summary>Decides whether a player's next one goes in, by how many he has taken. Left out, it is only for show.</summary>
+        public Func<Agent, int, bool> Drops;
 
         /// <summary>Back out to shoot, from the locker room.</summary>
         public void Again() => shooters.Clear();
@@ -67,10 +72,10 @@ namespace Bm.Match
             foreach (var team in show.Sim.Sides)
             {
                 float end = team.Index == 0 ? 1 : -1;
-                var squad = team.Roster.Take(7).ToList();
+                var squad = team.Roster.Take(Shooting + 1).ToList();
                 for (int i = 0; i < squad.Count; i++)
                 {
-                    bool under = i == 6;
+                    bool under = i == Shooting;
                     // Round the arc, some a step inside it.
                     float a = (i - 2.5f) * 0.52f, r = i % 2 == 0 ? 7.35f : 5.2f;
                     var rim = Rim(end);
@@ -114,7 +119,7 @@ namespace Bm.Match
                 Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X), pocket = b.Chest + f * 0.4f * b.Scale - new Vector3(0, 0.22f, 0);
                 Vector3 passer = new Vector3(rim.X - s.End * 0.8f, 0.4f, s.Spot.Y * 0.15f), ball;
                 Vector3? shot = null;
-                bool good = MathF.Sin(turn * 5.1f + s.Phase * 11) > -0.35f;
+                bool good = Drops != null ? Drops(s.Who.Player, turn) : MathF.Sin(turn * 5.1f + s.Phase * 11) > -0.35f;
                 if (t < 1.1f)
                 {
                     // Out to him off one bounce.
@@ -128,15 +133,15 @@ namespace Bm.Match
                 else
                 {
                     Vector3 from = b.World + new Vector3(0, 2.4f * b.Scale, 0) + f * 0.35f, to = rim + (good ? Vector3.Zero : new Vector3(-s.End * 0.23f, 0.05f, 0.12f));
-                    if (t < Drops)
+                    if (t < Falls)
                     {
-                        float k = (t - Lets) / (Drops - Lets);
+                        float k = (t - Lets) / (Falls - Lets);
                         ball = Vector3.Lerp(from, to, k);
                         ball.Y += 4 * 1.5f * k * (1 - k);
                     }
                     else if (t < Lands)
                     {
-                        float k = (t - Drops) / (Lands - Drops);
+                        float k = (t - Falls) / (Lands - Falls);
                         ball = to + new Vector3(-s.End * (good ? 0.1f : 1.2f) * k, 0, good ? 0 : 0.6f * k);
                         ball.Y = 0.12f + (to.Y - 0.12f) * (1 - k * k);
                     }

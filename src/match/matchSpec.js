@@ -81,12 +81,13 @@
     };
   }
 
-  function teamSpec(teamId) {
+  /** `guests` train with the squad without being in it. */
+  function teamSpec(teamId, guests = []) {
     const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
     const team = getTeam(teamId);
     const squad = getTeamPlayers(teamId, 'NBA');
     const { players: rotation, minutesById } = GM.sim.selectRotation(team);
-    const available = squad.filter(p => !p.injury);
+    const available = [...squad.filter(p => !p.injury), ...guests];
     const numbers = GM.match.jerseys(available);
     const called = GM.match.shortNames(available);
     const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
@@ -156,5 +157,33 @@
     };
   }
 
-  Object.assign(GM.match, { createSpec, lookFor, styleFor });
+  /** A practice: the two groups as two sides, the second one playing the way the next opponent does. */
+  function createPracticeSpec(practice, seed = Math.floor(Math.random() * 0x7fffffff)) {
+    const state = GM.core.getState();
+    const club = GM.core.getUserTeam();
+    const own = new Set(GM.core.getTeamPlayers(club.id, 'NBA').map(p => p.id));
+    const whole = teamSpec(club.id, practice.groups.flat().filter(p => !own.has(p.id)));
+    const rival = GM.sim.nextRival(state);
+    const sides = practice.groups.map((group, i) => ({
+      ...whole,
+      id: `${club.id}-${i + 1}`,
+      name: i ? 'Second group' : 'First group',
+      shortName: i ? '2ND' : '1ST',
+      tactics: { ...whole.tactics, ...(i && rival ? { offense: rival.tactics.offense, defense: rival.tactics.defense } : {}) },
+      players: group.map(p => whole.players.find(x => x.id === p.id)),
+      starters: group.slice(0, 5).map(p => p.id)
+    }));
+    return {
+      seed,
+      occasion: { kind: 'practice' },
+      userSide: 0,
+      autoSubs: false,
+      label: 'Practice',
+      plan: planSpec(),
+      practice: { drills: practice.drills.map(id => { const { kind, reps, seconds = 0 } = GM.data.DRILLS[id]; return { id, kind, reps, seconds }; }) },
+      teams: sides
+    };
+  }
+
+  Object.assign(GM.match, { createSpec, createPracticeSpec, lookFor, styleFor });
 })(window.GM = window.GM || {});
