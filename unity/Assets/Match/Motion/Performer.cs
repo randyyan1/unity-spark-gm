@@ -148,10 +148,12 @@ namespace Bm.Match
                     rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
                     before = 0.62f / rate;
                     return Pick(library, c.Form == "push" ? "SetShot" : "JumpShot", Lefty);
-                case Act.Hook: before = 0.62f; return Pick(library, "Layup", Lefty);
+                case Act.Hook: before = 0.62f; return Pick(library, "VideoHook", Lefty);
                 case Act.FreeThrow: moment = s + 0.6f; before = 0.9f; return Pick(library, "FreeThrow", Lefty);
+                case Act.Layup when c.How == Moves.Power: before = 0.6f; return Pick(library, "VideoPowerLayup", Lefty);
                 case Act.Layup: case Act.Euro: case Act.Reverse: case Act.Floater: before = 0.6f; return Pick(library, "Layup", Lefty);
-                case Act.DunkOne: case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
+                case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
+                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "VideoDunk", Lefty);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, "Layup", Lefty);
                 case Act.Block: case Act.Rebound: case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.35f; after = 0.35f; return Pick(library, "Jump", Lefty);
                 case Act.Pass when c.How == Moves.BackPass || c.How == Moves.Whip: moment = s; return null;
