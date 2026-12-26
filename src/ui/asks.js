@@ -150,16 +150,33 @@
     };
   }
 
+  const job = p => GM.data.STAFF_POSTS[p.post].label;
+
   function askHire(id) {
     const c = S().staffMarket.find(x => x.id === id);
     if (!c) return null;
-    const old = club().staff[c.role];
-    const payoff = Number(((old?.wage || 0) * (old?.years || 0) * 0.5).toFixed(1));
+    const { replaces, payoff, problem } = GM.sim.hiringCheck(club(), c);
+    if (problem) return null;
     return {
       title: `Hire ${c.name}?`,
-      note: old ? `${old.name} leaves, and you pay off what is left on that contract.` : '',
-      rows: [['Job', GM.data.STAFF_ROLES[c.role].label], ['Rating', old ? `${c.rating}, you have ${old.rating}` : c.rating], ['Wage', `$${c.wage}M a year`], payoff ? ['Pay-off', `$${payoff}M`] : null].filter(Boolean),
-      yes: 'Hire'
+      note: replaces ? `${replaces.name} leaves.` : '',
+      rows: [['Job', job(c)], ['Rating', replaces ? `${c.rating}, you have ${replaces.rating}` : c.rating], ['Wage', `$${c.wage}M a year`], payoff ? ['Pay-off', `$${payoff}M`] : null].filter(Boolean),
+      yes: 'Hire',
+      big: true
+    };
+  }
+
+  function askLetGo(id) {
+    const p = GM.staff.find(club(), id);
+    if (!p) return null;
+    const alone = GM.staff.people(club(), p.post).length === 1;
+    return {
+      title: `Let ${p.name} go?`,
+      note: alone ? 'The job stays empty until you hire someone.' : '',
+      rows: [['Job', job(p)], ['Pay-off', `$${GM.sim.payoffFor(p)}M`]],
+      yes: 'Let go',
+      tone: 'danger',
+      big: true
     };
   }
 
@@ -247,11 +264,12 @@
     holdTeamMeeting: tone => ({ title: TONES[tone][0], note: `${TONES[tone][1]} The squad will not want another meeting for a while.`, yes: 'Hold the meeting' }),
     setCaptain: id => ({ title: `Make ${name(id)} captain?`, note: club().captainId ? `${name(club().captainId)} loses the job and will be hurt by it.` : '', yes: 'Make captain' }),
 
-    hireStaff: id => ({ ...askHire(id), big: true }),
-    sendStaffOnCourse: role => ({ title: `Send ${club().staff[role].name} on a course?`, note: 'It takes 28 days and costs $1M.', yes: 'Send on the course' }),
+    hireStaff: askHire,
+    letStaffGo: askLetGo,
+    sendStaffOnCourse: id => ({ title: `Send ${GM.staff.find(club(), id)?.name} on a course?`, note: 'It takes 28 days and costs $1M.', yes: 'Send on the course' }),
     toggleDuty: key => {
       const d = GM.data.DUTIES[key];
-      return S().duties[key] ? { title: `Take over ${low(d.label)}?`, note: 'You decide from now on.', yes: 'Take over' } : { title: `Hand ${low(d.label)} to ${club().staff[d.by].name}?`, note: `${d.note}.`, yes: 'Delegate' };
+      return S().duties[key] ? { title: `Take over ${low(d.label)}?`, note: 'You decide from now on.', yes: 'Take over' } : { title: `Hand ${low(d.label)} to ${GM.staff.voice(club(), d.by).name}?`, note: `${d.note}.`, yes: 'Delegate' };
     },
 
     runScoutTick: () => ({ title: 'Send your scouts out again?', note: 'They can do one extra run a day.', yes: 'Send them out' }),
@@ -286,9 +304,9 @@
 
     simulatePractice: () => {
       const plan = GM.sim.practicePlan(S());
-      return GM.sim.practiceBar(S()) ? null : { title: 'Simulate practice?', note: `${club().staff.assistant.name} runs it. You can practice once before each day.`, rows: [['Drills', GM.core.listOf(plan.drills.map(id => GM.data.DRILLS[id].label.toLowerCase()))], ['Pace', GM.data.PRACTICE_PACE[plan.pace].label]], yes: 'Simulate' };
+      return GM.sim.practiceBar(S()) ? null : { title: 'Simulate practice?', note: `${GM.staff.voice(club(), 'assistantOffense').name} runs it. You can practice once before each day.`, rows: [['Drills', GM.core.listOf(plan.drills.map(id => GM.data.DRILLS[id].label.toLowerCase()))], ['Pace', GM.data.PRACTICE_PACE[plan.pace].label]], yes: 'Simulate' };
     },
-    delegatePress: () => ({ title: 'Send your head coach instead?', note: `${club().staff.headCoach.name} answers for you. The effects are half as big.`, yes: 'Send the coach' }),
+    delegatePress: () => ({ title: 'Send an assistant instead?', note: `${GM.staff.voice(club(), 'assistantOffense').name} answers for you. The effects are half as big.`, yes: 'Send the assistant' }),
     skipPress: () => (GM.interviews.skipCost(S()) ? { title: 'Turn the media away?', note: 'They will think less of you.', yes: 'Turn them away', tone: 'danger' } : { title: 'Skip this interview?', note: 'It is an ordinary one, so nobody will mind.', yes: 'Skip it' }),
     markAllInboxRead: () => {
       const n = (S().inbox || []).filter(m => m.unread).length;

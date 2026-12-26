@@ -5,7 +5,7 @@
 
   const BUCKETS = ['shooting', 'technical', 'iq', 'physical'];
   const FOCUS_BUCKET = { Shooting: 'shooting', Playmaking: 'technical', Defense: 'iq', Conditioning: 'physical' };
-  const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'trainer' };
+  const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'fitnessCoach' };
   const BASE_GAIN = 0.016;
 
   function cloneTemplate(id) {
@@ -39,7 +39,7 @@
 
   function growthFactor(state, team, p, bucket) {
     const { clamp } = GM.core;
-    const coach = team.staff?.[COACH_FOR[bucket]]?.rating || team.staff?.headCoach?.rating || 76;
+    const coach = GM.staff.rating(team, COACH_FOR[bucket], p);
     const facility = 1 + ((p.league === 'GLEAGUE' ? team.facilities?.youth : team.facilities?.training) || 5) * 0.03 - 0.15;
     const manager = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.development || 10) - 10) * 0.015 : 1;
     // A generated prospect's growth value already includes their work habits.
@@ -90,11 +90,12 @@
     });
 
     const tactics = team.tactics;
-    const assistant = 0.7 + ((team.staff?.assistant?.rating || 76) - 60) * 0.02;
+    const teacher = { offense: 'assistantOffense', defense: 'assistantDefense' };
     const brain = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.tactics || 10) - 10) * 0.03 : 1;
     ['offense', 'defense'].forEach(side => {
       const known = tactics.familiarity[side];
       const active = tactics[side];
+      const assistant = 0.7 + (GM.staff.rating(team, teacher[side], active) - 60) * 0.02;
       const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain * worth + 0.25;
       Object.keys(known).forEach(key => {
         if (key !== active) known[key] = Number(Math.max(10, known[key] - 0.15).toFixed(2));
@@ -104,7 +105,7 @@
     });
     const talk = day.reduce((s, x) => s + (x.famOff || 0) + (x.famDef || 0), 0);
     roster.forEach(p => {
-      const learned = talk * 0.12 * worth + (practice?.learn[p.id] || 0);
+      const learned = talk * 0.12 * worth * (0.7 + (GM.staff.rating(team, 'filmCoach', p) - 60) * 0.0175) + (practice?.learn[p.id] || 0);
       if (learned && !p.injury && p.league === 'NBA') GM.core.learnVision(p, learned);
     });
     const bond = day.reduce((s, x) => s + (x.cohesion || 0), 0);
@@ -144,7 +145,7 @@
     state.players.forEach(p => {
       if (!p.teamId) return;
       const team = state.teams.find(t => t.id === p.teamId);
-      const trainer = team?.staff?.trainer?.rating || 78;
+      const trainer = team ? GM.staff.rating(team, 'trainer', 'Fresh legs') : 78;
       const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
       const now = p.fitness == null ? 90 : p.fitness;
       p.fitness = clamp(now + (100 - now) * share, 40, 100);

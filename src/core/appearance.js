@@ -167,6 +167,9 @@
 
   const memo = new Map();
 
+  /** Which of the face families someone belongs to: given, or drawn from their country. */
+  const peopleOf = p => p.people || pick(NATIONS[p.nationality] || NATIONS.USA, roll(p, 'people'));
+
   /** The player's look now, or at another age. Plain data with no drawing in it. */
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
@@ -175,7 +178,7 @@
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
-    const people = p.people || pick(NATIONS[p.nationality] || NATIONS.USA, r('people'));
+    const people = peopleOf(p);
     const tone = Number(pick(TONES[people].map((w, i) => [i, w]), r('tone')));
     const shift = r('shade') - 0.5;
     const next = SKIN[clamp(tone + (shift > 0 ? 1 : -1), 0, SKIN.length - 1)];
@@ -269,5 +272,5 @@
     return `${Math.round(kg * 2.20462)} lb (${Math.round(kg)} kg)`;
   }
 
-  Object.assign(GM.core, { lookOf, ensureNumbers, formatWeight });
+  Object.assign(GM.core, { lookOf, peopleOf, ensureNumbers, formatWeight });
 })(window.GM = window.GM || {});

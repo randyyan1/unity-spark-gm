@@ -54,7 +54,14 @@
 
   // Staff
   const hireStaff = id => report(GM.sim.hireStaff(id));
-  const sendStaffOnCourse = role => report(GM.sim.sendOnCourse(role));
+  const sendStaffOnCourse = id => report(GM.sim.sendOnCourse(id));
+  const letStaffGo = id => report(GM.sim.letStaffGo(id));
+
+  /** The hiring list, showing one job or all of them. */
+  function openStaffMarket(post) {
+    GM.core.getState().ui.staffPost = post;
+    setTab('staffTab', 'market', 'staff');
+  }
 
   function takeOverDuty(key) {
     const { duties } = GM.core.getState();
@@ -226,6 +233,8 @@
     setMentor,
     hireStaff,
     sendStaffOnCourse,
+    letStaffGo,
+    openStaffMarket,
     takeOverDuty,
     toggleDuty,
     runSearch,

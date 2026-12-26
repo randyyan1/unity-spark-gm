@@ -11,7 +11,7 @@
     const options = Object.entries(TRAINING_SESSIONS).map(([id, s]) => [id, s.label]);
     const load = team.training.schedule.flat().reduce((s, id) => s + (TRAINING_SESSIONS[id]?.load || 0), 0);
     const next = (state.dayOfYear + 1) % 7;
-    const run = state.duties.training ? `<span class="text-amber-300">${team.staff.assistant.name} sets this each week</span>` : '';
+    const run = state.duties.training ? `<span class="text-amber-300">${GM.staff.voice(team, GM.data.DUTIES.training.by).name} sets this each week</span>` : '';
     return `
       ${card('Weekly schedule', `
         ${tabBar(team.training.template, Object.entries(TRAINING_TEMPLATES).map(([id, t]) => [id, t.label]), id => `GM.actions.applyTrainingTemplate('${id}')`)}

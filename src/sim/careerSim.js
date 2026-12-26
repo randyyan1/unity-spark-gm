@@ -313,6 +313,7 @@
     state.sponsorOffers = GM.sim.buildSponsorOffers(state);
     team.tactics.rotation = [];
     playMyWay(state, team);
+    GM.sim.ensureStaff(state);
     state.players.filter(p => p.teamId === team.id).forEach(p => {
       p.scouted = true;
       p.scoutKnowledge = 100;

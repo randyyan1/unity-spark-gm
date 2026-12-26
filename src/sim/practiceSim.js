@@ -394,11 +394,13 @@
     return entry;
   }
 
-  /** The staff take a drill. The better the assistant, the more often they see what matters. */
+  /** The staff take a drill. The better the assistants, the more often they see what matters. */
   function staffDrill(practice, id, rng = Math.random) {
     const result = simulateDrill(id, practice.groups, rng);
     const point = coachingPoint(id, result, practice.groups);
-    const sees = GM.core.clamp(0.25 + ((GM.core.getUserTeam().staff?.assistant?.rating || 76) - 60) * 0.0125, 0.15, 0.75);
+    const team = GM.core.getUserTeam();
+    const eye = (GM.staff.rating(team, 'assistantOffense') + GM.staff.rating(team, 'assistantDefense')) / 2;
+    const sees = GM.core.clamp(0.25 + (eye - 60) * 0.0125, 0.15, 0.75);
     const wrong = point && point.options.find(o => o[0] !== point.right)[0];
     return closeDrill(practice, id, result, point, point && (rng() < sees ? point.right : wrong));
   }

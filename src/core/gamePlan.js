@@ -86,7 +86,7 @@
   /** What the two plans are worth against each other, in points for each team. */
   function planPoints(a, b, rotA, rotB) {
     const [pa, pb] = [planOf(a, rotA), planOf(b, rotB)];
-    const side = (team, plan, kind, counter) => edgeOf(setFits(kind, plan.ratings)[team.tactics[kind]] || 0, counter, knownOf(team, kind), plan.vision, team.staff?.headCoach?.rating || 78);
+    const side = (team, plan, kind, counter) => edgeOf(setFits(kind, plan.ratings)[team.tactics[kind]] || 0, counter, knownOf(team, kind), plan.vision, GM.staff.bench(team, kind));
     const attack = (off, planOff, def, planDef) => {
       const c = counterOf(off.tactics.offense, def.tactics.defense);
       return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE;

@@ -283,7 +283,7 @@
     state.players.forEach(p => {
       if (!p.injury || !p.teamId || p.injury.daysLeft <= 1) return;
       const team = state.teams.find(t => t.id === p.teamId);
-      const chance = team.facilities.medical * 0.03 + (team.staff.trainer.rating - 75) * 0.005;
+      const chance = team.facilities.medical * 0.03 + (GM.staff.rating(team, 'trainer', 'Quick returns') - 75) * 0.005;
       if (Math.random() < chance) p.injury.daysLeft -= 1;
     });
     if (state.dayOfYear % 5 === 0) {

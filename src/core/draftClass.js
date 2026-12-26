@@ -168,7 +168,7 @@
   function scoutingSkill(state) {
     const team = GM.core.clubOf(state);
     const best = Math.max(70, ...(state.scouts || []).map(s => s.accuracy || 80));
-    const lead = team.staff?.scoutLead?.rating || 76;
+    const lead = GM.staff.scouting(team, 'Prospects');
     const eye = ((state.manager?.attrs?.judgement || 10) - 10) * 0.8;
     return clamp((best * 0.5 + lead * 0.5 + eye - 60) / 40, 0.15, 1);
   }

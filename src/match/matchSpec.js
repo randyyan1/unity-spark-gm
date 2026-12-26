@@ -103,7 +103,7 @@
       shortName: team.short,
       primary,
       secondary,
-      coach: team.staff?.headCoach?.rating || 78,
+      coach: Math.round(GM.staff.bench(team)),
       chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
       tactics: {
         offense: team.tactics.offense,
