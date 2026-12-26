@@ -45,13 +45,13 @@
     const next = GM.sim.nextUserFixture(state);
     const schedule = state.schedule || [];
     const nextRound = match && !match.series && next ? next.round : 0;
-    const playoffs = state.phaseIndex >= 5 && state.playoffs;
+    const playoffs = state.phaseIndex >= 4 && state.playoffs;
     const pages = Array.from({ length: Math.ceil(CBA.REG_GAMES / PAGE) }, (_, i) => [String(i), `Games ${i * PAGE + 1} to ${Math.min(CBA.REG_GAMES, (i + 1) * PAGE)}`]);
     if (playoffs) pages.push(['playoffs', 'Playoffs']);
     const auto = playoffs ? 'playoffs' : String(Math.min(pages.length - 1, Math.floor((state.gamesPlayed || 0) / PAGE)));
     const chosen = pages.some(([id]) => id === state.ui.calendarPage) ? state.ui.calendarPage : auto;
     const recent = [...schedule.map(r => userGame(state, r.games)).filter(g => g?.played), ...(playoffs ? GM.sim.userPlayoffGames(state) : [])].slice(-6).reverse();
-    const idle = state.phaseIndex === 5 ? 'Coach your playoff game, or advance the day to sim it.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.';
+    const idle = [4, 5].includes(state.phaseIndex) ? 'Your club has no game right now. Advance the day to follow the playoffs.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.';
 
     return page('Season Calendar', `${PHASES[state.phaseIndex]}, day ${state.dayOfYear}. The regular season is ${CBA.REG_GAMES} games.`,
       `<div class="tools">${match ? button('Coach Next Match', 'GM.actions.openMatch()', 'primary') : ''}${button(state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Advance 1 Day', 'GM.actions.advanceDay()')}</div>${tabs('calendarPage', chosen, pages)}`, `

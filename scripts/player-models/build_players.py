@@ -128,7 +128,8 @@ def curled(rest):
     return curl_it
 
 
-curl = curled(rest_of(*bodies()))
+OPEN = rest_of(*bodies())  # before the fingers are curled
+curl = curled(OPEN)
 open_hand = one
 one = lambda name: curl(open_hand(name))
 BASE = curl(BASE)

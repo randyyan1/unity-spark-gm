@@ -108,6 +108,7 @@
   const light = hex => [1, 3, 5].reduce((s, i, k) => s + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) / 255;
 
   function kitFor(p, look) {
+    if (p.isCoach) return GM.core.coachKit(p.look, p.teamId);
     const [primary, secondary] = (p.teamId && GM.data.TEAM_COLORS[p.teamId]) || ['#3b3f49', '#c9ced8'];
     const far = Math.abs(light(primary) - light(secondary)) > 0.28;
     const ink = far ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
@@ -405,7 +406,8 @@
     const round = F.rounded(model.skin, skinPos, skinNormal);
     const skinned = (part, pos, normal) => {
       const g = geometryFor(T, model, part, pos, normal);
-      g.setDrawRange(0, part.shown * 3);
+      if (kit.outfit && part === model.skin) g.setIndex(new T.BufferAttribute(F.bareSkin(model, kit.outfit.type), 1));
+      else g.setDrawRange(0, part.shown * 3);
       wear(g, skinMaterial);
     };
     skinned(model.skin, round.pos, round.normal);
@@ -468,13 +470,37 @@
     for (let i = 0; i < ball.length; i += 3) for (let k = 0; k < 3; k++) mid[k] += (k ? ball[i + k] : Math.abs(ball[i])) / (ball.length / 3);
     wear(eyes, M.eye(T, { uEye: { value: picture(T, model, `eye_${{ lightbrown: 'brownlight' }[look.iris] || look.iris}`) }, uMid: { value: new T.Vector3(...mid) } }), false);
 
-    // ---- uniform
+    // ---- uniform, or a coach's clothes
+    let floor = kit.outfit ? F.dressCoach(T, model, body, look, kit, full, wear) : null;
     const dye = { uMain: { value: colour(kit.main) }, uTrim: { value: colour(kit.trim) }, uSecond: { value: colour(kit.main) }, uPrint: { value: printFor(T, kit) } };
-    wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
-    if (full) {
-      wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
+    if (!kit.outfit) wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
+    if (full && !kit.outfit) wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
+    if (full && floor == null) {
       const [base, accent, sole] = shoesFor(look, kit).map(colour);
-      wear(simple('Shoes'), M.shoe(T, { uSheet: { value: picture(T, model, 'shoes') }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
+      const pair = simple('Shoes');
+      if (kit.outfit) pair.setIndex(new T.BufferAttribute(F.underTrousers(model, model.parts.Shoes), 1));
+      wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, 'shoes') }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
+    }
+    if (look.glasses) {
+      // How wide his head is beside the eyes, leaving out the ears, which stand off it.
+      const widthAt = z => {
+        let wide = 0;
+        for (let i = 0; i < skinPos.length; i += 3) {
+          const x = Math.abs(skinPos[i]);
+          if (x > wide && x < 0.092 && Math.abs(skinPos[i + 1] - mid[1] - 0.012) < 0.012 && Math.abs(skinPos[i + 2] - z) < 0.013) wide = x;
+        }
+        return wide;
+      };
+      const frame = new T.MeshPhysicalMaterial({ color: look.glasses === 'round' ? '#6d5a36' : '#15161a', metalness: look.glasses === 'round' ? 0.9 : 0, roughness: 0.32, clearcoat: 0.6 });
+      F.glasses(T, look.glasses, [mid[0], mid[1], ball.reduce((m, v, i) => (i % 3 === 2 && v > m ? v : m), -9)], widthAt).forEach(g => {
+        const mesh = new T.Mesh(g, frame);
+        mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        byName.Head.add(mesh);
+        made.push(g);
+      });
+      made.push(frame);
     }
     if (look.headband) {
       const band = new T.Mesh(F.headband(T, model, [skinPos, scalp.pos], bandY, at.Head[2] + 0.012), new T.MeshPhysicalMaterial({ color: kit.trim, roughness: 0.85, sheen: 0.5, side: T.DoubleSide }));
@@ -487,9 +513,7 @@
     // ---- stand at his real height, with a head that does not grow as fast as the rest
     let top = -9;
     for (let i = 1; i < scalp.pos.length; i += 3) top = Math.max(top, scalp.pos[i]);
-    const shoes = place('Shoes');
-    let floor = 9;
-    for (let i = 1; i < shoes.length; i += 3) floor = Math.min(floor, shoes[i]);
+    if (floor == null) floor = place('Shoes').reduce((m, v, i) => (i % 3 === 1 && v < m ? v : m), 9);
     const scale = look.heightCm / 100 / (top - floor);
     root.scale.setScalar(scale);
     root.position.y = -floor * scale;

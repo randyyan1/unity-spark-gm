@@ -22,13 +22,10 @@
     GM.ui.renderAll();
   }
 
-  function resetCareerConfirm() {
-    GM.ui.showModal(`
-      ${GM.ui.modalHead('Start a new career?', 'This erases your current save. It cannot be undone.')}
-      <div class="modal-foot confirm">${GM.ui.button('Keep my career', 'GM.actions.closeModal()')}${GM.ui.button('Erase and start over', 'GM.actions.resetCareer()', 'danger')}</div>
-    `);
-  }
+  /** A new career starts from the menu, which puts the present one aside first. */
+  const resetCareerConfirm = () => GM.front.openNew();
 
+  /** Starts the same career over without asking. For the automatic checks only: it erases the save. */
   function resetCareer() {
     GM.ui.closeModal();
     GM.core.resetState();
@@ -39,6 +36,7 @@
   function setUserTeam(teamId) {
     const state = GM.core.getState();
     const freshCareer = state.season === 1 && state.gamesPlayed === 0;
+    GM.ui.closeModal();
     const result = GM.sim.takeNewJob(teamId);
     // Choosing a club before the first game is not a mid-season rescue job, so the board judges you as normal.
     if (result.ok && freshCareer) state.job.hiredSeason = null;
@@ -54,15 +52,34 @@
     runDay();
   }
 
-  /** Plays one day, then opens the season review if that day ended the season. */
+  /** What follows once the day screen closes: the season review if the season just ended, otherwise a short message. */
+  function afterDays(phase, message) {
+    if (phase !== 6 && GM.core.getState().phaseIndex === 6) GM.ui.openSeasonReview();
+    else if (message) GM.ui.showToast(message);
+  }
+
+  /** Plays one day, then shows it going by. */
   function runDay(options) {
     const state = GM.core.getState();
-    const before = state.phaseIndex;
+    const phase = state.phaseIndex;
+    const before = GM.sim.dayBefore(state);
     const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
-    if (before === 5 && state.phaseIndex === 6) GM.ui.openSeasonReview();
-    else if (res && res.message) GM.ui.showToast(res.message);
+    if (res.type === 'fired') GM.ui.showToast(res.message);
+    else GM.ui.playDay(GM.sim.dayReport(state, before), () => afterDays(phase, res.message));
     return res;
+  }
+
+  /** Plays days until the date you picked, until something needs you, or until you stop it. */
+  function advanceUntil(target, holiday) {
+    GM.ui.closeModal();
+    const phase = GM.core.getState().phaseIndex;
+    const run = GM.sim.startAdvance(target, holiday);
+    if (run.done) return GM.ui.showToast(GM.sim.advanceNote(run));
+    return GM.ui.playDays(run, GM.sim.daysUntil(target), () => {
+      GM.ui.renderAll();
+      afterDays(phase, GM.sim.advanceNote(run));
+    });
   }
 
   /** The reminder's own button: the user has seen who leaves and goes ahead. */
@@ -313,6 +330,7 @@
     resetCareer,
     setUserTeam,
     advanceDay,
+    advanceUntil,
     startNextSeason,
     setSocialFilter,
     setSquadTab,

@@ -36,13 +36,13 @@
   }
 
   class Live {
-    constructor(box, p, model) {
-      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
+    constructor(box, p, model, view = 'bust') {
+      Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
       this.tools = box.closest('.hero')?.querySelector('.figure-tools');
       this.listen();
-      this.zoom = 0;
+      this.zoom = view === 'full' ? 1 : 0;
       this.last = 0;
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
@@ -51,7 +51,8 @@
     async dress() {
       this.dressing = true;
       const old = this.figure;
-      const look = GM.core.lookOf(this.p, this.age);
+      const look = GM.core.appearanceOf(this.p, this.age);
+      if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
       const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
       await GM.figure.ready(figure);
       this.dressing = false;
@@ -61,7 +62,24 @@
       this.far = GM.figure.framing(this.figure, 'full');
       if (old) old.dispose();
       this.dirty = true;
+      if (this.changed) this.show(this.changed);
       return undefined;
+    }
+
+    /** Someone else, or the same man after a change. While one is being dressed, only the newest change waits. */
+    show(p) {
+      this.changed = this.dressing ? p : null;
+      if (this.dressing) return;
+      this.p = p;
+      this.age = Math.floor(p.age);
+      this.dress();
+    }
+
+    /** Walks up to his face, or back to see all of him. */
+    look(view) {
+      this.view = view;
+      if (this.still) this.zoom = view === 'full' ? 1 : 0;
+      this.dirty = true;
     }
 
     listen() {
@@ -88,13 +106,11 @@
       });
       if (!this.tools) return;
       this.tools.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-        this.view = b.dataset.view;
+        this.look(b.dataset.view);
         this.tools.querySelectorAll('[data-view]').forEach(o => {
           o.classList.toggle('on', o === b);
           o.setAttribute('aria-pressed', o === b);
         });
-        if (this.still) this.zoom = this.view === 'full' ? 1 : 0;
-        this.dirty = true;
       }));
       this.tools.querySelector('input').addEventListener('input', e => {
         this.next = Number(e.target.value);
@@ -133,7 +149,7 @@
 
     /** Whether a pop-up or the match is in front of him. */
     covered() {
-      if (this.box.closest('#generic-modal')) return false;
+      if (this.box.closest('#generic-modal, #front')) return false;
       return ['generic-modal-backdrop', 'match-view'].some(id => {
         const cover = document.getElementById(id);
         return cover && !cover.classList.contains('hidden');
@@ -178,7 +194,7 @@
     stop() {
       cancelAnimationFrame(this.frame);
       this.gone = true;
-      this.figure.dispose();
+      if (this.figure) this.figure.dispose();
       live.delete(this);
     }
   }
@@ -194,6 +210,15 @@
     live.add(new Live(box, p, model));
   }
 
+  /** The coach in the menus. `box` holds a canvas. Resolves to the model, or null on a computer without 3D. */
+  async function stand(box, p, view) {
+    const model = await GM.figure.load();
+    if (!model || !box.isConnected || !(await GM.figure.openWardrobe(model))) return null;
+    const man = new Live(box, p, model, view);
+    live.add(man);
+    return man;
+  }
+
   /** Brings every stage that appears on the page to life. */
   function watchStages() {
     const look = node => {
@@ -204,5 +229,5 @@
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, live });
+  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, live });
 })(window.GM = window.GM || {});
