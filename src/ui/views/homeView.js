@@ -3,7 +3,9 @@
 
   GM.views = GM.views || {};
 
-  const topEight = teamId => GM.core.avg(GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8));
+  /** The eight best players. Empty places count as the fill-ins staff would sign. */
+  const FILL_IN = 70;
+  const topEight = teamId => GM.core.avg([...GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall), ...Array(8).fill(FILL_IN)].sort((a, b) => b - a).slice(0, 8));
   const starOf = teamId => GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
 
   /** Next game as a split poster: your star on the left, theirs on the right. */
@@ -27,8 +29,8 @@
           <span class="mu-ghost" aria-hidden="true">${team.short}</span>
           ${star ? `<div class="mu-star">${GM.figure.stage(star)}</div>` : ''}
           <div class="mu-team">
-            <b>${team.name.split(' ').pop()}</b>
-            <span>${team.name.split(' ').slice(0, -1).join(' ')}, ${team.w}-${team.l}</span>
+            <b>${GM.core.nickname(team)}</b>
+            <span>${team.name.replace(GM.core.nickname(team), '').trim()}, ${team.w}-${team.l}</span>
             ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(GM.ui.knownRating(star))}</button>` : ''}
           </div>
         </div>`;
@@ -55,18 +57,19 @@
   }
 
   function standings(state) {
-    const rows = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
-    return GM.ui.card('Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
+    const conf = GM.core.hasConferences(state) ? GM.core.getUserTeam().conf : '';
+    const rows = GM.sim.seeding(state, conf);
+    return GM.ui.card(conf ? `${conf} standings` : 'Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
       i + 1,
-      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${t.name.split(' ').pop()}</span></button>`,
+      `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${GM.core.nickname(t)}</span></button>`,
       t.w,
       t.l,
-      `${t.ptsFor - t.ptsAgainst > 0 ? '+' : ''}${t.ptsFor - t.ptsAgainst}`
-    ]), '', rows.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
+      GM.ui.margin(t)
+    ]), '', rows.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${conf && [5, 9].includes(i) ? 'cut' : ''}"`)), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
   }
 
   function squadWatch(players) {
-    const { chipPlayer, tag, row } = GM.ui;
+    const { tag, row } = GM.ui;
     const items = [];
     players.forEach(p => {
       const heat = GM.core.takeoverOf(p);
@@ -76,7 +79,7 @@
       else if (p.morale < 58) items.push([p, GM.ui.moodTag(p)]);
       else if (p.fitness < 66) items.push([p, tag(`Fitness ${Math.round(p.fitness)}`, 'warn')]);
     });
-    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(`<div class="person">${GM.ui.face(p)}<div>${chipPlayer(p)}</div></div>`, mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
+    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(GM.ui.playerCell(p), mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
   }
 
   function viewHome() {
@@ -93,7 +96,6 @@
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
-    const cash = ut.finances?.cash;
     const objectives = state.board?.objectives || [];
 
     return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
@@ -104,7 +106,7 @@
         [`${ut.ownerPatience}%`, 'Owner patience and job security', '', meter(ut.ownerPatience)],
         [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
         [`$${payroll}M`, `Payroll, tax line $${CBA.LUXURY_TAX}M`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
-        [`$${cash == null ? 0 : cash}M`, `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
+        [GM.ui.money(ut.finances?.cash), `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
       ])}
       <div class="split thirds">
         ${standings(state)}

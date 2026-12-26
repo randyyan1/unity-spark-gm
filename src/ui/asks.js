@@ -28,20 +28,26 @@
 
   const UNTIL = { week: 'for a week', month: 'for a month', deadline: 'until the trade deadline', playoffs: 'until the playoffs', offseason: 'until the offseason' };
 
+  /** A warning while the squad is too small to play. */
+  function gapRow() {
+    const gap = GM.sim.squadGap(S());
+    return gap ? [['Squad too small', `Staff sign ${gap} fill-in${gap === 1 ? '' : 's'}`]] : [];
+  }
+
   function askDay() {
     const state = S();
     if (state.job?.status === 'fired') return null;
     if (state.phaseIndex === 6) {
       // The draft steps and the list of expiring contracts ask for themselves.
       if (state.draft.stage !== 'done' || GM.sim.expiringPlayers(state).length) return null;
-      return { title: `Start the ${GM.core.seasonName(state.season + 1)} season?`, note: 'The summer ends here. Everyone gets a year older and a new schedule comes out.', yes: 'Start the season' };
+      return { title: `Start the ${GM.core.seasonName(state.season + 1)} season?`, note: 'The summer ends here. Everyone gets a year older and a new schedule comes out.', rows: gapRow(), yes: 'Start the season' };
     }
     const match = GM.sim.nextUserMatch(state);
     const unread = (state.inbox || []).filter(m => m.unread).length;
     return {
       title: `Continue to day ${(state.dayOfYear || 1) + 1}?`,
       note: match ? 'Your assistant coaches the game. Use Coach Match if you want to run it yourself.' : 'You have no game. The rest of the league plays on.',
-      rows: [match ? ['Your game', against(match)] : null, unread ? ['Inbox', plural(unread, 'unread message')] : null].filter(Boolean),
+      rows: [...(match ? [['Your game', against(match)], ...gapRow()] : []), ...(unread ? [['Inbox', plural(unread, 'unread message')]] : [])],
       yes: 'Continue',
       no: 'Not yet'
     };
@@ -55,6 +61,7 @@
       note: holiday
         ? 'Your staff decide everything while you are away: lineups, training, player talks and renewals. You can stop at any day.'
         : 'Your assistant coaches every game. It stops when a player wants to talk or a trade offer arrives, and you can stop at any day.',
+      rows: gapRow(),
       yes: holiday ? 'Go on holiday' : 'Continue',
       no: 'Not yet'
     };
@@ -259,6 +266,10 @@
       return { title: `Draft ${name(id)}${slot ? ` at No. ${slot.no}` : ''}?`, note: 'You cannot take a pick back.', yes: 'Draft', big: true };
     },
     offerTwoWay: id => ({ title: `Offer ${name(id)} a two-way deal?`, note: 'If they like another club better, they sign there instead. Rivals sign two more players after your offer.', yes: 'Make the offer' }),
+
+    toggleProtected: id => (GM.sim.protectedIds(S()).includes(id)
+      ? { title: `Stop protecting ${name(id)}?`, note: 'A new club can pick this player in the expansion draft.', yes: 'Stop protecting' }
+      : { title: `Protect ${name(id)}?`, note: 'No new club can pick this player in the expansion draft.', yes: 'Protect' }),
 
     makeBoardRequest: askBoard,
     signSponsor: id => ({ ...askSponsor(id), big: true }),

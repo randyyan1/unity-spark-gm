@@ -5,7 +5,7 @@ img.portrait { max-width: none; aspect-ratio: 1; user-select: none; }
 
 .figure-stage { position: relative; width: 100%; height: 300px; overflow: hidden; }
 .figure-stage .portrait { position: absolute; left: 0; bottom: 0; width: 100%; }
-.figure-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; opacity: 0; }
+.figure-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom; cursor: grab; touch-action: none; opacity: 0; } /* never stretched, even in the moment before he is drawn at a new size */
 .figure-stage canvas:active { cursor: grabbing; }
 .figure-stage canvas:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .figure-stage.ready canvas { opacity: 1; }

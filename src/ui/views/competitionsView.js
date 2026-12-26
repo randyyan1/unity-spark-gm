@@ -3,50 +3,108 @@
 
   GM.views = GM.views || {};
 
-  function standingsTab(state) {
+  const NAMES = { East: 'Eastern Conference', West: 'Western Conference' };
+  const games = t => t.w + t.l;
+  const share = t => (games(t) ? (t.w / games(t)).toFixed(3).replace(/^0/, '') : '.000');
+  const behind = (t, lead) => (lead.w - lead.l > t.w - t.l ? ((lead.w - lead.l - (t.w - t.l)) / 2).toFixed(1) : '–');
+
+  /** A long word where there is room, a short one in a narrow window. */
+  const either = (long, short) => `<span class="wide-only">${long}</span><span class="narrow-only">${short}</span>`;
+
+  /** The city drops out where the window is narrow. */
+  function clubName(t) {
+    const nick = GM.core.nickname(t);
+    return `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span><span class="wide-only">${t.name.replace(nick, '').trim()} </span>${nick}</span></button>`;
+  }
+
+  /** The table everyone knows: one conference or division, with a line under the playoff and play-in places. */
+  function shortTable(state, title, list, lines = {}) {
+    const rows = list.map((t, i) => [i + 1, clubName(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), GM.ui.margin(t)]);
+    const attrs = list.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${lines[i + 1] ? 'cut' : ''}"`);
+    return GM.ui.card(title, GM.ui.table(['#', 'Club', 'W', 'L', 'Win %', either('Behind', 'GB'), 'Diff'], rows, '', attrs));
+  }
+
+  function leagueTable(state) {
     const { card, table, clubCell, chipGLeague } = GM.ui;
-    const list = [...state.teams].sort((a, b) => (b.w - a.w) || ((b.ptsFor - b.ptsAgainst) - (a.ptsFor - a.ptsAgainst)));
-    const lead = list[0].w - list[0].l;
-    const games = t => t.w + t.l;
+    const list = GM.sim.seeding(state);
     const per = (v, t) => (games(t) ? (v / games(t)).toFixed(1) : '0.0');
-    return card('NBA Standings', table(['#', 'Team', 'W', 'L', 'Win %', 'Behind', 'Scored', 'Allowed', 'Diff', 'Affiliate'], list.map((t, i) => {
-      const diff = games(t) ? (t.ptsFor - t.ptsAgainst) / games(t) : 0;
-      return [
-        i + 1,
-        clubCell(t),
-        `<b>${t.w}</b>`,
-        t.l,
-        games(t) ? (t.w / games(t)).toFixed(3).replace(/^0/, '') : '.000',
-        lead > t.w - t.l ? ((lead - (t.w - t.l)) / 2).toFixed(1) : '–',
-        per(t.ptsFor, t),
-        per(t.ptsAgainst, t),
-        `<span class="${diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : ''}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`,
-        `${chipGLeague(t)} <span class="text-slate-400">${t.gw}-${t.gl}</span>`
-      ];
-    }), '', list.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))));
+    return card('NBA Standings', table(['#', 'Team', 'W', 'L', 'Win %', 'Behind', 'Scored', 'Allowed', 'Diff', 'Affiliate'], list.map((t, i) => [
+      i + 1, clubCell(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), per(t.ptsFor, t), per(t.ptsAgainst, t), GM.ui.margin(t),
+      `${chipGLeague(t)} <span class="text-slate-400">${t.gw}-${t.gl}</span>`
+    ]), '', list.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))));
+  }
+
+  function standingsTab(state) {
+    if (!GM.core.hasConferences(state)) {
+      const missing = GM.core.missingClubs(state).length;
+      return `${missing ? `<p class="note">The other ${missing} NBA clubs join before next season, with two conferences and a play-in. This season finishes with ${state.teams.length} clubs.</p>` : ''}${leagueTable(state)}`;
+    }
+    const by = state.ui.standingsBy || 'conference';
+    const { CONFERENCES, divisionsOf } = GM.core;
+    // The user's conference comes first.
+    const confs = [...CONFERENCES].sort((a, b) => (b === GM.core.getUserTeam().conf) - (a === GM.core.getUserTeam().conf));
+    const bodies = {
+      conference: () => `
+        <div class="split">${confs.map(conf => shortTable(state, NAMES[conf], GM.sim.seeding(state, conf), { 6: true, 10: true })).join('')}</div>
+        <p class="note">The top six in each conference go straight to the playoffs. Places seven to ten meet in the play-in for the last two spots.</p>`,
+      division: () => `<div class="split">${confs.map(conf => `<div class="stack">${divisionsOf(state, conf).map(div => shortTable(state, `${div} Division`, GM.sim.seeding(state, conf).filter(t => t.div === div))).join('')}</div>`).join('')}</div>`,
+      league: () => leagueTable(state)
+    };
+    return `${GM.ui.tabs('standingsBy', bodies[by] ? by : 'conference', [['conference', 'Conference'], ['division', 'Division'], ['league', 'Whole league']])}${(bodies[by] || bodies.conference)()}`;
   }
 
   /** One playoff series: both clubs with their wins, and the scores so far on hover. */
-  function seriesCard(state, s, seeds) {
-    const side = (id, wins, lost) => `<button class="${lost ? 'out' : ''} ${id === state.userTeamId ? 'mine' : ''}" onclick="GM.actions.openTeamPage('${id}')"><i>${seeds.indexOf(id) + 1 || ''}</i>${GM.ui.crest(id)}<span>${GM.core.getTeam(id).name.split(' ').pop()}</span><b>${wins}</b></button>`;
+  function seriesCard(state, s, seedOf) {
+    const side = (id, score, lost) => `<button class="${lost ? 'out' : ''} ${id === state.userTeamId ? 'mine' : ''}" onclick="GM.actions.openTeamPage('${id}')"><i>${seedOf(id)}</i>${GM.ui.crest(id)}<span>${GM.core.nickname(GM.core.getTeam(id))}</span><b>${score}</b></button>`;
     const scores = (s.games || []).map((g, i) => `Game ${i + 1}: ${GM.core.getTeam(g.awayId).short} ${g.aScore}, ${GM.core.getTeam(g.homeId).short} ${g.hScore}`).join('\n');
-    return `<div class="series" title="${scores}">${side(s.a, s.aw, s.winner === s.b)}${side(s.b, s.bw, s.winner === s.a)}</div>`;
+    // A play-in is one game, so its score says more than a count of wins.
+    const only = s.playIn && s.games?.[0];
+    const wins = (id, n) => (s.playIn ? (only ? (only.homeId === id ? only.hScore : only.aScore) : '') : state.playoffs ? n : '');
+    return `<div class="series" title="${scores}">${side(s.a, wins(s.a, s.aw), s.winner === s.b)}${side(s.b, wins(s.b, s.bw), s.winner === s.a)}</div>`;
+  }
+
+  const waiting = '<div class="series wait"><span>To be decided</span></div>';
+
+  /** Two one-game rounds decide seeds seven and eight. */
+  function playInCard(state, list, seedOf, started) {
+    const labels = { seventh: 'For the No. 7 seed', alive: 'Loser goes home', eighth: 'For the No. 8 seed' };
+    const rows = GM.core.CONFERENCES.map(conf => `
+      <div class="play-in"><h4>${conf}</h4>${Object.keys(labels).map(kind => {
+        const s = list.find(x => x.conf === conf && x.playIn === kind);
+        return `<div><small>${labels[kind]}</small>${s ? seriesCard(state, s, seedOf) : waiting}</div>`;
+      }).join('')}</div>`).join('');
+    return GM.ui.card(started ? 'Play-in' : 'Play-in, if the season ended today', rows, 'One game each');
   }
 
   /** The bracket as it stands. Before the playoffs it shows who would meet if the season ended today. */
   function bracketTab(state) {
     const { card } = GM.ui;
     const po = state.playoffs;
-    const seeds = po?.seeds || GM.sim.seeding(state).map(t => t.id);
-    const wait = n => Array.from({ length: n }, () => '<div class="series wait"><span>To be decided</span></div>').join('');
-    const draw = list => list.map(s => seriesCard(state, s, seeds)).join('');
-    const played = po ? [...(po.past || []).map(r => r.series), po.series] : [[[0, 7], [3, 4], [1, 6], [2, 5]].map(([a, b]) => ({ a: seeds[a], b: seeds[b], aw: 0, bw: 0, winner: null }))];
+    const coming = po ? null : GM.sim.projectedBracket(state);
+    const names = (po ? po.names || ['', 'Quarterfinals', 'Semifinals', 'NBA Finals'] : coming.names).slice(1);
+    const split = GM.core.hasConferences(state) && names.length === 4;
+    const table = id => (split ? GM.sim.seeding(state, GM.core.getTeam(id).conf) : GM.sim.seeding(state)).findIndex(t => t.id === id) + 1;
+    const seedOf = id => po?.seedNo?.[id] || (po && !split && po.seeds ? po.seeds.indexOf(id) + 1 : table(id)) || '';
+    // Places in the conference before the play-in settled seeds seven and eight.
+    const placeOf = id => table(id);
+    const rounds = po ? GM.sim.playoffRoundsSoFar(po) : [{ name: names[0], series: coming.first }];
+    const playIn = po ? rounds.find(r => r.series.some(s => s.playIn))?.series : coming.playIn;
+    const played = name => rounds.find(r => r.name === name && !r.series.some(s => s.playIn))?.series;
+    const first = played(names[0]);
+    const size = 2 ** (names.length - 1);
     const champion = po?.champion ? GM.core.getTeam(po.champion) : null;
-    return card(po ? `${state.year} playoffs` : 'If the season ended today', `
-      <div class="bracket">
-        ${['Quarterfinals', 'Semifinals', 'NBA Finals'].map((name, i) => `<section><h4>${name}</h4><div>${played[i] ? draw(played[i]) : wait([4, 2, 1][i])}</div></section>`).join('')}
-        <section><h4>Champion</h4><div>${champion ? `<button class="champion" style="${GM.ui.clubVars(champion.id)}" onclick="GM.actions.openTeamPage('${champion.id}')">${GM.ui.trophy()}<b>${champion.name}</b></button>` : `<div class="champion wait">${GM.ui.trophy()}</div>`}</div></section>
-      </div>`, 'Best of seven. The better seed hosts games 1, 2, 5 and 7.');
+    const column = (name, i) => {
+      const list = played(name);
+      return `<section><h4>${name.replace('Conference', either('Conference', 'Conf.'))}</h4><div>${list ? list.map(s => seriesCard(state, s, seedOf)).join('') : Array.from({ length: size / 2 ** i }, () => waiting).join('')}</div></section>`;
+    };
+    return `
+      ${split && playIn?.length ? playInCard(state, playIn, placeOf, !!po) : ''}
+      ${card(po ? `${state.year} playoffs` : 'If the season ended today', `
+      <div class="bracket ${split ? 'full' : ''}">
+        ${split ? `<div class="sides" aria-hidden="true"><span>East</span><span>West</span></div>` : ''}
+        ${names.map(column).join('')}
+        <section><h4>Champion</h4><div>${champion ? `<button class="champion" style="${GM.ui.clubVars(champion.id)}" onclick="GM.actions.openTeamPage('${champion.id}')">${GM.ui.trophy()}<b><span class="wide-only">${champion.name.replace(GM.core.nickname(champion), '').trim()} </span>${GM.core.nickname(champion)}</b></button>` : `<div class="champion wait">${GM.ui.trophy()}</div>`}</div></section>
+      </div>${!first && po ? '<p class="note">The play-in decides who fills the last places of the first round.</p>' : ''}`, 'Best of seven. The better seed hosts games 1, 2, 5 and 7.')}`;
   }
 
   function fibaTab(state) {
@@ -64,8 +122,8 @@
 
   GM.views.competitions = function viewCompetitions() {
     const state = GM.core.getState();
-    const bodies = { nba: standingsTab, playoffs: bracketTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history };
+    const bodies = { nba: standingsTab, playoffs: bracketTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history, expansion: GM.tabs.expansion };
     const tab = bodies[state.ui.compTab] ? state.ui.compTab : 'nba';
-    return GM.ui.page('Competitions & FIBA', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['playoffs', 'Playoffs'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History']]), bodies[tab](state));
+    return GM.ui.page('Competitions & FIBA', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['playoffs', 'Playoffs'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History'], ['expansion', 'Expansion']]), bodies[tab](state));
   };
 })(window.GM = window.GM || {});

@@ -22,13 +22,10 @@
     GM.ui.renderAll();
   }
 
-  function resetCareerConfirm() {
-    GM.ui.showModal(`
-      ${GM.ui.modalHead('Start a new career?', 'This erases your current save. It cannot be undone.')}
-      <div class="modal-foot confirm">${GM.ui.button('Keep my career', 'GM.actions.closeModal()')}${GM.ui.button('Erase and start over', 'GM.actions.resetCareer()', 'danger')}</div>
-    `);
-  }
+  /** A new career starts from the menu, which puts the present one aside first. */
+  const resetCareerConfirm = () => GM.front.openNew();
 
+  /** Starts the same career over without asking. For the automatic checks only: it erases the save. */
   function resetCareer() {
     GM.ui.closeModal();
     GM.core.resetState();

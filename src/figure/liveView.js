@@ -9,7 +9,18 @@
   const YOUNGEST = 18;
   const OLDEST = 40;
   const SHARP = 1.35;
+  const REST = 15000; // without a key, a click or a mouse move for this long, everyone stands still
   const live = new Set();
+  let touched = 0; // when the user last did something
+
+  /** Whether anyone is looking: the window is in front, and it was used a moment ago. */
+  const watched = () => document.hasFocus() && !document.hidden && performance.now() - touched < REST;
+
+  /** Someone is at the computer again, so resting models go on breathing at once. */
+  function touch() {
+    touched = performance.now();
+    live.forEach(man => man.wake());
+  }
 
   /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
   function stage(p) {
@@ -36,14 +47,15 @@
   }
 
   class Live {
-    constructor(box, p, model) {
-      Object.assign(this, { box, p, model, age: Math.floor(p.age), view: 'bust', turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
+    constructor(box, p, model, view = 'bust') {
+      Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
       this.tools = box.closest('.hero')?.querySelector('.figure-tools');
       this.listen();
-      this.zoom = 0;
+      this.zoom = view === 'full' ? 1 : 0;
       this.last = 0;
+      this.clock = 0;
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
 
@@ -51,7 +63,8 @@
     async dress() {
       this.dressing = true;
       const old = this.figure;
-      const look = GM.core.lookOf(this.p, this.age);
+      const look = GM.core.appearanceOf(this.p, this.age);
+      if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
       const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
       await GM.figure.ready(figure);
       this.dressing = false;
@@ -61,7 +74,24 @@
       this.far = GM.figure.framing(this.figure, 'full');
       if (old) old.dispose();
       this.dirty = true;
+      if (this.changed) this.show(this.changed);
       return undefined;
+    }
+
+    /** Someone else, or the same man after a change. While one is being dressed, only the newest change waits. */
+    show(p) {
+      this.changed = this.dressing ? p : null;
+      if (this.dressing) return;
+      this.p = p;
+      this.age = Math.floor(p.age);
+      this.dress();
+    }
+
+    /** Walks up to his face, or back to see all of him. */
+    look(view) {
+      this.view = view;
+      if (this.still) this.zoom = view === 'full' ? 1 : 0;
+      this.dirty = true;
     }
 
     listen() {
@@ -88,13 +118,11 @@
       });
       if (!this.tools) return;
       this.tools.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-        this.view = b.dataset.view;
+        this.look(b.dataset.view);
         this.tools.querySelectorAll('[data-view]').forEach(o => {
           o.classList.toggle('on', o === b);
           o.setAttribute('aria-pressed', o === b);
         });
-        if (this.still) this.zoom = this.view === 'full' ? 1 : 0;
-        this.dirty = true;
       }));
       this.tools.querySelector('input').addEventListener('input', e => {
         this.next = Number(e.target.value);
@@ -104,13 +132,36 @@
 
     tick(time) {
       if (!this.canvas.isConnected || !this.canvas.offsetParent) return this.stop();
+      if (this.step(time)) {
+        this.frame = requestAnimationFrame(t => this.tick(t));
+        return undefined;
+      }
+      // At rest nothing is drawn. He only looks up now and then, to see whether something changed.
+      this.rested = true;
+      this.nap = setTimeout(() => this.wake(), 250);
+      return undefined;
+    }
+
+    /** Ends a rest early. */
+    wake() {
+      if (!this.nap || this.gone) return;
+      clearTimeout(this.nap);
+      this.nap = 0;
       this.frame = requestAnimationFrame(t => this.tick(t));
-      if (this.covered()) return undefined;
+    }
+
+    /** One frame. Returns false when there is nothing to draw until something changes. */
+    step(time) {
+      if (this.covered() || document.hidden) return false;
+      const resized = this.resized(time);
+      if (resized === 'still going') return true;
+      if (resized) this.dirty = true;
       const goal = this.view === 'full' ? 1 : 0;
       const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
+      if (!moving && (this.still || !watched())) return false;
       // Breathing does not need every frame; a hand on the model does.
       const gap = time - this.last;
-      if (gap < (moving ? 15 : 40) || (!moving && this.still) || document.hidden) return undefined;
+      if (gap < (moving ? 15 : 40)) return true;
       this.last = time;
       if (this.next != null && !this.dressing) {
         if (this.next !== this.age) {
@@ -120,20 +171,32 @@
         this.next = null;
       }
       const step = Math.min(gap, 60) / 1000;
+      this.clock += step; // stops while he rests, so he goes on from the same breath
       this.zoom += (goal - this.zoom) * Math.min(1, step * 7);
       if (!this.grip) {
         this.turn += this.spin;
         this.spin *= Math.pow(0.004, step);
       }
       this.dirty = false;
-      this.draw(time / 1000);
-      this.pace(gap, moving);
-      return undefined;
+      this.draw(this.clock);
+      // Going to full screen always costs a few slow frames, and a rest is not one. Neither says anything about the computer.
+      if (!resized && !this.rested) this.pace(gap, moving);
+      this.rested = false;
+      return true;
+    }
+
+    /** Whether his box has a new size, as in full screen. A model that holds still has to be drawn again then too. */
+    resized(time) {
+      const size = [this.canvas.clientWidth, this.canvas.clientHeight, window.devicePixelRatio].join();
+      if (size !== this.size) Object.assign(this, { size, sizedAt: time });
+      if (size === this.drawn) return false;
+      // Without a graphics card every picture is slow, so it waits until the window has settled.
+      return GM.figure.noCard && this.drawn && time - this.sizedAt < 150 ? 'still going' : true;
     }
 
     /** Whether a pop-up or the match is in front of him. */
     covered() {
-      if (this.box.closest('#generic-modal')) return false;
+      if (this.box.closest('#generic-modal, #front')) return false;
       return ['generic-modal-backdrop', 'match-view'].some(id => {
         const cover = document.getElementById(id);
         return cover && !cover.classList.contains('hidden');
@@ -164,6 +227,7 @@
       this.pen.imageSmoothingQuality = 'high';
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
       this.box.classList.add('ready');
+      this.drawn = this.size;
     }
 
     /** Gives up sharpness, then breathing, on a computer that cannot keep up. */
@@ -177,8 +241,9 @@
 
     stop() {
       cancelAnimationFrame(this.frame);
+      clearTimeout(this.nap);
       this.gone = true;
-      this.figure.dispose();
+      if (this.figure) this.figure.dispose();
       live.delete(this);
     }
   }
@@ -194,8 +259,19 @@
     live.add(new Live(box, p, model));
   }
 
+  /** The coach in the menus. `box` holds a canvas. Resolves to the model, or null on a computer without 3D. */
+  async function stand(box, p, view) {
+    const model = await GM.figure.load();
+    if (!model || !box.isConnected || !(await GM.figure.openWardrobe(model))) return null;
+    const man = new Live(box, p, model, view);
+    live.add(man);
+    return man;
+  }
+
   /** Brings every stage that appears on the page to life. */
   function watchStages() {
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus', 'resize'].forEach(sign => window.addEventListener(sign, touch, { capture: true, passive: true }));
+    window.addEventListener('blur', () => live.forEach(man => { man.grip = null; }));
     const look = node => {
       if (node.nodeType !== 1) return;
       const boxes = node.matches('[data-figure]') ? [node] : node.querySelectorAll('[data-figure]');
@@ -204,5 +280,5 @@
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, live });
+  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, live });
 })(window.GM = window.GM || {});

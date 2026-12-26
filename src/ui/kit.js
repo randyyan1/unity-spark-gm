@@ -188,7 +188,8 @@
 
   /** Face, name and a small note: the first cell of any list of players. */
   function playerCell(p, note = p.pos) {
-    return `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
+    const open = `event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')`;
+    return `<div class="person opens" onclick="${open}">${face(p)}<div><button class="chip" onclick="${open}">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
   }
 
   /** Club mark, name and a small note, opening the club's page. */
@@ -209,8 +210,20 @@
       </button>`;
   }
 
+  /** A difference with its sign and colour, to one decimal: +5.4, 0.0 or -3.4. */
+  function signed(value) {
+    const v = Math.round(value * 10) / 10 || 0;
+    return `<span class="${v > 0 ? 'text-emerald-300' : v < 0 ? 'text-rose-300' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}</span>`;
+  }
+
+  /** What a club wins or loses by in an average game. */
+  const margin = t => signed(t.w + t.l ? (t.ptsFor - t.ptsAgainst) / (t.w + t.l) : 0);
+
+  /** Millions of dollars, to one decimal. */
+  const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n || 0).toFixed(1)}M`;
+
   Object.assign(GM.ui, {
-    card, row, stat, statBand, button, tabBar, tabs, page, meter, select, input, field,
+    signed, margin, money, card, row, stat, statBand, button, tabBar, tabs, page, meter, select, input, field,
     table, sortTable, restoreSorts, tag, moodTag, empty, gem, ovr, attr, face, playerCell, clubCell, playerCard
   });
 })(window.GM = window.GM || {});

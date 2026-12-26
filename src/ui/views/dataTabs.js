@@ -8,11 +8,6 @@
   const LOSS = '#e66767';
   const MUTED = '#a6a6a8';
 
-  function ordinal(n) {
-    const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
-    return `${n}${tail}`;
-  }
-
   function marginChart(state) {
     const rows = GM.sim.userResults(state).slice(-24);
     if (!rows.length) return GM.ui.empty('Play some games to see your results here.');
@@ -46,7 +41,7 @@
   function scatter(rows, userId) {
     if (!rows.some(r => r.games)) return GM.ui.empty('The league map fills in after the first games.');
     const W = 640;
-    const H = 330;
+    const H = rows.length > 12 ? 440 : 330;
     const pad = 46;
     const span = values => {
       const lo = Math.min(...values);
@@ -94,7 +89,7 @@
     const { card, table, statBand, clubCell, ovr } = GM.ui;
     const rows = GM.sim.teamAnalytics(state);
     const me = rows.find(r => r.team.id === state.userTeamId);
-    const rank = (fn, low) => ordinal(GM.sim.rankOf(rows, state.userTeamId, fn, low));
+    const rank = (fn, low) => GM.core.ordinal(GM.sim.rankOf(rows, state.userTeamId, fn, low));
     const played = me.games > 0;
     const ranked = [...rows].sort((a, b) => b.net - a.net);
     return `
@@ -109,7 +104,7 @@
         ${card('League map', scatter(rows, state.userTeamId))}
       </div>
       ${card('Team comparison', table(['Club', 'Scored', 'Allowed', 'Net', 'Home', 'Away', 'Close games', 'Last 10', 'Top-8 rating', 'Average age'], ranked.map(r => [
-        clubCell(r.team), r.off.toFixed(1), r.def.toFixed(1), `<b class="${r.net > 0 ? 'text-emerald-300' : r.net < 0 ? 'text-rose-300' : ''}">${r.net >= 0 ? '+' : ''}${r.net.toFixed(1)}</b>`, r.home, r.away, r.close, r.last10, ovr(r.rating), r.age.toFixed(1)
+        clubCell(r.team), r.off.toFixed(1), r.def.toFixed(1), `<b>${GM.ui.signed(r.net)}</b>`, r.home, r.away, r.close, r.last10, ovr(r.rating), r.age.toFixed(1)
       ]), '', ranked.map(r => (r === me ? 'class="mine"' : ''))))}
     `;
   }
@@ -117,7 +112,7 @@
   function opponentTab(state) {
     const { card, table, playerCell, button, row, empty, playerCard } = GM.ui;
     const rep = GM.sim.opponentReport(state);
-    if (!rep) return card('Next opponent', empty('Reports return when the next regular-season game is scheduled.'));
+    if (!rep) return card('Next opponent', empty([4, 5].includes(state.phaseIndex) ? 'Your club has no game right now. The next report comes with your next game.' : 'The next report comes with the new schedule.'));
     const t = rep.opp.team;
     const plan = rep.plan;
     const pair = (label, value) => row(`<span class="text-slate-400">${label}</span>`, `<b>${value[0].toUpperCase()}${value.slice(1)}</b>`);
@@ -131,7 +126,8 @@
           ${pair('Setup', `${t.tactics.offense}, ${t.tactics.defense}`)}
           ${pair('Strong at', rep.strengths.map(s => s.label).join(' and '))}
           ${pair('Weak at', rep.weaknesses.map(s => s.label).join(' and '))}
-          ${pair('This season against you', rep.meetings.length ? rep.meetings.slice(-3).map(m => `${m.won ? 'W' : 'L'} ${m.forPts}-${m.agPts}`).join(', ') : 'Not played yet')}
+          ${rep.next.series && !rep.next.series.playIn ? pair('This series', GM.sim.seriesLine(rep.next.series)) : ''}
+          ${pair(rep.next.isPlayoff ? 'Regular season against you' : 'This season against you', rep.meetings.length ? rep.meetings.slice(-3).map(m => `${m.won ? 'W' : 'L'} ${m.forPts}-${m.agPts}`).join(', ') : 'Not played yet')}
           ${rep.injured.length ? pair('Injured', rep.injured.map(p => p.name).join(', ')) : ''}
         `)}
         ${card('Suggested plan', `

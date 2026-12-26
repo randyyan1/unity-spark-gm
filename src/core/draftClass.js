@@ -3,7 +3,7 @@
 
   // Builds draft classes and decides what each club can see of them.
   // A prospect has three layers: the rating today, the potential everyone projects, and a hidden ceiling.
-  // Scouting narrows the gap between the projection and the ceiling but never closes it.
+  // Scouting moves your view from the projection to the ceiling, and a full report shows it. src/core/potential.js does that part.
 
   const POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C'];
   const BUCKETS = ['shooting', 'technical', 'physical', 'iq'];
@@ -27,8 +27,8 @@
   /** What the media expect from the prospect ranked at this slot: rating today and potential. */
   function slotLine(slot) {
     return {
-      ovr: 62.5 + 14.5 * Math.exp(-(slot - 1) / 15),
-      pa: 71.5 + 15.5 * Math.exp(-(slot - 1) / 17)
+      ovr: 61.5 + 15.5 * Math.exp(-(slot - 1) / 26),
+      pa: 70 + 17 * Math.exp(-(slot - 1) / 30)
     };
   }
 
@@ -38,7 +38,8 @@
     const roll = Math.random();
     const star = row.star * lift;
     const starter = star + row.starter * lift;
-    const outcome = roll < star ? 'star' : roll < starter ? 'starter' : roll < starter + row.rotation ? 'rotation' : 'fringe';
+    const { top, upTo, rest } = GM.data.FRANCHISE_SHARE;
+    const outcome = roll < star ? (Math.random() < (slot <= upTo ? top : rest) ? 'franchise' : 'elite') : roll < starter ? 'starter' : roll < starter + row.rotation ? 'rotation' : 'fringe';
     const [lo, hi] = GM.data.DRAFT_CEILINGS[outcome];
     return lo + Math.floor(Math.random() * (hi - lo + 1));
   }
@@ -52,7 +53,7 @@
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
   }
 
-  /** How and when a young player grows. The ceiling is hidden from everyone, including the club that owns the player. */
+  /** How and when a young player grows. Clubs only see the ceiling as far as they have scouted it. */
   function rollArc(p, ceiling) {
     const curve = p.newgen?.curve || 'steady';
     const base = curve === 'early' ? 19 : curve === 'late' ? 23 : 21;
@@ -85,7 +86,7 @@
   function createProspect(state, slot, pos, strength) {
     const line = slotLine(slot);
     // Top names leave school early. Late picks are often older college players.
-    const age = slot <= 8 ? 18 + Math.floor(Math.random() * 3) : slot <= 20 ? 19 + Math.floor(Math.random() * 4) : 20 + Math.floor(Math.random() * 4);
+    const age = slot <= 14 ? 18 + Math.floor(Math.random() * 3) : slot <= 40 ? 19 + Math.floor(Math.random() * 4) : 20 + Math.floor(Math.random() * 4);
     const p = GM.core.createPlayer({
       teamId: null,
       league: 'DRAFT',
@@ -175,25 +176,19 @@
   /** Everything your club believes about a prospect. Good scouts who have seen enough can disagree with the media. */
   function read(state, p) {
     const d = p.draft;
-    if (state.fogMode === false) {
-      return { known: 1, ovr: [p.overall, p.overall], ceiling: [p.arc.ceiling, p.arc.ceiling], grade: gradeOf(p.overall, p.arc.ceiling), verdict: verdictFor(p.arc.ceiling - p.pa) };
-    }
-    const known = (p.scoutKnowledge || 0) / 100;
-    const skill = scoutingSkill(state);
-    const trust = known * (0.25 + skill * 0.5);
-    const bias = (GM.core.hash01(`${p.id}:${state.userTeamId}:read`) - 0.5) * 7 * (1 - skill * 0.5) * known;
+    const pot = GM.potential.read(state, p);
+    const { known } = pot;
     const ovrMid = d.seenOvr + (p.overall - d.seenOvr) * Math.min(1, known * 1.2);
-    const topMid = p.pa + (p.arc.ceiling - p.pa) * trust + bias;
     const ovrErr = Math.round((1 - known) * 4);
-    const topErr = 2 + Math.round((1 - known) * 6 + (1 - skill) * 2);
     const lo = Math.round(clamp(ovrMid - ovrErr, 50, 99));
     const hi = Math.round(clamp(ovrMid + ovrErr, 50, 99));
     return {
       known,
+      pot,
       ovr: [lo, hi],
-      ceiling: [Math.round(clamp(topMid - topErr, lo, 99)), Math.round(clamp(topMid + topErr, hi, 99))],
-      grade: gradeOf(ovrMid, topMid),
-      verdict: known >= 0.75 ? verdictFor(topMid - p.pa) : null
+      ceiling: [Math.max(lo, pot.range[0]), Math.max(hi, pot.range[1])],
+      grade: gradeOf(ovrMid, pot.mid),
+      verdict: pot.level >= 3 ? verdictFor(pot.gap) : null
     };
   }
 
@@ -238,10 +233,13 @@
     if (r.known < 0.4) return `Our scouts have not seen enough of ${p.name} yet. The media have ${p.name} at ${p.draft.rank}.`;
     const { spoken, weakest } = strengths(p);
     const body = `Stands out for ${spoken.join(' and ')}. Weakest at ${weakest}.`;
+    const { cls, media, bloomer, level } = r.pot;
+    const sure = level === 4 ? 'This is' : 'This looks like';
+    if (bloomer) return `${body} ${sure} a late bloomer with ${cls.label} potential. The media only see ${media.label}.`;
     if (r.verdict === 'gem') return `${body} We think the media are too low on this one.`;
-    if (r.verdict === 'risk') return `${body} We don't see the upside others do.`;
+    if (r.verdict === 'risk') return `${body} We don't see the potential others do.`;
     if (r.verdict === 'fair') return `${body} The media ranking looks about right.`;
-    return `${body} We need a longer look to judge the ceiling.`;
+    return `${body} We need a longer look to judge the potential.`;
   }
 
   GM.draftClass = {

@@ -37,17 +37,33 @@
     return !!state && [...state.players, ...(state.draftClass || []), ...(state.worldProPlayers || [])].some(p => p.name === name);
   }
 
-  /** A full name that fits the country and that nobody else in the league has. */
-  function randName(nationality = randNation()) {
+  const surname = name => name.split(' ').slice(1).join(' ');
+
+  /** A full name that fits the country and that nobody else in the league has. Nor does he share a surname with `teammates`. */
+  function randName(nationality = randNation(), teammates = []) {
     const pool = GM.data.NAMES[nationality] || GM.data.NAMES.USA;
     let name;
     for (let tries = 0; tries < 20; tries++) {
       name = `${pick(pool.first)} ${pick(pool.last)}`;
-      if (!nameTaken(name)) break;
+      if (!nameTaken(name) && !teammates.some(other => surname(other) === surname(name))) break;
     }
     if (given.size > 3000) given.clear();
     given.add(name);
     return name;
+  }
+
+  // Nicknames of more than one word, so "Trail Blazers" does not become "Blazers".
+  const LONG_NICKNAMES = ['Trail Blazers'];
+
+  /** The club without its city: "Celtics", "Trail Blazers". */
+  function nickname(team) {
+    return team.nickname || LONG_NICKNAMES.find(n => team.name.endsWith(n)) || team.name.split(' ').pop();
+  }
+
+  /** "1st", "2nd", "3rd", "11th". */
+  function ordinal(n) {
+    const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+    return `${n}${tail}`;
   }
 
   /** "1 day", "3 days". */
@@ -82,6 +98,8 @@
     avg,
     randNation,
     randName,
+    nickname,
+    ordinal,
     plural,
     seasonName,
     sampleHeightCm,

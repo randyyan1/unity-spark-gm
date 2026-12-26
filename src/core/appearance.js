@@ -139,11 +139,11 @@
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}`;
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
-    const people = pick(NATIONS[p.nationality] || NATIONS.USA, r('people'));
+    const people = p.people || pick(NATIONS[p.nationality] || NATIONS.USA, r('people'));
     const tone = Number(pick(TONES[people].map((w, i) => [i, w]), r('tone')));
     const shift = r('shade') - 0.5;
     const next = SKIN[clamp(tone + (shift > 0 ? 1 : -1), 0, SKIN.length - 1)];

@@ -243,13 +243,13 @@
       vars: {
         city: team.city,
         short: team.short,
-        nick: team.name.split(' ').pop(),
+        nick: GM.core.nickname(team),
         record: games ? `${team.w}-${team.l}` : null,
         streak: run >= 3 && (roster[0].hotStreak >= 3) === (winPct >= 0.5) ? run : null,
         star: roster[0]?.name,
         second: roster[1]?.name,
         kid: roster.find(p => p.age <= 22)?.name,
-        opp: last ? GM.core.getTeam(last.oppId).name.split(' ').pop() : null
+        opp: last ? GM.core.nickname(GM.core.getTeam(last.oppId)) : null
       }
     };
   }

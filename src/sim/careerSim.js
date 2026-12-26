@@ -47,6 +47,8 @@
 
   function ensureCareer(state) {
     if (!state.manager) state.manager = createManager('You', 'former_pro');
+    const m = state.manager;
+    if (!m.look) Object.assign(m, { look: GM.core.defaultLook(), age: m.age || 44, nationality: m.nationality || 'USA' });
     ['concerns', 'requirements', 'shortlist', 'leagueNews', 'decisionLog', 'openings', 'awards', 'seasonHistory'].forEach(key => {
       if (!Array.isArray(state[key])) state[key] = [];
     });
@@ -81,7 +83,7 @@
   function giveAward(state, label, p, detail) {
     const team = state.teams.find(t => t.id === p.teamId);
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label, name: p.name, playerId: p.id, team: team?.short || '', detail: detail || '' });
-    if (state.awards.length > 120) state.awards.length = 120;
+    if (state.awards.length > 240) state.awards.length = 240;
     p.honours = p.honours || [];
     p.honours.unshift(`${label}, ${GM.core.seasonName()}`);
     p.morale = GM.core.clamp((p.morale || 75) + 3, 1, 100);
@@ -90,16 +92,19 @@
     }
   }
 
-  /** Points, rebounds and assists since the last snapshot, for monthly awards. */
+  /** Points, rebounds and assists since the last snapshot decide the monthly award, one for each conference. */
   function monthlyAward(state) {
-    const best = eligible(state, 5).map(p => {
+    const ranked = eligible(state, 5).map(p => {
       const from = p.monthMark || { pts: 0, reb: 0, ast: 0, gp: 0 };
       const gp = Math.max(1, p.gp - from.gp);
       const line = { pts: (p.pts - from.pts) / gp, reb: (p.reb - from.reb) / gp, ast: (p.ast - from.ast) / gp };
       return { p, line, score: line.pts + line.reb * 0.8 + line.ast * 1.1 + (p.form || 74) * 0.05 };
-    }).sort((a, b) => b.score - a.score)[0];
+    }).sort((a, b) => b.score - a.score);
     state.players.forEach(p => { p.monthMark = { pts: p.pts || 0, reb: p.reb || 0, ast: p.ast || 0, gp: p.gp || 0 }; });
-    if (best) giveAward(state, 'Player of the Month', best.p, `${best.line.pts.toFixed(1)} points, ${best.line.reb.toFixed(1)} rebounds and ${best.line.ast.toFixed(1)} assists a game.`);
+    (GM.core.hasConferences(state) ? GM.core.CONFERENCES : ['']).forEach(conf => {
+      const best = ranked.find(x => !conf || state.teams.find(t => t.id === x.p.teamId).conf === conf);
+      if (best) giveAward(state, `Player of the Month${conf ? ` (${conf})` : ''}`, best.p, `${best.line.pts.toFixed(1)} points, ${best.line.reb.toFixed(1)} rebounds and ${best.line.ast.toFixed(1)} assists a game.`);
+    });
   }
 
   function seasonAwards(state) {
@@ -129,7 +134,7 @@
       if (best) giveAward(state, `All-League First Team (${pos})`, best);
     });
     // Voters like a good record, and love one that is better than last year's.
-    const before = team => (team.lastWins == null ? (team.ownerType === 'win_now' ? 48 : team.ownerType === 'rebuild' ? 32 : 41) : team.lastWins);
+    const before = team => (team.lastWins == null ? GM.sim.expectedWins(state, team) : team.lastWins);
     const boss = [...state.teams].sort((a, b) => (b.w * 1.6 - before(b)) - (a.w * 1.6 - before(a)))[0];
     const isUser = boss.id === state.userTeamId;
     state.awards.unshift({ season: state.season, day: state.dayOfYear, label: 'Executive of the Year', name: isUser ? state.manager.name : boss.gm.name, playerId: null, team: boss.short, detail: `${boss.w}-${boss.l}` });
@@ -154,12 +159,14 @@
     state.teams.forEach(t => check('wins', 'Team wins in a season', t.w, t.name));
   }
 
+  const ALL_STARS = 12;
+
   function runAllStar(state) {
     if (state.gamesPlayed !== 41 || state.allStarSeason === state.season) return;
     state.allStarSeason = state.season;
-    ['East', 'West'].forEach(conf => {
+    GM.core.CONFERENCES.forEach(conf => {
       const ids = state.teams.filter(t => t.conf === conf).map(t => t.id);
-      eligible(state, 20).filter(p => ids.includes(p.teamId)).sort((a, b) => awardScore(state, b) - awardScore(state, a)).slice(0, 5).forEach(p => giveAward(state, `All-Star (${conf})`, p));
+      eligible(state, 20).filter(p => ids.includes(p.teamId)).sort((a, b) => awardScore(state, b) - awardScore(state, a)).slice(0, ALL_STARS).forEach(p => giveAward(state, `All-Star (${conf})`, p));
     });
   }
 
@@ -190,12 +197,12 @@
       m.courseDays -= 1;
       if (m.courseDays === 0) {
         m.points += 2;
-        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them in Club & Career, under GM Profile.' });
+        GM.core.pushInbox({ category: 'board', title: 'Course completed', body: 'You earned 2 attribute points. Spend them in Club & Career, under Your Coach.' });
       }
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
     runAllStar(state);
-    if (state.phaseIndex >= 5 && state.awardedSeason !== state.season) {
+    if (state.phaseIndex >= 4 && state.awardedSeason !== state.season) {
       seasonAwards(state);
       refreshOpenings(state);
     }
@@ -206,7 +213,8 @@
   /** Struggling clubs change GM. The vacancy stays open for you until it is filled the next season. */
   function refreshOpenings(state, midseason) {
     const ranked = state.teams.filter(t => t.id !== state.userTeamId).sort((a, b) => a.w - b.w);
-    ranked.slice(0, midseason ? 1 : 2).forEach(team => {
+    const shaky = Math.max(1, Math.round(state.teams.length / (midseason ? 15 : 6)));
+    ranked.slice(0, shaky).forEach(team => {
       if (state.openings.some(o => o.teamId === team.id) || Math.random() > (midseason ? 0.4 : 0.7)) return;
       state.openings.push({ teamId: team.id, formerGm: team.gm.name, status: 'open' });
       state.gmCarouselLog.unshift({ year: state.year, text: `${team.name} dismissed GM ${team.gm.name}.` });
@@ -304,6 +312,7 @@
     state.vision = GM.sim.buildVision(team, state);
     state.sponsorOffers = GM.sim.buildSponsorOffers(state);
     team.tactics.rotation = [];
+    playMyWay(state, team);
     state.players.filter(p => p.teamId === team.id).forEach(p => {
       p.scouted = true;
       p.scoutKnowledge = 100;
@@ -343,17 +352,51 @@
     return { ok: true, message: 'The club is paying for a 40-day executive course.' };
   }
 
+  const underWay = state => state.manager.record.seasons > 0 || state.gamesPlayed > 0;
+
+  /** The coach made in the editor walks into a new career. */
+  function hireCoach(state, coach) {
+    state.manager = { ...createManager(coach.name, coach.background), attrs: { ...coach.attrs }, points: coach.points };
+    Object.assign(state.manager, { look: coach.look, age: coach.age, nationality: coach.nationality, style: coach.style });
+    playMyWay(state, state.teams.find(t => t.id === state.userTeamId));
+  }
+
+  /** His own offence and defence, at any club he takes over. */
+  function playMyWay(state, team) {
+    const { offense, defense } = state.manager.style || {};
+    if (GM.data.OFFENSE_SETS.includes(offense)) team.tactics.offense = offense;
+    if (GM.data.DEF_SHELLS.includes(defense)) team.tactics.defense = defense;
+  }
+
+  /** Changes from the coach editor. After the first game the background is fixed, and points can only be spent, not moved. */
+  function updateCoach(coach) {
+    const state = GM.core.getState();
+    const m = state.manager;
+    if (!underWay(state)) hireCoach(state, coach);
+    else {
+      const spent = Object.keys(m.attrs).reduce((sum, key) => sum + Math.max(0, coach.attrs[key] - m.attrs[key]), 0);
+      Object.assign(m, { name: String(coach.name || m.name).slice(0, 40), look: coach.look, age: coach.age, nationality: coach.nationality, style: coach.style });
+      if (spent && spent <= m.points) {
+        Object.keys(m.attrs).forEach(key => { m.attrs[key] = Math.min(20, Math.max(m.attrs[key], coach.attrs[key])); });
+        m.points -= spent;
+      }
+    }
+    GM.core.saveState();
+    return { ok: true, message: `${m.name === 'You' ? 'Your coach' : state.manager.name} is saved.` };
+  }
+
   function setupManager(name, backgroundId) {
     const state = GM.core.getState();
     const next = createManager(name, backgroundId);
     const keep = state.manager;
-    state.manager = { ...next, record: keep.record, honours: keep.honours };
+    state.manager = { ...keep, ...next, record: keep.record, honours: keep.honours };
     GM.core.saveState();
   }
 
   function closeCareerYear(state) {
     const team = GM.core.getUserTeam();
     const m = state.manager;
+    m.age += 1;
     if (team.w + team.l > 0 && state.job?.status !== 'fired') {
       m.record.w += team.w;
       m.record.l += team.l;
@@ -407,6 +450,9 @@
     spendPoint,
     startManagerCourse,
     setupManager,
+    hireCoach,
+    updateCoach,
+    coachUnderWay: underWay,
     closeCareerYear,
     openCareerYear
   });

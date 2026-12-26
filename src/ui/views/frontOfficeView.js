@@ -9,7 +9,7 @@
     return GM.core.getTeamPlayers(team.id, league).sort((a, b) => b.overall - a.overall).map(p => {
       const on = picked.includes(p.id);
       return `<button class="pick ${on ? 'on' : ''}" aria-pressed="${on}" onclick="GM.actions.toggleTradePick('${side}', '${p.id}')">
-        ${ovr(mine ? p.overall : GM.ui.knownRating(p))}${face(p)}<span>${p.name}<small>${p.pos}, age ${Math.floor(p.age)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
+        ${ovr(mine ? p.overall : GM.ui.knownRating(p))}${face(p)}<span><u onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')" title="Open the player's page">${p.name}</u><small>${p.pos}, age ${Math.floor(p.age)}</small><small>${GM.ui.potentialLine(p)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
       </button>`;
     }).join('');
   }
@@ -63,10 +63,9 @@
   }
 
   function financePane(ut) {
-    const { statBand, card, table } = GM.ui;
+    const { statBand, card, table, money } = GM.ui;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
     const room = GM.sim.getWageRoom(ut.id);
-    const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(1)}M`;
     return `
       ${statBand([
         [money(fin.cash), 'Operating cash'],
@@ -89,7 +88,7 @@
       ${card('Roster Deals', `<p class="empty">Offers must fit the wage budget. Players weigh money, playing time, clauses, trust in you and the club's record.</p>${table(['Rating', 'Player', 'Age', 'Salary', 'Years left', 'Market value', 'Morale', ''], list.map(p => [
         ovr(p.overall), playerCell(p), Math.floor(p.age), `$${p.salary}M`, p.contractYears || 0, `$${GM.sim.marketSalary(p)}M`, `<span data-sort="${p.morale}">${moodTag(p)}</span>`, talk(p, 'Talk Deal')
       ]))}`)}
-      ${card('Free Agents', table(['Rating', 'Player', 'Age', 'Market value', ''], fas.map(p => [ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), `$${GM.sim.marketSalary(p)}M`, talk(p, 'Offer Deal')]), 'No free agents right now. Expired deals appear here in the offseason.'))}
+      ${card('Free Agents', table(['Rating', 'Player', 'Age', 'Potential', 'Market value', ''], fas.map(p => [ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), GM.ui.potential(p), `$${GM.sim.marketSalary(p)}M`, talk(p, 'Offer Deal')]), 'No free agents right now. Expired deals appear here in the offseason.'))}
     `;
   }
 
