@@ -68,26 +68,37 @@ float3 Ceiling(float3 world, float3 r, float blur)
     return float3(1.0, 0.97, 0.92) * (glow * inside.x * inside.y * 6.0 * _BmShow.x) + float3(0.03, 0.033, 0.045);
 }
 
-float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float spec, float wrap, float3 bleed, float ao)
+/// soft is the shape without its finest grain: red light travels furthest under skin, so it follows the shape and not the pores.
+/// film is a thin wet or oily layer over the surface, sheen the light that catches on its edge: things with none of their own
+/// colour in it look like plastic, so it takes the colour of what it lies on.
+float3 LitAs(float3 albedo, float3 n, float3 soft, float3 v, float3 world, float rough, float spec, float wrap, float3 bleed, float ao, float film, float3 sheen)
 {
     float court = CourtLight(world);
-    float shade = Shadow(world, n);
+    // The shadow picture is too coarse for a nose or a chin, so a body stands clear of its own and the baked shade does that part.
+    float shade = film > 0 ? SoftShadow(world + soft * 0.035, soft, 2.6) : Shadow(world, soft);
     float3 l = normalize(_BmKeyDir.xyz);
-    float nl = dot(n, l);
+    float nl = dot(n, l), ns = dot(soft, l);
+    float3 turn = float3(lerp(nl, ns, 0.8), lerp(nl, ns, 0.3), nl);
     // Light creeping round the terminator: a little for cloth, more and redder for skin.
-    float3 key = lerp(saturate(nl).xxx, saturate((nl + bleed) / (1 + bleed)), wrap) * lerp(0.25 + 0.75 * shade, shade, saturate(nl * 3));
+    float3 key = lerp(saturate(turn), saturate((turn + bleed) / (1 + bleed)), wrap) * lerp(0.25 + 0.75 * shade, shade, saturate(nl * 3));
     float up = n.y * 0.5 + 0.5;
     float3 sky = float3(0.50, 0.54, 0.62) * up * up, bounce = float3(0.42, 0.29, 0.17) * (1 - up) * lerp(0.6, 1, shade) * saturate(1.6 - world.y * 0.35);
     float3 light = (key * float3(1.62, 1.54, 1.42) + (sky + bounce + 0.09) * ao) * court;
     float3 h = normalize(l + v);
     float power = exp2(10 * (1 - rough) + 1);
-    float fres = pow(1 - saturate(dot(n, v)), 5);
-    float gloss = pow(saturate(dot(n, h)), power) * (power + 8) * 0.04 * saturate(nl * 4) * shade;
+    float facing = 1 - saturate(dot(n, v)), fres = pow(facing, 5), nh = saturate(dot(n, h));
+    float gloss = pow(nh, power) * (power + 8) * 0.04;
+    gloss += film * pow(nh, power * 6) * (power * 6 + 8) * 0.04;
+    gloss *= saturate(nl * 4) * shade;
     float3 env = Ceiling(world, reflect(-v, n), rough) * court;
     float3 shine = (gloss * float3(1.2, 1.15, 1.05) * court + env * 0.32 * ao) * spec * (1 + fres * 6 * (1 - rough));
     // Rim from the lights behind the far stands lifts bodies off the background.
-    float rim = pow(1 - saturate(dot(n, v)), 3) * saturate(n.y * 0.6 + 0.5) * 0.26 * court * ao;
-    return albedo * light + shine + rim * float3(0.75, 0.85, 1.0);
+    return albedo * light + shine + pow(facing, 3) * saturate(n.y * 0.6 + 0.5) * court * ao * sheen;
+}
+
+float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float spec, float wrap, float3 bleed, float ao)
+{
+    return LitAs(albedo, n, n, v, world, rough, spec, wrap, bleed, ao, 0, 0.26 * float3(0.75, 0.85, 1.0));
 }
 
 float3 Film(float3 c)

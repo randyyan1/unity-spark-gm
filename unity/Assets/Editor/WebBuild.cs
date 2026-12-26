@@ -76,7 +76,7 @@ namespace Bm.Match.EditorTools
             t.anisoLevel = 4;
             t.wrapMode = name == "wood" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             t.alphaIsTransparency = name.StartsWith("hair", StringComparison.Ordinal) || name == "people_hair" || name == "brows" || name == "crowd";
-            t.maxTextureSize = name.StartsWith("people_dark", StringComparison.Ordinal) || name.StartsWith("people_light", StringComparison.Ordinal) ? 2048 : name == "crowd" ? 4096 : name == "wood" ? 2048 : 1024;
+            t.maxTextureSize = name.StartsWith("people_dark", StringComparison.Ordinal) || name.StartsWith("people_light", StringComparison.Ordinal) ? 2048 : name == "crowd" || name == "crowd_people" ? 4096 : name == "wood" ? 2048 : 1024;
             if (name.StartsWith("crowd", StringComparison.Ordinal)) t.npotScale = TextureImporterNPOTScale.None;
             // Without this, fans in the upper rows thin out and disappear.
             t.mipMapsPreserveCoverage = name == "crowd";

@@ -107,6 +107,15 @@ namespace Bm.Match
             var e = skin.Extra;
             var beard = FacialOf(look);
             float shoulder = who.Joints[armR].Y;
+            var groove = new float[at.Length];
+            Array.Fill(groove, 1);
+            int handL = skeleton.Find("HandL"), handR = skeleton.Find("HandR");
+            if (!suit) People.Define(skin, at, n, groove, i =>
+            {
+                float hand = 0;
+                for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == handL || skin.Bones[k] == handR) hand += skin.Weights[k] / 255f;
+                return (at[i].Y > shoulder + 0.10f ? 0.3f : 1.5f) * (1 - 0.7f * hand);
+            });
             Append(m, skin, detail, at, n, i =>
             {
                 // Scalp and beard as distances from their edges, so the line stays crisp between corners.
@@ -115,7 +124,7 @@ namespace Bm.Match
                 float arm = 0;
                 for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == armR || skin.Bones[k] == armR + 1) arm += skin.Weights[k] / 255f;
                 bool head = at[i].Y > shoulder + 0.08f;
-                return new Vector4(Skin, head ? hair : -4, head ? face : arm, e[People.Sky][i]);
+                return new Vector4(Skin, head ? hair : -4, head ? face : arm, e[People.Sky][i] * groove[i]);
             });
             Wear(m, all, who, "Eyes", 1, detail);
             if (suit) { Wear(m, all, who, "Suit", 7, detail); Wear(m, all, who, "DressShoes", 8, detail); }

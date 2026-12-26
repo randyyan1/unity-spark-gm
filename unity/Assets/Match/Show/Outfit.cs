@@ -23,8 +23,8 @@ namespace Bm.Match
         public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
         public int Build;
-        public byte[] Print;                // 512 square RGBA, name and number
-        public const int PrintSize = 512;
+        public byte[] Print;                // 1024 square RGBA, name and number
+        public const int PrintSize = 1024;
 
         static readonly Dictionary<string, string> hairOf = new Dictionary<string, string>
         {
@@ -96,10 +96,12 @@ namespace Bm.Match
             Vector3 ink = ToSrgb(print), rim = ToSrgb(edge);
             // The left half is the chest and the right half the back; the picture is wider per metre than it is tall.
             const float squeeze = 0.73f;
+            // Sizes are for a picture 512 wide.
+            float big = n / 512f;
             void Text(string s, float u, float v, float cap, float fit, float fat)
             {
-                if (fat > 0) letters.Paint(t, n, n, s, u * n, v * n, cap, squeeze, rim, fit, fat);
-                letters.Paint(t, n, n, s, u * n, v * n, cap, squeeze, ink, fit);
+                if (fat > 0) letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, rim, fit * big, fat * big);
+                letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, ink, fit * big);
             }
             Text(team.shortName, 0.25f, 0.62f, 52, 150, 0);
             Text(p.number.ToString(), 0.25f, 0.36f, 104, 140, 4);

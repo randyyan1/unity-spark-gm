@@ -266,6 +266,49 @@ namespace Bm.Match
             return to;
         }
 
+        /// <summary>
+        /// Brings muscles out: each normal leans further away from the soft shape round it, and the grooves between muscles get
+        /// darker. Athletes are lean, and the body underneath is smooth. Amount runs from 0, as it is, to about 1.5.
+        /// </summary>
+        public static void Define(Piece p, Vector3[] at, Vector3[] n, float[] groove, Func<int, float> amount)
+        {
+            const int Rounds = 14;
+            int count = at.Length;
+            var deg = new int[count];
+            int[] t = p.Triangles, same = p.Same;
+            for (int i = 0; i < t.Length; i++) deg[same[t[i]]] += 2;
+            Vector3[] soft = new Vector3[count], round = new Vector3[count], sumN = new Vector3[count], sumP = new Vector3[count];
+            for (int i = 0; i < count; i++) { soft[i] = n[same[i]]; round[i] = at[same[i]]; }
+            for (int k = 0; k < Rounds; k++)
+            {
+                Array.Clear(sumN, 0, count);
+                Array.Clear(sumP, 0, count);
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    int a = same[t[i]], b = same[t[i + 1]], c = same[t[i + 2]];
+                    Vector3 all = soft[a] + soft[b] + soft[c], mid = round[a] + round[b] + round[c];
+                    sumN[a] += all - soft[a]; sumN[b] += all - soft[b]; sumN[c] += all - soft[c];
+                    sumP[a] += mid - round[a]; sumP[b] += mid - round[b]; sumP[c] += mid - round[c];
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    if (deg[i] == 0) continue;
+                    soft[i] = Vector3.Normalize(soft[i] + sumN[i] / deg[i]);
+                    round[i] = (round[i] + sumP[i] / deg[i]) * 0.5f;
+                }
+            }
+            for (int i = 0; i < count; i++)
+            {
+                float k = amount(i);
+                if (k <= 0) continue;
+                int s = same[i];
+                // Limbs shrink as they are smoothed, so only what lies deeper than that is a groove.
+                float deep = Vector3.Dot(round[s] - at[s], n[i]);
+                groove[i] = 1 - Math.Clamp((deep + 0.0006f) / 0.0035f, 0, 1) * 0.55f * Math.Min(1, k);
+                n[i] = Vector3.Normalize(n[i] + (n[i] - soft[s]) * k);
+            }
+        }
+
         // ---- people the front office does not know: referees, assistants ---------------------------
 
         /// <summary>An invented face of about this age, always the same for the same seed.</summary>

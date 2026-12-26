@@ -163,6 +163,7 @@ namespace Bm.Match.View
             var finish = eye.GetComponent<Finish>();
             if (rich && finish == null) finish = eye.gameObject.AddComponent<Finish>();
             if (finish != null) finish.enabled = rich;
+            painter.Rich = steps[step].quality == 3;
             BmPost(new Json().Open().Add("type", "sharpness").Add("ratio", steps[step].sharp).Close().ToString());
         }
 
