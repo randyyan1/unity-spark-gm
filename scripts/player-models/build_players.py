@@ -209,7 +209,7 @@ for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)
     shapes['old:' + a] = aged('old', a)
     shapes['child:' + a] = aged('child', a)
-for group in ('face', 'aged', 'mood'):
+for group in ('frame', 'face', 'aged', 'mood'):
     for gene, sides in GENES[group].items():
         for side, sign in (('plus', '+'), ('minus', '-')):
             if side in sides:
@@ -226,7 +226,7 @@ _on = np.unique(_suit)
 _link = _link[_on][:, _on]
 _link = _link.multiply(1 / np.asarray(_link.sum(1))).tocsr()
 for k in list(shapes):
-    if k.startswith(('build:', 'ancestry:')):
+    if k.startswith(('build:', 'ancestry:', 'frame')):
         d = shapes[k][_on]
         for _ in range(12):
             d = d + (_link @ d - d) * .7
@@ -697,6 +697,9 @@ def shade_of(garments, rays=96, reach=1.6):
         total[go] += cos[go]
         hit[go[ray]] += cos[go[ray]] * np.clip(1 - np.linalg.norm(loc - o[ray], axis=1) / reach, 0, 1)
     light = np.clip(1 - 1.5 * hit / np.maximum(total, 1e-6), .15, 1)
+    # Between the legs cloth folds on itself here but hangs open in play, and dark streaks on white shorts look like a stain.
+    apart = np.hypot(p[:, 0], (p[:, 1] - crotch) * .7) / 2
+    light = 1 - (1 - light) * (.12 + .88 * np.clip(apart, 0, 1) ** 2)
     return [light[a:b] for a, b in zip(start, start[1:])]
 
 

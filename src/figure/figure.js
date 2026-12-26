@@ -61,6 +61,26 @@
   const prints = new Map();
 
   /** The club's short name and the player's number, front on the left half and back on the right. */
+  /** The club's logo, as it is sewn on the shorts. */
+  function patchFor(T, kit) {
+    const key = `patch:${kit.club}:${kit.main}:${kit.second}`;
+    if (prints.has(key)) return prints.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const team = kit.club && GM.core.getTeam(kit.club);
+    if (team && team.name) {
+      const nick = GM.core.nickname(team);
+      GM.figure.drawLogo(canvas.getContext('2d'), { id: kit.club, nick, city: team.name.replace(nick, '').trim() }, 256, { primary: kit.main, secondary: kit.second, ink: '#ffffff' });
+    }
+    const t = new T.CanvasTexture(canvas);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 8;
+    prints.set(key, t);
+    return t;
+  }
+
+  const COLLARS = ['double', 'solid', 'thin'], SIDES = ['panel', 'solid', 'twin', 'none'];
+
   function printFor(T, kit) {
     const key = JSON.stringify(kit);
     if (prints.has(key)) return prints.get(key);
@@ -70,18 +90,13 @@
     const g = canvas.getContext('2d');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const text = (value, x, y, size) => {
-      g.font = `800 ${size}px 'Barlow Condensed', 'Arial Narrow', sans-serif`;
-      g.lineWidth = size * 0.09;
-      g.lineJoin = 'round';
-      g.strokeStyle = kit.outline;
-      g.strokeText(value, x, y);
-      g.fillStyle = kit.ink;
-      g.fillText(value, x, y);
-    };
-    text(kit.short, 349, 258, 92);
-    text(kit.number, 349, 395, 190);
-    text(kit.number, 1047, 330, 260);
+    // The word over the number in front, the name over a bigger number at the back.
+    const { sewn, cutOf, numbersOf } = GM.figure.uniform;
+    const cut = cutOf(kit.club), digits = numbersOf(kit.club), colours = { ink: kit.ink, rim: kit.outline };
+    if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 96 : 74, 318, cut.font, cut, colours);
+    sewn(g, kit.number, 349, 392, 150, 270, digits, {}, colours);
+    if (kit.name) sewn(g, kit.name, 1047, 172, 50, 340, 'block', {}, { ink: kit.ink });
+    sewn(g, kit.number, 1047, 346, 236, 350, digits, {}, colours);
     const t = new T.CanvasTexture(canvas);
     t.flipY = false;
     t.colorSpace = T.SRGBColorSpace;
@@ -113,7 +128,12 @@
     const far = Math.abs(light(primary) - light(secondary)) > 0.28;
     const ink = far ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
     const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
-    return { main: primary, trim: far ? secondary : ink, ink, outline: light(primary) > 0.55 ? '#ffffff' : '#0c0d11', short: team ? team.short : '', number: String(look.number) };
+    // Letters get a rim in the club's third shade, and none where there is no third shade to show.
+    const white = '#f4f4f2';
+    const outline = light(ink) < 0.7 && light(primary) < 0.55 && Math.abs(light(ink) - 0.95) > 0.2 ? white : null;
+    const club = team ? team.id : '', { collar, side } = GM.figure.uniform.cutOf(club);
+    const name = (p.name || '').trim().split(/\s+/).slice(1).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    return { main: primary, trim: far ? secondary : ink, ink, outline, club, collar, side, name, second: secondary, number: String(look.number) };
   }
 
   function geometryFor(T, model, part, pos, normal, layers = 0) {
@@ -485,7 +505,7 @@
 
     // ---- uniform, or a coach's clothes
     let floor = kit.outfit ? F.dressCoach(T, model, body, look, kit, full, wear) : null;
-    const dye = { uMain: { value: colour(kit.main) }, uTrim: { value: colour(kit.trim) }, uSecond: { value: colour(kit.main) }, uPrint: { value: printFor(T, kit) } };
+    const dye = { uMain: { value: colour(kit.main) }, uTrim: { value: colour(kit.trim) }, uSecond: { value: colour(kit.main) }, uPrint: { value: printFor(T, kit) }, uPatch: { value: patchFor(T, kit) }, uCut: { value: new T.Vector2(COLLARS.indexOf(kit.collar), SIDES.indexOf(kit.side)) } };
     if (!kit.outfit) wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
     if (full && !kit.outfit) wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
     if (full && floor == null) {
@@ -669,7 +689,7 @@
     bend('Head', -0.02 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const swing = own(`arm${s}`);
-      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.985, -0.13 + breath * 0.012 - side * lead * 0.03, -0.09], 'Chest');
+      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.97, -0.27 + breath * 0.012 - side * lead * 0.03, -0.09], 'Chest');
       aim(`Arm${s}`, `Forearm${s}`, [side * (0.15 + swing * 0.02), -1, -0.07 + swing * 0.03 + breath * 0.01], `Clavicle${s}`, side * 0.12);
       aim(`Forearm${s}`, `Hand${s}`, [side * 0.05, -1, 0.3 + swing * 0.07], `Arm${s}`, side * 0.3);
       aim(`Hand${s}`, `Fingers${s}`, [side * -0.03, -1, 0.2 + swing * 0.05], `Forearm${s}`, side * 0.4);

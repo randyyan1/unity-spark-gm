@@ -5,11 +5,11 @@ namespace Bm.Match
 {
     /// <summary>
     /// The neck as an athlete has it. The body files tie nearly all of its skin to the head, so it broke like a hinge at the
-    /// collar. Here the bend is spread from the collar to the jaw, and the column and the muscles beside it are filled out.
+    /// collar. Here the bend is spread from the collar to the jaw.
     /// </summary>
     static class Neck
     {
-        const float Thicker = 0.13f, Rise = 0.013f, Back = 0.018f;
+        const float Back = 0.014f;
 
         static float Ease(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
 
@@ -52,7 +52,10 @@ namespace Bm.Match
             }
         }
 
-        /// <summary>Fills out the column, lifts the muscles that run from it to the shoulders, and sets the head back over them.</summary>
+        /// <summary>
+        /// Sets the head back over the shoulders. How thick the neck is comes from the body files alone, about four fifths of
+        /// the head's width; it used to be widened here as well, and looked like a tree trunk.
+        /// </summary>
         public static void Build(Vector3[] body, Vector3 n, Vector3 h)
         {
             float tall = h.Y - n.Y;
@@ -60,13 +63,7 @@ namespace Bm.Match
             {
                 Vector3 v = body[i];
                 float up = (v.Y - n.Y) / tall;
-                if (up < -1 || MathF.Abs(v.X) > 0.24f) continue;
-                float set = Back * Ease((up + 0.3f) / 1.1f);
-                if (v.Y > h.Y + 0.1f) { body[i].Z -= set; continue; }
-                float axis = n.Z + (h.Z - n.Z) * up + 0.012f, dz = v.Z - axis, r = MathF.Sqrt(v.X * v.X + dz * dz), jaw = Jaw(n, h, v.Z);
-                float column = (1 - Ease((v.Y - jaw + 0.3f * tall) / (0.3f * tall))) * Ease((up + 0.6f) / 0.5f) * (1 - Ease((r - 0.09f) / 0.08f));
-                float x = MathF.Abs(v.X), slope = Ease((x - 0.035f) / 0.05f) * (1 - Ease((x - 0.10f) / 0.11f)) * (1 - Ease((v.Z - axis - 0.02f) / 0.05f)) * Ease((up + 0.8f) / 0.5f) * (1 - Ease((up - 0.25f) / 0.4f));
-                body[i] = new Vector3(v.X * (1 + Thicker * column), v.Y + Rise * slope, axis - set + dz * (1 + 0.7f * Thicker * column));
+                if (up > -1 && MathF.Abs(v.X) < 0.24f) body[i].Z -= Back * Ease((up + 0.3f) / 1.1f);
             }
         }
     }

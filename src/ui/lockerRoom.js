@@ -306,7 +306,7 @@
         return ['This season', career.record, `${career.season} season`];
       } catch { /* fall through to the welcome */ }
     }
-    return ['Welcome to', team.name, 'Unity Spark GM'];
+    return ['Welcome to', team.name, 'Basketball Manager'];
   }
 
   // ---- building the room ------------------------------------------------------

@@ -26,6 +26,8 @@ namespace Bm.Match
         public Vector3 GearTint, LegTint;
         public int Build;
         public byte[] Print;                // 1024 square RGBA, name and number
+        public Vector4 Cut;                 // collar, side panels, logo on the shorts; see Kits.Cut
+        public string Club;
         public const int PrintSize = 1024;
 
         static readonly Dictionary<string, string> hairOf = new Dictionary<string, string>
@@ -79,7 +81,7 @@ namespace Bm.Match
             trim = home ? a : Far(b, a) > 0.35f ? b : white;
             print = home ? a : trim;
             if (Far(print, kit) < 0.45f) print = Shape.Light(kit) > 0.25f ? black : white;
-            edge = home ? (Far(b, kit) > 0.3f && Far(b, print) > 0.3f ? b : print) : Shape.Light(print) > 0.25f ? black : white;
+            edge = home ? (Far(b, kit) > 0.3f && Far(b, print) > 0.3f ? b : print) : Shape.Light(print) < 0.6f ? white : print;
             if (!home && Far(edge, kit) < 0.2f) edge = print;
         }
 
@@ -96,6 +98,14 @@ namespace Bm.Match
             int n = PrintSize;
             var t = new byte[n * n * 4];
             Vector3 ink = ToSrgb(print), rim = ToSrgb(edge);
+            o.Club = team.id;
+            o.Print = t;
+            if (Kits.Loaded != null)
+            {
+                o.Cut = Kits.Loaded.Cut(team.id);
+                Kits.Loaded.Letter(t, n, team, p.number.ToString(), p.last, ink, rim);
+                return o;
+            }
             // The left half is the chest and the right half the back; the picture is wider per metre than it is tall.
             const float squeeze = 0.73f;
             // Sizes are for a picture 512 wide.
@@ -109,7 +119,6 @@ namespace Bm.Match
             Text(p.number.ToString(), 0.25f, 0.36f, 104, 140, 4);
             Text(p.last, 0.75f, 0.765f, 40, 178, 0);
             Text(p.number.ToString(), 0.75f, 0.38f, 158, 176, 5);
-            o.Print = t;
             return o;
         }
 
@@ -136,7 +145,7 @@ namespace Bm.Match
         public static Outfit Referee(int seed)
         {
             var o = Coach(seed, new Vector3(0.012f), seed % 2);
-            o.Kit = new Vector3(0.23f, 0.24f, 0.26f);
+            o.Kit = new Vector3(0.21f, 0.22f, 0.24f);
             o.Shoe = new Vector3(0.012f);
             o.Sleeve = 1;
             return o;

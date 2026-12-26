@@ -117,7 +117,7 @@
   async function load(title, steps, teamId) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
     show('load', `
-      <header class="front-bar"><span class="wordmark">Unity Spark <b>GM</b></span><span class="front-bar-note">D Studios</span></header>
+      <header class="front-bar"><span class="wordmark">Basketball Manager</span><span class="front-bar-note">D Studios</span></header>
       <div class="front-load-main">
         <small class="front-kicker">Loading</small>
         <h1>${title}</h1>
@@ -152,7 +152,7 @@
     const quick = GM.core.currentCareer();
     if (quick) GM.ui.applyTheme();
     await playIdent();
-    await load('Unity Spark GM', [
+    await load('Basketball Manager', [
       ['Turning on the lights', () => Promise.race([document.fonts.ready, wait(1500)])],
       ...figures()
     ], quick ? quick.teamId : colours());
@@ -211,7 +211,7 @@
     };
     show('menu', `
       <header class="front-bar">
-        <span class="wordmark">Unity Spark <b>GM</b></span>
+        <span class="wordmark">Basketball Manager</span>
         <nav class="front-tabs" aria-label="Main menu sections">
           <button class="on" onclick="GM.front.openMenu()">Home</button>
           ${now ? '<button onclick="GM.front.openCareers()">Careers</button>' : ''}
@@ -352,8 +352,17 @@
 
   const setScreen = kind => (kind === 'full' ? document.documentElement.requestFullscreen() : document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => null);
 
+  // Free work the game is built with. The licences of the shot videos and the logo shapes ask for these names.
+  const CREDITS = [
+    ['Movement', 'CMU Graphics Lab Motion Capture Database'],
+    ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted'],
+    ['Bodies', 'MakeHuman Community'],
+    ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted'],
+  ];
+  const credits = () => GM.ui.card('Credits', CREDITS.map(([what, who]) => `<p><b>${what}</b> ${who}</p>`).join(''));
+
   function openSettings() {
-    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
+    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}${credits()}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
   }
 
   // ---- keys -----------------------------------------------------------------

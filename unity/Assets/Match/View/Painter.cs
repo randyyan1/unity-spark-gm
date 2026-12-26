@@ -16,7 +16,7 @@ namespace Bm.Match.View
         static readonly int bones = Shader.PropertyToID("_Bones"), skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), kit = Shader.PropertyToID("_Kit"),
             trim = Shader.PropertyToID("_Trim"), shoe = Shader.PropertyToID("_Shoe"), look = Shader.PropertyToID("_Look"), pass = Shader.PropertyToID("_Pass"), skinTex = Shader.PropertyToID("_SkinTex"),
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
-            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
+            oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style"), cut = Shader.PropertyToID("_Cut"), markTex = Shader.PropertyToID("_MarkTex");
 
         static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
         readonly Vector4[] worn = new Vector4[4];
@@ -210,6 +210,8 @@ namespace Bm.Match.View
                 b.SetVector(hairTint, Convert.V4(o.Hair));
                 b.SetVector(kit, Convert.V4(o.Kit));
                 b.SetVector(trim, Convert.V4(o.Trim));
+                b.SetVector(cut, new Vector4(o.Cut.X, o.Cut.Y, o.Cut.Z, o.Cut.W));
+                b.SetTexture(markTex, Logo(o.Club));
                 b.SetVector(shoe, Convert.V4(o.Shoe));
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
@@ -279,11 +281,11 @@ namespace Bm.Match.View
             Vector3 centre = show.Huddle.Active ? new Vector3(show.Huddle.Centre.X, 0, show.Huddle.Centre.Y) : new Vector3(Mathf.Clamp(ball.x, -8, 8), 0, 0);
             var intro = show.Intro;
             if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
-            bool room = show.Speech.Active;
+            bool room = show.Indoors != null;
             if (room) { centre = new Vector3(0, 0, 0.4f); close = true; }
             Shader.SetGlobalFloat("_BmIndoor", room ? 1 : 0);
             var lamp = show.Stands.Lamp;
-            Shader.SetGlobalVector(lights, room ? new Vector4(show.Speech.Light, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
+            Shader.SetGlobalVector(lights, room ? new Vector4(show.RoomLight, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
             var gap = show.Stands.Gap;
             Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
             Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
@@ -339,8 +341,8 @@ namespace Bm.Match.View
         void Room()
         {
             room.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
-            room.SetVector("_RoomLogo", new Vector4(show.Speech.Room.Visitors ? 0 : LockerRoom.Logo, 0, 0, 0));
-            if (roomMesh == null) roomMesh = Convert.Fill(null, show.Speech.Room.Set);
+            room.SetVector("_RoomLogo", new Vector4(show.RoomLogo, 0, 0, 0));
+            if (roomMesh == null) roomMesh = Convert.Fill(null, show.Indoors);
             Draw(roomMesh, room);
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
             scratch.Clear();

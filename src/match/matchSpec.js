@@ -27,7 +27,7 @@
       add(`old:${k}`, w * l.old);
       add(`child:${k}`, w * l.child);
     });
-    [l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    [l.frame || {}, l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
     const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear } = l;
     return {
       skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear,
@@ -210,5 +210,47 @@
     };
   }
 
-  Object.assign(GM.match, { createSpec, createPracticeSpec, lookFor, styleFor });
+  /** A drawing from the film room's board as plain lists of numbers. */
+  function boardSpec(name) {
+    const b = GM.data.BOARDS[name];
+    return {
+      at: b.at.flat(),
+      against: (b.against || []).flat(),
+      runs: Object.entries(b.run).map(([man, path]) => ({ man: Number(man), path: path.flat() })),
+      pass: b.pass || []
+    };
+  }
+
+  /**
+   * What the court plays for a clip, in the words of unity/Assets/Match/Engine/Spec.cs. Side 0 is the user's club. The
+   * trip shows what the clip asks about, never the answer.
+   */
+  const FILMED = {
+    attack: c => ({ side: 0, want: 'stop', board: boardSpec(c.board) }),
+    stop: c => ({ side: 1, want: 'score', board: boardSpec(c.board) }),
+    star: c => ({ side: 1, want: 'score', playerId: c.playerId, play: { outside: 'three', drive: 'iso', post: 'post' }[c.right] }),
+    edge: () => ({ side: 0, want: 'score' }),
+    last: c => (c.right === 'boards' ? { side: 1, want: 'board' } : c.right === 'star' ? { side: 1, want: 'score', playerId: c.manId } : { side: 0, want: 'score' })
+  };
+
+  /** A film session against one club: every clip on it that could be shown, so that adding one needs no new start. */
+  function createFilmSpec(rivalId, clips, seed = Math.floor(Math.random() * 0x7fffffff)) {
+    const { userTeamId } = GM.core.getState();
+    return {
+      seed,
+      userSide: 0,
+      autoSubs: false,
+      label: 'Film',
+      plan: planSpec(),
+      film: {
+        clips: clips.map(c => {
+          const man = c.playerId && GM.core.findPlayerById(c.playerId);
+          return { playerId: '', play: 'auto', title: man ? man.name : c.id === 'last' ? 'Last game' : 'Next up', big: c.id === 'last' ? c.score : man ? String(man.overall) : GM.core.nickname(GM.core.getTeam(rivalId)), ...FILMED[c.id](c) };
+        })
+      },
+      teams: [teamSpec(userTeamId), teamSpec(rivalId)]
+    };
+  }
+
+  Object.assign(GM.match, { createSpec, createPracticeSpec, createFilmSpec, lookFor, styleFor });
 })(window.GM = window.GM || {});

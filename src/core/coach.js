@@ -135,6 +135,7 @@
       face: { ...now.face, ...look.genes },
       mood: { smile: look.smile || 0, focus: 0 },
       build,
+      frame: {},
       heightCm: look.heightCm,
       weightKg: Math.round(BUILDS.reduce((s, name) => s + BMI[name] * build[name], 0) * metres * metres),
       headband: false,

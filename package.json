@@ -1,7 +1,7 @@
 {
   "name": "unity-spark-gm",
   "version": "0.1.0",
-  "description": "Unity Spark GM — Hoops Front Office desktop management game",
+  "description": "Basketball Manager, a desktop basketball management game",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
@@ -30,7 +30,7 @@
   },
   "build": {
     "appId": "com.unityspark.gm",
-    "productName": "Unity Spark GM",
+    "productName": "Basketball Manager",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -75,16 +75,16 @@
       ]
     },
     "portable": {
-      "artifactName": "Unity Spark GM.${ext}",
+      "artifactName": "Basketball Manager.${ext}",
       "splashImage": "build/splash.bmp"
     },
     "nsis": {
-      "artifactName": "Unity Spark GM Setup.${ext}",
+      "artifactName": "Basketball Manager Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Unity Spark GM"
+      "shortcutName": "Basketball Manager"
     },
     "mac": {
       "category": "public.app-category.sports-games",
@@ -102,7 +102,7 @@
       ]
     },
     "dmg": {
-      "title": "Unity Spark GM"
+      "title": "Basketball Manager"
     }
   }
 }
