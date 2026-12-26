@@ -38,6 +38,8 @@
   }
 
   /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
+  const WILD = ['hightop', 'dreads', 'braids', 'afro'];
+
   function coachLook(teamId, coach) {
     const state = GM.core.getState();
     if (teamId === state.userTeamId && state.manager?.look) {
@@ -47,7 +49,22 @@
       return { ...lookFor(me), outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, glasses: me.look.clothes.glasses };
     }
     const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
-    return { ...look, headband: false, sleeve: false, gear: null, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
+    return { ...look, headband: false, sleeve: false, gear: null, hairstyle: WILD.includes(look.hairstyle) ? 'fade' : look.hairstyle };
+  }
+
+  // Who is in the locker room and on the bench with your head coach, the assistant first.
+  const CREW = ['assistant', 'defenseCoach', 'shootingCoach', 'skillsCoach', 'trainer'];
+
+  /** Your own staff as people. The same person always looks the same, whichever job they hold. */
+  function crewOf(team) {
+    if (team.id !== GM.core.getState().userTeamId) return undefined;
+    return CREW.filter(role => team.staff[role]).map(role => {
+      const { name, id } = team.staff[role];
+      const luck = [...`${id}${name}`].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+      const heightCm = 176 + luck % 17;
+      const look = lookFor({ id: `staff_${id}_${name}`, nationality: 'USA', pos: 'SG', heightCm, number: 0 }, 33 + (luck >>> 5) % 27);
+      return { name, role, heightCm, look: { ...look, headband: false, sleeve: false, gear: null, hairstyle: WILD.includes(look.hairstyle) ? 'fade' : look.hairstyle } };
+    });
   }
 
   /** How a player goes about it: his shares of every move as plain lists, and what he looks like doing them. */
@@ -117,6 +134,7 @@
       knownDefense: known(team, 'defense'),
       starters,
       coachLook: coachLook(teamId, team.staff?.headCoach),
+      staff: crewOf(team),
       players: available.map(p => {
         const takeover = takeoverOf(p);
         return {

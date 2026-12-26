@@ -70,7 +70,7 @@ namespace Bm.Match
         }
     }
 
-    public enum Gesture { None, Point, Clap, Arms, Hands, Fists, Palms, Up, Both }
+    public enum Gesture { None, Point, Clap, Arms, Hands, Fists, Palms, Up, Both, Chop, Heart, Jab, Drive }
 
     /// <summary>Arm gestures for people off the ball, eased in and out.</summary>
     public sealed class Gesturer
@@ -103,6 +103,20 @@ namespace Bm.Match
         }
         static void Both(Performer p, float x, float y, float z, float w) { p.ReachFrom(true, new Vector3(x, y, z), w); p.ReachFrom(false, new Vector3(-x, y, z), w); }
 
+        /// <summary>
+        /// Hands that go along with what is being said: never still, never twice the same, bigger and quicker the more he
+        /// means it. Force runs from 0 to 1.
+        /// </summary>
+        public static void Speak(Performer p, float now, float force, float w)
+        {
+            float t = now * (1.5f + 1.5f * force), big = 0.35f + 0.65f * force;
+            float phrase = 0.5f + 0.5f * MathF.Sin(now * 0.63f + 1), other = 0.5f + 0.5f * MathF.Sin(now * 0.41f + 4);
+            float beat = MathF.Pow(MathF.Abs(MathF.Sin(t * 1.35f)), 2) * big, roll = MathF.Sin(t * 0.8f) * big;
+            p.Shape(true, HandShape.Mix(HandShape.Loose, HandShape.Flat, phrase));
+            p.ReachFrom(true, new Vector3(0.17f + 0.13f * phrase * big + 0.04f * roll, -0.20f + 0.13f * beat + 0.10f * phrase * force, 0.30f + 0.10f * beat), w * (0.55f + 0.45f * phrase));
+            p.ReachFrom(false, new Vector3(-0.17f - 0.11f * other * big + 0.04f * roll, -0.24f + 0.11f * beat * other + 0.08f * other * force, 0.27f + 0.09f * beat * other), w * other);
+        }
+
         public void Apply(Performer p, float now)
         {
             float t = now - start;
@@ -110,8 +124,8 @@ namespace Bm.Match
             float w = Math.Max(0, Math.Min(1, Math.Min(t / 0.25f, (length - t) / 0.3f)));
             Vector3 chest = p.Chest, f = p.Forward, r = new Vector3(f.Z, 0, -f.X);
             float s = p.Scale;
-            if (kind == Gesture.Fists) { p.Shape(true, HandShape.Fist); p.Shape(false, HandShape.Fist); }
-            else if (kind != Gesture.Arms) { p.Shape(true, HandShape.Flat); if (kind != Gesture.Point && kind != Gesture.Up) p.Shape(false, HandShape.Flat); }
+            if (kind == Gesture.Fists || kind == Gesture.Drive) { p.Shape(true, HandShape.Fist); p.Shape(false, HandShape.Fist); }
+            else if (kind != Gesture.Arms) { p.Shape(true, HandShape.Flat); if (kind != Gesture.Point && kind != Gesture.Up && kind != Gesture.Jab) p.Shape(false, HandShape.Flat); }
             switch (kind)
             {
                 case Gesture.Point:
@@ -142,6 +156,24 @@ namespace Bm.Match
                 case Gesture.Both:      // it counts for three
                     p.Reach(true, chest + f * 0.08f * s + r * (p.Lefty ? -0.24f : 0.24f) + new Vector3(0, 0.85f * s, 0), w);
                     p.Reach(false, chest + f * 0.08f * s + r * (p.Lefty ? 0.24f : -0.24f) + new Vector3(0, 0.85f * s, 0), w);
+                    break;
+                case Gesture.Chop:      // one hand cut into the other, on every word that counts
+                    float cut = 0.16f * MathF.Pow(MathF.Abs(MathF.Sin(t * 5.2f)), 0.6f);
+                    p.Reach(false, chest + f * 0.33f * s + r * (p.Lefty ? 0.05f : -0.05f) - new Vector3(0, 0.17f, 0), w);
+                    p.Reach(true, chest + f * 0.35f * s + r * (p.Lefty ? -0.05f : 0.05f) + new Vector3(0, -0.11f + cut, 0), w);
+                    break;
+                case Gesture.Heart:     // I mean it
+                    p.Reach(true, chest + f * 0.17f * s + r * (p.Lefty ? 0.04f : -0.04f) + new Vector3(0, -0.02f + 0.015f * MathF.Sin(t * 6), 0), w);
+                    p.Reach(false, chest + f * 0.30f * s + r * (p.Lefty ? 0.30f : -0.30f) - new Vector3(0, 0.16f, 0), w * 0.8f);
+                    break;
+                case Gesture.Jab:       // a finger at one man, on the beat
+                    Vector3 j = target - chest;
+                    p.Reach(true, chest + r * (p.Lefty ? -0.16f : 0.16f) + Vector3.Normalize(new Vector3(j.X, 0, j.Z)) * (0.46f + 0.13f * MathF.Pow(MathF.Abs(MathF.Sin(t * 4.6f)), 3)) * s + new Vector3(0, 0.06f, 0), w);
+                    break;
+                case Gesture.Drive:     // a fist brought down in front of him
+                    float down = MathF.Pow(MathF.Abs(MathF.Sin(t * 4.2f)), 2);
+                    p.Shape(true, HandShape.Fist);
+                    p.Reach(true, chest + f * (0.34f + 0.08f * down) * s + r * (p.Lefty ? -0.16f : 0.16f) + new Vector3(0, 0.20f - 0.26f * down, 0), w);
                     break;
                 case Gesture.Palms:     // settle down
                     float press = 0.05f * MathF.Sin(t * 5);

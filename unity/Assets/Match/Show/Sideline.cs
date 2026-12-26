@@ -37,10 +37,24 @@ namespace Bm.Match
                 };
                 for (int i = 0; i < Assistants; i++)
                 {
-                    int own = body.People?.Cast(null, 1.80f + 0.04f * i, seed + s * 7 + i + 31, 44 - i * 8) ?? i;
-                    assistants.Add(new Actor { Body = new Performer(lib, body, own, 1.80f + 0.04f * i, false), Name = "Assistant", Outfit = Outfit.Coach(seed + s + i + 1, Shape.Rgb(spec.primary), own).As(body.People?.At(own)) });
+                    // Your own assistants sit on your bench; everyone else's are made up.
+                    var known = spec.staff != null && i < spec.staff.Length ? spec.staff[i] : null;
+                    assistants.Add(Helper(lib, body, spec, known, seed + s * 7 + i + 31, seed + s + i + 1, known != null ? known.heightCm / 100 : 1.80f + 0.04f * i, 44 - i * 8));
                 }
+                crews[s] = assistants.GetRange(s * Assistants, Assistants);
+                for (int i = Assistants; spec.staff != null && i < spec.staff.Length; i++)
+                    crews[s].Add(Helper(lib, body, spec, spec.staff[i], seed + i + 31, seed + s + i + 1, spec.staff[i].heightCm / 100, 40));
             }
+        }
+
+        readonly List<Actor>[] crews = new List<Actor>[2];
+        /// <summary>The head coach's people, the assistant first.</summary>
+        public List<Actor> Staff(int side) => crews[side];
+
+        static Actor Helper(MotionLibrary lib, Skeleton body, TeamSpec spec, StaffSpec who, int luck, int suit, float tall, int age)
+        {
+            int own = body.People?.Cast(who?.look, tall, luck, age) ?? luck % 2;
+            return new Actor { Body = new Performer(lib, body, own, tall, false), Name = who?.name ?? "Assistant", Outfit = Outfit.Coach(suit, Shape.Rgb(spec.primary), own).As(body.People?.At(own)) };
         }
         public const int Assistants = 2;
         static Vector2 Home(int side) => new Vector2((side == 0 ? -1 : 1) * 7.6f, Arena.SidelineZ);

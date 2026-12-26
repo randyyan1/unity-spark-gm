@@ -54,6 +54,7 @@ namespace Bm.Match.View
                 bodies.Skeleton.People.Lighten(Resources.Load<TextAsset>("people_light").bytes);
             }
             motion = new MotionLibrary(Resources.Load<TextAsset>("motion").bytes, bodies.Skeleton);
+            LockerRoom.Baked = Resources.Load<TextAsset>("room_light").bytes;
             letters = new Letters(Resources.Load<TextAsset>("letters").bytes);
             speakers = new Speakers(gameObject);
         }
