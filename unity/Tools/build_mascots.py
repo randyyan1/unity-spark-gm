@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sculpt import F, arch, ball, both, box, can, chain, cut, egg, half, limb, meet, melt, mesh, ring, slope, soft_max, soft_min, trim, tube, turned
+from sculpt import F, arch, ball, both, box, can, chain, cut, egg, fewer, half, limb, meet, melt, mesh, ring, slope, soft_max, soft_min, trim, tube, turned
 
 # What a surface is made of. Plush.hlsl knows the same numbers.
 FUR, CLOTH, EYE, SMOOTH, SHOE, FELT, MOUTH, METAL, SHORTS = range(9)
@@ -1051,6 +1051,9 @@ def eyeball(e, s):
     return dict(v=v + C, n=n, t=t, col=np.array(c), fur=np.zeros(m), what=np.full(m, EYE), loose=np.zeros(m), open=shade, uv=np.zeros((m, 2)), bones=['Head'] * m)
 
 
+FAINT = .26
+
+
 def write(club, d, parts, folder):
     q = {k: np.concatenate([p[k] for p in parts]) for k in ('v', 'n', 'col', 'fur', 'what', 'loose', 'open', 'uv')}
     first = np.cumsum([0] + [len(p['v']) for p in parts])
@@ -1075,10 +1078,13 @@ def write(club, d, parts, folder):
     assert n < 65536
     # Triangles in an order the graphics card's cache likes would help little here; kept as they come.
     name = d['name'].encode()
-    out = [b'BMMASC1\0', struct.pack('<B', len(name)), name, struct.pack('<HI', n, t.size)]
+    out = [b'BMMASC2\0', struct.pack('<B', len(name)), name, struct.pack('<HI', n, t.size)]
     out += [np.round(q['v'] * 10000).astype('<i2').tobytes()]
     out += [np.round(np.clip(q['n'], -1, 1) * 127).astype('i1').tobytes(), u8(col).tobytes(), u8(q['fur'] / .06).tobytes(), (q['what'] + club_ink * 16).astype('u1').tobytes(),
             u8(q['loose']).tobytes(), u8(q['open']).tobytes(), bones.astype('u1').tobytes(), u8(w).tobytes(), np.round(np.clip(q['uv'], 0, 2) * 32000).astype('<u2').tobytes(), t.astype('<u2').tobytes()]
+    # The same corners again with a quarter of the triangles, for the far side of the arena.
+    few = fewer(q['v'], t, FAINT)
+    out += [struct.pack('<I', few.size), few.astype('<u2').tobytes()]
     data = b''.join(out)
     (Path(folder) / f'{club}.bytes').write_bytes(data)
     return f'{club} {d["name"]:12s}{n:6d} corners{len(t):6d} triangles{len(data) / 1000:7.0f} kB'

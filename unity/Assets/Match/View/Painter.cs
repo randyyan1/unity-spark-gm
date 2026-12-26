@@ -383,7 +383,7 @@ namespace Bm.Match.View
             shadowDraws.SetViewProjectionMatrices(view, project);
             foreach (var a in show.Actors)
             {
-                if (Costumes.Wears(a)) { costumes.Pose(a, a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 3 ? shadowDraws : null); continue; }
+                if (Costumes.Wears(a)) { costumes.Pose(a, a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 2 && Mathf.Abs(a.Body.Chest.Z - centre.z) < reach + 2 ? shadowDraws : null); continue; }
                 var d = Dress(a);
                 a.Body.Rows(rows);
                 for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);

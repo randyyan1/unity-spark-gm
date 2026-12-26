@@ -22,10 +22,12 @@ namespace Bm.Match
         public readonly Vector2[] Coat;         // how long the fur is in metres, how freely it swings
         /// <summary>Everything, and only what has fur: the fur is drawn again a few times over, each time further out.</summary>
         public readonly int[] Triangles, Furry;
+        /// <summary>The same with a quarter of the triangles: far away, for shadows and for reflections.</summary>
+        public readonly int[] Faint, FaintFurry;
 
         public Costume(byte[] d, Vector3 primary, Vector3 secondary)
         {
-            if (d.Length < 16 || Encoding.ASCII.GetString(d, 0, 7) != "BMMASC1") throw new ArgumentException("not a mascot file");
+            if (d.Length < 16 || Encoding.ASCII.GetString(d, 0, 7) != "BMMASC2") throw new ArgumentException("not a mascot file");
             int o = 8;
             Name = Encoding.UTF8.GetString(d, o + 1, d[o]);
             o += 1 + d[o];
@@ -33,7 +35,8 @@ namespace Bm.Match
             o += 6;
             P = new Vector3[n]; N = new Vector3[n]; Colour = new Vector4[n]; Uv = new Vector2[n]; Hold = new Vector4[n]; Coat = new Vector2[n];
             int normal = o + n * 6, colour = normal + n * 3, fur = colour + n * 3, what = fur + n, loose = what + n, open = loose + n, bones = open + n, share = bones + n * 2, uv = share + n, corners = uv + n * 4;
-            if (d.Length != corners + m * 2) throw new ArgumentException("a mascot file of the wrong length");
+            int few = corners + m * 2, less = d.Length >= few + 4 ? (int)BitConverter.ToUInt32(d, few) : -1;
+            if (less < 0 || d.Length != few + 4 + less * 2) throw new ArgumentException("a mascot file of the wrong length");
             var linear = new float[256];
             for (int i = 0; i < 256; i++) linear[i] = MathF.Pow(i / 255f, 2.2f);
             for (int i = 0; i < n; i++)
@@ -51,15 +54,23 @@ namespace Bm.Match
                 Coat[i] = new Vector2(d[fur + i] / 255f * 0.06f, d[loose + i] / 255f);
             }
             Triangles = new int[m];
-            var hairy = new List<int>(m);
             for (int i = 0; i < m; i++) Triangles[i] = BitConverter.ToUInt16(d, corners + i * 2);
-            for (int i = 0; i < m; i += 3)
+            Faint = new int[less];
+            for (int i = 0; i < less; i++) Faint[i] = BitConverter.ToUInt16(d, few + 4 + i * 2);
+            Furry = Hairy(Triangles);
+            FaintFurry = Hairy(Faint);
+        }
+
+        int[] Hairy(int[] from)
+        {
+            var hairy = new List<int>(from.Length);
+            for (int i = 0; i < from.Length; i += 3)
             {
-                int a = Triangles[i], b = Triangles[i + 1], c = Triangles[i + 2];
+                int a = from[i], b = from[i + 1], c = from[i + 2];
                 if (Coat[a].X + Coat[b].X + Coat[c].X < 0.004f) continue;
                 hairy.Add(a); hairy.Add(b); hairy.Add(c);
             }
-            Furry = hairy.ToArray();
+            return hairy.ToArray();
         }
     }
 }

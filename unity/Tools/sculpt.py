@@ -223,3 +223,15 @@ def trim(v, t, field):
     t = np.concatenate([out[0], np.array(extra, int).reshape(-1, 3)])
     used, back = np.unique(t, return_inverse=True)
     return v[used], back.reshape(-1, 3)
+
+
+def fewer(v, t, share):
+    """The same surface with fewer triangles between corners it already has: every group of corners gives way to the one nearest its middle."""
+    v = np.asarray(v, np.float32)
+    _, _, folds = fast_simplification.simplify(v, t.astype(np.int32), target_reduction=1 - share, return_collapses=True)
+    small, faces, group = fast_simplification.replay_simplification(v, t.astype(np.int32), folds)
+    order = np.lexsort((np.linalg.norm(v - small[group], axis=1), group))
+    first = order[np.concatenate([[True], np.diff(group[order]) > 0])]
+    pick = np.zeros(len(small), int)
+    pick[group[first]] = first
+    return pick[faces]

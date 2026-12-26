@@ -15,10 +15,12 @@ namespace Bm.Match.View
             shell = Shader.PropertyToID("_Shell"), kitTex = Shader.PropertyToID("_KitTex"), skinTex = Shader.PropertyToID("_SkinTex"), eyeTex = Shader.PropertyToID("_EyeTex"), hairTex = Shader.PropertyToID("_HairTex"),
             skinTint = Shader.PropertyToID("_SkinTint"), hairTint = Shader.PropertyToID("_HairTint"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style"), look = Shader.PropertyToID("_Look");
         const int Layers = 12;
+        /// <summary>Metres from the bottom of the picture to the top beyond which the plainest figures serve, without a reflection.</summary>
+        const float Far = 8;
 
         sealed class Worn
         {
-            public Mesh Body, Hair, NearBody, NearHair;
+            public Mesh Body, Hair, NearBody, NearHair, FaintBody, FaintHair;
             public MaterialPropertyBlock Block, Mirror;
             public MaterialPropertyBlock[] Shells;      // the mascot's, one for every layer
         }
@@ -68,8 +70,10 @@ namespace Bm.Match.View
             }
             else
             {
-                w.Body = Keep(Convert.Person(a.Squad.Dress(a.Dancer, false)));
-                w.Hair = Keep(Convert.Person(a.Squad.HairOf(a.Dancer, false)));
+                w.Body = Keep(Convert.Person(a.Squad.Dress(a.Dancer, Match.Detail.Light)));
+                w.FaintBody = Keep(Convert.Person(a.Squad.Dress(a.Dancer, Match.Detail.Faint)));
+                w.FaintHair = Keep(Convert.Person(a.Squad.HairOf(a.Dancer, Match.Detail.Faint)));
+                w.Hair = Keep(Convert.Person(a.Squad.HairOf(a.Dancer, Match.Detail.Light)));
             }
             foreach (var b in blocks)
             {
@@ -106,7 +110,7 @@ namespace Bm.Match.View
 
         static Vector4 All(N.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
 
-        /// <summary>All of it first, then once more only what has fur.</summary>
+        /// <summary>All of it first, then once more only what has fur; and both again with fewer triangles.</summary>
         static Mesh Suit(Costume c)
         {
             int n = c.P.Length;
@@ -132,9 +136,11 @@ namespace Bm.Match.View
             m.SetUVs(0, uv);
             m.SetUVs(1, hold);
             m.SetUVs(2, coat);
-            m.subMeshCount = 2;
+            m.subMeshCount = 4;
             m.SetTriangles(c.Triangles, 0, false);
             m.SetTriangles(c.Furry, 1, false);
+            m.SetTriangles(c.Faint, 2, false);
+            m.SetTriangles(c.FaintFurry, 3, false);
             m.bounds = everywhere;
             m.UploadMeshData(true);
             return m;
@@ -151,7 +157,9 @@ namespace Bm.Match.View
             Set(w.Block);
             Set(w.Mirror);
             if (w.Shells != null) foreach (var b in w.Shells) Set(b);
-            if (shadows != null) shadows.DrawMesh(w.Body, Matrix4x4.identity, a.Costume != null ? plushShadow : squadShadow, 0, 0, w.Block);
+            if (shadows == null) return;
+            if (a.Costume != null) shadows.DrawMesh(w.Body, Matrix4x4.identity, plushShadow, 2, 0, w.Block);
+            else shadows.DrawMesh(w.FaintBody, Matrix4x4.identity, squadShadow, 0, 0, w.Block);
         }
 
         public void Begin() => tailored = false;
@@ -161,29 +169,31 @@ namespace Bm.Match.View
             var w = Dress(a);
             // Metres from the bottom of the picture to the top, where they stand.
             float seen = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 2;
+            bool far = seen > Far;
+            reflected &= !far;
             if (a.Costume != null)
             {
-                Put(w.Body, plush, w.Block);
-                int layers = seen < 5.5f ? Layers : seen < 9 ? 7 : 4;
+                Put(w.Body, plush, w.Block, far ? 2 : 0);
+                int layers = seen < 5.5f ? Layers : !far ? 7 : 4;
                 if (quality < 2) layers = layers * 2 / 3;
                 for (int i = 1; i < layers; i++)
                 {
                     w.Shells[i].SetVector(shell, new Vector4(i / (layers - 1f), layers, 0, 0));
-                    Put(w.Body, plush, w.Shells[i], 1);
+                    Put(w.Body, plush, w.Shells[i], far ? 3 : 1);
                 }
                 w.Block.SetVector(shell, new Vector4(0, layers, 0, 0));
-                if (reflected) Put(w.Body, plushMirror, w.Mirror);
+                if (reflected) Put(w.Body, plushMirror, w.Mirror, 2);
                 return;
             }
-            Mesh body = w.Body, head = w.Hair;
+            Mesh body = far ? w.FaintBody : w.Body, head = far ? w.FaintHair : w.Hair;
             if (seen < (quality == 0 ? 3.5f : 5.5f))
             {
                 // One detailed body a frame, so a cut to a close view does not stall.
                 if (w.NearBody == null && !tailored)
                 {
                     tailored = true;
-                    w.NearBody = Keep(Convert.Person(a.Squad.Dress(a.Dancer, true)));
-                    w.NearHair = Keep(Convert.Person(a.Squad.HairOf(a.Dancer, true)));
+                    w.NearBody = Keep(Convert.Person(a.Squad.Dress(a.Dancer, Match.Detail.Full)));
+                    w.NearHair = Keep(Convert.Person(a.Squad.HairOf(a.Dancer, Match.Detail.Full)));
                 }
                 body = w.NearBody ?? body;
                 head = w.NearHair ?? head;
@@ -191,8 +201,8 @@ namespace Bm.Match.View
             Put(body, squad, w.Block);
             Put(head, hair, w.Block);
             if (!reflected) return;
-            Put(w.Body, squadMirror, w.Mirror);
-            if (quality == 2) Put(w.Hair, hairMirror, w.Mirror);
+            Put(w.FaintBody, squadMirror, w.Mirror);
+            if (quality == 2) Put(w.FaintHair, hairMirror, w.Mirror);
         }
 
         void Put(Mesh mesh, Material material, MaterialPropertyBlock block, int part = 0)

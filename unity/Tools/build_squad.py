@@ -12,12 +12,11 @@ import struct
 import sys
 from pathlib import Path
 
-import fast_simplification
 import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from sculpt import trim  # noqa: E402
+from sculpt import fewer, trim  # noqa: E402
 
 REL, BODIES, OUT = (Path(p) for p in sys.argv[1:4])
 # What a surface is made of. Squad.hlsl knows the same numbers.
@@ -181,20 +180,12 @@ def part(name, what, pos, uv, w, t, loose=0, extra=0):
     print(f'{name:12s}{len(used):6d} corners{len(t):6d} triangles')
 
 
-def lighter(name, share):
-    """The same part with fewer corners, for when she is far away: each group of corners becomes the one nearest its middle."""
-    p = next(q for q in PARTS if q['name'] == name)
-    m = np.mean(p['pos'], 0).astype('f4')
-    small, _, folds = fast_simplification.simplify(m, p['t'].astype('i4'), target_reduction=1 - share, return_collapses=True)
-    small, faces, group = fast_simplification.replay_simplification(m, p['t'].astype('i4'), folds)
-    off = np.linalg.norm(m - small[group], axis=1)
-    order = np.lexsort((off, group))
-    first = order[np.concatenate([[True], np.diff(group[order]) > 0])]
-    pick = np.zeros(len(small), int)
-    pick[group[first]] = first
-    used, t = np.unique(pick[faces], return_inverse=True)
-    PARTS.append(dict(name=name + 'Light', what=p['what'], pos=[q[used] for q in p['pos']], uv=p['uv'][used], top=p['top'][used], hold=p['hold'][used], t=t.reshape(-1, 3), loose=p['loose'][used], extra=p['extra'][:, used]))
-    print(f'{name + "Light":12s}{len(used):6d} corners{len(faces):6d} triangles')
+def lighter(name, share, tag='Light', of=''):
+    """The same part again with fewer corners, for when she is further away."""
+    p = next(q for q in PARTS if q['name'] == name + of)
+    used, t = np.unique(fewer(np.mean(p['pos'], 0), p['t'], share), return_inverse=True)
+    PARTS.append(dict(name=name + tag, what=p['what'], pos=[q[used] for q in p['pos']], uv=p['uv'][used], top=p['top'][used], hold=p['hold'][used], t=t.reshape(-1, 3), loose=p['loose'][used], extra=p['extra'][:, used]))
+    print(f'{name + tag:12s}{len(used):6d} corners{t.size // 3:6d} triangles')
 
 
 # ---- the uniform's lines, the same for all ------------------------------------------------
@@ -385,21 +376,21 @@ for style in ('ponytail01', 'long01', 'braid01', 'afro01'):
     worn('Hair_' + style, HAIR, f'hair/{style}/{style}', 'Head', swing)
 
 
-def poms():
+def poms(name='Poms', strips=230, wide=1):
     """Two balls of foil strips, each strip two bends long."""
     luck = np.random.RandomState(4)
     p, uv, w, t, loose, tone = [], [], [], [], [], []
     for side in 'RL':
         out = 1 if side == 'R' else -1
         palm = (J['Fingers' + side] * .6 + J['Hand' + side] * .4) + np.array([0, -.035, .01])
-        for i in range(230):
-            z = 1 - 2 * (i + .5) / 230
+        for i in range(strips):
+            z = 1 - 2 * (i + .5) / strips
             a = i * 2.39996 + luck.rand() * .4
             way = np.array([np.sqrt(1 - z * z) * np.cos(a), z, np.sqrt(1 - z * z) * np.sin(a)])
             bend = luck.normal(size=3) * .55
             across = np.cross(way, bend)
             across /= np.linalg.norm(across)
-            long, thick = .150 + luck.rand() * .045, .0062 + luck.rand() * .003
+            long, thick = .150 + luck.rand() * .045, (.0062 + luck.rand() * .003) * wide
             first, at = len(p), palm + way * .02
             for k in range(4):
                 turned = way + bend * (k / 3) ** 1.5 * .8 + np.array([0, -.28 * (k / 3) ** 2, 0])
@@ -424,13 +415,17 @@ def poms():
             i = NAMES.index('Hand' + side)
             q[w[:, i] > 0] += j[i] - Jm[i]
         pos.append(q)
-    part('Poms', POM, pos, np.array(uv), w, np.array(t), np.array(loose), np.array(tone))
+    part(name, POM, pos, np.array(uv), w, np.array(t), np.array(loose), np.array(tone))
 
 
 poms()
 
 for name, share in (('Top', .4), ('Shoes', .3), ('Hair_ponytail01', .35), ('Hair_long01', .4), ('Hair_braid01', .35), ('Hair_afro01', .7)):
     lighter(name, share)
+# And a third time, for the far side of the floor, for shadows and for reflections: a figure two hundred pixels tall.
+for name, share, of in (('Skin', .5, 'Light'), ('Top', .45, 'Light'), ('Shoes', .4, 'Light'), ('Shorts', .3, ''), ('Skirt', .42, ''), ('Hair_ponytail01', .4, 'Light'), ('Hair_long01', .45, 'Light'), ('Hair_braid01', .4, 'Light'), ('Hair_afro01', .5, 'Light')):
+    lighter(name, share, 'Faint', of)
+poms('PomsFaint', 80, 1.8)
 
 out = [b'BMSQAD1\0', struct.pack('<HHH', len(DANCERS), len(NAMES), len(PARTS))]
 text = lambda s: struct.pack('<B', len(s)) + s.encode()

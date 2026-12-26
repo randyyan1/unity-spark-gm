@@ -82,28 +82,33 @@ namespace Bm.Match
             if (o != d.Length) throw new ArgumentException("a squad file of the wrong length");
         }
 
-        /// <summary>Some parts come twice, the second time with far fewer corners and "Light" after their name.</summary>
-        bool Fits(Part p, bool near) => p.Name.EndsWith("Light") ? !near : near || !parts.Exists(q => q.Name == p.Name + "Light");
+        /// <summary>Most parts come again with fewer corners, with "Light" after their name, and once more with "Faint".</summary>
+        bool Fits(Part p, Detail how)
+        {
+            string name = p.Name.Replace("Light", "").Replace("Faint", "");
+            bool Has(string tag) => parts.Exists(q => q.Name == name + tag);
+            return p.Name == name + (how == Detail.Faint && Has("Faint") ? "Faint" : how != Detail.Full && Has("Light") ? "Light" : "");
+        }
 
-        /// <summary>One of them, dressed. From afar she has a third of the triangles.</summary>
-        public PersonMesh Dress(int who, bool near)
+        /// <summary>One of them, dressed. Light has a third of the triangles, Faint a seventh.</summary>
+        public PersonMesh Dress(int who, Detail how)
         {
             var m = new PersonMesh();
             foreach (var p in parts)
             {
-                if (p.What == Hair || p.What == Brow || p.What == Lash || !Fits(p, near)) continue;
+                if (p.What == Hair || p.What == Brow || p.What == Lash || !Fits(p, how)) continue;
                 Add(m, p, who, i => new Vector4(p.What, p.Loose[i] / 255f, p.Extra[who][i] / 255f, 1));
             }
             return m;
         }
 
         /// <summary>Her hair, brows and lashes, for the shader that draws the players' hair (part 9 there).</summary>
-        public PersonMesh HairOf(int who, bool near)
+        public PersonMesh HairOf(int who, Detail how)
         {
             var m = new PersonMesh();
             foreach (var p in parts)
             {
-                if (!Fits(p, near) || (p.What == Hair ? !p.Name.StartsWith("Hair_" + Women[who].HairMesh) : !near || p.What != Brow && p.What != Lash)) continue;
+                if (!Fits(p, how) || (p.What == Hair ? !p.Name.StartsWith("Hair_" + Women[who].HairMesh) : how != Detail.Full || p.What != Brow && p.What != Lash)) continue;
                 float kind = p.What == Hair ? 0 : p.What == Brow ? -0.3f : -1;
                 Add(m, p, who, i => new Vector4(9, kind, p.What == Hair ? 1 - p.Loose[i] / 255f : 1, 1));
             }

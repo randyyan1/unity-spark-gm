@@ -30,7 +30,7 @@ static class SpiritRun
         var files = Directory.GetFiles(Res + "Mascots", "*.bytes").Select(f => new Costume(File.ReadAllBytes(f), Vector3.One, Vector3.One)).ToArray();
         check(clubs.All(c => File.Exists(Res + "Mascots/" + c + ".bytes")), "every club of the league has a mascot");
         check(files.Select(f => f.Name).Distinct().Count() == files.Length, $"no two of the {files.Length} mascots share a name");
-        check(files.All(f => f.Triangles.Max() < f.P.Length && f.Furry.All(i => i < f.P.Length) && f.P.All(p => p.Length() < 4) && f.Hold.All(h => h.X < 27 && h.Y < 27 && h.Z >= 0 && h.Z <= 1)), "their files are whole");
+        check(files.All(f => f.Triangles.Max() < f.P.Length && f.Faint.Concat(f.Furry).All(i => i < f.P.Length) && f.P.All(p => p.Length() < 4) && f.Hold.All(h => h.X < 27 && h.Y < 27 && h.Z >= 0 && h.Z <= 1)), "their files are whole");
         check(files.All(f => f.Triangles.Length / 3 < 22000), $"none is too heavy to draw ({files.Max(f => f.Triangles.Length / 3)} triangles at most)");
 
         check(Stage(null).Spirit == null, "a match without a mascot goes on without");
@@ -44,7 +44,9 @@ static class SpiritRun
         Run(3);
         check(There() == 9 && show.Spirit.Dancers.Length == 8, "warm-ups: the mascot and eight dancers");
         var her = show.Spirit.Dancers[0];
-        int near = (her.Squad.Dress(0, true).T.Count + her.Squad.HairOf(0, true).T.Count) / 3, far = (her.Squad.Dress(0, false).T.Count + her.Squad.HairOf(0, false).T.Count) / 3;
+        int near = (her.Squad.Dress(0, Detail.Full).T.Count + her.Squad.HairOf(0, Detail.Full).T.Count) / 3, far = (her.Squad.Dress(0, Detail.Light).T.Count + her.Squad.HairOf(0, Detail.Light).T.Count) / 3;
+        int faint = (her.Squad.Dress(0, Detail.Faint).T.Count + her.Squad.HairOf(0, Detail.Faint).T.Count) / 3;
+        check(faint < 6000 && show.Spirit.Mascot.Costume.Faint.Length / 3 < 5000, $"across the floor she is {faint} and the mascot {show.Spirit.Mascot.Costume.Faint.Length / 3}");
         check(near < 45000 && far < 13500, $"a dancer is {near} triangles up close, {far} from afar");
 
         show.Command("", "start", "", "", "");
