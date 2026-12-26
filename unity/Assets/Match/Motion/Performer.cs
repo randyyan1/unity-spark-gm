@@ -130,6 +130,9 @@ namespace Bm.Match
         // ---- choosing motion ---------------------------------------------------
 
         static Clip Pick(MotionLibrary lib, string name, bool mirror) => lib.Named(mirror ? name + "~" : name);
+        /// <summary>One of several recordings of the same move: a different one from play to play, the same one all through a play.</summary>
+        static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror) => Pick(lib, names[(uint)(int)(start * 10) * 2654435761u % (uint)names.Length], mirror);
+        static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup" }, dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2" }, blocks = { "SuitBlock1", "SuitBlock2", "SuitBlock3" };
 
         float rate = 1;
         /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
@@ -151,11 +154,13 @@ namespace Bm.Match
                 case Act.Hook: before = 0.62f; return Pick(library, "VideoHook", Lefty);
                 case Act.FreeThrow: moment = s + 0.6f; before = 0.9f; return Pick(library, "FreeThrow", Lefty);
                 case Act.Layup when c.How == Moves.Power: before = 0.6f; return Pick(library, "VideoPowerLayup", Lefty);
-                case Act.Layup: case Act.Euro: case Act.Reverse: case Act.Floater: before = 0.6f; return Pick(library, "Layup", Lefty);
+                case Act.Layup: before = 0.6f; return Pick(library, layups, s, Lefty);
+                case Act.Euro: case Act.Reverse: case Act.Floater: before = 0.6f; return Pick(library, "Layup", Lefty);
                 case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
-                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "VideoDunk", Lefty);
+                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, dunks, s, Lefty);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, "Layup", Lefty);
-                case Act.Block: case Act.Rebound: case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.35f; after = 0.35f; return Pick(library, "Jump", Lefty);
+                case Act.Block: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.4f; return Pick(library, blocks, s, Lefty);
+                case Act.Rebound: case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.35f; after = 0.35f; return Pick(library, "Jump", Lefty);
                 case Act.Pass when c.How == Moves.BackPass || c.How == Moves.Whip: moment = s; return null;
                 case Act.Pass when c.How == Moves.Over: moment = s; before = 0.3f; after = 0.25f; upperOnly = true; return Pick(library, "OverheadPass", Lefty);
                 case Act.Pass: moment = s; before = 0.28f; after = 0.22f; upperOnly = true; return Pick(library, "ChestPass", Lefty);

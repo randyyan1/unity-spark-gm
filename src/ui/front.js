@@ -356,6 +356,7 @@
   const CREDITS = [
     ['Movement', 'CMU Graphics Lab Motion Capture Database'],
     ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted'],
+    ['Dunks, blocks and dribbles', 'Anderson Rohr, Free Mocap Pack 09: Basketball'],
     ['Footwork', 'Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0, adapted'],
     ['Bodies', 'MakeHuman Community'],
     ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted'],

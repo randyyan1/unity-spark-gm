@@ -9,6 +9,7 @@
 | Movement | CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, as BVH by Bruce Hahne (github.com/una-dinosauria/cmu-mocap) | Free for any use, including commercial |
 | Shots followed from video (clips named `Video...`) | Videos S1 to S9 of Erčulj and Štrumbelj, "Basketball Shot Types and Shot Success in Different Levels of Competitive Basketball", PLOS ONE 2015, doi.org/10.1371/journal.pone.0128885 | CC BY 4.0: free for any use, the authors must be named in the game's credits |
 | Walking, jogging, stops, backpedals and slides | 100STYLE, Ian Mason and others, zenodo.org/records/8127870 | CC BY 4.0: free for any use, the authors must be named in the game's credits |
+| Dunks, blocks, shots, passes, dribbles and defence (clips named `Suit...`) | Anderson Rohr, Free Mocap Pack 09: Basketball, andersonrohr.gumroad.com/l/mocap_pack9 | Free in personal and commercial projects, no credit needed. The pack itself may not be passed on: never add its files to the repository |
 | Lettering on jerseys, floor and scoreboard | Inter, github.com/rsms/inter | SIL Open Font License 1.1 |
 
     python3 build_bodies.py <makehuman repo data> <release data> <out>
@@ -16,6 +17,7 @@
     python3 video_track.py <pose_landmarker_heavy.task> <clip.mp4> <tracks>/<name>.npz
     python3 video_motion.py <tracks> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
     python3 style_motion.py <folder of 100STYLE .bvh files> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
+    python3 pack_motion.py <Rokoko_Default folder of the pack> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
 
 `build_show.py` makes the lettering (`letters.bytes`) and the wood grain (`wood.png`). `build_crowd.py` makes sixteen fans in six poses from MakeHuman data (CC0) and `crowd.html` draws them into `crowd.png` and `crowd_mask.png` (where the shirt takes the team colour). Save them at 4096x2048 and 1024x512: Unity only compresses sides that are powers of two.
 

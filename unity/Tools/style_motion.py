@@ -45,19 +45,28 @@ def arc(a, b):
 def retarget(path):
     """Hips, bone turns and planted feet for a whole file, 30 times a second."""
     b = Bvh(path)
-    at = {n: i for i, n in enumerate(b.names)}
-    turns, places = M @ b.rot[::STEP] @ M, b.pos[::STEP] @ M
+    return fit(b.names, b.offsets, b.rot[::STEP], b.pos[::STEP], SOURCE, TIP)
+
+
+def fit(names, offsets, turns, places, source, tip):
+    """
+    Puts a recording on our body. `turns` is how far each joint has turned in the world since standing with the arms out,
+    `offsets` where each joint is from its parent in that stance. Right-handed, Y up, facing +Z. `source` names the joint for
+    each of our bones and `tip` the next one along the limb.
+    """
+    at = {n: i for i, n in enumerate(names)}
+    turns, places = M @ turns @ M, places @ M
     rot = np.zeros((len(turns), len(vm.NAMES), 3, 3))
     for i, n in enumerate(vm.NAMES):
-        rot[:, i] = turns[:, at[SOURCE[n]]]
+        rot[:, i] = turns[:, at[source[n]]]
         kind, s = n[:-1], n[-1]
-        if kind in TIP:
+        if kind in tip:
             side = 'Left' if s == 'L' else 'Right'
-            rest = b.offsets[at[side + TIP[kind]]] if TIP[kind] else np.array([1.0 if s == 'L' else -1, 0, 0])
+            rest = offsets[at[side + tip[kind]]] if tip[kind] else np.array([1.0 if s == 'L' else -1, 0, 0])
             rot[:, i] = rot[:, i] @ arc(vm.ENDS[i] - vm.JOINTS[i], M @ rest)
     ours = sum(np.linalg.norm(vm.LOCAL[vm.IX[n]]) for n in ('ShinL', 'FootL'))
-    theirs = sum(np.linalg.norm(b.offsets[at[n]]) for n in ('LeftKnee', 'LeftAnkle'))
-    legs = places[:, [at['LeftHip'], at['RightHip']]].mean(1) * ours / theirs
+    theirs = sum(np.linalg.norm(offsets[at[source[n]]]) for n in ('ShinL', 'FootL'))
+    legs = places[:, [at[source['ThighL']], at[source['ThighR']]]].mean(1) * ours / theirs
     hang = (vm.LOCAL[vm.IX['ThighL']] + vm.LOCAL[vm.IX['ThighR']]) / 2
     hips = legs - np.einsum('nij,j->ni', rot[:, 0], hang)
     floor = vm.JOINTS[vm.IX['ToeL'], 1]
