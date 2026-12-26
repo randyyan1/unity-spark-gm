@@ -43,6 +43,9 @@
     player.leftTeamId = null;
   }
 
+  /** How many players the user's club is short of a playable roster. Staff sign that many before the next game. */
+  const squadGap = state => Math.max(0, USER_MINIMUM - nbaRoster(state, state.userTeamId).length);
+
   /**
    * Contracts expire every summer, so every club needs a way back to a playable roster.
    * Order: own G League call-ups, then free agents, then a minimum-salary signing.
@@ -177,5 +180,5 @@
     refillGLeague(state);
   }
 
-  Object.assign(GM.sim, { fillRosters, runMarketDay, runOffseasonRosters });
+  Object.assign(GM.sim, { squadGap, fillRosters, runMarketDay, runOffseasonRosters });
 })(window.GM = window.GM || {});

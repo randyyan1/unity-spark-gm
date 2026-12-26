@@ -37,13 +37,15 @@
     return !!state && [...state.players, ...(state.draftClass || []), ...(state.worldProPlayers || [])].some(p => p.name === name);
   }
 
-  /** A full name that fits the country and that nobody else in the league has. */
-  function randName(nationality = randNation()) {
+  const surname = name => name.split(' ').slice(1).join(' ');
+
+  /** A full name that fits the country and that nobody else in the league has. Nor does he share a surname with `teammates`. */
+  function randName(nationality = randNation(), teammates = []) {
     const pool = GM.data.NAMES[nationality] || GM.data.NAMES.USA;
     let name;
     for (let tries = 0; tries < 20; tries++) {
       name = `${pick(pool.first)} ${pick(pool.last)}`;
-      if (!nameTaken(name)) break;
+      if (!nameTaken(name) && !teammates.some(other => surname(other) === surname(name))) break;
     }
     if (given.size > 3000) given.clear();
     given.add(name);

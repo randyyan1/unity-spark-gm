@@ -8,11 +8,6 @@
   const share = t => (games(t) ? (t.w / games(t)).toFixed(3).replace(/^0/, '') : '.000');
   const behind = (t, lead) => (lead.w - lead.l > t.w - t.l ? ((lead.w - lead.l - (t.w - t.l)) / 2).toFixed(1) : '–');
 
-  function margin(t) {
-    const diff = games(t) ? (t.ptsFor - t.ptsAgainst) / games(t) : 0;
-    return `<span class="${diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : ''}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
-  }
-
   /** A long word where there is room, a short one in a narrow window. */
   const either = (long, short) => `<span class="wide-only">${long}</span><span class="narrow-only">${short}</span>`;
 
@@ -24,7 +19,7 @@
 
   /** The table everyone knows: one conference or division, with a line under the playoff and play-in places. */
   function shortTable(state, title, list, lines = {}) {
-    const rows = list.map((t, i) => [i + 1, clubName(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), margin(t)]);
+    const rows = list.map((t, i) => [i + 1, clubName(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), GM.ui.margin(t)]);
     const attrs = list.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${lines[i + 1] ? 'cut' : ''}"`);
     return GM.ui.card(title, GM.ui.table(['#', 'Club', 'W', 'L', 'Win %', either('Behind', 'GB'), 'Diff'], rows, '', attrs));
   }
@@ -34,7 +29,7 @@
     const list = GM.sim.seeding(state);
     const per = (v, t) => (games(t) ? (v / games(t)).toFixed(1) : '0.0');
     return card('NBA Standings', table(['#', 'Team', 'W', 'L', 'Win %', 'Behind', 'Scored', 'Allowed', 'Diff', 'Affiliate'], list.map((t, i) => [
-      i + 1, clubCell(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), per(t.ptsFor, t), per(t.ptsAgainst, t), margin(t),
+      i + 1, clubCell(t), `<b>${t.w}</b>`, t.l, share(t), behind(t, list[0]), per(t.ptsFor, t), per(t.ptsAgainst, t), GM.ui.margin(t),
       `${chipGLeague(t)} <span class="text-slate-400">${t.gw}-${t.gl}</span>`
     ]), '', list.map(t => (t.id === state.userTeamId ? 'class="mine"' : ''))));
   }

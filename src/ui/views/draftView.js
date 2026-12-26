@@ -134,7 +134,7 @@
             <b>${odds[t.id]}%</b><span>${t.name}</span><small>${t.w}-${t.l}${ownerOf(t) !== t.id ? `, pick owned by ${short(ownerOf(t))}` : ''}</small>
           </button>`).join('')}</div>
       `)}
-      ${card(state.gamesPlayed ? 'If the season ended today' : 'Before the first game, weakest squad first', table(['Place', 'Club', 'Record', 'Chance of the first pick', 'Pick belongs to'], order.map((t, i) => [
+      ${card(offseason ? 'Chances in the lottery' : state.gamesPlayed ? 'If the season ended today' : 'Before the first game, weakest squad first', table(['Place', 'Club', 'Record', 'Chance of the first pick', 'Pick belongs to'], order.map((t, i) => [
         place(i + 1), club(t.id), `${t.w}-${t.l}`, odds[t.id] ? `${odds[t.id]}%` : muted('None'), ownerOf(t) === state.userTeamId ? tag('You', 'good') : crest(ownerOf(t))
       ]), undefined, order.map(t => mineRow(state, t.id))))}
     `;
