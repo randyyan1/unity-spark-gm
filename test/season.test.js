@@ -178,3 +178,36 @@ test('a player hurt on the day of a coached game still gets that game in their a
   assert.equal(star.minTotal, Math.round(line.min));
   assert.equal(GM.sim.perGame(star).pts, line.pts);
 });
+
+test('the next opponent can be scouted in the playoffs too', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  for (let day = 0; day < 130 && !(state.phaseIndex === 5 && GM.sim.nextUserMatch(state)) && state.phaseIndex < 6; day++) {
+    // The best squad in the league, so the user's club gets there.
+    GM.core.getTeamPlayers(state.userTeamId, 'NBA').forEach(p => { p.overall = 95; });
+    state.job = { status: 'employed' };
+    GM.sim.advanceDay();
+  }
+  const next = GM.sim.nextUserMatch(state);
+  assert(next.isPlayoff);
+  const report = GM.sim.opponentReport(state);
+  assert.equal(report.opp.team.id, next.homeId === state.userTeamId ? next.awayId : next.homeId);
+  assert(GM.sim.applyOpponentPlan().ok);
+});
+
+test('each conference has its own Player of the Month', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  while (state.gamesPlayed < 14) GM.sim.advanceDay();
+  const winners = state.awards.filter(a => a.label.startsWith('Player of the Month'));
+  assert.deepEqual(winners.map(a => a.label).sort(), ['Player of the Month (East)', 'Player of the Month (West)']);
+  winners.forEach(a => assert(a.label.includes(GM.core.getTeam(GM.core.findPlayerById(a.playerId).teamId).conf)));
+});
+
+test('a new squad has no two players with the same surname', () => {
+  const GM = loadGame();
+  GM.core.getState().teams.forEach(t => {
+    const surnames = GM.core.getTeamPlayers(t.id, 'NBA').map(p => p.name.split(' ').slice(1).join(' '));
+    assert.equal(new Set(surnames).size, surnames.length, `${t.id}: ${surnames}`);
+  });
+});

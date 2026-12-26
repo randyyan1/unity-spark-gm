@@ -66,7 +66,7 @@
     return `
       ${card('Your seasons', table(['Season', 'Club', 'Record', 'Champion', 'MVP'], state.seasonHistory.map(h => [GM.core.seasonName(h.season), h.team, `${h.w}-${h.l}`, h.champion, h.mvp]), 'A season is added here when the next one starts.'))}
       <div class="split">
-        ${card('League records', records.map(r => row(`${r.label} <b class="fig">${r.value}</b>`, `${r.holder}, ${GM.core.seasonName(r.season)}`)).join('') || empty('Records start after the first regular season.'))}
+        ${card('League records', records.map(r => row(`${r.label} <b class="fig">${r.value}</b>`, `<span>${r.holder}, ${GM.core.seasonName(r.season)}</span>`)).join('') || empty('Records start after the first regular season.'))}
         ${card('Hall of Fame', state.hallOfFame.map(h => row(`<b>${h.name}</b>`, `${h.team}, ${GM.core.seasonName(h.season)}`)).join('') || empty('Empty for now.'))}
       </div>
     `;

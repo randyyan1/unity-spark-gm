@@ -63,10 +63,9 @@
   }
 
   function financePane(ut) {
-    const { statBand, card, table } = GM.ui;
+    const { statBand, card, table, money } = GM.ui;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
     const room = GM.sim.getWageRoom(ut.id);
-    const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(1)}M`;
     return `
       ${statBand([
         [money(fin.cash), 'Operating cash'],

@@ -92,6 +92,8 @@
     const { clamp, archetypeFor, createPlayer, randNation } = GM.core;
     const level = (team.level || team.prestige - 6) - LIFT;
     const order = shuffled(POSITIONS);
+    // On the court and in the box score players go by surname, so a new squad has no two alike.
+    const teammates = [];
     const squad = Array.from({ length: 10 }, (_, i) => {
       const starter = i < 5;
       const pos = starter ? order[i] : POSITIONS[i % 5];
@@ -104,8 +106,10 @@
         archetype: archetypeFor(pos),
         age,
         baseOvr: Math.round(clamp(level + step + (Math.random() - 0.5) * 6, 64, 95)),
-        nationality: randNation()
+        nationality: randNation(),
+        teammates
       });
+      teammates.push(player.name);
       // Only the young still have room to grow, or the whole league would improve in its first years.
       const room = age <= 22 ? 11 : age <= 25 ? 6 : age <= 28 ? 3 : 1;
       player.pa = Math.min(99, player.overall + Math.round(Math.random() * room));

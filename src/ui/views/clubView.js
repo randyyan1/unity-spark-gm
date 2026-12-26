@@ -36,7 +36,7 @@
     const wait = 15 - (GM.sim.clock(state) - (state.lastRequestAt || 0));
     return card('Ask the board', `
       ${field('Your argument', select([['results', 'Our results have earned it'], ['ambition', 'It shows ambition'], ['finances', 'We can afford it'], ['ultimatum', 'Agree, or I may walk']], state.ui.boardArg || 'results', "GM.actions.setTab('boardArg', this.value)", 'id="board-arg"'))}
-      <p class="note">${wait > 0 ? `The board will hear another request in ${wait} day${wait === 1 ? '' : 's'}.` : 'The board will hear one request now. An ultimatum works best with a strong reputation, and costs you if it fails.'} The club has $${team.finances.cash}M in cash.</p>
+      <p class="note">${wait > 0 ? `The board will hear another request in ${wait} day${wait === 1 ? '' : 's'}.` : 'The board will hear one request now. An ultimatum works best with a strong reputation, and costs you if it fails.'} The club has ${GM.ui.money(team.finances.cash)} in cash.</p>
       ${GM.sim.requestCatalog(team).map(r => row(`<b>${r.label}</b><small class="under">${r.note}${r.cost ? `, $${r.cost}M` : ''}</small>`, button('Request', `GM.actions.makeBoardRequest('${r.id}')`, 'primary', wait > 0 || r.blocked))).join('')}
     `);
   }
