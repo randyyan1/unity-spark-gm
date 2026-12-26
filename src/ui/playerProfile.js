@@ -123,6 +123,32 @@
     `;
   }
 
+  /** The moves a player goes to, which the player works out alone from what comes off in games. */
+  function styleCard(p) {
+    const { card } = GM.ui;
+    const { MOVES } = GM.data;
+    const label = (kind, id) => MOVES[kind].find(m => m.id === id).label;
+    const most = (kind, moves) => {
+      const shares = GM.moves.odds(p, kind);
+      const all = moves.reduce((sum, m) => sum + shares[m.id], 0);
+      return moves.filter(m => shares[m.id] >= 0.08 * all).sort((a, b) => shares[b.id] - shares[a.id]).slice(0, 3).map(m => `${m.label} ${Math.round((shares[m.id] / all) * 100)}%`).join(', ');
+    };
+    const rows = [
+      ['Dribble style', label('handle', GM.moves.favourite(p, 'handle'))],
+      ['Jump shot', label('form', GM.moves.favourite(p, 'form'))],
+      ['Dribble moves', most('dribble', MOVES.dribble)],
+      ['Shots', most('shot', MOVES.shot)],
+      ['At the rim', most('finish', MOVES.finish.filter(m => !m.dunk))],
+      ['Dunks', most('finish', MOVES.finish.filter(m => m.dunk))],
+      ['Passes', most('pass', MOVES.pass)]
+    ].filter(([, text]) => text);
+    const log = (p.moves?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
+    return card('Playing style', `
+      <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      <p class="note">Players lean towards what works for them in games.</p>
+      ${log ? `<ul class="note">${log}</ul>` : ''}`);
+  }
+
   function ratingsTab({ p, mine, exact, seen }) {
     const { card, empty } = GM.ui;
     return `
@@ -130,7 +156,8 @@
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
         ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
-      </div>`;
+      </div>
+      ${seen ? styleCard(p) : ''}`;
   }
 
   function contractTab({ p, mine, team, onRoster }) {

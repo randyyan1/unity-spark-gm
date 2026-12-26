@@ -84,3 +84,50 @@ test('fan posts about the next game match your chances in it', () => {
   });
   assert(seen.size >= 2);
 });
+
+test('players lean towards moves that work for them and away from ones that do not', () => {
+  const { GM, state } = start();
+  const p = state.players.find(x => x.pos === 'PG' && x.league === 'NBA');
+  const others = state.players.filter(x => x !== p && x.league === 'NBA').slice(0, 60);
+  const before = GM.moves.odds(p, 'dribble');
+  for (let game = 0; game < 25; game++) {
+    others.forEach(o => ['cross', 'hesi'].forEach(id => GM.moves.learn(o, 'dribble', id, 2, 4)));
+    GM.moves.learnGame({ [p.id]: { dribble: { cross: [1, 4], hesi: [4, 4] } } });
+  }
+  const after = GM.moves.odds(p, 'dribble');
+  assert(after.hesi > before.hesi * 1.3, `hesitation ${before.hesi} to ${after.hesi}`);
+  assert(after.cross < before.cross, `crossover ${before.cross} to ${after.cross}`);
+  assert(Math.abs(Object.values(after).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+});
+
+test('nobody uses a move they are not good enough for, and bad results are ignored', () => {
+  const { GM, state } = start();
+  const p = state.players.find(x => x.pos === 'C' && GM.core.attributesFor(x).pass < 78);
+  GM.moves.learn(p, 'pass', 'nolook', 50, 50);
+  assert.equal(GM.moves.odds(p, 'pass').nolook, 0);
+  const saved = JSON.stringify(p.moves);
+  [['pass', 'nothing', 1, 1], ['handle', 'smooth', 1, 1], ['pass', 'chest', NaN, 3], ['pass', 'chest', 1, 0]].forEach(args => GM.moves.learn(p, ...args));
+  assert.equal(JSON.stringify(p.moves), saved);
+  GM.moves.learnGame({ nobody: { pass: { chest: [1, 1] } } });
+});
+
+test('styles change over seasons without anyone being told to, and looks change at most once a year', () => {
+  const { GM } = start();
+  // A look is settled at the end of a player's first season with results.
+  const look = () => new Map(GM.core.getState().players.filter(p => p.moves?.look).map(p => [p.id, ['handle', 'form'].map(k => GM.moves.favourite(p, k))]));
+  let last = look();
+  for (let season = 0; season < 3; season++) {
+    const { season: now } = GM.core.getState();
+    while (GM.core.getState().season === now) {
+      if (GM.core.getState().job) GM.core.getState().job.status = 'employed';
+      GM.sim.advanceDay();
+    }
+    const next = look();
+    next.forEach((l, id) => { if (last.has(id)) assert(l.filter((x, i) => x !== last.get(id)[i]).length <= 1); });
+    last = next;
+  }
+  const { players } = GM.core.getState();
+  const changed = players.filter(p => p.moves?.log.length).length;
+  assert(changed > 60 && changed < players.length, `${changed} of ${players.length} players changed something`);
+  players.filter(p => p.moves).forEach(p => GM.moves.KINDS.forEach(kind => assert(Object.values(GM.moves.odds(p, kind)).every(v => v >= 0 && v <= 1))));
+});
