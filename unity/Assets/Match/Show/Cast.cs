@@ -155,8 +155,8 @@ namespace Bm.Match
                     p.Reach(false, chest + f * 0.36f * s + r * (p.Lefty ? gap : -gap) - new Vector3(0, 0.05f, 0), w);
                     break;
                 case Gesture.Arms:      // folded: one hand on the other arm, one tucked under it
-                    p.ReachFrom(true, new Vector3(-0.115f, -0.02f, 0.225f), w);
-                    p.ReachFrom(false, new Vector3(0.10f, -0.085f, 0.185f), w);
+                    p.ReachFrom(true, new Vector3(-0.140f, 0.070f, 0.215f), w);
+                    p.ReachFrom(false, new Vector3(0.135f, 0.000f, 0.250f), w);
                     break;
                 case Gesture.Hands:     // out wide: what was that
                     p.Reach(true, chest + f * 0.25f * s + r * (p.Lefty ? -0.55f : 0.55f) + new Vector3(0, 0.02f, 0), w);
