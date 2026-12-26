@@ -126,6 +126,7 @@
   const DUTIES = {
     training: { label: 'Training schedule', by: 'assistant', note: 'Picks a weekly template from fixtures and fitness' },
     rotation: { label: 'Rotation and minutes', by: 'headCoach', note: 'Sets minutes from form, fitness and playing-time promises' },
+    roomTalks: { label: 'Locker room talks', by: 'assistant', note: 'Speaks to the team before games, at the half and after. You can step in at any time' },
     talks: { label: 'Player concerns', by: 'assistant', note: 'Answers unhappy players for you, less well than you could' },
     scouting: { label: 'Scouting assignments', by: 'scoutLead', note: 'Sends scouts after players who fit your requirements' },
     renewals: { label: 'Role-player renewals', by: 'headCoach', note: 'Extends useful bench players at market value' },
