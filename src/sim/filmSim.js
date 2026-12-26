@@ -31,6 +31,9 @@
   /** The best, a middling and the worst choice, always in the same order on the card. */
   const three = ranked => [ranked[0], ranked[Math.floor(ranked.length / 2)], ranked[ranked.length - 1]].sort((a, b) => a[0].localeCompare(b[0]));
 
+  const EXTRA = 2;       // How many clips the coach can add to a session.
+  const threatsOf = rival => GM.core.getTeamPlayers(rival.id, 'NBA').filter(x => !x.injury).sort((a, b) => b.overall - a.overall);
+
   const CLIPS = {
     attack(state, rival) {
       const shell = rival.tactics.defense;
@@ -56,8 +59,8 @@
         why: GM.data.DEFENSE_NEEDS[ranked[0][0]].about
       };
     },
-    star(state, rival) {
-      const p = GM.core.getTeamPlayers(rival.id, 'NBA').filter(x => !x.injury).sort((a, b) => b.overall - a.overall)[0];
+    star(state, rival, playerId) {
+      const p = playerId ? GM.core.findPlayerById(playerId) : threatsOf(rival)[0];
       if (!p) return null;
       const r = GM.core.attributesFor(p);
       const ways = [['outside', r.three], ['drive', (r.layup + r.dunk) / 2], ['post', r.post]].sort((a, b) => b[1] - a[1]);
@@ -92,6 +95,9 @@
       const man = GM.core.findPlayerById(g.oppBest?.id);
       const right = g.boards[1] - g.boards[0] >= 6 ? 'boards' : g.oppBest && g.oppBest.pts > g.oppBest.expected + 5 ? 'star' : 'own';
       return {
+        oppId: g.oppId,
+        manId: man?.id || '',
+        score: `${g.us}-${g.them}`,
         title: `Last game: ${g.won ? 'beat' : 'lost to'} the ${GM.core.nickname(them)} ${g.us}-${g.them}`,
         facts: [['Rebounds', `${g.boards[0]} to ${g.boards[1]}`], ...(man ? [[last(man), `${g.oppBest.pts} points, usually ${Math.round(g.oppBest.expected)}`]] : [])],
         options: [
@@ -110,18 +116,44 @@
     const rival = GM.sim.nextRival(state);
     const about = ['attack', 'star', 'stop', 'edge'];
     const turn = about.map((_, i) => about[(i + state.dayOfYear) % about.length]);
-    return ['last', ...turn].map(id => { const clip = CLIPS[id](state, rival); return clip && { id, ...clip }; }).filter(Boolean).slice(0, 3);
+    return ['last', ...turn].map(id => clipOf(state, rival, id)).filter(Boolean).slice(0, 3);
+  }
+
+  /** One clip. `key` names it: its kind, and who it is about when that is somebody the coach picked. */
+  function clipOf(state, rival, id, playerId) {
+    const clip = CLIPS[id](state, rival, playerId);
+    return clip && { id, key: clip.playerId ? `${id}:${clip.playerId}` : id, ...clip };
+  }
+
+  /** Everything on the next opponent that could be shown today, whether it is in the session or not. */
+  function allClips(state) {
+    const rival = GM.sim.nextRival(state);
+    return [...['attack', 'stop', 'edge'].map(id => clipOf(state, rival, id)), ...threatsOf(rival).slice(0, 4).map(p => clipOf(state, rival, 'star', p.id))].filter(Boolean);
+  }
+
+  /** What the coach can still add: nothing twice, and only so many. */
+  function clipsToAdd(film) {
+    if (film.clips.filter(c => c.added).length >= EXTRA) return [];
+    return allClips(GM.core.getState()).filter(c => !film.clips.some(x => x.key === c.key));
+  }
+
+  /** Puts a clip in right after the one just discussed. */
+  function addClip(film, key) {
+    const clip = clipsToAdd(film).find(c => c.key === key);
+    if (clip) film.clips.splice(film.marks.length, 0, { ...clip, added: true });
+    return !!clip;
   }
 
   function openFilm(how) {
     const state = GM.core.getState();
-    return { how, rivalId: GM.sim.nextRival(state).id, clips: filmClips(state), marks: [] };
+    const rival = GM.sim.nextRival(state);
+    return { how, rivalId: rival.id, clips: filmClips(state), marks: [], asks: how === 'led' ? GM.sim.filmQuestions(state, rival) : [] };
   }
 
   function answerClip(film, said) {
     const clip = film.clips[film.marks.length];
     const right = said === clip.right;
-    film.marks.push({ id: clip.id, title: clip.title, right });
+    film.marks.push({ id: clip.id, title: clip.title, right, added: clip.added });
     return right;
   }
 
@@ -136,7 +168,8 @@
       film.marks[film.marks.length - 1].staff = film.how === 'led';
     }
     const good = film.marks.filter(m => m.right).length;
-    const score = Math.round(35 + (good / film.marks.length) * 60);
+    // A clip the coach added is worth a little more, and so is a good answer to a player.
+    const score = GM.core.clamp(Math.round(35 + (good / film.marks.length) * 60 + film.marks.filter(m => m.added && m.right).length * 2 + (film.lift || 0)), 20, 98);
     state.film = { season: state.season, day: next(state), club: state.userTeamId, how: film.how, rivalId: film.rivalId, score, grade: GM.sim.practiceGrade(score), marks: film.marks };
     GM.core.logDecision('training', film.how === 'led' ? 'film_led' : 'film_simulated', { grade: state.film.grade });
     GM.core.saveState();
@@ -155,5 +188,5 @@
     return { load: 0, gains: { iq: 0.15 * worth }, famOff: 0.6 * worth, famDef: 0.6 * worth };
   }
 
-  Object.assign(GM.sim, { filmDone, filmToday, filmBar, filmClips, openFilm, answerClip, finishFilm, simulateFilm, filmSession });
+  Object.assign(GM.sim, { allClips, clipsToAdd, addClip, filmDone, filmToday, filmBar, filmClips, openFilm, answerClip, finishFilm, simulateFilm, filmSession });
 })(window.GM = window.GM || {});

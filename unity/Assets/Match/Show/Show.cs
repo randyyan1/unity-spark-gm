@@ -27,6 +27,13 @@ namespace Bm.Match
         public readonly Cutscenes Cutscenes;
         /// <summary>Set when this is a practice; it then runs everything.</summary>
         public readonly PracticeScene Practice;
+        /// <summary>Set when this is a film session; it then runs everything.</summary>
+        public readonly FilmScene Film;
+        /// <summary>The room the picture is in, or null out on the court.</summary>
+        public Shape Indoors => Speech.Active ? Speech.Room.Set : Film != null && Film.Inside ? Film.Room.Set : null;
+        /// <summary>How far the club's logo reaches over that room's carpet.</summary>
+        public float RoomLogo => Speech.Active && !Speech.Room.Visitors ? LockerRoom.Logo : 0;
+        public float RoomLight => Film != null ? FilmScene.Light : Speech.Light;
         public readonly Net[] Nets = { new Net(1), new Net(-1) };
         public readonly Arena Arena;
         public readonly Crowd Crowd;
@@ -84,6 +91,7 @@ namespace Bm.Match
             Pump(3);
             Play = Tape.Start + 0.05f;
             if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec);
+            else if (FilmScene.Wanted(spec)) Film = new FilmScene(this, spec, letters);
         }
 
         public Actor ActorOf(Agent a)
@@ -162,6 +170,7 @@ namespace Bm.Match
             Fade = Math.Max(0, Fade - real * 3.2f);
             Feel(real);
             if (Practice != null) { Practice.Update(real, Actors, Eye); return; }
+            if (Film != null) { Film.Update(real, Actors, Eye); return; }
             if (Speech.Active)
             {
                 Speech.Update(real, Actors, Eye);
@@ -266,9 +275,9 @@ namespace Bm.Match
         }
 
         bool ClutchFrame { get { var f = Tape[Tape.IndexAt(Play)]; return f.Q >= 4 && f.Clock < 180 && Math.Abs(f.HomeScore - f.AwayScore) <= 8; } }
-        static float Attack(Frame f) => (f.Offense == 0 ? 1 : -1) * (f.Q <= 2 ? 1 : -1);
+        internal static float Attack(Frame f) => (f.Offense == 0 ? 1 : -1) * (f.Q <= 2 ? 1 : -1);
 
-        void Everyone(Frame f, float dt)
+        internal void Everyone(Frame f, float dt)
         {
             for (int i = 0; i < 10; i++)
             {
@@ -462,6 +471,7 @@ namespace Bm.Match
         public void Command(string id, string name, string a, string b, string c)
         {
             if (Practice != null) { var said = Practice.Command(name, a, b); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
+            if (Film != null) { Film.Command(name, a, b); return; }
             Reply r = new Reply { ok = true };
             int me = Math.Max(0, Sim.UserSide);
             switch (name)

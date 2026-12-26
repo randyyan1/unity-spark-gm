@@ -46,11 +46,18 @@
     return !!GROUP[person.strength]?.(work);
   }
 
+  /** What the coach said to them in the film room stays with them for a few days. */
+  function wordFor(person) {
+    if (!person.word) return 0;
+    const { season, dayOfYear } = GM.core.getState();
+    return season * 1000 + (dayOfYear || 1) <= person.word.until ? person.word.by : 0;
+  }
+
   /** How well a job is done, 60 to 99. `work` is the player or the task, so the right specialist takes it. */
   function rating(team, post, work = null) {
     const list = people(team, post);
     if (!list.length) return EMPTY;
-    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0);
+    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0) + wordFor(p);
     const best = Math.max(...list.map(worth));
     const help = list.reduce((sum, p) => sum + Math.max(0, p.rating - EMPTY) * HELP, 0) - Math.max(0, list[0].rating - EMPTY) * HELP;
     return Math.min(99, best + help);

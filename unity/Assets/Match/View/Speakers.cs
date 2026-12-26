@@ -168,7 +168,7 @@ namespace Bm.Match.View
         float swellRoar;
         public void Update(Show show, float dt, float volume)
         {
-            bool room = show.Speech.Active;
+            bool room = show.Indoors != null;
             Play(show.Intro.Active ? show.Intro.Music : show.Speech.Loud ? Music.Walkout : Music.None);
             if (band != null) band.volume = volume * (room ? 0.2f : playing == Music.Walkout ? 0.42f : 0.6f);
             foreach (var s in show.Sounds)
