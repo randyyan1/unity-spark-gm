@@ -39,7 +39,7 @@ namespace Bm.Match
     /// </summary>
     public sealed class MotionLibrary
     {
-        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16;
+        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16, Walk = 32;
         public const int Fps = 30, Bones = 23, Features = 24;
 
         public readonly List<Clip> Clips = new List<Clip>();
@@ -93,6 +93,8 @@ namespace Bm.Match
             float d = 0;
             for (int i = 1; i < c.Length; i++) d += Vector2.Distance(c.Root[i], c.Root[i - 1]);
             c.Speed = d / Math.Max(1, c.Length - 1) * Fps;
+            // Real walking, not a run that starts slowly: anyone strolling is shown with these alone.
+            if ((c.Tags & Run) != 0 && (c.Tags & Action) == 0 && c.Speed < 1.6f) c.Tags |= Walk;
             named[c.Name] = Clips.Count;
             Clips.Add(c);
         }

@@ -141,7 +141,7 @@ namespace Bm.Match
                 return new Vector4(Skin, head ? hair : -4 - limb[i].along, head ? face : limb[i].on, e[People.Sky][i] * groove[i]);
             });
             Wear(m, all, who, "Eyes", 1, detail);
-            if (suit) { Wear(m, all, who, "Suit", 7, detail); Wear(m, all, who, "DressShoes", 8, detail); }
+            if (suit) { Wear(m, all, who, "Suit", 7, detail, skeleton); Collar(m, all, who, skeleton, at, detail); Wear(m, all, who, "DressShoes", 8, detail); }
             else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", Sneakers, detail); }
             if (suit || detail == Detail.Faint) return m;
             string band = BandOf(look);
@@ -151,10 +151,93 @@ namespace Bm.Match
             return m;
         }
 
-        static void Wear(PersonMesh m, People all, Person who, string name, int part, Detail detail)
+        /// <summary>A jacket is cut straight over the shoulder: the muscle under it does not show as a ball.</summary>
+        static void Tailor(Vector3[] at, Person who, Skeleton skeleton)
+        {
+            for (int e = 0; e < 2; e++)
+            {
+                int arm = skeleton.Find(e == 0 ? "ArmL" : "ArmR");
+                Vector3 a = who.Joints[arm], b = who.Joints[arm + 1], along = Vector3.Normalize(b - a);
+                float len = Vector3.Distance(a, b);
+                for (int i = 0; i < at.Length; i++)
+                {
+                    if (at[i].X * a.X < 0) continue;
+                    Vector3 v = at[i] - a;
+                    float t = Vector3.Dot(v, along) / len;
+                    Vector3 off = v - along * (t * len);
+                    float r = off.Length(), w = Step(-0.45f, 0.05f, t) * (1 - Step(0.7f, 1.1f, t)) * (1 - Step(0.13f, 0.17f, r));
+                    // Only what stands out further than a sleeve would is taken in.
+                    float most = Mix(0.068f, 0.056f, Math.Max(0, Math.Min(1, t)));
+                    if (r > most) at[i] -= off / r * ((r - most) * 0.72f * w);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The shirt collar: a band that stands round the neck, higher behind, with its leaf folded down over it to two points
+        /// in front. It follows the neck it is on.
+        /// </summary>
+        static void Collar(PersonMesh m, People all, Person who, Skeleton skeleton, Vector3[] skin, Detail detail)
+        {
+            int neck = skeleton.Find("Neck"), chest = skeleton.Find("Chest");
+            Vector3 n = who.Joints[neck], h = who.Joints[skeleton.Find("Head")];
+            float tall = h.Y - n.Y;
+            // Its cloth is the shirt's: that place on the suit's picture that shows between the lapels, high up.
+            var suit = all.Get("Suit");
+            Vector3[] worn = all.Place(suit, who);
+            int shirt = 0;
+            for (int i = 0; i < worn.Length; i++) if (worn[i].Z > n.Z && MathF.Abs(MathF.Abs(worn[i].X) - 0.045f) < 0.02f && (worn[shirt].Z <= n.Z || MathF.Abs(MathF.Abs(worn[shirt].X) - 0.045f) >= 0.02f || worn[i].Y > worn[shirt].Y)) shirt = i;
+            const int Round = 36;
+            var wide = new float[Round];
+            Vector3 mid = n + new Vector3(0, tall * 0.25f, 0.004f);
+            for (int k = 0; k < Round; k++) wide[k] = 0.052f;
+            foreach (var v in skin)
+            {
+                float high = v.Y - Rise(mid, v);
+                if (MathF.Abs(high) > 0.02f || MathF.Abs(v.X) > 0.11f) continue;
+                float r = MathF.Sqrt(v.X * v.X + (v.Z - mid.Z) * (v.Z - mid.Z));
+                if (r > 0.10f) continue;
+                int k = (int)(MathF.Atan2(v.X, v.Z - mid.Z) / (2 * MathF.PI) * Round + Round * 1.5f) % Round;
+                wide[k] = Math.Max(wide[k], r);
+            }
+            // An even loop, not one that follows every cord of the neck.
+            for (int pass = 0; pass < 4; pass++) { var old = (float[])wide.Clone(); for (int k = 0; k < Round; k++) wide[k] = Math.Max(old[k] * 0.98f, (old[(k + Round - 1) % Round] + old[k] * 2 + old[(k + 1) % Round]) / 4); }
+            // Inside up, over the fold, and down outside: how high, how far off the neck.
+            var section = new (float up, float off)[] { (-0.030f, 0.004f), (0.000f, 0.003f), (0.020f, 0.004f), (0.0235f, 0.007f), (0.020f, 0.010f), (0.002f, 0.0145f), (-0.020f, 0.021f) };
+            int first = m.P.Count, rows = section.Length;
+            for (int k = 0; k <= Round; k++)
+            {
+                float a = (k + 0.5f) / Round * 2 * MathF.PI - MathF.PI, front = Step(0.72f, 1, MathF.Cos(a)), r = wide[k % Round];
+                for (int j = 0; j < rows; j++)
+                {
+                    float up = section[j].up, off = section[j].off + 0.004f * Step(0.1f, 0.7f, -MathF.Cos(a));
+                    // The leaf comes to a point on either side of the knot, and the band meets under it.
+                    if (j >= 5) { up -= (j - 4) * 0.012f * Step(0.55f, 0.88f, MathF.Cos(a)) * (1 - Step(0.94f, 0.985f, MathF.Cos(a))); up += (j - 4) * 0.018f * Step(0.95f, 1, MathF.Cos(a)); }
+                    Vector3 p = new Vector3(MathF.Sin(a) * (r + off), 0, mid.Z + MathF.Cos(a) * (r + off));
+                    p.Y = Rise(mid, p) + up - 0.010f * front;
+                    m.P.Add(p);
+                    Vector3 out_ = new Vector3(MathF.Sin(a), 0, MathF.Cos(a));
+                    m.N.Add(Vector3.Normalize(j < 2 ? -out_ : j == 2 ? Vector3.UnitY - out_ * 0.6f : j == 3 ? Vector3.UnitY : out_ + new Vector3(0, 0.35f, 0)));
+                    m.Uv.Add(suit.Uv[shirt]);
+                    m.Bone.Add(new Vector4(chest, neck, 0, 0));
+                    float hold = 0.35f + 6 * Math.Max(0, up);
+                    m.Weight.Add(new Vector4(1 - hold, hold, 0, 0));
+                    m.Part.Add(new Vector4(7, 0, 0, j < 2 ? 0.45f : 1));
+                    if (k == Round || j == rows - 1) continue;
+                    int q = first + k * rows + j;
+                    m.T.Add(q); m.T.Add(q + 1); m.T.Add(q + rows + 1); m.T.Add(q); m.T.Add(q + rows + 1); m.T.Add(q + rows);
+                }
+            }
+        }
+        /// <summary>The line a collar lies on: low at the throat, high at the nape.</summary>
+        static float Rise(Vector3 mid, Vector3 at) => mid.Y + 0.012f - (at.Z - mid.Z) * 0.62f;
+
+        static void Wear(PersonMesh m, People all, Person who, string name, int part, Detail detail, Skeleton tailored = null)
         {
             var p = all.Get(name);
-            Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
+            Vector3[] at = all.Place(p, who);
+            if (tailored != null) Tailor(at, who, tailored);
+            Vector3[] n = People.Normals(p, at);
             var mid = Vector3.Zero;
             if (name == "Eyes") { foreach (var v in at) mid += new Vector3(MathF.Abs(v.X), v.Y, v.Z); mid /= at.Length; }
             // Cloth carries how much light gets into its folds: the jersey where the shorts have the waistband, the shorts, which have

@@ -1,6 +1,7 @@
-// Works out the light in the locker room and writes it to Assets/Match/Resources/room_light.bytes: two bytes for every
-// corner of the room, how much light and how warm it is. Run it after changing a shape in LockerRoom.cs or Fittings.cs:
+// Works out the light in the locker rooms and writes it to Assets/Match/Resources, one room_light_ file for each room: two
+// bytes for every corner, how much light and how warm it is. Run it after changing a shape in LockerRoom.cs or Fittings.cs:
 //   dotnet run -c Release --project unity/RoomLight
+// To do one room only, name the Resources folder and then the room, such as angled_visitors.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,13 +22,19 @@ static class Program
     static int Main(string[] args)
     {
         string root = args.Length > 0 ? args[0] : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Assets/Match/Resources"));
-        LockerRoom.Baked = null;
+        var letters = new Letters(File.ReadAllBytes(Path.Combine(root, "letters.bytes")));
+        foreach (var (plan, visitors) in LockerRoom.All) if (args.Length < 2 || LockerRoom.Name(plan, visitors).EndsWith(args[1])) Bake(root, plan, visitors, letters);
+        return 0;
+    }
+
+    static void Bake(string root, LockerRoom.Plan plan, bool visitors, Letters letters)
+    {
         var team = new TeamSpec { name = "Club", shortName = "CLB", primary = "#406080", secondary = "#c0c0c0" };
-        var room = new LockerRoom(team, new List<Agent>(), new Letters(File.ReadAllBytes(Path.Combine(root, "letters.bytes"))));
+        var room = new LockerRoom(plan, visitors, team, letters);
         var set = room.Set;
         P = set.P.ToArray(); N = set.N.ToArray(); T = set.T.ToArray();
         glow = set.Uv.Select(u => u.Y).ToArray();
-        Console.WriteLine($"{P.Length} corners, {T.Length / 3} triangles");
+        Console.WriteLine($"{LockerRoom.Name(plan, visitors)}: {P.Length} corners, {T.Length / 3} triangles");
         Lamps(room);
         var tree = new Tree(P, T, glow);
         int n = P.Length;
@@ -51,24 +58,28 @@ static class Program
             file[i * 2] = (byte)Math.Clamp(MathF.Sqrt(all / 4) * 255 + 0.5f, 0, 255);
             file[i * 2 + 1] = (byte)Math.Clamp(1 + (all > 1e-5f ? total[i].Y / all : 0) * 254, 1, 255);
         }
-        File.WriteAllBytes(Path.Combine(root, "room_light.bytes"), file);
+        File.WriteAllBytes(Path.Combine(root, LockerRoom.Name(plan, visitors) + ".bytes"), file);
         Console.WriteLine($"mean light {total.Average(v => v.X + v.Y):0.00}, most {total.Max(v => v.X + v.Y):0.0}");
-        return 0;
     }
 
     static void Lamps(LockerRoom room)
     {
         Vector3 down = -Vector3.UnitY;
         float high = LockerRoom.High;
+        lamps.Clear();
         // The lit disc: enough points for its shadows to be soft.
-        for (int i = 0; i < 40; i++)
+        if (room.Visitors)
+            foreach (var p in LockerRoom.Panels)
+                for (int i = 0; i < 12; i++)
+                    lamps.Add(new Lamp { At = new Vector3(p.X + (i % 3 - 1) * 0.2f, high - 0.04f, p.Y + (i / 3 - 1.5f) * 0.3f), Down = down, Power = 8.5f / 12, Warm = 0.15f, Narrow = 1 });
+        else for (int i = 0; i < 40; i++)
         {
             float q = MathF.Sqrt((i + 0.5f) / 40) * 1.08f, a = i * 2.39996f;
             lamps.Add(new Lamp { At = new Vector3(q * MathF.Cos(a), high - 0.07f, q * MathF.Sin(a)), Down = down, Power = 5.2f / 40, Warm = 0.3f, Narrow = 1, Reach = 0 });
         }
-        foreach (var s in room.Stalls)
+        if (!room.Visitors) foreach (var s in room.Stalls)
         {
-            Vector3 f = new Vector3(MathF.Sin(s.Yaw), 0, MathF.Cos(s.Yaw)), r = new Vector3(f.Z, 0, -f.X), seat = new Vector3(s.Seat.X, 0, s.Seat.Y), wall = seat - f * 1.08f;
+            Vector3 f = new Vector3(MathF.Sin(s.Yaw), 0, MathF.Cos(s.Yaw)), r = new Vector3(f.Z, 0, -f.X), seat = new Vector3(s.Seat.X, 0, s.Seat.Y), wall = s.Wall;
             // Over the chair, at the lip of the shelf, over the shoes, and on the name.
             lamps.Add(new Lamp { At = seat + f * 0.30f + new Vector3(0, high - 0.03f, 0), Down = down, Power = 2.6f, Warm = 0.6f, Narrow = 5 });
             for (int k = -2; k <= 2; k++)

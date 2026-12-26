@@ -44,17 +44,21 @@ float4 RoomFrag(RoomOut i) : SV_Target
     if (kind < 0.5) { }
     else if (kind < 1.5)
     {
-        // Walnut, grain upright: long streaks, pores along them, and every board cut from another part of the tree.
-        float along = atan2(i.world.x, i.world.z) * 4.3 + length(i.world.xz) * 0.9, board = floor(along / 0.33), tone = Hash(float2(board, floor(i.world.y / 1.2)));
-        float2 g = float2(along, i.world.y);
-        float wave = Noise(g * float2(5, 0.9) + board * 7) * 2.2;
-        float streak = Noise(float2(g.x * 34 + wave * 3, g.y * 1.1 + board * 3)), fine = Noise(float2(g.x * 150 + wave * 4, g.y * 5));
-        float cathedral = 0.5 + 0.5 * sin(g.x * 42 + wave * 7 + Noise(g * float2(2, 1.3)) * 6);
-        c *= 0.62 + 0.34 * tone + 0.42 * (streak - 0.4) + 0.20 * (cathedral - 0.5) + 0.34 * (fine - 0.5) * near;
-        c = lerp(c, c * float3(1.12, 0.95, 0.82), streak);
-        rough += (fine - 0.5) * 0.2;
-        n = normalize(n + (streak - 0.5) * 0.05);
-        spec = 0.05;
+        // Veneer, grain upright. It is laid out along whichever way the panel runs, to the nearest eighth of a turn.
+        float turn = floor(atan2(n.x, n.z) / 0.7853982 + 0.5) * 0.7853982;
+        float2 g = abs(n.y) > 0.7 ? i.world.zx : float2(i.world.x * cos(turn) - i.world.z * sin(turn), i.world.y);
+        // Leaves of veneer, each cut from another part of the tree, with a hairline where two meet.
+        float leaf = g.x / 0.19, id = floor(leaf), tone = Hash(float2(id, 3 + floor(turn * 2))), edge = abs(frac(leaf) - 0.5) * 2;
+        float2 q = float2(g.x + (Noise(float2(g.x * 3 + id * 7, g.y * 0.7)) - 0.5) * 0.045, g.y + tone * 9);
+        // Growth rings: narrow dark lines bunched on one side. Then streaks, then pores, which only show close by.
+        float ring = frac(q.x * (24 + 16 * tone) + Noise(float2(q.x * 9, q.y * 0.55)) * 1.7), late = smoothstep(0.35, 0.92, ring) * smoothstep(1, 0.95, ring);
+        float streak = Noise(float2(q.x * 90, q.y * 1.3)), fibre = Noise(float2(q.x * 420, q.y * 7)), pore = smoothstep(0.70, 0.86, Noise(float2(q.x * 620, q.y * 16)));
+        float fade = saturate(1.6 - length(_WorldSpaceCameraPos - i.world) * 0.20);
+        c *= 0.90 + 0.22 * (tone - 0.5) + 0.26 * (streak - 0.5) + 0.20 * (fibre - 0.5) * fade;
+        c = lerp(c, c * float3(0.56, 0.50, 0.46), late * 0.62);
+        c *= 1 - 0.50 * pore * fade - 0.55 * smoothstep(0.965, 0.995, edge);
+        rough = saturate(rough + (streak - 0.5) * 0.16 + late * 0.08);
+        spec = 0.045;
     }
     else if (kind < 2.5)
     {

@@ -25,7 +25,7 @@ namespace Bm.Match
             public bool Stands;
             public Vector2 Spot;
         }
-        sealed class Helper { public Actor Who; public Vector2 Spot; public Gesturer Hands = new Gesturer(); }
+        sealed class Helper { public Actor Who; public Vector2 Spot; public float Next; public Gesturer Hands = new Gesturer(); }
         sealed class Shot { public float Length; public Action Begin; public Action<float, Eye> Look; }
 
         readonly Show show;
@@ -61,7 +61,7 @@ namespace Bm.Match
         {
             var side = show.Sim.Sides[Math.Max(0, show.Sim.UserSide)];
             var squad = side.Five.Concat(side.Roster.Where(a => !side.Five.Contains(a)).OrderByDescending(a => a.Spec.targetMin)).ToList();
-            if (Room == null) Room = new LockerRoom(side.Spec, squad, letters);
+            if (Room == null) Room = new LockerRoom(side.Spec, show.Sim.Sides[0].Spec, squad, letters);
             coach = head = show.Sideline.Coaches[side.Index];
             Moment = moment;
             won = victory;
@@ -110,6 +110,7 @@ namespace Bm.Match
             w.Speed = Vector2.Zero;
             w.Yaw = w.Face = yaw;
             w.Via.Clear();
+            w.Snap = 1.7f;
             a.Body.Restart();
         }
 
@@ -122,6 +123,16 @@ namespace Bm.Match
             if (++shot < shots.Count) { shots[shot].Begin?.Invoke(); return; }
             beat = Beat.Enter;
             foreach (var s in seats) Settle(s);
+            // In through the door one after another: the coach first, the staff on their heels.
+            for (int i = 0; i < staff.Count; i++)
+            {
+                var h = staff[i];
+                Place(h.Who, new Vector2(LockerRoom.Door.X + (i % 2 == 0 ? 0.12f : -0.12f), -3.35f - 0.28f * i), 0);
+                h.Who.Walk.Via.Add(new Vector2(LockerRoom.Door.X - 0.1f, -2.6f));
+                h.Who.Walk.Goal = h.Spot;
+                h.Who.Walk.Top = 1.25f + 0.05f * (i % 3);
+                h.Next = all + 6;
+            }
             Place(coach, new Vector2(LockerRoom.Door.X, -2.75f), -0.6f);
             coach.Walk.Goal = Stand;
             coach.Walk.Face = 0;
@@ -131,15 +142,31 @@ namespace Bm.Match
         }
         /// <summary>Where the coach begins, a little to one side so nobody in the middle is hidden.</summary>
         static readonly Vector2 Stand = new Vector2(0.75f, 0.1f);
-        /// <summary>Where the staff stand: out of the way at both ends of the lockers.</summary>
-        static readonly Vector2[] Posts = { new Vector2(-2.38f, -0.42f), new Vector2(2.38f, -0.50f), new Vector2(-2.95f, -0.85f), new Vector2(2.95f, -1.05f), new Vector2(-2.6f, -1.6f) };
+        /// <summary>Where the staff stand: a step or two behind the coach, to both sides, so the players see all of them and the picture keeps its middle.</summary>
+        static readonly Vector2[] Posts = { new Vector2(-1.55f, -0.10f), new Vector2(1.70f, -0.20f), new Vector2(-2.15f, -0.50f), new Vector2(2.30f, -0.62f), new Vector2(-2.65f, -1.05f) };
+
+        /// <summary>They drift after the coach, each a moment later and only when it is worth a step.</summary>
+        void Trail(int i)
+        {
+            var h = staff[i];
+            if (all < h.Next || beat != Beat.Talk) return;
+            h.Next = all + 1.1f + 1.6f * (float)rng.NextDouble();
+            Vector2 at = coach.Walk.Goal, to = h.Spot + new Vector2(at.X * 0.25f, Math.Max(-0.2f, Math.Min(0.45f, (at.Y - 0.3f) * 0.5f)));
+            // Nobody stands on anybody, or in front of the one who talks.
+            if (Math.Abs(to.X) < 1.05f) to.X = to.X < 0 || to.X == 0 && h.Spot.X < 0 ? -1.05f : 1.05f;
+            if (Vector2.Distance(to, h.Who.Walk.Goal) < 0.45f || Vector2.Distance(to, at) < 0.8f) return;
+            h.Who.Walk.Goal = to;
+            h.Who.Walk.Top = 0.85f + 0.2f * (float)rng.NextDouble();
+        }
 
         /// <summary>A place on their feet by their own locker, and after a win a few steps in from it. No two stand the same way.</summary>
         Vector2 Near(Seat s, bool party)
         {
-            float turn = s.Stall.Yaw - MathF.PI, off = 0.10f * MathF.Sin(s.Job * 5.3f + 1), r = party ? 2.02f + 0.42f * (s.Job / 2 % 2) + 0.16f * MathF.Sin(s.Job * 3.7f) : 2.72f;
-            return new Vector2(MathF.Sin(turn + off), MathF.Cos(turn + off)) * r;
+            Vector2 f = Ahead(s), across = new Vector2(f.Y, -f.X);
+            return s.Stall.Seat + f * (party ? 0.84f + 0.42f * (s.Job / 2 % 2) + 0.16f * MathF.Sin(s.Job * 3.7f) : 0.56f) + across * (0.26f * MathF.Sin(s.Job * 5.3f + 1));
         }
+
+        static Vector2 Ahead(Seat s) => new Vector2(MathF.Sin(s.Stall.Yaw), MathF.Cos(s.Stall.Yaw));
 
         /// <summary>In their chairs or on their feet, each by their own locker.</summary>
         void Settle(Seat s)
@@ -492,7 +519,7 @@ namespace Bm.Match
             Vector2 dir = new Vector2(MathF.Sin(g), MathF.Cos(g));
             w.Goal = Middle + dir * (clock < 4.4f ? radius : radius + 0.35f);
             w.Face = MathF.Atan2(-dir.X, -dir.Y) + 0.18f * MathF.Sin(s.Job * 1.9f);
-            w.Top = 1.75f;
+            w.Top = 1.6f;
             if (clock < 4.4f)
             {
                 float near = Smooth((clock - 1.0f - 0.35f * MathF.Abs(MathF.Sin(s.Job * 2.7f))) / 0.7f) * (1 - Smooth((Vector2.Distance(w.At, w.Goal) - 0.3f) / 0.5f)) * (1 - Smooth((clock - 4.0f) / 0.4f));
@@ -531,7 +558,7 @@ namespace Bm.Match
                 w.Via.Add(w.At * 0.78f);
                 w.Via.Add(new Vector2(LockerRoom.Door.X + 0.05f, -1.9f));
                 w.Goal = door;
-                w.Top = 1.55f + 0.35f * (float)rng.NextDouble();
+                w.Top = 1.40f + 0.25f * (float)rng.NextDouble();
             }
             if (since < 1.2f && s.Job % 3 == 0 && !s.Hands.Busy(all)) s.Hands.Do(Gesture.Clap, all, 1.1f);
             b.LookAt = Vector2.Distance(w.At, coach.Walk.At) < 1.5f ? coach.Body.Chest + new Vector3(0, 0.3f, 0) : (Vector3?)null;
@@ -545,6 +572,8 @@ namespace Bm.Match
             {
                 var h = staff[i];
                 if (h.Who == coach && !scenes) continue;
+                Trail(i);
+                if (h.Who.Walk.There) h.Who.Walk.Face = MathF.Atan2(coach.Walk.At.X * 0.5f - h.Who.Walk.At.X, 1.6f - h.Who.Walk.At.Y);
                 Listen(h.Who, h.Hands, 7 + i * 2, dt, into, scenes ? new Vector3(0, 1.2f, 1.5f) : coach.Body.Chest + new Vector3(0, 0.3f, 0));
             }
             if (!scenes && head != coach) Listen(head, aside, 3, dt, into, coach.Body.Chest + new Vector3(0, 0.3f, 0));
@@ -567,17 +596,12 @@ namespace Bm.Match
         // ---- the coach's manner -----------------------------------------------------
 
         Vector3 Eyes(Seat s) => s.Who.Body.Chest + new Vector3(0, 0.3f, 0);
-        /// <summary>A step inside the ring of chairs, in front of this one.</summary>
-        static Vector2 Before(Seat s, float gap)
-        {
-            Vector2 at = s.Stands ? s.Spot : s.Stall.Seat;
-            float r = at.Length();
-            return at * ((r - gap) / r);
-        }
+        /// <summary>A step into the room from this one's place.</summary>
+        static Vector2 Before(Seat s, float gap) => (s.Stands ? s.Spot : s.Stall.Seat) + Ahead(s) * gap;
         /// <summary>Beside them, on the side nearer the middle of the room, so both can be seen.</summary>
         static Vector2 Beside(Seat s)
         {
-            Vector2 at = Before(s, s.Stands ? 0.25f : 0.42f), along = Vector2.Normalize(new Vector2(at.Y, -at.X));
+            Vector2 at = Before(s, s.Stands ? 0.25f : 0.42f), f = Ahead(s), along = new Vector2(-f.Y, f.X);
             return at + along * (at.X > 0 ? -0.56f : 0.56f);
         }
         Seat Pick(int from, int to) => seats[Math.Min(seats.Count - 1, from + rng.Next(Math.Max(1, to - from)))];
@@ -594,24 +618,24 @@ namespace Bm.Match
             {
                 case "fire":
                     // Up and down in front of them, fists and all, and right into one face at a time.
-                    if (step == 0) { Go(0.35f, 1.15f, 2.1f); Do(Gesture.Drive, 1.9f); wait = 1.7f; }
-                    else if (step == 1) { speaker = Pick(0, 5); Go(-1.25f, 0.95f, 1.9f); Do(Gesture.Jab, 1.7f); wait = 1.9f; }
+                    if (step == 0) { Go(0.35f, 1.15f, 1.6f); Do(Gesture.Drive, 1.9f); wait = 1.7f; }
+                    else if (step == 1) { speaker = Pick(0, 5); Go(-1.55f, 0.85f, 1.5f); Do(Gesture.Jab, 1.7f); wait = 1.9f; }
                     else if (step == 2) { speaker = null; Do(Gesture.Hands, 1.2f); wait = 1.3f; }
-                    else if (step == 3) { speaker = Pick(2, 8); Go(1.2f, 0.95f, 2.0f); Do(Gesture.Drive, 2.0f); wait = 2.1f; }
+                    else if (step == 3) { speaker = Pick(2, 8); Go(1.5f, 0.85f, 1.5f); Do(Gesture.Drive, 2.0f); wait = 2.1f; }
                     else { speaker = null; Go(0.55f, 0.35f, 1.4f); Do(Gesture.Clap, 1.2f); wait = 1.6f; }
                     break;
                 case "demand":
                     // Plants the feet and lays it out, one hand cutting into the other, from face to face.
                     if (step == 0) { Go(0.25f, 0.85f, 1.3f); Do(Gesture.Chop, 2.4f); wait = 2.2f; }
                     else if (step == 1) { speaker = Pick(0, 4); Do(Gesture.Point, 1.4f); wait = 1.7f; }
-                    else if (step == 2) { speaker = Pick(4, 9); Go(-0.7f, 0.8f, 1.0f); Do(Gesture.Chop, 2.0f); wait = 2.2f; }
+                    else if (step == 2) { speaker = Pick(4, 9); Go(-1.1f, 0.8f, 1.1f); Do(Gesture.Chop, 2.0f); wait = 2.2f; }
                     else { speaker = null; Go(0.6f, 0.3f, 1.0f); wait = 1.8f; }
                     break;
                 case "praise":
                     // Along the line of them with open arms.
                     if (step == 0) { Go(-0.2f, 0.9f, 1.3f); Do(Gesture.Heart, 2.0f); wait = 1.9f; }
-                    else if (step == 1) { speaker = Pick(0, 5); Go(-1.2f, 0.9f, 1.1f); Do(Gesture.Hands, 1.7f); wait = 2.0f; }
-                    else if (step == 2) { speaker = Pick(3, 9); Go(0.9f, 0.9f, 1.2f); Do(Gesture.Point, 1.3f); wait = 1.9f; }
+                    else if (step == 1) { speaker = Pick(0, 5); Go(-1.5f, 0.85f, 1.15f); Do(Gesture.Hands, 1.7f); wait = 2.0f; }
+                    else if (step == 2) { speaker = Pick(3, 9); Go(1.4f, 0.85f, 1.2f); Do(Gesture.Point, 1.3f); wait = 1.9f; }
                     else { speaker = null; Do(Gesture.Clap, 2.0f); wait = 2.2f; }
                     break;
                 case "back":
@@ -620,7 +644,7 @@ namespace Bm.Match
                     else { speaker = null; Go(0.55f, 0.3f, 1.0f); wait = 2; }
                     break;
                 case "challenge":
-                    if (step == 0 && speaker != null) { c.Goal = Before(speaker, 1.05f); c.Top = 1.9f; coachHands.Do(Gesture.Jab, all + 0.9f, 2.6f, speaker.Who.Body.Chest); wait = 4.0f; }
+                    if (step == 0 && speaker != null) { c.Goal = Before(speaker, 1.05f); c.Top = 1.5f; coachHands.Do(Gesture.Jab, all + 0.9f, 2.6f, speaker.Who.Body.Chest); wait = 4.0f; }
                     else if (step == 1 && speaker != null) { Do(Gesture.Hands, 1.2f); wait = 1.5f; }
                     else { speaker = null; Go(0.55f, 0.3f, 1.2f); wait = 2; }
                     break;
@@ -629,7 +653,7 @@ namespace Bm.Match
                     // Slow, hands low, all of them at once.
                     if (step == 0) { Go(0.4f, 0.7f, 0.9f); Do(Gesture.Palms, 2.2f); wait = 2.2f; }
                     else if (step == 1) { speaker = Pick(0, 6); Do(Gesture.Heart, 1.8f); wait = 2.2f; }
-                    else { speaker = Pick(2, 9); Go(-0.5f, 0.6f, 0.7f); wait = 2.4f; }
+                    else { speaker = Pick(2, 9); Go(-1.0f, 0.55f, 0.9f); wait = 2.4f; }
                     break;
             }
             step++;
@@ -644,10 +668,10 @@ namespace Bm.Match
         void Wander()
         {
             speaker = rng.NextDouble() < 0.6 ? Pick(0, 9) : null;
-            Vector2 to = new Vector2(rng.NextDouble() < 0.5 ? -0.95f : 0.95f, 0.15f) + new Vector2(0.35f * (float)(rng.NextDouble() - 0.5), 0.35f * (float)rng.NextDouble());
+            Vector2 to = new Vector2(rng.NextDouble() < 0.5 ? -1.3f : 1.3f, 0.2f) + new Vector2(0.35f * (float)(rng.NextDouble() - 0.5), 0.35f * (float)rng.NextDouble());
             coach.Walk.Goal = to;
-            coach.Walk.Top = 0.75f;
-            coachMove = all + 4.2f + 2.5f * (float)rng.NextDouble();
+            coach.Walk.Top = 0.95f;
+            coachMove = all + 3.4f + 2.2f * (float)rng.NextDouble();
         }
 
         void Coach(float dt, List<Actor> into)
