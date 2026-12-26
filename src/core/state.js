@@ -20,7 +20,7 @@
         pos: positions[i % 5],
         archetype: archetypeFor(positions[i % 5]),
         age: 21 + (i % 10),
-        baseOvr: 74 + (i % 12),
+        baseOvr: 77 + (i % 12),
         nationality: randNation(0.25)
       })
     );

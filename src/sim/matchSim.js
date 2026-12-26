@@ -208,6 +208,8 @@
     const { getState } = GM.core;
     const homeId = ht.id;
     const awayId = at.id;
+    // Learned from first, while the records and form are still what they were at tip-off.
+    GM.neural.learnMatch(GM.neural.matchFeatures(ht, at, hRot, aRot), hScore > aScore);
 
     if (!isPlayoff) {
       ht.ptsFor += hScore;

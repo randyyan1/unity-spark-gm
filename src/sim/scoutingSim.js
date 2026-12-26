@@ -43,6 +43,16 @@
     return `Scout report: ${player.name}`;
   }
 
+  /** One scout's view of a league or overseas player. Scouts read the same report a little differently, the weaker ones more so. */
+  function scoutOpinion(scout, player, seen) {
+    if (!seen.level) return `${scout.name} needs a longer look at ${player.name}.`;
+    const slant = seen.level === 4 ? 0 : (GM.core.hash01(`${player.id}:${scout.id}:opinion`) - 0.5) * (100 - (scout.accuracy || 80)) / 6;
+    const room = seen.mid - player.overall + slant;
+    const view = room >= 8 ? 'a player who can get a lot better' : room >= 2.5 ? 'a player with room to grow' : room >= 1 ? 'close to a finished player' : 'a finished player';
+    const { spoken, weakest } = GM.draftClass.strengths(player);
+    return `${scout.name} sees ${player.name} as ${view}, at their best in ${spoken.join(' and ')} and weakest at ${weakest}.`;
+  }
+
   function fileReport(state, scout, player) {
     const fog = state.fogMode !== false;
     const err = Math.max(1, Math.round((100 - (scout.accuracy || 80)) / 8));
@@ -61,7 +71,7 @@
       paLow,
       paHigh,
       exact: !fog || (player.scoutKnowledge || 0) >= 92,
-      notes: `${GM.neural && GM.neural.scoutJudgment ? GM.neural.scoutJudgment(player, scout) : `${scout.name} filed on ${player.name}.`} ${player.archetype}, ${player.pos}, rated ${ovrLow} to ${ovrHigh}, ${GM.potential.say(state, player)}.`,
+      notes: `${scoutOpinion(scout, player, seen)} ${player.archetype}, ${player.pos}, rated ${ovrLow} to ${ovrHigh}, ${GM.potential.say(state, player)}.`,
       ...(player.league === 'DRAFT' ? prospectReport(state, scout, player) : {})
     };
     state.scoutReports = state.scoutReports || [];
@@ -187,6 +197,7 @@
   }
 
   Object.assign(GM.sim, {
+    fileReport,
     advanceScouting,
     assignScout,
     scoutingViewLabel,

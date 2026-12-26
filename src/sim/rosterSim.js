@@ -79,7 +79,7 @@
             teamId: team.id,
             league: 'NBA',
             pos,
-            baseOvr: 68 + Math.floor(Math.random() * 5),
+            baseOvr: 71 + Math.floor(Math.random() * 5),
             age: 22 + Math.floor(Math.random() * 9)
           });
           pick.salary = 2;
@@ -129,7 +129,7 @@
           teamId: team.id,
           league: 'GLEAGUE',
           pos: POSITIONS[Math.floor(Math.random() * 5)],
-          baseOvr: 66 + Math.floor(Math.random() * 6),
+          baseOvr: 69 + Math.floor(Math.random() * 6),
           age: 19 + Math.floor(Math.random() * 4)
         }));
       }

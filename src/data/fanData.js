@@ -43,6 +43,25 @@
       'That game against the {opp} was hard to watch. I watched all of it, obviously.',
       'Already reading mock drafts. Do not judge me.',
       'Somebody has to say something in that locker room.'
+    ],
+    // These look ahead to the next game. {next} is the opponent.
+    favoured: [
+      'The {next} are next. If we play our game, we win that one.',
+      'Looked at the {next} at {nextRecord}. We should take care of business.',
+      'Expecting a comfortable night against the {next}. Get {kid} some minutes.',
+      'No excuses against the {next}. That is a game good teams win.'
+    ],
+    tossup: [
+      'The {next} next, and I honestly have no idea who wins that.',
+      'Feels like the {next} game comes down to {star} in the last two minutes.',
+      'The {next} are {nextRecord}. Coin flip. I am already nervous.',
+      'Whoever wins the boards wins the {next} game. Book it.'
+    ],
+    underdog: [
+      'The {next} are next. Not feeling great about it.',
+      '{star} will need a huge night if we are going to beat the {next}.',
+      'Nobody is picking us against the {next}. Good. Shock everyone.',
+      'If we are still in it against the {next} after three quarters, I will take that.'
     ]
   };
 
