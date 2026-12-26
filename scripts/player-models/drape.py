@@ -68,7 +68,7 @@ def rims(tris):
     return e[n[inv.ravel()] == 1]
 
 
-def drape(pos, tris, length, pins, skin, skin_n, gap, *, steps=90, rounds=12, bend=.12, sides=None, grip=.5, stiff=3000., h=1 / 60, say=''):
+def drape(pos, tris, length, pins, skin, skin_n, gap, *, steps=90, rounds=12, bend=.12, sides=None, grip=.5, stiff=3000., h=1 / 60, say='', irons=3):
     """`length` is the rest length of each edge of edges_in(tris); `pins` maps point numbers to fixed places."""
     n = len(pos)
     e = edges_in(tris)
@@ -117,7 +117,7 @@ def drape(pos, tris, length, pins, skin, skin_n, gap, *, steps=90, rounds=12, be
     edge[r] = True
     keep = ~edge[e[:, 0]] & ~edge[e[:, 1]]
     links = np.concatenate([e[keep | (edge[e].sum(1) == 1)], r])
-    for _ in range(3):
+    for _ in range(irons):
         s, k = np.zeros_like(p), np.zeros(n)
         for x, y in ((0, 1), (1, 0)):
             ok = ~edge[links[:, x]] | edge[links[:, y]]

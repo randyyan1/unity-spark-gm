@@ -54,7 +54,8 @@ struct PersonIn
     float4 part : TEXCOORD3;    // part, beard area (below zero: scalp), sleeve area, occlusion
                                 // 10 a person's own skin: part, inside the hair (below the neck -4 and then how far along the limb), inside the beard (below the neck the limb, 1 to 4), occlusion
                                 // 4 towelling: part, 1 on the wrist; 17 a slim or tied headband: part, how freely it swings
-                                // 14 jersey and 15 shorts: part, centimetres inside the cut edge, and below the waistband, metres from the side seam
+                                // 14 jersey and 15 shorts: part, centimetres inside the cut edge, how open its folds are or centimetres below the waistband, metres from the side seam; the shorts keep their folds in uv.x
+                                // 18 a lock of hair: part, its number
                                 // 1 eyes: part, centimetres from their middle; 12 locs: part, how freely they swing; 16 sneakers
                                 // 11 hair and 13 beard: part, layer, centimetres inside the edge, thickness; uv is the root in metres
 };
@@ -67,7 +68,11 @@ struct PersonOut
     float3 nrm : TEXCOORD2;
     float4 part : TEXCOORD3;
     float3 rest : TEXCOORD4;
+    float3 way : TEXCOORD5;     // which way hair runs
 };
+
+/// Plaits and locks hang on the head alone. Their other three weights say which way the hairs run.
+bool OneBone(float part) { return (part > 11.5 && part < 12.5) || part > 17.5; }
 
 void Skin(PersonIn i, out float3 world, out float3 nrm)
 {
@@ -77,6 +82,7 @@ void Skin(PersonIn i, out float3 world, out float3 nrm)
     for (int k = 0; k < 4; k++)
     {
         int b = (int)(i.bone[k] + 0.5) * 3;
+        if (k > 0 && OneBone(i.part.x)) break;
         float w = i.weight[k];
         world += w * float3(dot(_Bones[b], p), dot(_Bones[b + 1], p), dot(_Bones[b + 2], p));
         nrm += w * float3(dot(_Bones[b].xyz, i.nrm), dot(_Bones[b + 1].xyz, i.nrm), dot(_Bones[b + 2].xyz, i.nrm));
@@ -85,7 +91,7 @@ void Skin(PersonIn i, out float3 world, out float3 nrm)
     float loose = 0;
     if ((i.part.x > 2.5 && i.part.x < 6.5) || (i.part.x > 13.5 && i.part.x < 15.5)) loose = i.pos.y < 1.2 ? saturate((1.14 - i.pos.y) / 0.36) : 0.35 * saturate((i.pos.y - 1.24) / 0.1) * saturate((1.62 - i.pos.y) / 0.2);
     else if (i.part.x > 8.5 && i.part.x < 9.5) loose = saturate((1.98 - i.pos.y) / 0.4) * (1 - i.part.z);
-    else if ((i.part.x > 11.5 && i.part.x < 12.5) || i.part.x > 16.5) loose = i.part.y;
+    else if ((i.part.x > 11.5 && i.part.x < 12.5) || (i.part.x > 16.5 && i.part.x < 17.5)) loose = i.part.y;
     if (loose > 0)
     {
         // Cloth can swing away from the body but not through it.
@@ -98,10 +104,16 @@ PersonOut PersonVert(PersonIn i)
 {
     PersonOut o;
     Skin(i, o.world, o.nrm);
-    if (_Pass.x > 0.5) { o.world.y = -o.world.y; o.nrm.y = -o.nrm.y; }
+    o.way = o.nrm;
+    if (OneBone(i.part.x))
+    {
+        int b = (int)(i.bone.x + 0.5) * 3;
+        o.way = float3(dot(_Bones[b].xyz, i.weight.yzw), dot(_Bones[b + 1].xyz, i.weight.yzw), dot(_Bones[b + 2].xyz, i.weight.yzw));
+    }
+    if (_Pass.x > 0.5) { o.world.y = -o.world.y; o.nrm.y = -o.nrm.y; o.way.y = -o.way.y; }
     o.pos = mul(UNITY_MATRIX_VP, float4(o.world, 1));
     // A person's own long hair and kit win from the skin just under them, whatever the shape of the body.
-    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || (i.part.x > 13.5 && i.part.x < 15.5))
+    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || i.part.x > 17.5 || (i.part.x > 13.5 && i.part.x < 15.5))
     {
         float4 nearer = mul(UNITY_MATRIX_VP, float4(o.world + normalize(_WorldSpaceCameraPos * float3(1, _Pass.x > 0.5 ? -1 : 1, 1) - o.world) * 0.007, 1));
         o.pos.z = nearer.z / nearer.w * o.pos.w;
@@ -230,8 +242,8 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float t = i.part.y > -3.5 ? saturate(nose + smoothstep(0.045, 0.02, abs(h.x)) * (smoothstep(0.05, 0.075, h.y) + smoothstep(-0.065, -0.08, h.y)) * smoothstep(0.05, 0.08, h.z)) : 0;
         // Fair skin gives back about half the light, not all of it.
         c /= 1 + 0.42 * dot(c, float3(0.3, 0.59, 0.11));
-        rough = lerp((i.part.y > -3.5 ? 0.72 - 0.06 * t : 0.76) + 0.04 * _Age.x - _Look.w * 0.12 + oily, 0.92, sleeve);
-        spec = lerp((i.part.y > -3.5 ? 0.060 + 0.022 * t : 0.055) + _Look.w * 0.12, 0.015, sleeve);
+        rough = lerp((i.part.y > -3.5 ? 0.74 - 0.05 * t : 0.78) + 0.04 * _Age.x - _Look.w * 0.12 + oily, 0.92, sleeve);
+        spec = lerp((i.part.y > -3.5 ? 0.042 + 0.014 * t : 0.040) + _Look.w * 0.10, 0.015, sleeve);
         film = (0.12 + 0.25 * t + _Look.w * 0.5) * (1 - sleeve);
         edge0 = 0.085;
         bleed = lerp(float3(0.34, 0.17, 0.115), 0.12, max(sleeve, saturate(scalp)));
@@ -245,7 +257,8 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         bool shirt = part == 14;
         c = shirt ? lerp(_Kit.rgb, kit.rgb, kit.a) : _Kit.rgb;
         float width = length(fwidth(i.rest)), px = max(0.02, fwidth(i.part.y)), edge = i.part.y;
-        ao = shirt ? 0.9 : 0.65 + 0.25 * smoothstep(0.05, 0.16, abs(i.rest.x));
+        float open = saturate(shirt ? i.part.z : i.uv.x);
+        ao = 0.25 + 0.7 * open;
         // A stripe down each side under the print, a double line of piping at every edge, and the elastic of the shorts.
         float seam = i.part.w, ps = min(fwidth(seam), 0.006);
         float stripe = max(1 - smoothstep(0.024 - ps, 0.024 + ps, seam), 1 - smoothstep(0.002 - ps, 0.002 + ps, abs(seam - 0.031)));
@@ -269,13 +282,12 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float sewn = min(1, smoothstep(0.11, 0.05, abs(edge - 1.36)) + smoothstep(0.0011, 0.0005, abs(seam - 0.0365)));
         c *= 1 - 0.3 * sewn * saturate(1.5 - width * 500);
         float raise = trimmed * 0.0012 + letter * 0.0009 - hole * 0.0003 * near - 0.0005 * sewn;
-        // Folds that hang: long and upright, leaning in from the shoulders and the hips. They hold shade, so they show from far off too.
-        float across = abs(i.rest.x), y = i.rest.y;
-        float folds = Noise3(float3(across * 34 - y * 6, y * 3.5, i.rest.z * 20)) * 0.65 + Noise3(float3(across * 62 + y * 9, y * 7, i.rest.z * 34 + 5)) * 0.35;
-        folds = smoothstep(0.22, 0.78, folds) * smoothstep(0.4, 5, edge) * (1 - elastic);
-        c *= lerp(1, (shirt ? 0.78 : 0.66) + (shirt ? 0.30 : 0.44) * folds, smoothstep(0.4, 5, edge) * (1 - elastic));
-        c *= 1 - 0.4 * (inside ? 0 : Sunk(n, i.world, 2, 40)) * saturate(1.6 - width * 200);
-        n = normalize(lerp(n, Bumped(n, i.world, folds * (shirt ? 0.0045 : 0.005) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
+        // The folds are real: the cloth simulation made them, and measured how much light gets into each. All that is left to add
+        // is the fine crumple of thin cloth, too small for the shape, and only where it hangs free.
+        float crumple = Noise3(i.rest * float3(64, 15, 64) + 3) * 0.7 + Noise3(i.rest * float3(140, 45, 140)) * 0.3;
+        c *= lerp(0.45, 1, open);
+        float drape = shirt ? 0 : (Noise3(i.rest * float3(24, 4, 24) + 9) - 0.5) * 0.0055 * smoothstep(6, 16, i.part.z);
+        n = normalize(lerp(n, Bumped(n, i.world, drape + crumple * 0.0016 * smoothstep(0.4, 5, edge) * (1 - elastic) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
         rough = 0.82; spec = 0.06;
         // Dark inside the leg openings. A fold between the legs shows its other side too, and keeps its colour.
         if (inside) { c *= lerp(0.35, 0.85, smoothstep(5, 12, edge)); spec = 0; }
@@ -354,7 +366,7 @@ float4 HairFrag(PersonOut i) : SV_Target
     int part = (int)(i.part.x + 0.5);
     float4 t = tex2D(_HairTex, i.uv);
     float3 tone = _HairTint.rgb;
-    float rough = 0.72, spec = 0.05, ao = i.part.w, solid = 1;
+    float ao = i.part.w, solid = 1, shift = 0, gloss = 0.7, stray = 0;
     if (part == 11 || part == 13)
     {
         // One layer of short hair: a strand is here if it is long enough to reach this layer.
@@ -384,9 +396,39 @@ float4 HairFrag(PersonOut i) : SV_Target
         float tuft = lerp(0.5, curl, saturate(1.5 - width * 250));
         tone = (tone + 0.0145) * (part == 13 ? 0.72 + 0.56 * tuft : 0.45 + 1.1 * tuft);
         ao = 0.45 + 0.55 * layer;
+        // Curls turn every way, straight hair stands or lies one way.
+        shift = (clump - 0.5) * 0.5;
+        stray = lerp(0.7, 3.2, curly);
+        gloss = lerp(0.8, 0.55, curly) * smoothstep(0.1, 0.9, layer);
         t = 0.4545;
     }
-    else if (part == 12) { tone = lerp(tone, float3(0.18, 0.165, 0.15), _Age.y * 0.7); t = 0.4545; }
+    else if (part == 12)
+    {
+        // A plait or a loc is twisted strands, not a smooth tube: the grooves between them run round it at a slant.
+        float near = saturate(1.5 - length(fwidth(i.rest)) * 700), twist = frac(i.uv.y * 0.29 + i.uv.x * 2);
+        float strand = lerp(0.75, smoothstep(0, 0.18, twist) * smoothstep(1, 0.7, twist), near), wisp = Noise3(i.rest * float3(900, 260, 900));
+        tone = lerp(tone, float3(0.18, 0.165, 0.15), _Age.y * 0.7) * (0.30 + 0.70 * strand) * lerp(1, 0.55 + 0.9 * wisp, near);
+        float3 along = normalize(i.way), round = normalize(cross(along, i.nrm));
+        i.way = along + round * (lerp(-0.9, 0.9, strand) + wisp - 0.5) * near;
+        shift = (wisp - 0.5) * 0.4 * near;
+        gloss = 0.9;
+        t = 0.4545;
+    }
+    else if (part == 18)
+    {
+        // A lock is a few dozen hairs that thin out towards the tip. Hairs finer than a pixel melt together.
+        float one = i.part.y, across = i.uv.x, far = smoothstep(0.00025, 0.0009, length(fwidth(i.rest)) * 0.7);
+        float hair = lerp(Noise3(float3(across * 34 + one * 7.3, i.uv.y * 2.2, one * 3.1)), Noise3(float3(across * 8 + one * 5.1, i.uv.y * 1.2, one)), far);
+        float need = lerp(0.02, 0.86, i.uv.y * i.uv.y * i.uv.y) + 0.55 * pow(abs(across - 0.5) * 2, 5);
+        solid = smoothstep(need - 0.16, need + 0.16, hair);
+        clip(solid - 0.06);
+        float silver = smoothstep(-0.15, 0.15, _Age.y * 1.1 - Noise3(float3(across * 34 + one * 7.3, one, 3))) * smoothstep(0, 0.1, _Age.y);
+        tone = lerp(tone * (0.85 + 0.3 * Noise3(float3(one * 1.7, 0.5, 2))), float3(0.30, 0.29, 0.28), silver * 0.8) + 0.004;
+        tone *= (0.35 + 1.05 * hair) * lerp(0.45, 1.1, smoothstep(0, 0.4, i.uv.y));
+        shift = (hair - 0.5) * 0.45 + (Noise3(float3(one * 2.3, 1, 1)) - 0.5) * 0.25;
+        gloss = lerp(1, 0.7, saturate(_Style.x));
+        t = 0.4545;
+    }
     else
     {
         float a = t.a;
@@ -408,8 +450,10 @@ float4 HairFrag(PersonOut i) : SV_Target
     if (_Pass.x > 0.5) { n.y = -n.y; i.world.y = -i.world.y; v = normalize(_WorldSpaceCameraPos * float3(1, -1, 1) - i.world); }
     n = Facing(n, v);
     float3 c = tone * (0.5 + 1.1 * dot(t.rgb, 0.333));
-    // Dark hair stays dark at its edge; only a little light gets through the thin outer strands.
-    c = LitAs(c, n, n, v, i.world, rough, spec, 1, 0.3, ao, 0, 0.16 * (tone * 1.2 + 0.018));
+    float3 way = i.way;
+    if (_Pass.x > 0.5) way.y = -way.y;
+    if (stray > 0) way = normalize(way) + (float3(Noise3(i.rest * 310), Noise3(i.rest * 310 + 21), Noise3(i.rest * 310 + 43)) - 0.5) * stray;
+    c = LitHair(c, n, normalize(way), v, i.world, ao, shift, gloss);
     return float4(BM_OUT(Film(c)), solid);
 }
 

@@ -13,7 +13,7 @@ namespace Bm.Match
         // Numbers on each corner that tell the shader what it is drawing; see Person.hlsl.
         const int Skin = 10, Fur = 11, Locs = 12, BeardFur = 13, Jersey = 14, Shorts = 15, Sneakers = 16;
 
-        sealed class Cut { public float Stubble, Top, Side, Curl, Rows, Comb, Flat, Dense = 1; public int Layers; public string Card; public bool HasLocs; }
+        sealed class Cut { public float Stubble, Top, Side, Curl, Rows, Comb, Flat, Dense = 1; public int Layers; public bool HasLocs, Combed; }
 
         // Lengths in metres. Top and side are hair on the crown and round the ears; curl is how clumped it grows.
         static readonly Dictionary<string, Cut> cuts = new Dictionary<string, Cut>
@@ -23,13 +23,13 @@ namespace Bm.Match
             ["fade"] = new Cut { Stubble = 0.9f, Top = 0.013f, Side = 0.0016f, Curl = 0.55f, Layers = 7 },
             ["hightop"] = new Cut { Stubble = 0.9f, Top = 0.05f, Side = 0.0025f, Curl = 0.75f, Layers = 11, Flat = 1 },
             ["afro"] = new Cut { Stubble = 0.95f, Top = 0.062f, Side = 0.044f, Curl = 0.95f, Layers = 11 },
-            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.034f, Side = 0.0035f, Curl = 1, Layers = 10, Dense = 0.95f },
-            ["crop"] = new Cut { Stubble = 0.75f, Top = 0.016f, Side = 0.007f, Curl = 0.2f, Layers = 8, Comb = 0.9f },
+            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.016f, Side = 0.0035f, Curl = 1, Layers = 7, Dense = 0.95f, Combed = true },
+            ["crop"] = new Cut { Stubble = 0.8f, Top = 0.007f, Side = 0.005f, Curl = 0.2f, Layers = 5, Comb = 0.9f, Combed = true },
             ["braids"] = new Cut { Stubble = 0.8f, Top = 0.0085f, Side = 0.0075f, Curl = 0.35f, Layers = 7, Rows = 3.9f },
             ["dreads"] = new Cut { Stubble = 0.85f, Top = 0.012f, Side = 0.01f, Curl = 0.8f, Layers = 5, HasLocs = true },
-            ["quiff"] = new Cut { Stubble = 0.75f, Top = 0.03f, Side = 0.005f, Curl = 0.12f, Layers = 10, Comb = -0.9f },
-            ["slick"] = new Cut { Stubble = 0.5f, Card = "Hair_short04" },
-            ["swept"] = new Cut { Stubble = 0.5f, Card = "Hair_short01" },
+            ["quiff"] = new Cut { Stubble = 0.8f, Top = 0.008f, Side = 0.004f, Curl = 0.12f, Layers = 5, Comb = -0.9f, Combed = true },
+            ["slick"] = new Cut { Stubble = 0.8f, Top = 0.005f, Side = 0.004f, Curl = 0.1f, Layers = 4, Comb = -0.9f, Combed = true },
+            ["swept"] = new Cut { Stubble = 0.8f, Top = 0.006f, Side = 0.004f, Curl = 0.1f, Layers = 4, Comb = -0.5f, Combed = true },
         };
 
         /// <summary>Beard shade on the skin, then lengths on the jaw, the chin and the lip.</summary>
@@ -84,7 +84,7 @@ namespace Bm.Match
         // ---- meshes -----------------------------------------------------------------------------
 
         /// <summary>Adds the triangles of a piece, and only the corners they use.</summary>
-        static void Append(PersonMesh m, People.Piece p, Detail detail, Vector3[] at, Vector3[] n, Func<int, Vector4> part)
+        static void Append(PersonMesh m, People.Piece p, Detail detail, Vector3[] at, Vector3[] n, Func<int, Vector4> part, Func<int, Vector2> uv = null)
         {
             var place = new int[p.Count];
             foreach (int i in p.At(detail))
@@ -93,7 +93,7 @@ namespace Bm.Match
                 {
                     m.P.Add(at[i]);
                     m.N.Add(n[i]);
-                    m.Uv.Add(p.Uv[i]);
+                    m.Uv.Add(uv == null ? p.Uv[i] : uv(i));
                     m.Bone.Add(new Vector4(p.Bones[i * 4], p.Bones[i * 4 + 1], p.Bones[i * 4 + 2], p.Bones[i * 4 + 3]));
                     m.Weight.Add(new Vector4(p.Weights[i * 4], p.Weights[i * 4 + 1], p.Weights[i * 4 + 2], p.Weights[i * 4 + 3]) / 255f);
                     m.Part.Add(part(i));
@@ -157,10 +157,11 @@ namespace Bm.Match
             Vector3[] at = all.Place(p, who), n = People.Normals(p, at);
             var mid = Vector3.Zero;
             if (name == "Eyes") { foreach (var v in at) mid += new Vector3(MathF.Abs(v.X), v.Y, v.Z); mid /= at.Length; }
-            // Cloth carries centimetres to its cut edge and to the waistband, and metres to the side seam; the shader draws the
+            // Cloth carries how much light gets into its folds: the jersey where the shorts have the waistband, the shorts, which have
+            // no print, in place of a spot on the picture. And centimetres to its cut edge and to the waistband, and metres to the side seam; the shader draws the
             // piping and the stripe. Eyes carry centimetres from their middle, so the lids can shade them.
-            Append(m, p, detail, at, n, i => part == Jersey || part == Shorts ? new Vector4(part, p.Extra[0][i] * 100, p.Extra[1][i] * 100, p.Extra[2][i])
-                : name == "Eyes" ? new Vector4(part, (MathF.Abs(at[i].X) - mid.X) * 100, (at[i].Y - mid.Y) * 100, 1) : new Vector4(part, 0, 0, 1));
+            Append(m, p, detail, at, n, i => part == Jersey || part == Shorts ? new Vector4(part, p.Extra[0][i] * 100, part == Jersey ? p.Extra[3][i] : p.Extra[1][i] * 100, p.Extra[2][i])
+                : name == "Eyes" ? new Vector4(part, (MathF.Abs(at[i].X) - mid.X) * 100, (at[i].Y - mid.Y) * 100, 1) : new Vector4(part, 0, 0, 1), part == Shorts ? i => new Vector2(p.Extra[3][i], 0) : (Func<int, Vector2>)null);
         }
 
         /// <summary>Hair, beard, brows and lashes. They share one picture, people_hair.</summary>
@@ -175,7 +176,16 @@ namespace Bm.Match
             else if (cut.Layers > 0) Grow(m, all, who, head, all.Get("Scalp"), near ? cut.Layers : Math.Min(5, 2 + cut.Layers / 4), cut, null, detail);
             var beard = FacialOf(look);
             if (beard[2] > 0 && look.beardAmount > 0.15f) Grow(m, all, who, head, all.Get("Chin"), beard[1] > 0.01f ? (near ? 9 : 4) : near ? 5 : 3, null, beard, detail);
-            if (cut.Card != null) Cards(m, all, who, head, cut.Card, 0);
+            if (cut.Combed && detail != Detail.Faint)
+            {
+                var scalp = all.Get("Scalp");
+                Vector3[] at = all.Place(scalp, who), n = People.Normals(scalp, at);
+                var inside = new float[at.Length];
+                for (int i = 0; i < inside.Length; i++) inside[i] = Hairline(scalp.Extra, i, look.hairline);
+                Vector3 middle = head + new Vector3(0, 0.05f, 0.005f);
+                var reach = new Reach(all.Place(all.Get("Skin"), who), middle);
+                Locks.Grow(m, look.hairstyle, scalp, at, n, inside, reach.At, middle, skeleton.Find("Head"), (int)(head.Y * 1e5f) + look.brows * 31, look.headband ? head.Y + 0.1126f : (float?)null, near);
+            }
             Cards(m, all, who, head, "Brows" + (Math.Max(0, Math.Min(5, look.brows)) + 1), -0.3f);
             if (near) Cards(m, all, who, head, "Lashes", -0.92f);
             if (cut.HasLocs) Strands(m, all, who, head, skeleton.Find("Head"), near);
@@ -316,7 +326,7 @@ namespace Bm.Match
         }
 
         /// <summary>One ring of a strand's surface, joined to the ring before it.</summary>
-        static void Ring(PersonMesh m, int bone, int sides, bool more, float loose, float open, Func<int, (Vector3 at, Vector3 n)> corner)
+        static void Ring(PersonMesh m, int bone, int sides, bool more, float loose, float open, Vector3 way, float twist, Func<int, (Vector3 at, Vector3 n)> corner)
         {
             int start = m.P.Count;
             for (int k = 0; k < sides; k++)
@@ -324,9 +334,9 @@ namespace Bm.Match
                 var (at, n) = corner(k);
                 m.P.Add(at);
                 m.N.Add(n);
-                m.Uv.Add(new Vector2(k / (float)sides, loose));
+                m.Uv.Add(new Vector2(k / (float)sides, twist));
                 m.Bone.Add(new Vector4(bone, 0, 0, 0));
-                m.Weight.Add(new Vector4(1, 0, 0, 0));
+                m.Weight.Add(new Vector4(1, way.X, way.Y, way.Z));   // held by one bone, so the rest carries which way the hairs run
                 m.Part.Add(new Vector4(Locs, loose, 0, open));
                 if (!more) continue;
                 int a0 = start + k, a1 = start + (k + 1) % sides;
@@ -383,7 +393,7 @@ namespace Bm.Match
                     var v = Vector3.Cross(dir, u);
                     float wide = thick * (1 - 0.3f * t) * (0.93f + 0.14f * MathF.Sin(s * 2.4f + spin)) * (s == steps ? 0.4f : 1);
                     var here = q;
-                    Ring(m, bone, sides, s < steps, Math.Max(0, t * 1.6f - 0.6f), 0.6f + 0.4f * t, k =>
+                    Ring(m, bone, sides, s < steps, Math.Max(0, t * 1.6f - 0.6f), 0.6f + 0.4f * t, dir, t * length * 60, k =>
                     {
                         float a = k * 2 * MathF.PI / sides;
                         Vector3 o = u * MathF.Cos(a) + v * MathF.Sin(a);
@@ -455,7 +465,7 @@ namespace Bm.Match
                     var up = Vector3.Cross(along, across);
                     if (Vector3.Dot(up, outwards) < 0) up = -up;
                     float end = Math.Min(1, Math.Min(j / 4f, (steps - j) / 5f + 0.25f));
-                    Ring(m, bone, sides, j < steps, 0, 0.75f, k =>
+                    Ring(m, bone, sides, j < steps, 0, 0.75f, along, want * 60, k =>
                     {
                         // Two strands crossing over: each side swells in turn.
                         float w = k * 2 * MathF.PI / sides + 0.3f, side = MathF.Cos(w);

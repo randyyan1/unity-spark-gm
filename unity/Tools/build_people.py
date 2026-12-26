@@ -23,7 +23,7 @@ work = tempfile.mkdtemp()
 sys.argv = [str(MODELS), str(SRC), work]
 G = runpy.run_path(str(MODELS))
 REST, BW, J, FV, FUV, UV, BODY, FIELDS, Part, DM, NV = (G[k] for k in ('REST', 'BW', 'J', 'FV', 'FUV', 'UV', 'BODY', 'FIELDS', 'Part', 'DM', 'NV'))
-ix, in_group, split, direct, OPEN = G['ix'], G['in_group'], G['split'], G['direct'], G['OPEN']
+ix, in_group, split, direct, PLAIN = G['ix'], G['in_group'], G['split'], G['direct'], G['PLAIN']
 menu = {p.name: p for p in G['parts']}
 
 # ---- the kit and suit already in the match ------------------------------------------
@@ -71,7 +71,7 @@ for _ in range(np_):
 FLOOR = np.array([0, menu['Shoes'].at(REST)[:, 1].min() - 0, J['Hips'][2]])
 # bodies.bytes put its own floor under the shoes as they were fitted there, so line the two up by the shoes themselves.
 shoe = worn['Shoes']['pos'] / DM * [-1, 1, 1] + FLOOR
-plain = G['proxy']('clothes/shoes05', 'shoes05', None)[0].at(REST)
+plain = G['proxy']('clothes/shoes05', 'shoes05', None)[0].at(PLAIN)
 FLOOR = FLOOR + (plain.mean(0) - shoe.mean(0)) * [0, 1, 1]
 flip = np.array([-1, 1, 1])
 into = lambda p: (p - FLOOR) * DM * flip
@@ -79,7 +79,7 @@ back = lambda p: p / DM * flip + FLOOR
 print('kit lines up to', round(np.abs(back(worn['Shoes']['pos']) - plain).max() * 100, 2), 'mm')
 
 body_ids = np.unique(BODY)
-tree = cKDTree(OPEN[body_ids])  # the kit in bodies.bytes was made round open hands
+tree = cKDTree(PLAIN[body_ids])  # the kit in bodies.bytes was made round open hands and an untrained body
 
 
 def tie(name):
@@ -90,7 +90,7 @@ def tie(name):
     w = 1 / (far + .02) ** 2
     w /= w.sum(1, keepdims=True)
     ref = body_ids[i]
-    q = Part(name, ref, w, pos - (OPEN[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
+    q = Part(name, ref, w, pos - (PLAIN[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
     q.packed = (p['bones'], p['weights'])
     return q
 
@@ -126,7 +126,10 @@ def skin(name, keep):
     more, uv, tris = sheet(uv, tris)
     src = src[more]
     ref, w = direct(src)
-    return Part(name, ref, w, np.zeros((len(src), 3)), uv, tris, {k: FIELDS[k][src] for k in SKIN})
+    off = np.zeros((len(src), 3))
+    if name == 'Skin':  # under the uniform he makes room for it
+        off = -G['skin_n'][src] * (.14 * G['smoothstep'](-.02, .3, FIELDS['jersey'][src] / DM))[:, None]
+    return Part(name, ref, w, off, uv, tris, {k: FIELDS[k][src] for k in SKIN})
 
 
 bare = ~G['covered']
@@ -138,10 +141,9 @@ def kit(name):
     """The menus' kit, whose edges are cut by distance instead of by its triangles. Printed the way the match prints it."""
     p = menu[name]
     q = Part(name, p.ref, p.w, p.off, p.uv.copy(), p.tris, dict(p.extra))
-    # Metres from the side seam share a corner with the occlusion, so nothing else is needed there.
-    q.extra = {k: p.extra[k] for k in ('edge', 'waist', 'seam')}
+    q.extra = {k: p.extra[k] for k in ('edge', 'waist', 'seam', 'shade')}
     if name == 'Jersey':
-        old, pos = worn['Jersey']['pos'], into(p.at(REST))
+        old, pos = worn['Jersey']['pos'], into(p.flat)  # laid flat, so the print creases with the cloth
         wide, lo, hi = np.abs(old[:, 0]).max(), old[:, 1].min(), old[:, 1].max()
         front = p.uv[:, 0] < .5
         # A little narrower than the cloth it is printed on, so long names clear the straps and two figures clear the side stripes.
