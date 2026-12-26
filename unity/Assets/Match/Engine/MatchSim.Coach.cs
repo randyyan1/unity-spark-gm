@@ -367,5 +367,26 @@ namespace Bm.Match
             Decide("talk", $"{{\"type\":\"{type}\"}}");
             return new Reply { ok = true, reactions = list.ToArray() };
         }
+
+        /// <summary>
+        /// What was said in the locker room, already weighed on the coach's screen: how much each player took from it, and
+        /// how hard and how calmly the team starts because of it.
+        /// </summary>
+        public Reply Lift(IEnumerable<(string id, int delta)> took, float effort, float calm, float seconds)
+        {
+            var s = Mine;
+            var list = new List<Reaction>();
+            foreach (var (id, delta) in took)
+            {
+                var a = s.Find(id);
+                if (a == null) continue;
+                a.Confidence = M.Clamp(a.Confidence + delta, 5, 95);
+                MoraleDelta.TryGetValue(id, out int m);
+                MoraleDelta[id] = Math.Max(-3, Math.Min(3, m + Math.Sign(delta)));
+                list.Add(new Reaction { playerId = id, name = a.Spec.name, delta = delta, mood = delta >= 4 ? "Fired up" : delta >= 1 ? "Focused" : delta >= -1 ? "Unmoved" : "Deflated" });
+            }
+            if (seconds > 0) SetEffect(s, effort, calm, seconds);
+            return new Reply { ok = true, reactions = list.ToArray() };
+        }
     }
 }

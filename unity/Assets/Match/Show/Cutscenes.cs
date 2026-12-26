@@ -57,6 +57,9 @@ namespace Bm.Match
 
         const float Beat = 5.4f, Up = 2.1f, Lets = Up + 0.55f, Drops = Lets + 1.0f, Lands = Drops + 0.5f;
 
+        /// <summary>Back out to shoot, from the locker room.</summary>
+        public void Again() => shooters.Clear();
+
         void Gather()
         {
             clock = 0;
@@ -162,7 +165,7 @@ namespace Bm.Match
             b.Reach(b.Lefty, ball - r, w);
         }
 
-        static void Globe(Shape into, Vector3 at, float radius, Vector3 col)
+        internal static void Globe(Shape into, Vector3 at, float radius, Vector3 col)
         {
             const int Around = 10, Rows = 6;
             int first = into.P.Count;

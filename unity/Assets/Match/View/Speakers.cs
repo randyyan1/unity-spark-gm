@@ -168,8 +168,9 @@ namespace Bm.Match.View
         float swellRoar;
         public void Update(Show show, float dt, float volume)
         {
-            Play(show.Intro.Active ? show.Intro.Music : Music.None);
-            if (band != null) band.volume = volume * (playing == Music.Walkout ? 0.42f : 0.6f);
+            bool room = show.Speech.Active;
+            Play(show.Intro.Active ? show.Intro.Music : show.Speech.Loud ? Music.Walkout : Music.None);
+            if (band != null) band.volume = volume * (room ? 0.2f : playing == Music.Walkout ? 0.42f : 0.6f);
             foreach (var s in show.Sounds)
             {
                 if (s == Sound.Cheer) { swellRoar = Mathf.Min(1, swellRoar + 0.35f + show.Excitement * 0.5f); continue; }
@@ -189,6 +190,8 @@ namespace Bm.Match.View
             crowd.pitch = 1 - 0.18f * mood.Boo;
             roar.volume = volume * Mathf.Clamp01(swellRoar * 0.7f + Mathf.Max(0, mood.Noise - 0.55f) * 0.5f + pulse * 0.4f + mood.Boo * 0.2f);
             roar.pitch = 1 - 0.25f * mood.Boo;
+            // Behind closed doors the building is a hum in the walls.
+            if (room) { crowd.volume *= 0.18f; roar.volume *= 0.08f; }
         }
     }
 }
