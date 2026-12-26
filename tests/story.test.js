@@ -33,7 +33,7 @@ test('everyone has a story that reads well and stays the same', () => {
     [label, text, GM.story.quote(p), GM.story.believer(p), p.story.town, p.story.school].forEach(clean);
     assert.ok(p.story.years[0] < p.story.years[1], p.story.years.join());
     if (p.draft && p.league !== 'DRAFT') assert.equal(p.story.years[1], p.draft.year);
-    if (GM.data.STORY.PASTS[p.story.past].only === 'college') assert.ok(p.story.college);
+    if (GM.data.STORY.PASTS[p.story.past].only === 'college') assert.ok([...GM.data.STORY.COLLEGES.big, ...GM.data.STORY.COLLEGES.small].includes(p.story.school));
   });
   GM.core.migrateState(state);
   assert.deepEqual(everyone(state).map(p => JSON.stringify(p.story)), before);

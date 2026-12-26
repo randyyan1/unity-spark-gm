@@ -1,0 +1,44 @@
+/* Contract talks in the general manager's office (src/ui/contractTalks.js). */
+
+#office { position: fixed; inset: 0; z-index: 56; overflow: hidden; background: #0f1012; color: var(--text); }
+.of-picture { position: absolute; inset: 0; animation: of-push 12s linear both; }
+.of-picture canvas { width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s var(--ease); }
+.of-picture canvas.ready { opacity: 1; }
+#office.film .of-picture { cursor: pointer; }
+@keyframes of-push { from { transform: scale(1); } to { transform: scale(1.04); } }
+
+/* The black bars of a film, only while somebody talks. */
+#office::before, #office::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 0; background: #000; transition: height 0.5s var(--ease); }
+#office::before { top: 0; }
+#office::after { bottom: 0; }
+#office.film::before, #office.film::after { height: 9vh; }
+
+.of-words { position: absolute; z-index: 2; inset: auto 0 0; visibility: hidden; }
+#office.film .of-words { visibility: visible; }
+.of-line { padding: 60px 14% calc(9vh + 22px); background: linear-gradient(transparent, rgba(0, 0, 0, 0.62)); text-align: center; pointer-events: none; }
+.of-line:empty { visibility: hidden; }
+.of-line small { font-size: 15px; color: rgba(255, 255, 255, 0.78); }
+.of-line p { font-size: 25px; font-weight: 500; line-height: 1.35; color: #fff; text-wrap: balance; }
+.of-skip { position: absolute; right: 28px; bottom: calc(4.5vh - 17px); padding: 5px 12px; color: rgba(255, 255, 255, 0.8); font-size: 15px; }
+.of-skip:hover { color: #fff; }
+
+.of-side { position: absolute; z-index: 2; inset: 0 0 0 auto; width: 440px; overflow-y: auto; padding: 34px 30px 26px; display: grid; align-content: center; gap: 16px; background: var(--panel); transition: transform 0.45s var(--ease); }
+#office.film .of-side { transform: translateX(100%); visibility: hidden; }
+.of-side h2 { font-size: 28px; font-weight: 600; line-height: 1.15; }
+.of-tries { margin-top: -12px; color: var(--dim); }
+.of-note { color: var(--warn); }
+.of-side .facts { grid-template-columns: minmax(0, 1fr); }
+.of-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.of-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
+@media (max-width: 900px) {
+  .of-side { inset: 40% 0 0; width: auto; align-content: start; padding: 22px 20px; }
+  #office.film .of-side { transform: translateY(100%); }
+  #office:not(.film) .of-picture { bottom: 60%; }
+  .of-line { padding-inline: 6%; }
+  .of-line p { font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .of-picture { animation: none; }
+}

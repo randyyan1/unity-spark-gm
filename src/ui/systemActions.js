@@ -152,15 +152,16 @@
   }
 
   function submitContractOffer(id) {
-    const result = GM.sim.offerContract(id, value('contract-years'), value('contract-salary'), {
+    const offer = {
+      years: Math.max(1, Math.min(4, Number(value('contract-years')) || 1)),
+      salary: Number(value('contract-salary')) || 0,
       squadRole: value('contract-role'),
       option: value('contract-option'),
       noTrade: value('contract-ntc') === 'yes',
-      bonus: value('contract-bonus')
-    });
-    if (result.ok) GM.ui.closeModal();
-    report(result);
-    if (!result.ok && GM.core.findPlayerById(id)?.talkRounds > 0) GM.ui.openContractTalks(id);
+      bonus: Number(value('contract-bonus')) || 0
+    };
+    const result = GM.sim.offerContract(id, offer.years, offer.salary, offer);
+    GM.ui.hearContractAnswer(offer, result);
     return result;
   }
 

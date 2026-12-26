@@ -357,6 +357,16 @@
     };
   }
 
+  /** Why this player's agent will not sit down with you, or '' if they will. */
+  function talksBlocked(p) {
+    const state = GM.core.getState();
+    if (p.league === 'DRAFT') return 'Prospects can only join through the draft.';
+    if (p.teamId && p.teamId !== state.userTeamId) return `${p.name} is under contract elsewhere. You would need a trade.`;
+    if (p.teamId && p.wantsOut) return `${p.name} has asked for a trade and won't discuss a new deal.`;
+    if (p.noTalksUntil && GM.sim.clock(state) < p.noTalksUntil) return `${p.name}'s agent has broken off talks for now.`;
+    return '';
+  }
+
   function scoreOffer(p, ask, offer) {
     const roles = GM.data.SQUAD_ROLES;
     let score = offer.salary / ask.salary;
@@ -370,6 +380,7 @@
     return score;
   }
 
+  /** `answer` in the result says how the other side took it: 'signed', 'close', 'low', 'role' or 'walk'. Without one, the offer never reached them. */
   function offerContract(playerId, years, salary, terms = {}) {
     const { getState, findPlayerById, getUserTeam, getTeamPayroll, clamp, saveState, pushInbox } = GM.core;
     const { CBA, SQUAD_ROLES } = GM.data;
@@ -377,12 +388,10 @@
     const p = findPlayerById(playerId);
     const ut = getUserTeam();
     if (!p) return { ok: false, message: 'Player not found.' };
-    if (p.league === 'DRAFT') return { ok: false, message: 'Prospects can only join through the draft.' };
-    if (p.teamId && p.teamId !== ut.id) return { ok: false, message: `${p.name} is under contract elsewhere. You would need a trade.` };
+    const blocked = talksBlocked(p);
+    if (blocked) return { ok: false, message: blocked };
     const own = p.teamId === ut.id;
-    if (own && p.wantsOut) return { ok: false, message: `${p.name} has asked for a trade and won't discuss a new deal.` };
     const now = GM.sim.clock(state);
-    if (p.noTalksUntil && now < p.noTalksUntil) return { ok: false, message: `${p.name}'s agent has broken off talks for now.` };
 
     const ask = contractDemand(p);
     const offer = {
@@ -411,13 +420,14 @@
         p.noTalksUntil = now + SULK_DAYS;
         if (own) p.morale = clamp((p.morale || 75) - 4, 1, 100);
         saveState();
-        return { ok: false, message: `${p.name}'s agent walks away from the table.` };
+        return { ok: false, answer: 'walk', message: `${p.name}'s agent walks away from the table.` };
       }
       saveState();
-      const gap = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank
+      const smaller = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank;
+      const gap = smaller
         ? `wants to be a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}`
         : `is looking for about $${ask.salary}M over ${GM.core.plural(ask.years, 'year')}`;
-      return { ok: false, message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
+      return { ok: false, answer: smaller ? 'role' : score > 0.92 ? 'close' : 'low', message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
     }
 
     // An extension starts after the current deal, so the summer rollover should not use up its first year.
@@ -456,7 +466,7 @@
       entityId: p.id
     });
     saveState();
-    return { ok: true, message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
+    return { ok: true, answer: 'signed', message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
   }
 
   /** Runs before contracts tick down. An exercised option adds the year that is about to be used up. */
@@ -523,6 +533,7 @@
     toggleShortlist,
     toggleTradeListed,
     contractDemand,
+    talksBlocked,
     offerContract,
     settleOptions,
     squadPlan

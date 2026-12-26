@@ -80,7 +80,6 @@
       past,
       town: town.name,
       school,
-      college,
       years: [left - clamp(leftAge - (college ? 18 : past === 'left_home' ? 14 : 16), 1, 8), left],
       fan: followsHome ? town.club : pickBy(p, 'fan', FOLLOWED)
     };
