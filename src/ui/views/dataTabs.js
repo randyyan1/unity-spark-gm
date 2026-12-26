@@ -4,9 +4,9 @@
   // Tab bodies used by the main screens.
   GM.tabs = GM.tabs || {};
 
-  const WIN = '#3987e5';
-  const LOSS = '#e66767';
-  const MUTED = '#a6a6a8';
+  const WIN = '#7fa3c4';
+  const LOSS = '#c48484';
+  const MUTED = '#969ba3';
 
   function marginChart(state) {
     const rows = GM.sim.userResults(state).slice(-24);

@@ -3,15 +3,15 @@
 
   GM.ui = GM.ui || {};
 
-  // Badge metals by tier: none, bronze, silver, gold, hall of fame.
+  // Badge colours by tier, flat and muted: none, bronze, silver, gold, hall of fame.
   const METALS = [
-    ['#4a4a52', '#2c2c32', '#8c8c90'],
-    ['#c88552', '#7a431f', '#2b1405'],
-    ['#eef1f3', '#97a1a9', '#1c2226'],
-    ['#ffe07a', '#c98a12', '#2e1f00'],
-    ['#b77bff', '#5a1fb0', '#ffffff']
+    ['#33363b', '#969ba3'],
+    ['#8f6a50', '#1d130c'],
+    ['#a9afb5', '#1c2226'],
+    ['#c4a55c', '#261c05'],
+    ['#8b76ad', '#15101f']
   ];
-  const FLAW = ['#8e3440', '#4a141d', '#ffc2c2'];
+  const FLAW = ['#7a474c', '#f0d0d0'];
   const GLYPHS = {
     Shooting: '<circle cx="20" cy="21" r="8" fill="none" stroke-width="2.6"/><circle cx="20" cy="21" r="2.6" stroke="none" fill="var(--ink)"/>',
     Playmaking: '<path d="M12 25 C14 16 20 14 27 16 M22 11.5 L28 16 L23.5 22" fill="none" stroke-width="2.8"/>',
@@ -21,17 +21,14 @@
     Flaw: '<path d="M20 12 V23 M20 29.2 V29.4" fill="none" stroke-width="3.4"/>'
   };
 
-  let serial = 0;
-
   /** Hexagonal badge in the metal of its tier, with its name beside it. Flaws are red. */
   function badge(b) {
     const { BADGE_CATALOG, BADGE_TIERS } = GM.data;
     const def = BADGE_CATALOG.find(x => x.id === b.id) || { label: b.id, cat: 'Shooting' };
-    const [a, c, ink] = def.flaw ? FLAW : METALS[b.tier] || METALS[0];
+    const [fill, ink] = def.flaw ? FLAW : METALS[b.tier] || METALS[0];
     const note = def.flaw ? 'Flaw' : b.tier ? `${BADGE_TIERS[b.tier]}, ${def.cat.toLowerCase()}` : 'Locked';
-    serial += 1;
     return `<span class="badge" title="${def.label}, ${note}" style="--ink:${ink}">
-      <svg viewBox="0 0 40 42" aria-hidden="true"><defs><linearGradient id="bg${serial}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><path d="M20 1 L38 11 L38 31 L20 41 L2 31 L2 11 Z" fill="url(#bg${serial})"/><path d="M20 4.5 L35 12.8 L35 29.2 L20 37.5 L5 29.2 L5 12.8 Z" fill="none" stroke="${ink}" stroke-opacity=".25"/><g stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[def.cat] || GLYPHS.Shooting}</g></svg>
+      <svg viewBox="0 0 40 42" aria-hidden="true"><path d="M20 1 L38 11 L38 31 L20 41 L2 31 L2 11 Z" fill="${fill}"/><path d="M20 4.5 L35 12.8 L35 29.2 L20 37.5 L5 29.2 L5 12.8 Z" fill="none" stroke="${ink}" stroke-opacity=".25"/><g stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[def.cat] || GLYPHS.Shooting}</g></svg>
       <span><b>${def.label}</b><small>${note}</small></span>
     </span>`;
   }
