@@ -291,7 +291,8 @@
           isPlayoff,
           coached: !!live,
           lines: userHome ? hLines : aLines,
-          oppLines: userHome ? aLines : hLines
+          oppLines: userHome ? aLines : hLines,
+          ...(live ? { box: live.box, quarters: live.quarters, taught: live.taught, plan: live.plan } : {})
         });
       }
     }

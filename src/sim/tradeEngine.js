@@ -80,6 +80,7 @@
       const p = state.players.find(x => x.id === id);
       if (p) {
         GM.sim.movePlayer(p, ut.id);
+        p.arrived = { season: state.season, day: state.dayOfYear || 0 };
         p.scouted = true;
         p.scoutKnowledge = 100;
         p.morale = Math.min(99, (p.morale || 75) + 2);

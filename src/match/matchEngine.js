@@ -1106,6 +1106,7 @@
         decisions: m.decisions.slice(-200),
         coach: { manual: manual.length, auto: m.decisions.length - manual.length, timeoutsLeft: userSide >= 0 ? sides[userSide].timeouts : null },
         quarters: sides.map(s => s.byQuarter.slice()),
+        plan: userSide >= 0 ? [sides[userSide].tactics.offense, sides[1 - userSide].tactics.defense] : null,
         events: m.events.filter(e => e.type !== 'miss' && e.type !== 'oreb'),
         summary: `Player of the game: ${star.name} (${line.pts} PTS, ${line.oreb + line.dreb} REB, ${line.ast} AST).`
       };

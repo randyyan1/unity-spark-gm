@@ -1,25 +1,41 @@
 (function (GM) {
   'use strict';
 
+  GM.interviews = GM.interviews || {};
+
+  /**
+   * Interviews. There are two kinds, before a game and after it:
+   *   - the sit-down: about four hours before the tip, and in the press room after the game (startConference),
+   *   - on air: a short television interview on the floor just before the tip, at the half and at the buzzer (startTv).
+   * Both get their questions from the interview matrix: GM.interviews.readRows says what is true about the club, and the
+   * cell for that moment says how much this interview cares (src/data/interviewMatrix.js).
+   */
+
   const HISTORY_MAX = 60;
-  const RESULTS_MAX = 10;
+  const RESULTS_MAX = 12;
+  const SAID_MAX = 14;
+  const PHRASINGS_KEPT = 48;
   const TYPE_LABELS = {
-    postmatch: 'Post-match press conference',
-    prematch: 'Pre-match press conference',
-    deadline: 'Trade deadline press conference',
+    postmatch: 'Postgame press conference',
+    prematch: 'Pregame interview',
+    deadline: 'Trade deadline interview',
     crisis: 'Emergency press conference',
-    draft: 'Draft press conference',
-    general: 'Weekly press conference'
+    draft: 'Draft interview',
+    general: 'Interview'
   };
 
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const { clamp } = GM.core;
+  const matrix = () => GM.data.INTERVIEWS;
+  const agenda = () => GM.data.PRESS_AGENDA;
   // The learning network files every question under one of the original topics, so new questions
   // do not reset what it has learned about how this person answers.
   const topicIds = () => Object.keys(GM.data.PRESS.TOPICS);
-  const agenda = () => GM.data.PRESS_AGENDA;
-  const sourceOf = topic => GM.data.PRESS.TOPICS[topic] || agenda().TOPICS[topic];
+  const sourceOf = topic => matrix().TV[topic] || GM.data.PRESS.TOPICS[topic] || agenda().TOPICS[topic];
   const familyOf = topic => (GM.data.PRESS.TOPICS[topic] ? topic : (agenda().TOPICS[topic] || {}).family || 'outlook');
-  const PHRASINGS_KEPT = 24;
+  const slotOf = type => (type === 'postmatch' || type === 'crisis' ? 'pressPost' : 'pressPre');
+
+  /** The same number for the same words, so a redraw never changes anything. */
+  const hash = text => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
   function ensurePress(state) {
     if (!state.press || !Array.isArray(state.press.journalists)) {
@@ -39,371 +55,341 @@
       };
     }
     const press = state.press;
-    if (!Array.isArray(press.phrasings)) press.phrasings = [];
-    if (press.lastGame === undefined) press.lastGame = null;
-    if (press.sideline === undefined) press.sideline = null;
+    // phrasings: ways of asking used lately. said: your own words, for reporters to bring back. asked: matrix rows used
+    // for this game. turn and lastTurn: how many interviews ago each row came up. heat: rows you would not talk about.
+    // aired: which television interviews tonight's game has had.
+    ['phrasings', 'said', 'asked'].forEach(key => { if (!Array.isArray(press[key])) press[key] = []; });
+    ['heat', 'turn', 'lastTurn'].forEach(key => { if (!press[key]) press[key] = {}; });
+    if (!press.aired) press.aired = { key: null };
+    ['lastGame', 'pre'].forEach(key => { if (press[key] === undefined) press[key] = null; });
+    delete press.sideline;
     return press;
   }
 
-  function streak(results) {
-    if (!results.length) return { won: null, n: 0 };
-    const won = results[0].won;
-    const end = results.findIndex(r => r.won !== won);
-    return { won, n: end < 0 ? results.length : end };
-  }
-
-  function invite(state, type, extra = {}) {
+  /** The person with the microphone at every game of this career. */
+  function tvReporter(state) {
     const press = ensurePress(state);
-    if (press.pending) {
-      // A game has been played since the media asked, so the head coach already handled the old one.
-      if (['postmatch', 'crisis'].includes(type) && press.pending.type === 'prematch') delegate();
-      else return;
+    if (!press.tv) press.tv = { name: GM.core.randName(), age: 34 + Math.floor(Math.random() * 20) };
+    return press.tv;
+  }
+
+  // ---- when you are asked -----------------------------------------------------------------------
+
+  const special = state => {
+    const played = state.gamesPlayed || 0;
+    return played === GM.sim.DEADLINE_GAME - 1 ? 'deadline' : played === 75 ? 'draft' : null;
+  };
+
+  /** The sit-down before the next game. It is open until that game is played. */
+  function pregame(state) {
+    const next = GM.interviews.nextGame(state);
+    if (!next) return null;
+    const press = ensurePress(state);
+    if (!press.pre || press.pre.key !== next.key) {
+      const run = GM.interviews.streak(press.results.filter(r => r.season === state.season));
+      const type = next.isPlayoff ? 'prematch' : special(state) || 'prematch';
+      const big = type !== 'prematch' || next.isPlayoff || next.rival || !(state.gamesPlayed || 0) || run.n >= 4 || !!(next.last && next.last.margin <= -12);
+      press.pre = { key: next.key, type, big: !!big, status: 'open' };
     }
-    press.pending = { type, season: state.season, day: state.dayOfYear || 1, ...extra };
-    // After every game, like Football Manager. The routine ones do not fill the inbox.
-    if (type === 'postmatch' && !extra.big) return;
-    GM.core.pushInbox({
-      category: 'board',
-      title: TYPE_LABELS[type],
-      body: 'The media are waiting. Attend, send your head coach, or skip it from the press room on the Home screen.'
-    });
+    return press.pre;
   }
 
-  /** The facts of one game, kept so the press can ask about what actually happened. */
-  function gameFacts(state, result) {
-    const us = result.userHome ? result.hScore : result.aScore;
-    const them = result.userHome ? result.aScore : result.hScore;
-    const lines = Object.entries(result.lines || {}).map(([id, line]) => ({ id, ...line }));
-    const oppLines = Object.entries(result.oppLines || {}).map(([id, line]) => ({ id, ...line }));
-    const score = l => l.pts + (l.reb || 0) * 0.8 + (l.ast || 0) * 1.1;
-    const best = lines.slice().sort((a, b) => score(b) - score(a))[0] || null;
-    const cold = lines.filter(l => (l.min || 0) >= 22 && l.expected && l.pts <= l.expected * 0.55 && l.expected >= 10)
-      .sort((a, b) => (a.pts - a.expected) - (b.pts - b.expected))[0] || null;
-    const oppBest = oppLines.slice().sort((a, b) => b.pts - a.pts)[0] || null;
-    return {
-      season: state.season,
-      day: state.dayOfYear || 0,
-      oppId: result.oppId || null,
-      home: !!result.userHome,
-      us,
-      them,
-      won: !!result.won,
-      margin: Math.abs(us - them),
-      isPlayoff: !!result.isPlayoff,
-      coached: !!result.coached,
-      best: best && { id: best.id, pts: best.pts, reb: best.reb || 0, ast: best.ast || 0, fgm: best.fgm, fga: best.fga, expected: best.expected || 0 },
-      cold: cold && { id: cold.id, pts: cold.pts, fgm: cold.fgm, fga: cold.fga, expected: cold.expected },
-      oppBest: oppBest && { id: oppBest.id, pts: oppBest.pts }
-    };
+  /** What the press room is waiting for: last night's conference first, then today's interview. Null when neither. */
+  function invitation(state) {
+    const press = ensurePress(state);
+    if (press.pending) return { ...press.pending, slot: 'pressPost', label: TYPE_LABELS[press.pending.type] };
+    const pre = pregame(state);
+    if (pre) return pre.status === 'open' ? { ...pre, slot: 'pressPre', label: TYPE_LABELS[pre.type] } : null;
+    return press.quiet === quietKey(state) ? null : { type: 'general', slot: 'pressPre', big: false, label: TYPE_LABELS.general };
   }
 
-  // Runs after every game the person's team plays. Every game gets a post-match press conference.
+  // With no game to talk about, the room is open once.
+  const quietKey = state => `${state.season}:${state.phaseIndex}:${state.dayOfYear || 0}`;
+
+  const clock = min => `${((Math.floor(min / 60) + 11) % 12) + 1}:${String(min % 60).padStart(2, '0')} ${min % 1440 >= 720 ? 'PM' : 'AM'}`;
+  const TIPS = [19 * 60, 19 * 60, 19 * 60 + 30, 19 * 60 + 30, 19 * 60 + 30, 20 * 60, 20 * 60, 15 * 60 + 30];
+
+  /** The day of the next game by the clock. The sit-down is four hours before the tip. */
+  function gameDay(state) {
+    const next = GM.interviews.nextGame(state);
+    if (!next) return null;
+    const tip = next.isPlayoff ? 20 * 60 + 30 * (hash(next.key) % 2) : TIPS[hash(next.key) % TIPS.length];
+    return { key: next.key, press: clock(tip - 240), air: clock(tip - 15), tip: clock(tip), after: clock(tip + 170) };
+  }
+
+  function letter(title, body) {
+    GM.core.pushInbox({ category: 'board', title, body });
+  }
+
+  // Runs while a game is being written down, before the league table moves on.
   function noteResult(state, result) {
     const press = ensurePress(state);
-    press.results.unshift({ won: !!result.won, hScore: result.hScore, aScore: result.aScore, oppId: result.oppId || null, day: state.dayOfYear || 0 });
+    settle(state);
+    const facts = GM.interviews.gameFacts(state, result);
+    press.results.unshift({ won: facts.won, hScore: result.hScore, aScore: result.aScore, oppId: facts.oppId, day: facts.day, season: state.season });
     press.results.length = Math.min(press.results.length, RESULTS_MAX);
-    press.lastGame = gameFacts(state, result);
-    const margin = Math.abs(result.hScore - result.aScore);
-    const run = streak(press.results);
-    const big = margin >= 18 || run.n >= 4 || !!result.isPlayoff;
-    if (!run.won && run.n >= 5 && run.n % 5 === 0) invite(state, 'crisis');
-    else invite(state, 'postmatch', { big, coached: !!result.coached });
+    press.lastGame = facts;
+    const run = GM.interviews.streak(press.results.filter(r => r.season === state.season));
+    const crisis = !run.won && run.n >= 5 && run.n % 5 === 0;
+    const big = crisis || facts.margin >= 20 || (run.n >= 5 && run.n % 3 === 0) || facts.isPlayoff;
+    press.pending = { type: crisis ? 'crisis' : 'postmatch', big, coached: facts.coached, key: facts.key, season: state.season, day: facts.day };
+    // The routine ones do not fill the inbox.
+    if (big) letter(TYPE_LABELS[press.pending.type], 'The media are waiting in the press room. If you do not go, your head coach will.');
   }
 
-  /** The next game and why it matters, for the pre-match press conference. */
-  function nextGameFacts(state) {
-    const next = GM.sim.nextUserMatch ? GM.sim.nextUserMatch(state) : null;
-    if (!next) return null;
-    const oppId = next.homeId === state.userTeamId ? next.awayId : next.homeId;
-    const opp = GM.core.getTeam(oppId);
-    const me = GM.core.getUserTeam();
-    const past = GM.sim.userResults ? GM.sim.userResults(state).filter(r => r.oppId === oppId) : [];
-    const last = past[past.length - 1] || null;
-    const oppStar = GM.core.getTeamPlayers(oppId, 'NBA').slice().sort((a, b) => b.overall - a.overall)[0] || null;
-    return {
-      oppId,
-      opp,
-      home: next.homeId === state.userTeamId,
-      isPlayoff: !!next.isPlayoff,
-      series: next.series || null,
-      label: next.label,
-      rival: !!(opp && me && opp.div && opp.div === me.div),
-      last,
-      oppStar
-    };
+  /** Closes a postgame conference nobody went to. The head coach takes the ones that matter, the rest are forgotten. */
+  function settle(state) {
+    const { pending } = ensurePress(state);
+    if (!pending) return;
+    if (pending.big && pending.season === state.season) delegate({ save: false });
+    state.press.pending = null;
   }
 
+  /** At the end of a day in the season. */
   function maybeInvite(state) {
     const press = ensurePress(state);
-    const day = state.dayOfYear || 1;
-    if (press.pending) {
-      const stale = press.pending.season !== state.season || day - press.pending.day > 3;
-      // Nobody answered in time, so the head coach goes. Only turning the media away costs you.
-      if (stale) delegate();
-      return;
-    }
-    const games = state.gamesPlayed || 0;
-    if (games === 55) return invite(state, 'deadline');
-    if (games === 75) return invite(state, 'draft');
-    const next = nextGameFacts(state);
-    const run = streak(press.results);
-    // Before the games people care about, and before every few others.
-    const big = next && (next.isPlayoff || next.rival || (next.last && !next.last.won && next.last.margin <= -12) || run.n >= 3);
-    if (next && (big || games % 3 === 0)) invite(state, 'prematch', { big: !!big });
-    else if (games > 0 && games % 18 === 0) invite(state, 'general');
+    if (press.pending && (press.pending.season !== state.season || (state.dayOfYear || 1) - press.pending.day > 3)) settle(state);
+    const pre = pregame(state);
+    if (pre && pre.type !== 'prematch') letter(TYPE_LABELS[pre.type], pre.type === 'deadline' ? 'The trade deadline is a game away, and the reporters want to know your plans. The interview is before the next game.' : 'The reporters want to talk about the draft class before the next game.');
   }
 
-  const nameOf = id => (GM.core.findPlayerById(id) || {}).name;
-  const nick = id => GM.core.nickname(GM.core.getTeam(id));
-  const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
-  const lineWords = l => (GM.sim.lineText ? GM.sim.lineText(l) : `${l.pts} points`);
-  const fgWords = l => (Number.isFinite(l.fga) && l.fga ? `${l.fgm} of ${l.fga} from the field` : `just ${l.pts} points`);
+  // ---- the matrix --------------------------------------------------------------------------------
 
-  function buildContext(state, type) {
-    const { getUserTeam, getTeamPlayers, getTeamPayroll, computeTeamChemistry } = GM.core;
+  const TIRED = 80;
+
+  /** How much an interview cares about each thing that is true right now, highest first. */
+  function heat(ctx) {
+    const { press, slot } = ctx;
+    const tv = matrix().SLOTS[slot].tv;
+    const key = ctx.game ? ctx.game.key : ctx.next && ctx.next.key;
+    const kind = tv ? 'tv' : 'press';
+    const today = press.asked.filter(a => a.key === key && a.slot !== slot);
+    return GM.interviews.readRows(ctx)
+      .filter(({ row }) => row.cells[slot])
+      .map(({ row, hit }) => {
+        const [weight, topic] = row.cells[slot];
+        let score = weight * 20 * (0.45 + 0.55 * hit.strength) + (press.heat[row.id] || 0);
+        // Reporters leave a subject alone for `rest` interviews, and do not repeat each other on one day.
+        const rest = row.rest ?? 3;
+        const since = (press.turn[kind] || 0) - (press.lastTurn[`${kind}:${row.id}`] ?? -99);
+        if (since < rest) score -= TIRED * (1 - since / rest);
+        if (today.some(a => a.theme === row.theme)) score -= row.theme === 'result' ? 10 : 45;
+        return { row: row.id, theme: row.theme, label: row.label, topic, weight: Math.max(1, score), vars: hit.vars, playerId: hit.playerId, away: hit.away, words: hit.words };
+      });
+  }
+
+  /** Picks the questions: the biggest stories, each theme and each player once. */
+  function choose(ctx, count) {
+    const ranked = GM.neural.rankQuestions(heat(ctx));
+    const picked = [];
+    ranked.forEach(c => {
+      if (picked.length < count && !picked.some(p => p.theme === c.theme || (c.playerId && p.playerId === c.playerId))) picked.push(c);
+    });
+    ranked.forEach(c => { if (picked.length < Math.min(count, 2) && !picked.includes(c)) picked.push(c); });
+    const { press } = ctx;
+    const key = ctx.game ? ctx.game.key : ctx.next && ctx.next.key;
+    const kind = matrix().SLOTS[ctx.slot].tv ? 'tv' : 'press';
+    picked.forEach(c => {
+      press.lastTurn[`${kind}:${c.row}`] = press.turn[kind] || 0;
+      if (c.words) c.words.asked = true;
+    });
+    press.turn[kind] = (press.turn[kind] || 0) + 1;
+    press.asked = [...picked.map(c => ({ row: c.row, theme: c.theme, slot: ctx.slot, key })), ...press.asked.filter(a => a.key === key)];
+    Object.keys(press.heat).forEach(id => {
+      press.heat[id] = Math.round(press.heat[id] * 0.7);
+      if (!press.heat[id]) delete press.heat[id];
+    });
+    return picked;
+  }
+
+  /** The whole matrix for the screen: rows that are true now, and how hot each is in each of the five moments, 0 to 1. */
+  function board(state) {
+    const inv = invitation(state);
+    const post = inv && inv.slot === 'pressPost';
     const press = ensurePress(state);
-    const team = getUserTeam();
-    const roster = getTeamPlayers(team.id, 'NBA').slice().sort((a, b) => b.overall - a.overall);
-    const promise = (state.promises || []).find(p => p.status === 'Active');
-    const last = press.results[0];
-    const game = press.lastGame && press.lastGame.season === state.season ? press.lastGame : null;
-    const conf = GM.core.hasConferences && GM.core.hasConferences(state) ? team.conf : '';
-    const seeds = GM.sim.seeding ? GM.sim.seeding(state, conf) : [];
-    return {
-      state,
-      type,
-      team,
-      roster,
-      chemistry: computeTeamChemistry(team, roster).chemistry,
-      injured: roster.filter(p => p.injury),
-      injuries: roster.filter(p => p.injury).length,
-      promise: promise ? promise.title : null,
-      overspend: Math.round(getTeamPayroll(team.id) - ((team.finances && team.finances.wageBudget) || 999)),
-      preview: GM.newgen.classPreview(state),
-      run: streak(press.results),
-      last,
-      game,
-      next: type === 'prematch' || type === 'general' ? nextGameFacts(state) : null,
-      seed: Math.max(1, seeds.findIndex(t => t.id === team.id) + 1),
-      seedCount: seeds.length,
-      gamesLeft: Math.max(0, (GM.data.CBA ? GM.data.CBA.REG_GAMES : 82) - (state.gamesPlayed || 0)),
-      expiring: roster.slice(0, 7).find(p => p.contractYears === 1 && p.overall >= 72) || null,
-      score: last ? `${last.won ? 'A win' : 'A loss'}, ${Math.max(last.hScore, last.aScore)} to ${Math.min(last.hScore, last.aScore)},` : ''
-    };
+    const key = post ? press.pending.key : (GM.interviews.nextGame(state) || {}).key;
+    const rows = {};
+    Object.keys(matrix().SLOTS).forEach(slot => {
+      const before = slot === 'pressPre' || slot === 'tvPre';
+      if (slot === 'tvHalf' || (post && before)) return;
+      heat(GM.interviews.gather(state, slot, { type: inv ? inv.type : 'prematch', blank: !post })).forEach(c => {
+        const r = rows[c.row] = rows[c.row] || { id: c.row, label: c.label, about: c.playerId ? c.vars.player : c.vars.oppPlayer || '', cells: {} };
+        r.cells[slot] = clamp(c.weight / 200, 0.05, 1);
+      });
+    });
+    press.asked.filter(a => key && a.key === key && rows[a.row]).forEach(a => { rows[a.row].asked = true; });
+    const main = post ? 'pressPost' : 'pressPre';
+    return Object.values(rows).sort((a, b) => (b.cells[main] || 0) - (a.cells[main] || 0) || (b.cells.tvPre || 0) - (a.cells.tvPre || 0));
   }
 
-  /** Something the person said earlier that the results since have tested. */
-  function wordsToRevisit(ctx) {
-    const press = ensurePress(ctx.state);
-    const day = ctx.state.dayOfYear || 0;
-    const said = press.history.find(h => !h.delegated && !h.player && h.season === ctx.state.season && day - (h.day || 0) >= 4 && ['confident', 'demanding'].includes(h.answer) && h.text.length < 110);
-    if (!said) return null;
-    const since = press.results.filter(r => (r.day || 0) > (said.day || 0));
-    if (since.length < 2) return null;
-    const w = since.filter(r => r.won).length;
-    const l = since.length - w;
-    return { said: said.text, days: day - (said.day || 0), since: `${w}-${l}`, tested: said.answer === 'confident' ? l > w : w >= l };
-  }
+  // ---- words -------------------------------------------------------------------------------------
 
-  function candidateQuestions(ctx, type) {
-    const list = [];
-    const add = (topic, weight, vars = {}, playerId = null) => list.push({ topic, weight, vars, playerId });
-    const star = ctx.roster[0];
-    const top = ctx.roster.slice(0, 5);
-    const slumping = top.find(p => (p.form || 74) < 66);
-    const kid = ctx.roster.find(p => p.age <= 21);
-    const post = type === 'postmatch' || type === 'crisis';
-    const g = ctx.game;
-
-    // After the game: the game itself first, in its own facts.
-    if (post && g && g.oppId) {
-      const vars = { opp: nick(g.oppId), score: `${g.us}-${g.them}`, margin: g.margin, oppPts: g.them, oppRecord: `${GM.core.getTeam(g.oppId).w}-${GM.core.getTeam(g.oppId).l}` };
-      if (g.best) Object.assign(vars, { player: nameOf(g.best.id), line: lineWords(g.best) });
-      if (!g.won) add(g.margin <= 4 ? 'close_loss' : 'loss_detail', 175, vars);
-      else add(g.margin >= 18 ? 'blowout_win' : 'win_detail', 165, vars, g.best ? g.best.id : null);
-      if (g.best && g.best.pts >= 28) add('star_line', 120 + g.best.pts, { player: nameOf(g.best.id), line: lineWords(g.best) }, g.best.id);
-      if (g.cold) add('cold_player', 110, { player: nameOf(g.cold.id), fg: fgWords(g.cold) }, g.cold.id);
-      if (!g.won && g.oppBest && g.oppBest.pts >= 30) add('opp_star', 115 + g.oppBest.pts - 30, { oppPlayer: nameOf(g.oppBest.id), oppPts: g.oppBest.pts });
-      const side = ensurePress(ctx.state).sideline;
-      if (side && side.kind && side.kind.startsWith('half') && side.season === g.season && side.day === g.day) add('sideline_callback', 140, { said: side.said });
-    } else if (ctx.last && post) {
-      add(ctx.last.won ? 'result_win' : 'result_loss', 160, { score: ctx.score });
-    }
-
-    // Before the game: who is next and why it matters.
-    const n = ctx.next;
-    if (n && n.opp) {
-      const vars = { opp: GM.core.nickname(n.opp), oppRecord: `${n.opp.w}-${n.opp.l}` };
-      if (n.isPlayoff && n.series) {
-        const mine = n.series.a === ctx.team.id ? n.series.aw : n.series.bw;
-        const theirs = n.series.a === ctx.team.id ? n.series.bw : n.series.aw;
-        const note = mine === theirs ? `The series is tied ${mine}-${theirs}` : mine > theirs ? `You lead the series ${mine}-${theirs}` : `You trail the series ${theirs}-${mine}`;
-        add('playoff_game', 190, { seriesNote: note });
-      }
-      if (n.last && !n.last.won && n.last.margin <= -10) add('rematch', 150, { ...vars, lastMargin: -n.last.margin });
-      if (n.rival) add('rival_game', 125, vars);
-      add('next_opp', type === 'prematch' ? 130 : 45, vars);
-    }
-
-    // The season around it.
-    if (ctx.run.n >= 3) add(ctx.run.won ? 'streak_win' : 'streak_loss', 90 + ctx.run.n * 4 + (type === 'crisis' ? 60 : 0), { streak: ctx.run.n });
-    if (slumping && !(g && g.cold && g.cold.id === slumping.id)) add('star_slump', 84, { player: slumping.name }, slumping.id);
-    else if (star && (star.form || 74) > 82 && !(g && g.best && g.best.id === star.id)) add('star_form', 80, { player: star.name }, star.id);
-    const missing = ctx.injured.slice().sort((a, b) => b.overall - a.overall)[0];
-    if (missing && missing.overall >= 74) add('missing_player', 92, { player: missing.name }, missing.id);
-    else if (ctx.injuries) add('injury', 72 + ctx.injuries * 6, { injuries: ctx.injuries });
-    if (ctx.chemistry < 70) add('chemistry_low', 88);
-    if (ctx.promise) add('promise', 62, { promise: ctx.promise });
-    if ((ctx.team.ownerPatience || 70) < 45) add('board', 86);
-    if (ctx.overspend > 0) add('money', 70, { overspend: ctx.overspend });
-    if (type === 'deadline') add('deadline', 170);
-    if (ctx.expiring && (type === 'deadline' || (ctx.state.gamesPlayed || 0) >= 40)) add('expiring', 78, { player: ctx.expiring.name }, ctx.expiring.id);
-    if (ctx.preview) add('draft', type === 'draft' ? 170 : 40, { grade: ctx.preview.grade.toLowerCase(), prospect: ctx.preview.standout.name });
-    if (kid) add('youth', 56, { player: kid.name, age: Math.floor(kid.age) }, kid.id);
-    if ((ctx.state.gamesPlayed || 0) >= 55 && ctx.gamesLeft > 0 && ctx.seedCount >= 10 && ctx.seed >= 4 && ctx.seed <= 12) add('playoff_race', 118, { seed: ordinal(ctx.seed), left: ctx.gamesLeft });
-    const words = wordsToRevisit(ctx);
-    if (words) add('your_words', words.tested ? 145 : 70, words);
-    add('outlook', 50, { record: `${ctx.team.w}-${ctx.team.l}` });
-    return list;
-  }
-
+  /** Puts the facts into a line: "the Celtics" gets its capital at the start of a sentence, and "a 8" becomes "an 8". */
   function fill(text, vars) {
-    return text.replace(/\{(\w+)\}/g, (m, key) => (vars[key] == null ? m : String(vars[key])));
+    return text
+      .replace(/\{(\w+)\}/g, (m, key) => (vars[key] == null || vars[key] === '' ? m : String(vars[key])))
+      .replace(/\b([Aa]) (?=(?:8|11|18|8\d)\b)/g, '$1n ')
+      .replace(/(^|[.!?] )([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
   }
 
-  /** One way of asking, picked by the reporter's style and not used lately. */
-  function phrase(source, spec, journalist, press) {
-    if (typeof source.q === 'string') return fill(source.q, spec.vars);
-    const style = GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 };
-    const pool = (style.bite >= 1 ? source.q.sharp : source.q.soft) || source.q.soft || source.q.sharp;
-    const ready = pool.map((q, i) => ({ id: `${spec.topic}:${style.bite >= 1 ? 's' : 'f'}${i}`, text: fill(q, spec.vars) })).filter(x => !/\{/.test(x.text));
-    const fresh = ready.filter(x => !press.phrasings.includes(x.id));
-    const pick = (fresh.length ? fresh : ready)[0] || { id: spec.topic, text: fill(pool[0], spec.vars) };
-    press.phrasings.unshift(pick.id);
-    press.phrasings.length = Math.min(press.phrasings.length, PHRASINGS_KEPT);
+  const whole = text => !/\{\w+\}/.test(text);
+
+  /** One way of asking that fits the facts and has not been used lately. `pools` go from best to worst. */
+  function phrase(topic, pools, vars, press) {
+    const ready = pools.flatMap(([id, list]) => (list || []).map((q, i) => ({ id: `${topic}:${id}${i}`, text: fill(q, vars), pool: id }))).filter(x => whole(x.text));
+    // Once all of them have been heard, the one used longest ago comes round again.
+    const age = x => { const i = press.phrasings.indexOf(x.id); return i < 0 ? 999 : i; };
+    const pick = ready.slice().sort((a, b) => age(b) - age(a))[0];
+    press.phrasings = [pick.id, ...press.phrasings.filter(id => id !== pick.id)].slice(0, PHRASINGS_KEPT);
     return pick.text;
   }
 
-  function toQuestion(spec, journalist, source, extra = {}, press = null) {
+  /** What you said, short enough to be quoted back. */
+  function quotable(text) {
+    const parts = text.match(/[^.!?]+[.!?]+/g) || [text];
+    let out = parts[0].trim();
+    if (parts[1] && out.length + parts[1].length <= 72) out += parts[1];
+    return out.replace(/[.]$/, '').trim();
+  }
+
+  function toQuestion(spec, journalist, source, press, extra = {}) {
     const answers = GM.data.PRESS.ANSWERS.map(id => ({
       id,
       label: GM.data.PRESS.ANSWER_LABELS[id],
       text: id === 'evasive' ? GM.data.PRESS.NO_COMMENT : fill(source.a[id], spec.vars)
     }));
-    const text = press ? phrase(source, spec, journalist, press) : fill(typeof source.q === 'string' ? source.q : source.q.soft[0], spec.vars);
-    return { topic: spec.topic, playerId: spec.playerId, vars: spec.vars, journalistId: journalist.id, text, answers, ...extra };
+    const sharp = (GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 }).bite >= 1;
+    const pools = typeof source.q === 'string' ? [['', [source.q, ...(source.also || [])]]] : sharp ? [['s', source.q.sharp], ['f', source.q.soft]] : [['f', source.q.soft], ['s', source.q.sharp]];
+    return { topic: spec.topic, row: spec.row || null, playerId: spec.playerId || null, vars: spec.vars, journalistId: journalist.id, text: phrase(spec.topic, pools, spec.vars, press), answers, ...extra };
   }
 
   function mood(state) {
-    const run = streak(ensurePress(state).results);
+    const run = GM.interviews.streak(ensurePress(state).results.filter(r => r.season === state.season));
     return run.n ? (run.won ? 1 : -1) * Math.min(1, run.n / 5) : 0;
   }
 
-  // ---- the player beside you ---------------------------------------------------------------
-
-  /** Who could sit with you, and why. The first one is who the media would like to hear from. */
-  function seatOptions(state, type) {
+  /** Keeps your words, so a reporter can bring them back tonight or in three weeks. */
+  function remember(state, conf, question, tone, text) {
+    if (tone === 'evasive' || question.followUp) return;
     const press = ensurePress(state);
+    press.said.unshift({ slot: conf.slot, key: conf.key, season: state.season, day: state.dayOfYear || 0, tone, text: quotable(text) });
+    press.said.length = Math.min(press.said.length, SAID_MAX);
+  }
+
+  function note(state, entry) {
+    const press = ensurePress(state);
+    press.history.unshift({ season: state.season, day: state.dayOfYear, delegated: false, ...entry });
+    press.history.length = Math.min(press.history.length, HISTORY_MAX);
+  }
+
+  // ---- what an answer does -----------------------------------------------------------------------
+
+  // Opinions are harder to move the further they already are from the middle, so a good talker still has to win games.
+  const room = (value, delta) => clamp((delta > 0 ? 99 - value : value) / 60, 0, 1);
+  const chanceRound = x => Math.trunc(x) + (Math.random() < Math.abs(x % 1) ? Math.sign(x) : 0);
+
+  /** Applies an answer to fans, media, owner and squad, and returns what really changed. */
+  function apply(state, effect, scale = 1, { except = null } = {}) {
     const team = GM.core.getUserTeam();
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall);
-    const out = [];
-    const add = (p, why, story) => { if (p && !out.some(o => o.id === p.id)) out.push({ id: p.id, name: p.name, why, story }); };
-    const g = press.lastGame && press.lastGame.season === state.season ? press.lastGame : null;
-    if ((type === 'postmatch' || type === 'crisis') && g) {
-      if (g.best) add(GM.core.findPlayerById(g.best.id), `Had ${lineWords(g.best)}`, g.best.pts >= 24 ? 'p_big_night' : g.won ? 'p_big_night' : 'p_after_loss');
-      if (g.cold) add(GM.core.findPlayerById(g.cold.id), `Finished with ${fgWords(g.cold)}`, 'p_bad_night');
-    }
-    if (type === 'prematch') {
-      const next = nextGameFacts(state);
-      if (next && next.oppStar) add(roster.find(p => p.pos === next.oppStar.pos) || roster[0], `Likely to guard ${next.oppStar.name}`, 'p_matchup');
-    }
-    const quoted = press.history.find(h => !h.player && h.playerId && h.season === state.season && h.answer === 'demanding');
-    if (quoted) add(GM.core.findPlayerById(quoted.playerId), 'You called them out in public', 'p_coach_said');
-    const expiring = roster.slice(0, 7).find(p => p.contractYears === 1 && p.overall >= 72);
-    if (expiring) add(expiring, 'In the last year of the deal', 'p_contract');
-    add(roster[0], 'Your best player', type === 'prematch' ? 'p_matchup' : g && !g.won ? 'p_after_loss' : 'p_big_night');
-    return out.filter(o => o.id).slice(0, 4);
-  }
-
-  /** Whether the media ask for a player this time. They do not always. */
-  function mediaWantsPlayer(state, type) {
-    const press = ensurePress(state);
-    if (!['postmatch', 'prematch', 'crisis'].includes(type)) return false;
-    const g = press.lastGame;
-    const story = (g && g.best && g.best.pts >= 30) || (g && g.margin >= 18) || (press.pending && press.pending.big);
-    const key = `${state.season}:${state.dayOfYear || 0}:${type}`;
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    return (h % 100) / 100 < (story ? 0.7 : 0.35);
-  }
-
-  function playerQuestion(state, seat, journalist, ctx) {
-    const p = GM.core.findPlayerById(seat.id);
-    const topics = agenda().PLAYER_TOPICS;
-    const g = ctx.game;
-    const press = ensurePress(state);
-    const quoted = press.history.find(h => !h.player && h.playerId === seat.id && h.season === state.season && h.answer !== 'evasive');
-    const order = [seat.story];
-    if (quoted && seat.story !== 'p_coach_said') order.push('p_coach_said');
-    if (g && !g.won && seat.story !== 'p_after_loss') order.push('p_after_loss');
-    const used = new Set((ctx.usedPlayerTopics || []));
-    const topic = order.find(t => topics[t] && !used.has(t)) || (g && g.won === false ? 'p_after_loss' : null);
-    if (!topic) return null;
-    used.add(topic);
-    ctx.usedPlayerTopics = [...used];
-    const line = g && g.best && g.best.id === seat.id ? g.best : g && g.cold && g.cold.id === seat.id ? g.cold : null;
-    const next = ctx.next;
-    const vars = {
-      player: p.name.split(' ').slice(-1)[0],
-      line: line ? lineWords(line) : '',
-      fg: line ? fgWords(line) : '',
-      said: quoted ? quoted.text : '',
-      opp: next && next.opp ? GM.core.nickname(next.opp) : '',
-      oppPlayer: next && next.oppStar ? next.oppStar.name : ''
+    const move = (host, key, delta, base) => {
+      const now = host[key] == null ? base : host[key];
+      const next = clamp(now + chanceRound(delta * scale * room(now, delta)), 1, 99);
+      host[key] = next;
+      return next - now;
     };
-    const qs = topics[topic].q.map(q => fill(q, vars)).filter(q => !/\{/.test(q) && !/ ,|  /.test(q));
-    const idx = (state.dayOfYear || 0) % Math.max(1, qs.length);
-    return { topic, player: true, playerId: seat.id, vars, journalistId: journalist.id, text: qs[idx] || fill(topics[topic].q[0], vars), answers: [] };
-  }
-
-  function startConference(typeOverride, { seatId = null } = {}) {
-    const state = GM.core.getState();
-    const press = ensurePress(state);
-    const type = typeOverride || (press.pending && press.pending.type) || 'general';
-    const ctx = buildContext(state, type);
-    const recent = press.history.slice(0, 4).map(h => h.topic);
-    const candidates = candidateQuestions(ctx, type)
-      .map(c => ({ ...c, weight: c.weight - (recent.includes(c.topic) && c.weight < 150 ? 30 : 0) }));
-    const pickJ = i => press.journalists[(i + (state.dayOfYear || 0)) % press.journalists.length];
-    const questions = GM.neural.rankQuestions(candidates).slice(0, type === 'crisis' ? 4 : 3)
-      .map((spec, i) => toQuestion(spec, pickJ(i), sourceOf(spec.topic), {}, press));
-    const seat = seatId ? seatOptions(state, type).find(o => o.id === seatId) || { id: seatId, story: 'p_after_loss' } : null;
-    if (seat && GM.core.findPlayerById(seat.id)) {
-      // The player takes the second question, and one more near the end.
-      const first = playerQuestion(state, seat, pickJ(1), ctx);
-      if (first) questions.splice(1, 0, first);
-      const second = questions.length >= 4 ? playerQuestion(state, seat, pickJ(3), ctx) : null;
-      if (second) questions.splice(questions.length - 1, 0, second);
+    const done = {
+      fan: move(state, 'fanApproval', effect.fan, 60),
+      media: move(state, 'mediaRep', effect.media, 60),
+      board: move(team, 'ownerPatience', effect.board, 70),
+      squad: chanceRound(effect.squad * scale)
+    };
+    if (done.squad) {
+      GM.core.getTeamPlayers(team.id, 'NBA').forEach(p => {
+        if (p.id !== except) p.morale = clamp((p.morale || 75) + chanceRound(done.squad * room(p.morale || 75, done.squad) * (done.squad < 0 ? 0.6 : 1)), 1, 100);
+      });
     }
-    return { type, label: TYPE_LABELS[type], questions, index: 0, log: [], totals: { fan: 0, media: 0, board: 0, squad: 0 }, done: false, seatId: seat ? seat.id : null, ctx: { won: ctx.game ? ctx.game.won : null, pregame: type === 'prematch' } };
+    return done;
   }
 
   // What an answer does before the reporter, the player and repetition change it.
   function baseEffect(answer, topic, moodNow) {
-    const bad = moodNow < 0 || ['result_loss', 'streak_loss', 'star_slump', 'chemistry_low', 'board', 'money'].includes(topic);
+    const bad = moodNow < 0 || ['result_loss', 'streak_loss', 'star_slump', 'chemistry_low', 'board', 'money'].includes(familyOf(topic));
     switch (answer) {
       case 'confident': return bad ? { fan: 1, media: -1, board: -1, squad: 2 } : { fan: 3, media: 1, board: 1, squad: 2 };
       case 'calm': return { fan: 0, media: 2, board: 2, squad: 1 };
       case 'accountable': return bad ? { fan: 2, media: 3, board: 1, squad: 2 } : { fan: 1, media: 1, board: 0, squad: 1 };
-      case 'demanding': return bad ? { fan: 2, media: 1, board: 1, squad: -2 } : { fan: 0, media: 1, board: 1, squad: 0 };
+      case 'demanding': return bad ? { fan: 2, media: 1, board: 1, squad: -1 } : { fan: 0, media: 1, board: 1, squad: 0 };
       default: return { fan: -1, media: -3, board: 0, squad: 0 };
     }
+  }
+
+  // Dodging a question makes the next reporter keener on it. A calm answer closes the subject.
+  function warm(press, row, answer) {
+    if (!row) return;
+    press.heat[row] = clamp((press.heat[row] || 0) + ({ evasive: 55, calm: -25, accountable: -15 }[answer] || 0), -40, 90);
+  }
+
+  // ---- the player beside you ---------------------------------------------------------------------
+
+  const { lineWords, shotWords } = GM.interviews;
+
+  /** Who could sit with you, and why. The first one is who the media would like to hear from. */
+  function seatOptions(state, type) {
+    const press = ensurePress(state);
+    const roster = GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall);
+    const out = [];
+    const add = (p, why, story) => { if (p && p.teamId === state.userTeamId && !out.some(o => o.id === p.id)) out.push({ id: p.id, name: p.name, why, story }); };
+    const post = slotOf(type) === 'pressPost';
+    const g = post && press.lastGame && press.lastGame.season === state.season ? press.lastGame : null;
+    if (g) {
+      if (g.best) add(GM.core.findPlayerById(g.best.id), `Had ${lineWords(g.best)}`, g.won || g.best.pts >= 24 ? 'p_big_night' : 'p_after_loss');
+      if (g.cold) add(GM.core.findPlayerById(g.cold.id), `Finished with ${shotWords(g.cold)}`, 'p_bad_night');
+    }
+    const next = post ? null : GM.interviews.nextGame(state);
+    if (next && next.oppStar) add(roster.find(p => p.pos === next.oppStar.pos) || roster[0], `Likely to guard ${next.oppStar.name}`, 'p_matchup');
+    const quoted = press.history.find(h => !h.player && h.playerId && h.season === state.season && h.answer === 'demanding');
+    if (quoted) add(GM.core.findPlayerById(quoted.playerId), 'You called them out in public', 'p_coach_said');
+    const expiring = roster.slice(0, 7).find(p => p.contractYears === 1 && p.overall >= 72);
+    if (expiring) add(expiring, 'In the last year of the deal', 'p_contract');
+    if (g || next) add(roster[0], 'Your best player', !g ? 'p_matchup' : g.won ? 'p_big_night' : 'p_after_loss');
+    return out.slice(0, 4);
+  }
+
+  /** Whether the media ask for a player this time. They do not always. */
+  function mediaWantsPlayer(state, type) {
+    if (type === 'general' || !seatOptions(state, type).length) return false;
+    const press = ensurePress(state);
+    const post = slotOf(type) === 'pressPost';
+    const g = press.lastGame;
+    const story = post ? press.pending && press.pending.big || (g && g.best && g.best.pts >= 30) : press.pre && press.pre.big;
+    const key = post ? press.pending && press.pending.key : press.pre && press.pre.key;
+    return (hash(`${key}:${type}`) % 100) / 100 < (story ? 0.7 : 0.35);
+  }
+
+  function playerQuestion(state, seat, journalist, ctx, used) {
+    const p = GM.core.findPlayerById(seat.id);
+    const topics = agenda().PLAYER_TOPICS;
+    const g = ctx.game;
+    const quoted = ctx.press.history.find(h => !h.player && h.playerId === seat.id && h.season === state.season && h.answer !== 'evasive');
+    const line = g && g.best && g.best.id === seat.id ? g.best : g && g.cold && g.cold.id === seat.id ? g.cold : null;
+    const vars = {
+      player: p.name.split(' ').slice(1).join(' ') || p.name,
+      line: line ? lineWords(line) : null,
+      fg: line ? shotWords(line) : null,
+      said: quoted ? quotable(quoted.text) : null,
+      opp: ctx.next ? `the ${GM.core.nickname(ctx.next.opp)}` : null,
+      oppPlayer: ctx.next && ctx.next.oppStar ? ctx.next.oppStar.name : null
+    };
+    const order = [seat.story, quoted && 'p_coach_said', g && !g.won && 'p_after_loss'].filter(t => t && topics[t] && !used.includes(t) && topics[t].q.some(q => whole(fill(q, vars))));
+    if (!order.length) return null;
+    used.push(order[0]);
+    return { topic: order[0], row: null, player: true, playerId: seat.id, vars, journalistId: journalist.id, text: phrase(order[0], [['p', topics[order[0]].q]], vars, ctx.press), answers: [] };
   }
 
   function playerReaction(state, question, answer, seatId) {
     if (!question.playerId || answer === 'evasive') return null;
     const player = state.players.find(p => p.id === question.playerId);
-    if (!player) return null;
+    if (!player || player.teamId !== state.userTeamId) return null;
     const traits = player.personality || {};
     const temper = Number.isFinite(traits.temperament) ? traits.temperament : 10;
     const pro = Number.isFinite(traits.professionalism) ? traits.professionalism : 10;
@@ -411,73 +397,116 @@
     const swing = { confident: 4, calm: 1, accountable: 3, demanding: pro >= 14 ? 2 : temper <= 7 ? -6 : -3 }[answer] * (seated ? 1.5 : 1);
     player.morale = clamp((player.morale || 75) + Math.round(swing), 1, 100);
     // What you say about a player in public changes how much they trust you, and so how they talk.
-    const trust = GM.playerVoice ? GM.playerVoice.treatment(state, player, answer, { seated }) : 0;
-    return { name: player.name, swing: Math.round(swing), trust, seated };
+    const trust = GM.playerVoice.treatment(state, player, answer, { seated });
+    return { id: player.id, name: player.name, swing: Math.round(swing), trust, seated };
   }
 
-  /** The seated player answers in their own voice. Nobody picks it for them. */
-  function answerPlayer(conf, rand = Math.random) {
+  // ---- the sit-down ------------------------------------------------------------------------------
+
+  function startConference(typeOverride, { seatId = null } = {}) {
     const state = GM.core.getState();
     const press = ensurePress(state);
-    const question = conf.questions[conf.index];
+    const type = typeOverride || (invitation(state) || {}).type || 'general';
+    const slot = slotOf(type);
+    const ctx = GM.interviews.gather(state, slot, { type });
+    const pickJ = i => press.journalists[(i + (state.dayOfYear || 0)) % press.journalists.length];
+    const questions = choose(ctx, type === 'crisis' ? 4 : matrix().SLOTS[slot].questions)
+      .map((spec, i) => toQuestion(spec, pickJ(i), sourceOf(spec.topic), press));
+    const seat = seatId ? seatOptions(state, type).find(o => o.id === seatId) || null : null;
+    if (seat) {
+      // The player takes the second question, and one more near the end.
+      const used = [];
+      const first = playerQuestion(state, seat, pickJ(1), ctx, used);
+      if (first) questions.splice(1, 0, first);
+      const second = questions.length >= 4 ? playerQuestion(state, seat, pickJ(3), ctx, used) : null;
+      if (second) questions.splice(questions.length - 1, 0, second);
+    }
+    const offer = invitation(state);
+    return {
+      type,
+      slot,
+      key: ctx.game ? ctx.game.key : ctx.next ? ctx.next.key : null,
+      label: TYPE_LABELS[type],
+      big: !!(offer && offer.slot === slot && offer.big),
+      questions,
+      index: 0,
+      log: [],
+      totals: { fan: 0, media: 0, board: 0, squad: 0 },
+      done: false,
+      seatId: seat ? seat.id : null,
+      ctx: { won: ctx.game ? ctx.game.won : null, pregame: slot === 'pressPre' }
+    };
+  }
+
+  // A routine interview on game 37 does not move opinions like one in the playoffs.
+  const weightOf = conf => (conf.big ? 1 : 0.45);
+
+  /** A player answers in their own voice. Nobody picks it for them. */
+  function speak(state, conf, question, bank, rand) {
+    const press = ensurePress(state);
     const p = GM.core.findPlayerById(question.playerId);
-    const g = press.lastGame;
-    const line = g && g.best && g.best.id === p.id ? g.best : g && g.cold && g.cold.id === p.id ? g.cold : null;
-    const night = line && line.expected ? clamp((line.pts - line.expected) / Math.max(6, line.expected), -1, 1) : 0;
-    // The GM's answer just before, if it was on the same player or the same game.
-    const prev = conf.log.length ? conf.log[conf.log.length - 1] : null;
+    const g = conf.facts || press.lastGame;
+    const line = conf.ctx.pregame || !g ? null : g.best && g.best.id === p.id ? g.best : g.cold && g.cold.id === p.id ? g.cold : null;
+    const night = line && line.expected ? clamp((line.pts - line.expected) / Math.max(6, line.expected), -1, 1) : line && line === g.best ? 0.6 : 0;
+    // Your answer just before, if it was on the same player or the same game.
+    const prev = conf.log[conf.log.length - 1];
     const ctx = { won: conf.ctx.won, pregame: conf.ctx.pregame, night, topic: question.topic, gmTone: prev && !prev.player ? prev.tone : null };
     const pick = GM.playerVoice.chooseTone(state, p, ctx, rand);
-    const lines = GM.data.PRESS_AGENDA.PLAYER_TOPICS[question.topic].a[pick.tone];
+    const lines = bank[pick.tone];
     const text = lines[(p.voice.n + (state.dayOfYear || 0)) % lines.length];
-    const { effect, clash } = GM.playerVoice.answerEffect(state, p, pick.tone, ctx);
-    state.fanApproval = clamp(state.fanApproval + effect.fan, 1, 99);
-    state.mediaRep = clamp(state.mediaRep + effect.media, 1, 99);
-    const team = GM.core.getUserTeam();
-    team.ownerPatience = clamp((team.ownerPatience || 70) + effect.board, 1, 99);
-    if (effect.squad) GM.core.getTeamPlayers(team.id, 'NBA').forEach(x => { if (x.id !== p.id) x.morale = clamp((x.morale || 75) + effect.squad, 1, 100); });
-    GM.playerVoice.learnFromAnswer(state, p, pick.tone, ctx, effect);
+    const { effect: raw, clash } = GM.playerVoice.answerEffect(state, p, pick.tone, ctx);
+    GM.playerVoice.learnFromAnswer(state, p, pick.tone, ctx, raw);
+    const effect = apply(state, raw, weightOf(conf), { except: p.id });
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
-    press.history.unshift({ season: state.season, day: state.dayOfYear, topic: question.topic, answer: pick.tone, text, player: p.id, delegated: false });
-    press.history.length = Math.min(press.history.length, HISTORY_MAX);
+    note(state, { topic: question.topic, answer: pick.tone, text, player: p.id });
     const entry = {
       question: question.text,
       answer: text,
-      player: { id: p.id, name: p.name, tone: pick.tone, label: GM.data.PRESS_AGENDA.PLAYER_TONE_LABELS[pick.tone], learned: pick.learned, priorTone: pick.priorTone, headUsed: pick.headUsed, trust: p.voice.trust },
+      player: { id: p.id, name: p.name, tone: pick.tone, label: agenda().PLAYER_TONE_LABELS[pick.tone], learned: pick.learned, priorTone: pick.priorTone, headUsed: pick.headUsed, trust: p.voice.trust },
       clash,
       effect,
       tone: pick.tone
     };
     conf.log.push(entry);
     conf.index += 1;
+    return entry;
+  }
+
+  /** The seated player takes the question on screen. */
+  function answerPlayer(conf, rand = Math.random) {
+    const state = GM.core.getState();
+    const question = conf.questions[conf.index];
+    const entry = speak(state, conf, question, agenda().PLAYER_TOPICS[question.topic].a, rand);
     if (conf.index >= conf.questions.length) finish(state, conf, false);
     return entry;
   }
 
-  function followUpFor(state, question, answer, prediction) {
-    if (question.followUp) return null;
+  // Subjects you hold a view on. Changing your mind about one of these is news; two takes on two different games are not.
+  const STANCES = ['deadline', 'youth', 'star_form', 'star_slump', 'board', 'outlook', 'expiring', 'playoff_race', 'money', 'promise', 'draft', 'chemistry_low', 'streak_win', 'streak_loss', 'new_face', 'wants_out'];
+  const pushes = tone => tone === 'confident' || tone === 'demanding';
+
+  /** One follow-up at most in an interview: on a change of mind, or on an answer they have heard too often. */
+  function followUpFor(state, conf, question, answer, prediction) {
+    if (answer === 'evasive' || conf.questions.some(q => q.followUp)) return null;
     const press = ensurePress(state);
     const journalist = press.journalists.find(j => j.id === question.journalistId);
     const style = GM.data.PRESS.JOURNALIST_STYLES[journalist.style];
-    const past = press.history.find(h => h.season === state.season && h.topic === question.topic && h.answer !== answer && h.answer !== 'evasive');
+    const past = STANCES.includes(question.topic) && press.history.slice(conf.log.length).find(h => h.season === state.season && !h.followUp && !h.delegated && h.topic === question.topic && (h.playerId || null) === question.playerId && h.answer !== 'evasive' && pushes(h.answer) !== pushes(answer) && (state.dayOfYear || 0) - (h.day || 0) >= 3);
     const spec = { topic: question.topic, playerId: null };
     if (past && Math.random() < style.followUp + 0.2) {
-      return toQuestion({ ...spec, vars: { past: past.text } }, journalist, GM.data.PRESS.FOLLOW_UPS.contradiction, { followUp: 'contradiction' });
+      return toQuestion({ ...spec, vars: { past: past.text } }, journalist, GM.data.PRESS.FOLLOW_UPS.contradiction, press, { followUp: 'contradiction' });
     }
     if (prediction.answer === answer && prediction.confidence >= 0.5 && Math.random() < style.followUp) {
-      return toQuestion({ ...spec, vars: {} }, journalist, GM.data.PRESS.FOLLOW_UPS.habit, { followUp: 'habit' });
+      return toQuestion({ ...spec, vars: {} }, journalist, GM.data.PRESS.FOLLOW_UPS.habit, press, { followUp: 'habit' });
     }
     return null;
   }
 
-  function answerQuestion(conf, answerId, { delegated = false } = {}) {
+  function answerQuestion(conf, answerId, { delegated = false, save = true } = {}) {
     const state = GM.core.getState();
     const press = ensurePress(state);
     const question = conf.questions[conf.index];
-    if (question && question.player && !conf.done) {
-      // A delegated conference has no player beside the coach, so this only happens live.
-      return answerPlayer(conf);
-    }
+    if (question && question.player && !conf.done) return answerPlayer(conf);
     const chosen = question && question.answers.find(a => a.id === answerId);
     if (!chosen || conf.done) return null;
 
@@ -488,47 +517,50 @@
     const moodNow = mood(state);
     const topicIdx = ids.indexOf(familyOf(question.topic));
     const prediction = GM.neural.predictAnswer(answers, topicIdx, ids.length, moodNow);
-    const effect = baseEffect(answerId, question.topic, moodNow);
+    const raw = baseEffect(answerId, question.topic, moodNow);
 
     // Reporters who see an answer coming give it less space. Hostile ones make bad answers worse.
     const stale = prediction.answer === answerId ? clamp((prediction.confidence - 0.4) * 1.4, 0, 0.7) : 0;
     const warmth = (journalist.relation - 50) / 100;
-    const scale = delegated ? 0.5 : 1;
-    Object.keys(effect).forEach(key => {
-      const v = effect[key];
-      effect[key] = Math.round((v > 0 ? v * (1 - stale) * (1 + warmth) : v * style.bite * (1 - warmth)) * scale);
+    Object.keys(raw).forEach(key => {
+      const v = raw[key];
+      raw[key] = v > 0 ? v * (1 - stale) * (1 + warmth) : v * style.bite * (1 - warmth);
     });
-
-    state.fanApproval = clamp(state.fanApproval + effect.fan, 1, 99);
-    state.mediaRep = clamp(state.mediaRep + effect.media, 1, 99);
-    const team = GM.core.getUserTeam();
-    team.ownerPatience = clamp((team.ownerPatience || 70) + effect.board, 1, 99);
-    GM.core.getTeamPlayers(team.id, 'NBA').forEach(p => { p.morale = clamp((p.morale || 75) + effect.squad, 1, 100); });
-    journalist.relation = clamp(journalist.relation + (answerId === 'evasive' ? -5 : effect.media > 0 ? 2 : -1), 0, 100);
+    const effect = apply(state, raw, weightOf(conf) * (delegated ? 0.5 : 1));
+    journalist.relation = clamp(journalist.relation + (answerId === 'evasive' ? -5 : raw.media > 0 ? 2 : -1), 0, 100);
     const reaction = playerReaction(state, question, answerId, conf.seatId);
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
 
-    press.history.unshift({ season: state.season, day: state.dayOfYear, topic: question.topic, answer: answerId, text: chosen.text, delegated, playerId: question.playerId || null });
-    press.history.length = Math.min(press.history.length, HISTORY_MAX);
+    note(state, { topic: question.topic, answer: answerId, text: chosen.text, delegated, playerId: question.playerId || null, ...(question.followUp ? { followUp: true } : {}) });
+    warm(press, question.row, answerId);
     const entry = { question: question.text, answer: chosen.text, reaction, effect, stale: stale > 0.2, tone: answerId };
     conf.log.push(entry);
 
     if (!delegated) {
+      remember(state, conf, question, answerId, chosen.text);
       GM.neural.learnAnswer(answers, topicIdx, ids.length, moodNow, answerId);
-      const net = effect.fan + effect.media + effect.board + effect.squad;
+      const net = raw.fan + raw.media + raw.board + raw.squad;
       GM.playLog.record({ kind: 'press', choice: answerId, ok: net === 0 ? null : net > 0 });
-      const next = followUpFor(state, question, answerId, prediction);
+      const next = followUpFor(state, conf, question, answerId, prediction);
       if (next) conf.questions.splice(conf.index + 1, 0, next);
     }
     conf.index += 1;
-    if (conf.index >= conf.questions.length) finish(state, conf, delegated);
+    if (conf.index >= conf.questions.length) finish(state, conf, delegated, save);
     return entry;
   }
 
-  function finish(state, conf, delegated) {
+  /** Marks a sit-down as dealt with, whoever dealt with it. */
+  function closeSlot(state, slot, key) {
+    const press = ensurePress(state);
+    if (slot === 'pressPost') press.pending = null;
+    else if (press.pre && press.pre.key === key) press.pre.status = 'done';
+    else if (!key) press.quiet = quietKey(state);
+  }
+
+  function finish(state, conf, delegated, save = true) {
     const press = ensurePress(state);
     conf.done = true;
-    press.pending = null;
+    closeSlot(state, conf.slot, conf.key);
     const total = Object.values(conf.totals).reduce((a, b) => a + b, 0);
     const team = GM.core.getUserTeam();
     const last = press.history.find(h => !h.player) || press.history[0];
@@ -538,100 +570,164 @@
     const clash = conf.log.find(l => l.clash);
     const quote = [last.text, ...conf.log.filter(l => !l.player).map(l => l.answer)].find(text => text !== GM.data.PRESS.NO_COMMENT && !printed.some(t => t.includes(text)));
     conf.headline = clash ? `${team.short} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${team.short} ${delegated ? 'coach' : 'GM'}: "${quote || last.text}"`;
-    if (quote) GM.core.pushSocial({ type: 'mail', author: 'Press Pool', tag: 'QUOTED', title: conf.headline, body: total > 2 ? 'The coverage was warm.' : total < -2 ? 'The coverage was harsh.' : 'The coverage was even-handed.' });
-    GM.core.saveState();
+    conf.coverage = total > 2 ? 'The coverage was warm.' : total < -2 ? 'The coverage was harsh.' : 'The coverage was even-handed.';
+    if (quote) GM.core.pushSocial({ type: 'mail', author: 'Press Pool', tag: 'QUOTED', title: conf.headline, body: conf.coverage });
+    if (save) GM.core.saveState();
   }
 
   // The head coach answers instead. Better coaches pick better answers, and the effects are halved.
-  function delegate() {
+  function delegate({ save = true } = {}) {
     const state = GM.core.getState();
     const conf = startConference();
-    conf.questions = conf.questions.filter(q => !q.player);
     const rating = (GM.core.getUserTeam().staff.headCoach || {}).rating || 78;
     while (!conf.done) {
       const good = Math.random() < clamp((rating - 60) / 35, 0.2, 0.95);
-      answerQuestion(conf, good ? (mood(state) < 0 ? 'accountable' : 'calm') : (Math.random() < 0.5 ? 'demanding' : 'evasive'), { delegated: true });
+      answerQuestion(conf, good ? (mood(state) < 0 ? 'accountable' : 'calm') : (Math.random() < 0.5 ? 'demanding' : 'evasive'), { delegated: true, save });
     }
     return conf;
   }
 
-  function skip(state = GM.core.getState()) {
+  /** What turning the reporters away costs. Nobody minds on an ordinary night when you have already talked on the floor. */
+  function skipCost(state) {
+    const inv = invitation(state);
+    if (!inv) return 0;
+    if (inv.big) return 3;
     const press = ensurePress(state);
-    if (!press.pending) return false;
-    const routine = press.pending.type === 'postmatch' && !press.pending.big;
-    const spoke = press.sideline && press.sideline.kind && press.sideline.kind.startsWith('final') && press.sideline.day === (state.dayOfYear || 0);
-    // Skipping a routine post-match after talking at the buzzer is normal. Skipping the big ones is noticed.
-    const cost = routine ? (spoke ? 0 : 1) : 3;
-    press.pending = null;
-    state.mediaRep = clamp(state.mediaRep - cost, 1, 99);
-    press.journalists.forEach(j => { j.relation = clamp(j.relation - cost, 0, 100); });
+    return inv.slot === 'pressPre' || (press.aired.key === inv.key && press.aired.tvPost) ? 0 : 1;
+  }
+
+  function skip(state = GM.core.getState()) {
+    const inv = invitation(state);
+    if (!inv) return false;
+    const cost = skipCost(state);
+    const press = ensurePress(state);
+    closeSlot(state, inv.slot, inv.key || null);
+    if (cost) {
+      state.mediaRep = clamp(state.mediaRep - cost, 1, 99);
+      press.journalists.forEach(j => { j.relation = clamp(j.relation - cost, 0, 100); });
+    }
     GM.core.saveState();
     return true;
   }
 
-  // ---- in-game interviews: courtside at halftime and at the final buzzer ---------------------
+  // ---- on air ------------------------------------------------------------------------------------
 
-  /**
-   * One courtside question from what is happening in this game. facts: { phase: 'half'|'final',
-   * margin (from your side), opp, score, hot: { name, pts }, fouls: { name, n } }.
-   */
-  function sidelineQuestion(facts) {
-    const S = GM.data.PRESS_AGENDA.SIDELINE;
-    let kind;
-    if (facts.phase === 'final') kind = facts.margin > 0 ? 'final_win' : 'final_loss';
-    else if (facts.fouls && facts.fouls.n >= 3) kind = 'half_fouls';
-    else if (facts.hot && facts.hot.pts >= 16) kind = 'half_hot';
-    else if (Math.abs(facts.margin) <= 4) kind = 'half_close';
-    else kind = facts.margin > 0 ? 'half_up' : 'half_down';
-    const vars = { margin: Math.abs(facts.margin), opp: facts.opp, score: facts.score, player: facts.hot ? facts.hot.name : facts.fouls ? facts.fouls.name : '', pts: facts.hot ? facts.hot.pts : '', fouls: facts.fouls ? facts.fouls.n : '' };
-    if (kind === 'half_fouls') vars.player = facts.fouls.name;
-    const qs = S[kind].q.map(q => fill(q, vars)).filter(q => !/\{/.test(q));
+  /** Whether the television crew still wants you for this moment of this game. */
+  function onAirDue(state, slot) {
+    const { aired } = ensurePress(state);
+    const key = GM.interviews.gameKey(state);
+    return !!key && (aired.key !== key || !aired[slot]);
+  }
+
+  /** The crew has had its moment, whether you talked or walked past. */
+  function markAired(state, slot, talked) {
+    const press = ensurePress(state);
+    const key = GM.interviews.gameKey(state);
+    if (press.aired.key !== key) press.aired = { key };
+    press.aired[slot] = talked ? 1 : -1;
+  }
+
+  /** A television interview from the game being played. `match` is the match object. */
+  function startTv(slot, match) {
     const state = GM.core.getState();
     const press = ensurePress(state);
-    const fresh = qs.filter((q, i) => !press.phrasings.includes(`side:${kind}:${i}`));
-    const text = (fresh.length ? fresh : qs)[0];
-    press.phrasings.unshift(`side:${kind}:${qs.indexOf(text)}`);
-    press.phrasings.length = Math.min(press.phrasings.length, PHRASINGS_KEPT);
+    const { SLOTS, TV, TV_STAR, TV_LABELS, TV_LINES } = matrix();
+    const pre = slot === 'tvPre';
+    const ctx = GM.interviews.gather(state, slot, { match: pre ? null : match });
+    const facts = pre ? null : GM.interviews.matchFacts(state, match);
+    const questions = choose(ctx, SLOTS[slot].questions).map(spec => ({
+      topic: spec.topic,
+      row: spec.row,
+      playerId: spec.playerId || null,
+      vars: spec.vars,
+      text: phrase(spec.topic, [spec.away && TV[spec.topic].away ? ['a', TV[spec.topic].away] : ['q', TV[spec.topic].q]], spec.vars, press),
+      answers: Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) }))
+    }));
+    // After a win the player of the game goes first, if it is one of yours.
+    const star = slot === 'tvPost' && facts.won && facts.star && GM.core.findPlayerById(facts.star);
+    const own = star && star.teamId === state.userTeamId ? star : null;
+    if (own) {
+      const b = match.box[own.id];
+      const vars = { player: own.name.split(' ')[0], line: lineWords({ pts: b.pts, reb: b.oreb + b.dreb, ast: b.ast }) };
+      questions.unshift({ topic: 'p_big_night', row: null, player: true, playerId: own.id, vars, text: phrase('tv_star', [['q', TV_STAR.q]], vars, press), answers: [] });
+      // The coach is not asked about the same player straight after.
+      const again = questions.findIndex((q, i) => i > 0 && q.row === 'star_night' && q.playerId === own.id);
+      if (again > 0) questions.splice(again, 1);
+    }
+    const team = GM.core.getUserTeam();
+    const venue = facts || GM.interviews.nextGame(state);
+    const { name } = GM.core.coachPerson(state);
+    const say = { coach: name && name !== 'You' ? name : `the ${GM.core.nickname(team)} coach`, star: own && own.name, city: venue.home ? team.city : GM.core.getTeam(venue.oppId).city };
+    const lines = TV_LINES[slot];
+    const pick = list => fill(list[hash(`${GM.interviews.gameKey(state)}${slot}`) % list.length], say);
     return {
-      kind,
-      text,
-      answers: Object.entries(S[kind].a).map(([id, a]) => ({ id, label: GM.data.PRESS_AGENDA.SIDELINE_LABELS[id], text: fill(a, vars) })),
-      vars
+      slot,
+      tv: true,
+      key: GM.interviews.gameKey(state),
+      label: SLOTS[slot].label,
+      facts,
+      star: own ? own.id : null,
+      reporter: tvReporter(state),
+      open: pick(own ? lines.openStar : lines.open),
+      close: pick(lines.close),
+      big: !!(venue && venue.isPlayoff),
+      questions,
+      index: 0,
+      log: [],
+      totals: { fan: 0, media: 0, board: 0, squad: 0 },
+      done: false,
+      ctx: { won: facts && facts.over ? facts.won : null, pregame: pre }
     };
   }
 
-  /** The answer goes out live. The post-match press can ask about a halftime answer. */
-  function answerSideline(q, answerId, facts) {
+  /** Your answer goes out live. For the player's question there is nothing to choose. */
+  function answerTv(conf, answerId, rand = Math.random) {
     const state = GM.core.getState();
     const press = ensurePress(state);
-    const a = q.answers.find(x => x.id === answerId);
-    if (!a) return null;
-    const down = facts.margin < 0;
-    const effect = { fan: 0, media: 0, board: 0, squad: 0 };
-    if (answerId === 'calm') effect.media = 1;
-    if (answerId === 'confident') Object.assign(effect, down ? { fan: 1, media: -1 } : { fan: 2 });
-    if (answerId === 'demanding') Object.assign(effect, down ? { fan: 2, media: 1, squad: -1 } : { media: 1, squad: -1 });
-    state.fanApproval = clamp(state.fanApproval + effect.fan, 1, 99);
-    state.mediaRep = clamp(state.mediaRep + effect.media, 1, 99);
-    if (effect.squad) GM.core.getTeamPlayers(state.userTeamId, 'NBA').forEach(p => { p.morale = clamp((p.morale || 75) + effect.squad, 1, 100); });
-    // Praise or blame for a named player reaches them.
-    const named = facts.hot && (q.kind === 'half_hot') ? facts.hot : facts.fouls && q.kind === 'half_fouls' ? facts.fouls : null;
-    let trust = 0;
-    const player = named && named.id ? GM.core.findPlayerById(named.id) : null;
-    if (player && GM.playerVoice) trust = GM.playerVoice.treatment(state, player, answerId);
-    press.sideline = { kind: q.kind, said: a.text, answer: answerId, season: state.season, day: state.dayOfYear || 0 };
-    press.history.unshift({ season: state.season, day: state.dayOfYear, topic: `sideline_${q.kind}`, answer: answerId, text: a.text, delegated: false, playerId: player ? player.id : null });
-    press.history.length = Math.min(press.history.length, HISTORY_MAX);
-    GM.playLog.record({ kind: 'press', choice: answerId, ok: effect.fan + effect.media === 0 ? null : effect.fan + effect.media > 0 });
-    return { effect, trust, said: a.text, player: player ? player.name : null };
+    const question = conf.questions[conf.index];
+    if (conf.done || !question) return null;
+    let entry;
+    if (question.player) entry = speak(state, conf, question, matrix().TV_STAR.a, rand);
+    else {
+      const chosen = question.answers.find(a => a.id === answerId);
+      if (!chosen) return null;
+      const behind = conf.facts ? conf.facts.us < conf.facts.them : mood(state) < 0;
+      const raw = {
+        calm: { fan: 0, media: 1, board: 0, squad: 0 },
+        confident: behind ? { fan: 1, media: -1, board: 0, squad: 1 } : { fan: 2, media: 0, board: 0, squad: 1 },
+        demanding: behind ? { fan: 2, media: 1, board: 0, squad: -0.5 } : { fan: 0, media: 1, board: 0, squad: -0.5 }
+      }[answerId];
+      const effect = apply(state, raw, weightOf(conf) * 0.8);
+      Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
+      const p = question.playerId && GM.core.findPlayerById(question.playerId);
+      const trust = p && p.teamId === state.userTeamId ? GM.playerVoice.treatment(state, p, answerId) : 0;
+      note(state, { topic: question.topic, answer: answerId, text: chosen.text, playerId: question.playerId });
+      remember(state, conf, question, answerId, chosen.text);
+      warm(press, question.row, answerId);
+      const net = raw.fan + raw.media + raw.squad;
+      GM.playLog.record({ kind: 'press', choice: answerId, ok: net === 0 ? null : net > 0 });
+      entry = { question: question.text, answer: chosen.text, effect, tone: answerId, trust, about: p ? p.name : null };
+      conf.log.push(entry);
+      conf.index += 1;
+    }
+    if (conf.index >= conf.questions.length) {
+      conf.done = true;
+      GM.core.saveState();
+    }
+    return entry;
   }
 
-  GM.interviews = {
+  Object.assign(GM.interviews, {
     TYPE_LABELS,
     ensurePress,
+    tvReporter,
+    pregame,
+    invitation,
+    gameDay,
     noteResult,
     maybeInvite,
-    nextGameFacts,
+    heat,
+    board,
     seatOptions,
     mediaWantsPlayer,
     startConference,
@@ -639,7 +735,10 @@
     answerPlayer,
     delegate,
     skip,
-    sidelineQuestion,
-    answerSideline
-  };
+    skipCost,
+    onAirDue,
+    markAired,
+    startTv,
+    answerTv
+  });
 })(window.GM = window.GM || {});
