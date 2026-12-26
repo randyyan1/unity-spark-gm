@@ -52,6 +52,7 @@ namespace Bm.Match
             Arrive();
             Anthem();
             Visitors();
+            if (show.Spirit != null) RunOut();
             foreach (var a in home.Five.OrderBy(a => a.Spec.overall)) Introduce(a);
             Ritual(home.Five.OrderByDescending(a => a.Spec.overall).First());
             Circle();
@@ -318,6 +319,28 @@ namespace Bm.Match
                     Spot = new Vector2(w.X, w.Z);
                     Beam = 0.55f;
                     eye.Set(new Vector3(w.X - 4.6f, 1.05f, w.Z - 1.8f), new Vector3(w.X, 1.45f, w.Z + 0.6f), 44);
+                }
+            });
+        }
+
+        void RunOut()
+        {
+            scenes.Add(new Scene
+            {
+                Step = "callout",
+                Length = Spirit.RunOutLength,
+                Begin = () =>
+                {
+                    Music = Music.Walkout;
+                    Court = 0.22f;
+                    Mood = 0.9f;
+                    Say("lower", show.Spirit.Name, $"{home.Spec.name} dancers", $"Make some noise for {show.Spirit.Name}, and your {home.Spec.name} dancers!");
+                },
+                Play = (t, dt, into, eye) =>
+                {
+                    show.Spirit.RunOut(t, dt, into, eye, out var spot);
+                    Spot = spot;
+                    Beam = 1.1f;
                 }
             });
         }

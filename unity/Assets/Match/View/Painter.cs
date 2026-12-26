@@ -50,6 +50,7 @@ namespace Bm.Match.View
         /// <summary>The high setting: fans near the lens are bodies.</summary>
         public bool Rich;
         Bodies nearFans;
+        readonly Costumes costumes;         // the mascot and the dancers
 
         public Painter(Show show, BodyData data, Letters letters, Camera camera)
         {
@@ -75,6 +76,7 @@ namespace Bm.Match.View
             glass = Make("Glass", 2980);
             label = Make("Sign", 3000);
             shadow = Make("PersonShadow", 2000);
+            if (show.Spirit != null) costumes = new Costumes(camera, Picture);
 
             var atlas = new Texture2D(letters.Width, letters.Height, TextureFormat.R8, true, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
             atlas.SetPixelData(letters.Pixels, 0);
@@ -292,10 +294,12 @@ namespace Bm.Match.View
             Shader.SetGlobalVector("_BmCrowd3", new Vector4(mood.Distract, mood.Boo, 0, 0));
 
             tailored = false;
+            costumes?.Begin();
             GeometryUtility.CalculateFrustumPlanes(camera, sight);
             foreach (var a in show.Actors)
             {
                 if (!Seen(a)) continue;
+                if (Costumes.Wears(a)) { costumes.Draw(a, Quality, !room && Quality > 0 && a.Near); continue; }
                 var d = Dress(a);
                 Detail(a, d, out var body, out var head);
                 Draw(body, person, d.Block);
@@ -373,6 +377,7 @@ namespace Bm.Match.View
             shadowDraws.SetViewProjectionMatrices(view, project);
             foreach (var a in show.Actors)
             {
+                if (Costumes.Wears(a)) { costumes.Pose(a, a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 3 ? shadowDraws : null); continue; }
                 var d = Dress(a);
                 a.Body.Rows(rows);
                 for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
@@ -528,6 +533,7 @@ namespace Bm.Match.View
         public void Dispose()
         {
             nearFans?.Dispose();
+            costumes?.Dispose();
             foreach (var o in made) if (o != null) Object.Destroy(o);
             foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();

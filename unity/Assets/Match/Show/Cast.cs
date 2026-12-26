@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Bm.Match
 {
-    /// <summary>Anyone who can be drawn: a player, or a coach.</summary>
+    /// <summary>Anyone who can be drawn: a player, a coach, a mascot or a dancer.</summary>
     public sealed class Actor
     {
         public Performer Body;
@@ -13,6 +13,9 @@ namespace Bm.Match
         public string Name = "";
         public bool Near;                   // worth a shadow and a reflection
         public Walker Walk;
+        public Costume Costume;             // a mascot: his suit is drawn instead of a person
+        public Squad Squad;                 // a dancer, and which one she is
+        public int Dancer = -1;
     }
 
     /// <summary>Moves someone who is not in play: strolls or jogs to a place, turns, and stops there.</summary>

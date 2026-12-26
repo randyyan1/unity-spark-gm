@@ -610,7 +610,7 @@ namespace Bm.Match
             tall = Math.Max(0, Math.Min(0.08f, tall + room * (1 - MathF.Exp(-dt * 3))));
         }
 
-        /// <summary>Sets a planted sole flat, unless the heel is already on its way up.</summary>
+        /// <summary>Sets a planted sole flat, from heel to toe and from side to side, unless the heel is already on its way up.</summary>
         void Flatten(int f, float hold, float floor)
         {
             Vector3 toe = Pose.Pos[f + 1] - Pose.Pos[f], still = rest[f + 1] - rest[f];
@@ -622,6 +622,10 @@ namespace Bm.Match
             if (flat < 1e-4f) return;
             Vector3 to = new Vector3(toe.X * want / flat, still.Y, toe.Z * want / flat);
             Pose.World[f] = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, Bm.Match.Pose.Between(toe, to), w) * Pose.World[f]);
+            // Nor does it stand on its outer or inner edge.
+            Vector3 up = Vector3.Transform(Vector3.UnitY, Pose.World[f]), way = Vector3.Normalize(to);
+            float edge = MathF.Atan2(Vector3.Dot(up, Vector3.Cross(Vector3.UnitY, way)), up.Y);
+            Pose.World[f] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(way, edge * w) * Pose.World[f]);
             Pose.Refresh(body, rest, f);
         }
 

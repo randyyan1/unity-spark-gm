@@ -113,6 +113,15 @@ namespace Bm.Match
             return o;
         }
 
+        /// <summary>The print of a dancer's top: only the club, small, high on the chest.</summary>
+        public static byte[] Chest(TeamSpec team, Letters letters)
+        {
+            Colours(team, false, out _, out _, out var print, out _);
+            var t = new byte[PrintSize * PrintSize * 4];
+            letters.Paint(t, PrintSize, PrintSize, team.Chest, 0.25f * PrintSize, 0.70f * PrintSize, 62, 0.73f, ToSrgb(print), 200);
+            return t;
+        }
+
         public static Outfit Coach(int seed, Vector3 tie, int build)
         {
             string[] skin = { "#e0ac85", "#8d5a3b", "#5c3a26", "#c98f68" }, hair = { "#6b6763", "#1a1411", "#14100e", "#3a2618" }, style = { "swept", "fade", "buzz", "fade" };
