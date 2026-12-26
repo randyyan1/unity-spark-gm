@@ -53,6 +53,7 @@ namespace Bm.Match
                 else if (Vector2.Distance(w.Goal, to) > 0.9f) w.Goal = to;
                 w.Top = 1.6f + Math.Min(4.8f, Vector2.Distance(w.At, w.Goal) * 0.9f);
                 w.Face = MathF.Atan2(ball.X - w.At.X, ball.Z - w.At.Y);
+                if (w.There) Gesturer.Rest(c.Body, now, i * 3 + 1);
                 hands[i].Apply(c.Body, now);
                 c.Body.LookAt = ball;
                 w.Update(c.Body, now, dt);

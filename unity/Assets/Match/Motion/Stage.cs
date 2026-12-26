@@ -125,6 +125,8 @@ namespace Bm.Match
 
             carry = null;
             shotAt = null;
+            oneHand = false;
+            reel = tape;
             for (int i = 0; i < 10; i++)
             {
                 var who = f.Agents[i].Who;
@@ -218,6 +220,7 @@ namespace Bm.Match
             switch (c.Act)
             {
                 case Act.Contest:
+                    p.Shape(true, HandShape.Ready);
                     p.Lift = 0.16f * w;
                     p.Reach(true, up + new Vector3(0, p.Lift + 0.05f, 0), w);
                     break;
@@ -226,8 +229,13 @@ namespace Bm.Match
                     // The hand that blocks it finds the ball.
                     if (i == f.Rejector && f.Ball != BallState.Loose && Vector3.Distance(Ball, up) < 1.5f) high = Vector3.Lerp(high, Ball, w);
                     p.Reach(true, high, w);
+                    p.Shape(true, HandShape.Ready);
                     break;
                 case Act.Rebound:
+                    // Once he has it, the hands stay with the ball.
+                    if (f.Holder == i && f.Ball == BallState.Held) break;
+                    p.Shape(true, HandShape.Ready);
+                    p.Shape(false, HandShape.Ready);
                     Vector3 to = Ball.Y > 1.9f && Vector3.Distance(Ball, up) < 1.6f ? Ball : up + new Vector3(0, 0.6f * w, 0);
                     p.Reach(true, to, w);
                     p.Reach(false, to, w * 0.9f);
@@ -246,9 +254,22 @@ namespace Bm.Match
                         float before = hit - into, last = Smooth01((0.17f - before) / 0.13f);
                         bool both = c.Act == Act.DunkTwo;
                         float wind = before > 0 ? Smooth01((0.62f - before) / 0.16f) : 0;
-                        Vector3 cock = Windup(p, both ? Moves.TwoHand : c.How, before);
-                        p.Reach(true, Vector3.Lerp(cock, grab, last), Math.Max(close, wind));
-                        if (both) p.Reach(false, Vector3.Lerp(cock, grab, last) + new Vector3(0, 0, 0.15f), Math.Max(close, wind));
+                        Vector3 cock = Windup(both ? Moves.TwoHand : c.How, before);
+                        Vector3 behind = new Vector3(both ? 0.13f : 0.02f, both ? -0.02f : -0.08f, -0.1f), other = new Vector3(-0.13f, -0.02f, -0.1f);
+                        float go = Math.Max(close, wind);
+                        if (last <= 0)
+                        {
+                            // Hands and ball ride up with the chest until it is time to go at the rim.
+                            p.ReachFrom(true, cock + behind, go);
+                            if (both) p.ReachFrom(false, cock + other, go);
+                            if (f.Holder == i && f.Ball == BallState.Held) shotAt = cock;
+                        }
+                        else
+                        {
+                            p.Reach(true, Vector3.Lerp(p.From(cock + behind), grab, last), go);
+                            if (both) p.Reach(false, Vector3.Lerp(p.From(cock + other), grab + new Vector3(0, 0, 0.15f), last), go);
+                        }
+                        if (into > hit) { p.Shape(true, HandShape.Fist); if (both) p.Shape(false, HandShape.Fist); }
                     }
                     break;
                 case Act.Celebrate:
@@ -263,6 +284,8 @@ namespace Bm.Match
                     Vector3 meet = p.Chest + p.Forward * (0.45f * p.Scale) - new Vector3(0, 0.1f * p.Scale, 0);
                     float near = Vector3.Distance(Ball, p.Chest);
                     if (near < 1.8f) meet = Vector3.Lerp(meet, Ball, 0.75f * Math.Max(0, Math.Min(1, (1.8f - near) / 0.8f)));
+                    p.Shape(true, HandShape.Ready);
+                    p.Shape(false, HandShape.Ready);
                     Vector3 across = new Vector3(p.Forward.Z, 0, -p.Forward.X) * 0.13f;
                     p.Reach(!p.Lefty, meet + across, w);
                     p.Reach(p.Lefty, meet - across, w);
@@ -283,7 +306,7 @@ namespace Bm.Match
                 Agent who = f.Agents[f.Holder].Who;
                 Act act = f.Agents[f.Holder].Act;
                 bool shooting = act >= Act.JumpShot && act <= Act.FreeThrow;
-                if (shooting && shotAt is Vector3 aim && act <= Act.Fade) { want = h.From(aim); dribble = 0; }
+                if (shooting && shotAt is Vector3 aim) { want = h.From(aim); dribble = 0; }
                 else if (shooting)
                 {
                     Vector3 r = h.Palm(true), l = h.Palm(false);
@@ -291,7 +314,7 @@ namespace Bm.Match
                     want = Vector3.Lerp(r + new Vector3(0, 0.1f, 0), (r + l) / 2, together * 0.6f);
                     dribble = 0;
                 }
-                else if (carry is Vector3 wound) { want = wound; dribble = 0.9f; }
+                else if (carry is Vector3 wound) { want = h.From(wound); dribble = 0.9f; }
                 else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
                 else
                 {
@@ -329,7 +352,7 @@ namespace Bm.Match
                     }
                 }
             }
-            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? 3 : carry != null ? 4 : f.Dribbling ? 2 : 1;
+            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : 1;
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
             lastGrip = grip;
             if (f.Ball != lastState || f.Holder != lastHolder)
@@ -381,7 +404,7 @@ namespace Bm.Match
             if (f.Holder < 0 || f.Ball != BallState.Held) return;
             var h = OnFloor[f.Holder];
             Act act = f.Agents[f.Holder].Act;
-            bool one = act == Act.DunkOne || act == Act.Hook;
+            bool one = act == Act.DunkOne || oneHand;
             if (f.Dribbling && carry == null) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
             else
             {

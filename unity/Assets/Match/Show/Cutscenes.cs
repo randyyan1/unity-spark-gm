@@ -110,6 +110,7 @@ namespace Bm.Match
                 s.Who.Walk.Face = MathF.Atan2(face.X, face.Y);
                 Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X), pocket = b.Chest + f * 0.4f * b.Scale - new Vector3(0, 0.22f, 0);
                 Vector3 passer = new Vector3(rim.X - s.End * 0.8f, 0.4f, s.Spot.Y * 0.15f), ball;
+                Vector3? shot = null;
                 bool good = MathF.Sin(turn * 5.1f + s.Phase * 11) > -0.35f;
                 if (t < 1.1f)
                 {
@@ -120,7 +121,7 @@ namespace Bm.Match
                     if (k > 0.55f) Hold(b, k > 0.95f ? ball : pocket, Smooth((k - 0.55f) / 0.25f));
                 }
                 else if (t < Up + 0.12f) { ball = pocket; Hold(b, pocket, 1); }
-                else if (t < Lets) ball = (b.Palm(true) + b.Palm(false)) / 2 + new Vector3(0, 0.06f, 0);
+                else if (t < Lets) { ball = pocket; shot = Stage.Jumper(b, "classic", t - Lets); }
                 else
                 {
                     Vector3 from = b.World + new Vector3(0, 2.4f * b.Scale, 0) + f * 0.35f, to = rim + (good ? Vector3.Zero : new Vector3(-s.End * 0.23f, 0.05f, 0.12f));
@@ -143,10 +144,12 @@ namespace Bm.Match
                         ball = Vector3.Lerp(down, passer, Smooth(k));
                         ball.Y = 0.12f + 0.85f * MathF.Abs(MathF.Cos(k * MathF.PI * 1.5f - MathF.PI / 2)) * (1 - k * 0.6f);
                     }
-                    if (t < Lets + 0.55f) b.Reach(true, b.World + new Vector3(0, 2.3f * b.Scale, 0) + f * 0.4f + r * (b.Lefty ? -0.14f : 0.14f), 1 - Smooth((t - Lets - 0.25f) / 0.3f));
+                    if (t < Lets + 0.55f) Stage.Jumper(b, "classic", t - Lets);
                 }
-                Globe(show.Props, ball, 0.121f, new Vector3(0.62f, 0.24f, 0.07f));
                 Move(s.Who, dt, into, t > 0.6f && t < Lands ? rim : ball, Act.JumpShot, start + Up, 1.05f);
+                if (shot is Vector3 up) ball = b.From(up);
+                if (t > 0.95f && t < Lets) b.Grasp(ball, 0.121f, true, true, shot == null ? 0 : Smooth((ball.Y - b.Chest.Y - 0.05f) / 0.3f));
+                Globe(show.Props, ball, 0.121f, new Vector3(0.62f, 0.24f, 0.07f));
             }
             float sway = MathF.Sin(clock * 0.09f);
             eye.Set(new Vector3(-4.6f + sway * 1.2f, 1.75f, -8.0f), new Vector3(-9.6f + sway * 1.4f, 1.55f, 2.5f), 50);

@@ -54,7 +54,7 @@ namespace Bm.Match
             Step(ref At, ref Speed, ref Yaw, ref next, dt);
             Via.RemoveRange(0, next);
             next = 0;
-            var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength };
+            var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength, Calm = Speed.Length() < 3.2f };
             Vector2 a = At, s = Speed;
             float y = Yaw;
             for (int k = 0; k < 12; k++)
@@ -81,6 +81,28 @@ namespace Bm.Match
         public bool Busy(float now) => now < start + length;
         public void Do(Gesture g, float now, float seconds, Vector3 at = default) { kind = g; start = now; length = seconds; target = at; }
 
+        /// <summary>
+        /// What arms do while nothing is asked of them: hanging, on the hips, behind the back, folded, or loosely held in
+        /// front. Everybody has his own order and changes over every ten seconds or so.
+        /// </summary>
+        public static void Rest(Performer p, float now, int who)
+        {
+            float beat = now / (9 + who % 4 * 1.7f) + who * 0.37f;
+            int kind = (int)(((uint)((int)beat * 7 + who * 13) * 2654435761u >> 16) % 5);
+            float w = Math.Min(1, Math.Min(beat - MathF.Floor(beat), 1 - beat + MathF.Floor(beat)) * 14);
+            switch (kind)
+            {
+                case 0: Both(p, 0.27f, -0.58f, 0.05f, w * 0.9f); break;
+                case 1: Both(p, 0.235f, -0.35f, 0.03f, w); break;
+                case 2: Both(p, 0.05f, -0.46f, -0.17f, w); break;
+                case 3:
+                    p.ReachFrom(true, new Vector3(-0.12f, -0.1f, 0.25f), w);
+                    p.ReachFrom(false, new Vector3(0.1f, -0.14f, 0.28f), w);
+                    break;
+            }
+        }
+        static void Both(Performer p, float x, float y, float z, float w) { p.ReachFrom(true, new Vector3(x, y, z), w); p.ReachFrom(false, new Vector3(-x, y, z), w); }
+
         public void Apply(Performer p, float now)
         {
             float t = now - start;
@@ -88,6 +110,8 @@ namespace Bm.Match
             float w = Math.Max(0, Math.Min(1, Math.Min(t / 0.25f, (length - t) / 0.3f)));
             Vector3 chest = p.Chest, f = p.Forward, r = new Vector3(f.Z, 0, -f.X);
             float s = p.Scale;
+            if (kind == Gesture.Fists) { p.Shape(true, HandShape.Fist); p.Shape(false, HandShape.Fist); }
+            else if (kind != Gesture.Arms) { p.Shape(true, HandShape.Flat); if (kind != Gesture.Point && kind != Gesture.Up) p.Shape(false, HandShape.Flat); }
             switch (kind)
             {
                 case Gesture.Point:

@@ -18,6 +18,8 @@ namespace Bm.Match
         public string Form;
         /// <summary>How low he has to be, 0 at ease to 1 in a full stance.</summary>
         public float Low;
+        /// <summary>Somebody who walks about beside the game instead of playing in it.</summary>
+        public bool Calm;
     }
 
     /// <summary>
@@ -427,7 +429,7 @@ namespace Bm.Match
             Foot(15, r);
             Foot(18, oldFootL);
             Foot(21, oldFootR);
-            bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2);
+            bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0);
             if (!jump && !must) return;
             if (started) Blend();
             clip = k2;

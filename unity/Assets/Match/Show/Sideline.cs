@@ -74,7 +74,7 @@ namespace Bm.Match
                 // Up and down the box with the play, and out to its edge when the play is at the far end.
                 float end = s == 0 ? -1 : 1, out_ = Math.Max(BoxIn, Math.Min(BoxOut, 7.6f + (ball.X * end - 5) * 0.42f));
                 if (MathF.Abs(w.Goal.X - out_ * end) > 0.75f) w.Goal = new Vector2(out_ * end, Arena.SidelineZ);
-                w.Top = 1.1f + Math.Min(1.4f, MathF.Abs(w.Goal.X - w.At.X) * 0.5f);
+                w.Top = 0.95f + Math.Min(0.75f, MathF.Abs(w.Goal.X - w.At.X) * 0.3f);
                 w.Face = MathF.Atan2(ball.X - w.At.X, Math.Max(2.2f, ball.Z - w.At.Y)) * 0.92f;
                 if (now > nextIdle[s] && !hands[s].Busy(now))
                 {
@@ -84,6 +84,7 @@ namespace Bm.Match
                     else hands[s].Do(r < 0.88 ? Gesture.Clap : Gesture.Palms, now, 1.5f);
                     nextIdle[s] = now + 6 + 7 * (float)rng.NextDouble();
                 }
+                if (w.There) Gesturer.Rest(c.Body, now, s * 5 + 2);
                 hands[s].Apply(c.Body, now);
                 c.Body.LookAt = ball;
                 w.Update(c.Body, now, dt);
@@ -113,8 +114,9 @@ namespace Bm.Match
                         actor.Walk.At = actor.Walk.Goal = at + new Vector2(0, 0.5f);
                         actor.Walk.Yaw = actor.Walk.Face = 0;
                         float t = now * 9 + k;
-                        p.Reach(true, p.World + new Vector3(0.25f, (2.15f + 0.08f * MathF.Sin(t)) * p.Scale, 0.2f), 1);
-                        if (k % 2 == 0) p.Reach(false, p.World + new Vector3(-0.25f, (2.1f + 0.08f * MathF.Sin(t + 1)) * p.Scale, 0.2f), 1);
+                        p.ReachFrom(true, new Vector3(0.24f, 0.78f + 0.08f * MathF.Sin(t), 0.14f), 1);
+                        p.Shape(true, k % 3 == 0 ? HandShape.Fist : HandShape.Flat);
+                        if (k % 2 == 0) p.ReachFrom(false, new Vector3(-0.24f, 0.74f + 0.08f * MathF.Sin(t + 1), 0.14f), 1);
                         actor.Walk.Update(p, now, dt);
                     }
                     else p.Sit(at, 0.12f * MathF.Sin(k * 5 + now * 0.05f), Arena.SeatHeight, 0.35f + 0.25f * MathF.Sin(k * 3.1f), now, dt);

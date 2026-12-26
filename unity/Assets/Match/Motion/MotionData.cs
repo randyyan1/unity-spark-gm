@@ -45,6 +45,7 @@ namespace Bm.Match
         public readonly List<Clip> Clips = new List<Clip>();
         readonly Dictionary<string, int> named = new Dictionary<string, int>();
         float[] features;
+        float[] crouched;
         int[] frameClip, frameIndex;
         int count;
         readonly float[] scale = new float[Features];
@@ -156,6 +157,7 @@ namespace Bm.Match
             count = 0;
             foreach (var c in Clips) if ((c.Tags & Action) == 0) count += c.Length;
             features = new float[count * Features];
+            crouched = new float[count];
             frameClip = new int[count];
             frameIndex = new int[count];
             var pose = new Pose(body.Names.Length);
@@ -177,6 +179,8 @@ namespace Bm.Match
                 {
                     frameClip[at] = k;
                     frameIndex[at] = f;
+                    float low = Math.Max(0, 1.15f - c.Hips[f].Y) / 0.1f;
+                    crouched[at] = low * low;
                     Describe(c, f, left, right, features, at * Features);
                 }
             }
@@ -227,9 +231,9 @@ namespace Bm.Match
 
         /// <summary>
         /// Finds the best frame for a path and a pose. Carrying on with the current frame gets a head start, so a
-        /// body only jumps when somewhere else is clearly better.
+        /// body only jumps when somewhere else is clearly better. Upright is how much crouching counts against a frame.
         /// </summary>
-        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame)
+        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0)
         {
             Span<float> q = stackalloc float[Features];
             for (int j = 0; j < Features; j++) q[j] = query[j] * scale[j];
@@ -240,7 +244,7 @@ namespace Bm.Match
                 var c = Clips[frameClip[i]];
                 if ((c.Tags & tags) == 0) { i += c.Length - 1 - frameIndex[i]; continue; }
                 if (frameIndex[i] > c.Length - 6) continue;
-                float cost = (c.Tags & tags) == tags ? 0 : 0.4f;
+                float cost = ((c.Tags & tags) == tags ? 0 : 0.4f) + upright * crouched[i];
                 int o = i * Features;
                 for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
                 if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
