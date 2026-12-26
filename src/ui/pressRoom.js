@@ -166,7 +166,7 @@
       <h3>In the room</h3>
       <ul class="pr-people">${press.journalists.map(j => `<li><b>${esc(j.name)}</b><small>${esc(j.outlet)}, ${GM.data.PRESS.JOURNALIST_STYLES[j.style].label.toLowerCase()}</small><span class="${j.relation >= 60 ? 'good' : j.relation < 40 ? 'bad' : ''}">${j.relation >= 60 ? 'Likes you' : j.relation < 40 ? 'Cold to you' : 'Neutral'}</span></li>`).join('')}</ul>`,
     `${room.then ? button('Go straight to the arena', 'GM.actions.leavePress()') : button('Close', 'GM.actions.closePressRoom()')}
-      ${inv && inv.type !== 'general' ? `${room.then ? '' : button(post ? 'Turn them away' : 'Skip it', 'GM.actions.skipPress()')}${button('Send the head coach', 'GM.actions.delegatePress()')}` : ''}
+      ${inv && inv.type !== 'general' ? `${room.then ? '' : button(post ? 'Turn them away' : 'Skip it', 'GM.actions.skipPress()')}${button('Send an assistant', 'GM.actions.delegatePress()')}` : ''}
       ${inv ? button('Take questions', 'GM.actions.startPress()', 'primary') : ''}`);
     seatPeople();
     cameras([[null, 'two']]);

@@ -10,6 +10,8 @@ float4 _Age;                // for people with a face of their own: lines, grey 
 float4 _Worn[4];            // left arm, right arm, left leg, right leg: from, to, thickness, padded
 float4 _GearTint, _LegTint;
 float4 _Style;              // curl, cornrows, comb, beard curl
+float4 _Cut;                // collar, side panels, whether the club's logo is on the shorts
+sampler2D _MarkTex;
 sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex;
 
 float Hash3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
@@ -261,9 +263,18 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         ao = 0.25 + 0.7 * open;
         // A stripe down each side under the print, a double line of piping at every edge, and the elastic of the shorts.
         float seam = i.part.w, ps = min(fwidth(seam), 0.006);
-        float stripe = max(1 - smoothstep(0.024 - ps, 0.024 + ps, seam), 1 - smoothstep(0.002 - ps, 0.002 + ps, abs(seam - 0.031)));
+        float panel = 1 - smoothstep(0.024 - ps, 0.024 + ps, seam), thin = 1 - smoothstep(0.002 - ps, 0.002 + ps, abs(seam - 0.031));
+        // A panel with a line at each edge, a plain panel, two thin stripes, or nothing.
+        float stripe = _Cut.y < 0.5 ? max(panel, thin) : _Cut.y < 1.5 ? panel : _Cut.y < 2.5 ? max(thin, 1 - smoothstep(0.004 - ps, 0.004 + ps, abs(seam - 0.016))) : 0;
+        float paneled = step(_Cut.y, 1.5);
         c = lerp(shirt ? lerp(_Kit.rgb, _Trim.rgb, stripe) : lerp(c, _Trim.rgb, stripe), kit.rgb, shirt ? kit.a : 0);
-        float piping = (1 - smoothstep(1.2 - px, 1.2 + px, edge)) * (1 - smoothstep(0.42 - px, 0.42 + px, edge) * (1 - smoothstep(0.82 - px, 0.82 + px, edge)));
+        // The club's logo on the left leg.
+        float2 spot = float2(-i.rest.x - 0.172, edge * 0.01 - 0.085) / 0.088;
+        float2 mark = tex2D(_MarkTex, saturate(spot + 0.5)).rg * ((shirt ? 0 : 1) * _Cut.z * step(0, i.rest.z) * step(15, i.part.z) * step(max(abs(spot.x), abs(spot.y)), 0.5));
+        c = lerp(c, _Trim.rgb, saturate(mark.r + mark.g * 0.6));
+        // Two lines of piping, one broad band, or one thin line.
+        float broad = _Cut.x > 1.5 ? 0.48 : 1.2;
+        float piping = (1 - smoothstep(broad - px, broad + px, edge)) * (1 - (_Cut.x < 0.5 ? 1 : 0) * smoothstep(0.42 - px, 0.42 + px, edge) * (1 - smoothstep(0.82 - px, 0.82 + px, edge)));
         c = lerp(c, _Trim.rgb, piping);
         c = lerp(c, _Kit.rgb, (1 - smoothstep(1.2 - px, 1.2 + px, edge)) * (1 - piping));
         float elastic = shirt ? 0 : 1 - smoothstep(4.0, 4.15, i.part.z);
@@ -273,13 +284,13 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         // Game cloth is a mesh, rows of small holes with every other row shifted. Collars and hems are ribbed and sewn down, and
         // letters and stripes are sewn on, a little proud of the cloth.
         float trimmed = 1 - smoothstep(1.14, 1.26, edge), near = saturate(1.5 - width * 1100);
-        float letter = shirt ? kit.a : 0, plain = max(max(trimmed, letter), elastic);
+        float letter = shirt ? kit.a : mark.r, plain = max(max(trimmed, letter), elastic);
         float2 weave = float2(i.rest.x + i.rest.z * 0.6, i.rest.y) / float2(0.0034, 0.0029);
         weave.x += 0.5 * fmod(floor(weave.y), 2);
         float hole = (1 - smoothstep(0.16, 0.34, length(frac(weave) - 0.5))) * (1 - plain);
         c *= 1 - lerp(0.1 * (1 - plain), 0.45 * hole, near);
         c *= 1 + 0.08 * sin(edge * 52) * trimmed * near;
-        float sewn = min(1, smoothstep(0.11, 0.05, abs(edge - 1.36)) + smoothstep(0.0011, 0.0005, abs(seam - 0.0365)));
+        float sewn = min(1, smoothstep(0.11, 0.05, abs(edge - 1.36)) + smoothstep(0.0011, 0.0005, abs(seam - 0.0365)) * paneled);
         c *= 1 - 0.3 * sewn * saturate(1.5 - width * 500);
         float raise = trimmed * 0.0012 + letter * 0.0009 - hole * 0.0003 * near - 0.0005 * sewn;
         // The folds are real: the cloth simulation made them, and measured how much light gets into each. All that is left to add
@@ -336,7 +347,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         c += 0.007 * (0.6 + 0.8 * falls);
         rough = 0.95; spec = 0.02;
     }
-    else if (part == 8) { c = shoe * 0.4; rough = 0.25; spec = 0.5; }
+    else if (part == 8) { c = min(shoe * 0.4, 0.035); rough = 0.44; spec = 0.14; }
     else
     {
         // Headbands and cuffs are terry cloth: loops that swallow light and leave a soft, dull edge.

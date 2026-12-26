@@ -52,7 +52,7 @@
     const team = GM.core.getUserTeam();
     const tab = state.ui.trainTab || 'players';
     const body = tab === 'badges' ? GM.tabs.badges(team) : tab === 'schedule' ? GM.ui.planTab(state, team) : tab === 'weights' ? GM.ui.weightsTab(state, team) : tab === 'mentoring' ? mentoringTab(team) : tab === 'medical' ? medicalTab(team) : playersTab(team);
-    const practice = ['players', 'schedule'].includes(tab) ? GM.ui.practiceCard(state) + GM.ui.filmCard(state) : '';
-    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training'], ['schedule', 'Plan'], ['weights', 'Weight Room'], ['badges', 'Badges'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), practice + body);
+    const today = tab === 'players' ? GM.ui.todayCard(state) : '';
+    return GM.ui.page('Training & Med', '', GM.ui.tabs('trainTab', tab, [['players', 'Training'], ['schedule', 'Plan'], ['weights', 'Weight Room'], ['badges', 'Badges'], ['mentoring', 'Mentoring'], ['medical', 'Injury Risk']]), today + body);
   };
 })(window.GM = window.GM || {});

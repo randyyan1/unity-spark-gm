@@ -800,9 +800,6 @@ button.person small { font-weight: 400; }
 .badge-strip.icons .badge svg { width: 29px; }
 .badge-strip.icons .badge span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.lead { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: var(--panel); border-radius: var(--r-lg); }
-.lead h3 { font: 600 18px/1.25 var(--copy); }
-.lead p { margin-top: 3px; color: var(--dim); }
 .gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .gauge:first-child { padding-top: 0; border-top: 0; }
 .gauge > .meter, .gauge > .pips { grid-column: 1 / -1; }

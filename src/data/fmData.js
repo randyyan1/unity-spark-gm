@@ -112,25 +112,14 @@
     }
   };
 
-  const STAFF_ROLES = {
-    headCoach: { label: 'Head Coach', effect: 'Chemistry and all training' },
-    assistant: { label: 'Assistant Coach', effect: 'Tactical familiarity and delegated duties' },
-    shootingCoach: { label: 'Shooting Coach', effect: 'Shooting growth' },
-    skillsCoach: { label: 'Skills Coach', effect: 'Playmaking growth' },
-    defenseCoach: { label: 'Defensive Coach', effect: 'Defense and IQ growth' },
-    trainer: { label: 'Head Trainer', effect: 'Fitness recovery and injury time' },
-    scoutLead: { label: 'Lead Scout', effect: 'Scouting speed and suggestions' },
-    analyst: { label: 'Data Analyst', effect: 'Opponent reports and data hub' }
-  };
-
   const DUTIES = {
-    training: { label: 'Training schedule', by: 'assistant', note: 'Picks a weekly template from fixtures and fitness' },
-    rotation: { label: 'Rotation and minutes', by: 'headCoach', note: 'Sets minutes from form, fitness and playing-time promises' },
-    roomTalks: { label: 'Locker room talks', by: 'assistant', note: 'Speaks to the team before games, at the half and after. You can step in at any time' },
-    talks: { label: 'Player concerns', by: 'assistant', note: 'Answers unhappy players for you, less well than you could' },
+    training: { label: 'Training schedule', by: 'assistantDefense', note: 'Picks a weekly template from fixtures and fitness' },
+    rotation: { label: 'Rotation and minutes', by: 'assistantOffense', note: 'Sets minutes from form, fitness and playing-time promises' },
+    roomTalks: { label: 'Locker room talks', by: 'assistantOffense', note: 'Speaks to the team before games, at the half and after. You can step in at any time' },
+    talks: { label: 'Player concerns', by: 'assistantDefense', note: 'Answers unhappy players for you, less well than you could' },
     scouting: { label: 'Scouting assignments', by: 'scoutLead', note: 'Sends scouts after players who fit your requirements' },
-    renewals: { label: 'Role-player renewals', by: 'headCoach', note: 'Extends useful bench players at market value' },
-    gleague: { label: 'G League movement', by: 'assistant', note: 'Sends unused young players down to get minutes' }
+    renewals: { label: 'Role-player renewals', by: 'assistantOffense', note: 'Extends useful bench players at market value' },
+    gleague: { label: 'G League movement', by: 'developmentCoach', note: 'Sends unused young players down to get minutes' }
   };
 
   const FACILITIES = {
@@ -180,7 +169,6 @@
     SQUAD_ROLES,
     TRAINING_SESSIONS,
     TRAINING_TEMPLATES,
-    STAFF_ROLES,
     DUTIES,
     FACILITIES,
     TALK_TOPICS,

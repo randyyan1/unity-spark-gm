@@ -78,7 +78,7 @@
       add(`old:${k}`, w * look.old);
       add(`child:${k}`, w * look.child);
     });
-    [look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    [look.frame || {}, look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
     roundCrown(model, out);
     return out;
   }
@@ -283,7 +283,8 @@
     loading = (async () => {
       await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
       if (!window.THREE || !GM.figure.canDraw()) return null;
-      const model = parse(await (await get('players.bin')).arrayBuffer());
+      const [bytes] = await Promise.all([get('players.bin').then(r => r.arrayBuffer()), GM.figure.uniform.lettering()]);
+      const model = parse(bytes);
       model.images = {};
       await Promise.all(TEXTURES.map(async name => {
         const blob = await (await get(`textures/${name}.webp`)).blob();

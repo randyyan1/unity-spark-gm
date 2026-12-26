@@ -67,7 +67,10 @@ float4 RoomFrag(RoomOut i) : SV_Target
         // Leather: soft pebbles that catch the lamps.
         float3 p = i.world * 260;
         float a = Noise(p.xy + p.z), b = Noise(p.zy + 17 - p.x);
-        n = normalize(n + (float3(a, b, a * b * 2) - 0.5) * 0.22 * near);
+        // Smaller than a pixel they would only sparkle, so there they make it duller instead.
+        float seen = saturate(1.5 - length(fwidth(i.world)) * 260);
+        n = normalize(n + (float3(a, b, a * b * 2) - 0.5) * 0.16 * near * seen);
+        rough = saturate(rough + 0.12 * (1 - seen));
         c *= 0.86 + 0.28 * Noise(i.world.xz * 9 + i.world.y * 7);
         spec = 0.06;
     }

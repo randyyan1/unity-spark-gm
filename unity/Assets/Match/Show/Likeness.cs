@@ -173,6 +173,44 @@ namespace Bm.Match
             }
         }
 
+        /// <summary>Trousers end in one clean line round the ankle, a little lower at the heel. The scan they come from is frayed there.</summary>
+        static void Hem(People.Piece p, Vector3[] at)
+        {
+            var uses = new Dictionary<(int, int), int>();
+            var t = p.At(Detail.Full);
+            var same = Welded(at);
+            for (int i = 0; i < t.Length; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = same[t[i + k]], b = same[t[i + (k + 1) % 3]];
+                    var key = a < b ? (a, b) : (b, a);
+                    uses[key] = uses.TryGetValue(key, out int n) ? n + 1 : 1;
+                }
+            var edge = new HashSet<int>();
+            foreach (var u in uses) if (u.Value == 1 && at[u.Key.Item1].Y < 0.35f && at[u.Key.Item2].Y < 0.35f) { edge.Add(u.Key.Item1); edge.Add(u.Key.Item2); }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float low = 9, back = 9, front = -9;
+                foreach (int i in edge) if (at[i].X * side > 0) { low = Math.Min(low, at[i].Y); back = Math.Min(back, at[i].Z); front = Math.Max(front, at[i].Z); }
+                if (low > 1) continue;
+                for (int i = 0; i < at.Length; i++)
+                    if (at[i].X * side > 0 && edge.Contains(same[i])) at[i].Y = low + 0.014f * (at[i].Z - back) / Math.Max(0.01f, front - back);
+            }
+        }
+
+        /// <summary>For every corner the first one in the same place, so that a seam in the picture is not taken for an edge.</summary>
+        static int[] Welded(Vector3[] at)
+        {
+            var first = new Dictionary<(int, int, int), int>();
+            var same = new int[at.Length];
+            for (int i = 0; i < at.Length; i++)
+            {
+                var key = ((int)MathF.Round(at[i].X * 20000), (int)MathF.Round(at[i].Y * 20000), (int)MathF.Round(at[i].Z * 20000));
+                if (!first.TryGetValue(key, out same[i])) first[key] = same[i] = i;
+            }
+            return same;
+        }
+
         /// <summary>
         /// The shirt collar: a band that stands round the neck, higher behind, with its leaf folded down over it to two points
         /// in front. It follows the neck it is on.
@@ -213,6 +251,8 @@ namespace Bm.Match
                     float up = section[j].up, off = section[j].off + 0.004f * Step(0.1f, 0.7f, -MathF.Cos(a));
                     // The leaf comes to a point on either side of the knot, and the band meets under it.
                     if (j >= 5) { up -= (j - 4) * 0.012f * Step(0.55f, 0.88f, MathF.Cos(a)) * (1 - Step(0.94f, 0.985f, MathF.Cos(a))); up += (j - 4) * 0.018f * Step(0.95f, 1, MathF.Cos(a)); }
+                    // Behind and at the sides it goes on down into the jacket.
+                    if (j == rows - 1) { float under = 1 - Step(0.1f, 0.6f, MathF.Cos(a)); up -= 0.052f * under; off += 0.014f * under; }
                     Vector3 p = new Vector3(MathF.Sin(a) * (r + off), 0, mid.Z + MathF.Cos(a) * (r + off));
                     p.Y = Rise(mid, p) + up - 0.010f * front;
                     m.P.Add(p);
@@ -220,7 +260,7 @@ namespace Bm.Match
                     m.N.Add(Vector3.Normalize(j < 2 ? -out_ : j == 2 ? Vector3.UnitY - out_ * 0.6f : j == 3 ? Vector3.UnitY : out_ + new Vector3(0, 0.35f, 0)));
                     m.Uv.Add(suit.Uv[shirt]);
                     m.Bone.Add(new Vector4(chest, neck, 0, 0));
-                    float hold = 0.35f + 6 * Math.Max(0, up);
+                    float hold = Math.Max(0.05f, 0.35f + 6 * up);
                     m.Weight.Add(new Vector4(1 - hold, hold, 0, 0));
                     m.Part.Add(new Vector4(7, 0, 0, j < 2 ? 0.45f : 1));
                     if (k == Round || j == rows - 1) continue;
@@ -236,7 +276,7 @@ namespace Bm.Match
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who);
-            if (tailored != null) Tailor(at, who, tailored);
+            if (tailored != null) { Tailor(at, who, tailored); Hem(p, at); }
             Vector3[] n = People.Normals(p, at);
             var mid = Vector3.Zero;
             if (name == "Eyes") { foreach (var v in at) mid += new Vector3(MathF.Abs(v.X), v.Y, v.Z); mid /= at.Length; }

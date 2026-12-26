@@ -40,7 +40,7 @@
     const team = teamOf(state, p.teamId);
     if (!arc || !team || p.age > LAST_LEAP_AGE || p.injury || arc.ceiling - p.overall < 2) return 0;
     const timing = p.age < arc.ready - 1 ? 0 : p.age < arc.ready ? 0.3 : p.age <= 26 ? 1 : 0.55;
-    const coach = 0.8 + ((team.staff?.headCoach?.rating || 78) - 65) * 0.012;
+    const coach = 0.8 + ((GM.staff.rating(team, 'headCoach') + GM.staff.rating(team, 'developmentCoach', p)) / 2 - 65) * 0.012;
     const manager = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.development || 10) - 10) * 0.015 : 1;
     return clamp(timing * (0.1 + 0.62 * chanceToPlay(state, p)) * (0.65 + workRate(p) * 0.7) * coach * manager, 0, 0.9);
   }

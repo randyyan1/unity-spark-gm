@@ -60,6 +60,8 @@ namespace Bm.Match.View
                 if (light != null) LockerRoom.Baked[light.name] = light.bytes;
             }
             letters = new Letters(Resources.Load<TextAsset>("letters").bytes);
+            var kits = Resources.Load<TextAsset>("kits");
+            if (kits != null) Kits.Loaded = new Kits(kits.bytes);
             speakers = new Speakers(gameObject);
         }
 

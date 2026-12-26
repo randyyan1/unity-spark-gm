@@ -99,7 +99,7 @@
         [t.prestige, 'Prestige'],
         [`$${getTeamPayroll(t.id)}M`, 'Payroll'],
         [t.windowState, 'Window'],
-        [t.staff.headCoach.name, 'Head Coach']
+        [GM.core.escapeHtml(t.staff.headCoach.name), 'Head coach']
       ])}
       <div class="split top">
         ${card('NBA Roster', roster(nba))}

@@ -126,7 +126,7 @@
         sc.targetId = null;
         return;
       }
-      const lead = (GM.core.getUserTeam().staff?.scoutLead?.rating || 76) - 76;
+      const lead = GM.staff.scouting(GM.core.getUserTeam(), player.draft && !player.teamId ? 'Prospects' : 'Pros') - 78;
       const gain = Math.max(4, Math.round(10 + ((sc.accuracy || 80) - 75) / 4 + lead * 0.15 + ((GM.core.getUserTeam().facilities?.analytics || 5) - 5) * 0.8 + ((state.manager?.attrs?.judgement || 10) - 10) * 0.3));
       const before = GM.potential.knowledge(state, player);
       if (before >= 100) {

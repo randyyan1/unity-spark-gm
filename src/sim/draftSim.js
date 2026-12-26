@@ -550,7 +550,7 @@
     };
     let score = add(positionNeed(state, teamId, p.pos) * 5, `sees a path to minutes at ${p.pos}`, `sees too many players at ${p.pos}`);
     score += add(((team.facilities?.youth || 5) - 5) * 2, 'likes your G League campus', 'worries about your G League campus');
-    score += add(((team.staff?.headCoach?.rating || 78) - 80) * 0.5, 'rates your head coach', '');
+    score += add(((team.staff?.headCoach?.rating || 78) - 80) * 0.5, 'rates you as a coach', '');
     score += ((team.prestige || 85) - 88) * 0.5;
     score += (GM.core.hash01(`${teamId}:${p.id}:home`) - 0.5) * 12;
     const tie = GM.story.pull(state, p, teamId);

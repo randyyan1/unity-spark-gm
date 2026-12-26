@@ -135,7 +135,7 @@
         name: team.name,
         short: team.short,
         ai: teamId !== userTeamId,
-        coach: team.staff?.headCoach?.rating || 78,
+        coach: Math.round(GM.staff.bench(team)),
         chemistry: chem.courtOvrBonus,
         known: { offense: { ...team.tactics.familiarity?.offense }, defense: { ...team.tactics.familiarity?.defense } },
         tactics: {
