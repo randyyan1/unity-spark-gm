@@ -14,6 +14,7 @@ namespace Bm.Match
             public string Zone;
             public float ReleaseAt, Chance;
             public float Contest;
+            public int How;
             public bool Three, Made, Fouled, OffCatch, Settled;
             public Agent Fouler, Blocker, Contester;
         }
@@ -103,6 +104,7 @@ namespace Bm.Match
             p += (Effort(us) - Effort(them)) * 0.012f + Nerve(a);
             p += PlanShot(us, them) + BriefShot(a, dist < 9 ? 0 : IsThree(from, us.Index) ? 2 : 1) - BriefStop(Guarding(a)) * contest;
             p += BadgeShot(a, act, act == Act.JumpShot || act == Act.StepbackShot || act == Act.Fade, Ball.Holder == a ? movesSinceCatch == 0 && Time - caughtAt < 1.5f : true);
+            p += StyleShot(a, act, contest);
             return M.Clamp(p, 0.03f, 0.97f);
         }
 
@@ -119,10 +121,10 @@ namespace Bm.Match
             {
                 bool rise = a.Rt.dunk >= 72 && a.HeightFt > 6 && a.Energy > 35;
                 float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Perk("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
-                if (moving && rise && urge > 0.42f) return a.Rt.dunk > 85 && contest < 0.6f ? Act.DunkOne : Act.DunkTwo;
+                if (moving && rise && urge > 0.42f) return a.Rt.dunk > 74 && contest < 0.65f && Moves.Share(a.Style, Moves.Finish, Moves.TwoHand) < 0.3f ? Act.DunkOne : Act.DunkTwo;
                 if (!moving && dist < 4.2f && a.HeightFt > 6.4f && M.R(a.Rt.standDunk) * (1.15f - contest) > 0.42f) return Act.DunkTwo;
                 if (!moving && a.Big && a.Rt.post > 62) return Act.Hook;
-                if (contest > 0.35f && a.Rt.handle > 74) return Act.Euro;
+                if (a.Rt.handle > 60 && contest > 0.55f - 2 * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
                 return MathF.Abs((a.Pos - Rim(a.Team.Index)).z) > 4 && rngFlip(a) ? Act.Reverse : Act.Layup;
             }
             if (dist < 12 && a.Big && !moving && a.Rt.post > a.Rt.mid - 6) return Act.Hook;
@@ -138,11 +140,15 @@ namespace Bm.Match
         void StartShot(Agent a, Act act)
         {
             float quick = act == Act.JumpShot ? 0.56f - 0.14f * M.R(a.Rt.three) : act == Act.StepbackShot || act == Act.Fade ? 0.62f : 0.5f;
+            quick += Tempo(a, act);
+            a.Combo.Clear();
+            a.PullUp = false;
             var p = new ShotPlan { Shooter = a, Act = act, ReleaseAt = Time + quick };
             float d = RimDistance(a);
             p.Three = d > 14 && IsThree(a.Pos, a.Team.Index);
             p.Zone = p.Three ? "three" : d < 9 ? "rim" : "mid";
             a.Do(act, quick + 0.5f);
+            if (d < 14 && !Jumper(act) && act != Act.Hook) a.How = p.How = PickFinish(a, act);
             a.Look = Rim(a.Team.Index);
             a.Stance = false;
             // Drives carry the finisher the last steps to the rim. Jumpers go up from where they stand.
@@ -270,6 +276,8 @@ namespace Bm.Match
                 : p.Act == Act.Floater ? "floater" : p.Act == Act.Hook ? "hook" : p.Zone == "rim" ? "layup"
                 : p.Act == Act.Fade ? "fadeaway" : p.Act == Act.StepbackShot ? "step-back" : "jumper";
             bool counts = p.Made || !p.Fouled;
+            if (Jumper(p.Act) || p.Act == Act.Hook) a.Moves.Note(Moves.Shot, ShotKind(p.Act, p.OffCatch), p.Made || p.Fouled);
+            else a.Moves.Note(Moves.Finish, p.How, p.Made || p.Fouled);
             if (counts)
             {
                 a.Box.fga++;
@@ -535,7 +543,10 @@ namespace Bm.Match
             Ball.Lob = lob;
             Ball.Thief = !lob && thief != null && rng.Chance(risk) ? thief : null;
             wild = Ball.Thief == null && !safe && rng.Chance((0.004f + dist * 0.00025f) * (1.5f - from.Skill(from.Rt.pass)) * (1 - 0.15f * Calm(from.Team)));
+            from.Combo.Clear();
+            from.PullUp = false;
             from.Do(lob ? Act.LobPass : Act.Pass, 0.45f);
+            from.How = lob ? Moves.Over : PickPass(from, lead, safe);
             from.Look = lead;
             if (Ball.Thief != null)
             {
@@ -545,13 +556,15 @@ namespace Bm.Match
                 Ball.Fly(BallState.Pass, cut.x, 5, cut.z, dist * along / speed);
             }
             else if (lob) Ball.Fly(BallState.Pass, lead.x, 10.6f, lead.z, 0.8f);
-            else if (dist > 7 && dist < 24 && !safe && risk > 0.012f && rng.Chance(0.5f))
+            else if (dist > 7 && dist < 24 && !safe && risk > 0.012f && rng.Chance(M.Clamp(0.2f + Moves.Share(from.Style, Moves.Pass, Moves.Bounce) * 1.4f, 0, 0.9f)))
             {
+                from.How = Moves.Bounce;
                 // Past a waiting hand, the ball goes under it.
                 Vec2 floor = Vec2.Lerp(from.Pos, lead, 0.62f);
                 Ball.Fly(BallState.Pass, new Ball.Leg(floor.x, 0.4f, floor.z, dist * 0.6f / speed), new Ball.Leg(lead.x, 3.4f, lead.z, dist * 0.45f / speed));
             }
             else Ball.Fly(BallState.Pass, lead.x, 4.6f, lead.z, dist / speed);
+            from.Moves.Note(Moves.Pass, from.How, Ball.Thief == null && !wild);
             lastPasser = safe ? null : from;
             assistLive = false;
             drive = null;

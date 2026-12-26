@@ -203,6 +203,7 @@
       shots: [],
       moraleDelta: {},
       taught: {},
+      moves: {},
       possessions: 0
     };
 
@@ -1104,6 +1105,7 @@
         aScore: sides[1].score,
         box, moraleDelta: m.moraleDelta,
         taught: m.taught,
+        moves: m.moves,
         decisions: m.decisions.slice(-200),
         coach: { manual: manual.length, auto: m.decisions.length - manual.length, timeoutsLeft: userSide >= 0 ? sides[userSide].timeouts : null },
         quarters: sides.map(s => s.byQuarter.slice()),

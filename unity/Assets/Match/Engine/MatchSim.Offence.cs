@@ -413,7 +413,7 @@ namespace Bm.Match
             if (zone == 1) ev += 0.06f + 0.14f * M.R(a.Rt.mid) + (drive != null && drive.By == a ? 0.1f : 0) - contest * 0.1f;
             if (zone == 2) ev -= 0.13f;
             ev -= Hogging(a);
-            ev += tripTaste[zone] + BriefTaste(a, zone);
+            ev += tripTaste[zone] + BriefTaste(a, zone) + ShotTaste(a, act, offCatch);
             switch (a.Archetype)
             {
                 case "Shot Creator": ev += zone == 1 ? 0.12f : 0.02f; break;
@@ -476,6 +476,11 @@ namespace Bm.Match
             float dist = RimDistance(h);
             float waiting = WorthWaiting();
 
+            if (h.PullUp)
+            {
+                h.PullUp = false;
+                if (dist < 30 && ShotValue(h, Act.StepbackShot, h.Pos, Contest(h, h.Pos, false, out _), false, false) > waiting - 0.12f) { StartShot(h, Act.StepbackShot); return; }
+            }
             if (dist > 47 && sc < 1.2f && Clock < 1.2f) { StartShot(h, Act.JumpShot); return; }
             if (dist > 34 && !driving) { Advance(h); return; }
 
@@ -629,18 +634,13 @@ namespace Bm.Match
         {
             float dist = Vec2.Distance(h.Pos, man.Pos);
             float flair = M.R(h.Rt.handle);
-            Act act;
-            float r = rng.Next();
-            if (flair > 0.72f && r < 0.2f) act = Act.BehindBack;
-            else if (flair > 0.6f && r < 0.42f) act = Act.BetweenLegs;
-            else if (thenGo && r < 0.58f && flair > 0.5f) act = Act.Spin;
-            else if (r < 0.78f) act = Act.Crossover;
-            else act = Act.Hesitation;
-            h.Do(act, act == Act.Spin ? 0.6f : 0.45f);
+            Act act = PickMove(h, man, thenGo);
+            Work(h, act);
             movesSinceCatch++;
             if (dist > 7) return;
             float edge = h.Skill(h.Rt.handle) * 0.65f + h.Skill(h.Rt.agility) * 0.3f + h.Perk("ankle_breaker") * 0.05f
                 - man.Skill(man.Rt.perimD) * 0.65f - man.Skill(man.Rt.agility) * 0.3f - man.Perk("clamps") * 0.06f + rng.Gauss() * 0.2f;
+            h.Moves.Note(Moves.Dribble, Array.IndexOf(moves, act), edge > 0.05f);
             if (edge < -0.25f && thenGo) Show(man, "clamps");
             if (edge > 0.5f)
             {
@@ -653,16 +653,22 @@ namespace Bm.Match
             else if (edge > 0.05f) man.StunUntil = Time + 0.2f + edge * 0.6f;
             else if (edge < -0.42f && rng.Chance(0.1f * (0.4f + man.Skill(man.Rt.steal)))) { Strip(h, man); return; }
             // Creating room for a jumper instead of going by.
-            if (!thenGo && Phase == Phase.Live && h.Rt.mid > 74 && flair > 0.55f && edge > -0.1f && rng.Chance(h.Archetype == "Shot Creator" ? 0.35f : 0.12f) && RimDistance(h) < 27 && ShotClock < 17)
+            float pull = M.Clamp(Moves.Share(h.Style, Moves.Dribble, Moves.Stepback) * 1.8f, 0, 0.5f);
+            if (!thenGo && Phase == Phase.Live && h.Rt.mid > 74 && flair > 0.55f && edge > -0.1f && rng.Chance(pull) && RimDistance(h) < 27 && ShotClock < 17)
             {
                 Vec2 away = (h.Pos - man.Pos).Normal;
-                h.Vel = away * 11;
+                h.Combo.Clear();
+                h.Moves.Note(Moves.Dribble, Moves.Stepback, true);
+                h.Do(Act.Stepback, 0.36f);
+                h.Push = away * 11;
+                h.ShoveUntil = Time + 0.3f;
                 h.Probe = h.Pos + away * 4;
                 h.ProbeUntil = Time + 0.6f;
-                man.StunUntil = MathF.Max(man.StunUntil, Time + 0.25f);
-                float c = Contest(h, h.Pos, false, out _);
-                if (ShotValue(h, Act.StepbackShot, h.Pos, c, false, false) > WorthWaiting() - 0.12f) StartShot(h, Act.StepbackShot);
+                h.DecideAt = Time + 0.34f;
+                h.PullUp = true;
+                man.StunUntil = MathF.Max(man.StunUntil, Time + 0.45f);
             }
+            else if (!thenGo && edge < 0.5f && Phase == Phase.Live) Chain(h, man);
         }
 
         void BackDown(Agent h, Agent near)

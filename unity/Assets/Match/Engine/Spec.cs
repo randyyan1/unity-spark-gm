@@ -111,6 +111,7 @@ namespace Bm.Match
         public Ratings ratings = new Ratings();
         public BadgeSpec[] badges = new BadgeSpec[0];
         public LookSpec look = new LookSpec();
+        public StyleSpec style = new StyleSpec();
     }
 
     /// <summary>The front office's 2K-style ratings, 25 to 99.</summary>
@@ -124,6 +125,18 @@ namespace Bm.Match
         public float orb = 50, drb = 65;
         public float speed = 75, agility = 75, strength = 65, vertical = 70, stamina = 85;
         public float clutch = 70, swagger = 60, motor = 75;
+    }
+
+    /// <summary>
+    /// How this player goes about it: how often he uses each move, in the order of <see cref="Moves"/>, and what he looks like
+    /// doing it. Left out, he plays like anybody.
+    /// </summary>
+    [Serializable]
+    public class StyleSpec
+    {
+        public string handle = "smooth";    // smooth, shifty, strong, rhythm, tall
+        public string form = "classic";     // classic, high, compact, push, drift
+        public float[] dribble = new float[0], shot = new float[0], finish = new float[0], pass = new float[0];
     }
 
     [Serializable]

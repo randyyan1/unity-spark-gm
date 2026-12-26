@@ -9,7 +9,8 @@ namespace Bm.Match
         None, Pass, LobPass, Catch,
         JumpShot, StepbackShot, Fade, Hook, Layup, Euro, Floater, Reverse, DunkOne, DunkTwo, AlleyOop, FreeThrow,
         Crossover, BetweenLegs, BehindBack, Spin, Hesitation, Stepback, PostBack,
-        Contest, Block, Reach, Rebound, Tip, Screen, BoxOut, Stumble, Fall, Celebrate, Frustrated, Point
+        Contest, Block, Reach, Rebound, Tip, Screen, BoxOut, Stumble, Fall, Celebrate, Frustrated, Point,
+        InOut
     }
 
     [Serializable]
@@ -37,6 +38,16 @@ namespace Bm.Match
         public Act Act;
         public float ActTime, ActLength;
         public bool Stance;
+        /// <summary>Which way this pass or finish is done, by its place in <see cref="Moves"/>.</summary>
+        public int How;
+        /// <summary>The hand the ball is in: 1 the shooting hand, -1 the other.</summary>
+        public int Hand = 1;
+        /// <summary>Moves still to come in this combination, and when idle hands next do something.</summary>
+        public readonly Queue<Act> Combo = new Queue<Act>();
+        public float FlickAt, ShadedFor;
+        public bool PullUp;
+        /// <summary>What he has made of each move tonight.</summary>
+        public readonly MoveLog Moves = new MoveLog();
 
         public float Energy, Confidence, HoldUntil;
         public bool FouledOut;
@@ -68,6 +79,8 @@ namespace Bm.Match
         public string Last => Spec.last;
         public string Archetype => Spec.archetype;
         public Ratings Rt => Spec.ratings;
+        public StyleSpec Style => Spec.style ?? plain;
+        static readonly StyleSpec plain = new StyleSpec();
         public int Badge(string id) => badges.TryGetValue(id, out int tier) ? tier : 0;
         /// <summary>
         /// A badge's pull on play, in tiers. Past a handful, each extra badge makes a player more varied
@@ -107,7 +120,7 @@ namespace Bm.Match
         public float Playmaking => (Rt.handle * 0.45f + Rt.pass * 0.3f + Rt.vision * 0.25f)
             + (Archetype == "Floor General" ? 9 : Archetype == "Shot Creator" ? 4 : Archetype == "Rim Runner" ? -8 : 0);
 
-        public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; }
+        public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; How = 0; }
     }
 
     /// <summary>One team's match state.</summary>

@@ -153,6 +153,7 @@ namespace Bm.Match
                 case Phase.Dead: StepDead(dt); break;
                 case Phase.FreeThrows: StepFreeThrows(dt); break;
             }
+            if (Phase == Phase.Live) KeepHandle(dt);
             MoveEveryone(dt);
             CarryBall();
         }
@@ -223,7 +224,7 @@ namespace Bm.Match
                 if (a.Act != Act.None)
                 {
                     a.ActTime += dt;
-                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; }
+                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); }
                 }
                 a.Height = JumpHeight(a);
                 float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);
@@ -314,7 +315,7 @@ namespace Bm.Match
             var h = Ball.Holder;
             float side = h.Spec.look != null && h.Spec.look.lefty ? 1 : -1;
             var fwd = new Vec2(MathF.Cos(h.Heading), MathF.Sin(h.Heading));
-            Vec2 at = h.Pos + fwd * 1.3f + fwd.Side * (0.8f * side);
+            Vec2 at = h.Pos + fwd * 1.3f + fwd.Side * (0.8f * side * h.Hand);
             Ball.X = at.x;
             Ball.Z = at.z;
             Ball.Y = h.Busy ? h.HeightFt * 0.85f + h.Height : 3.2f;

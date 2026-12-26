@@ -112,6 +112,7 @@
     m.shots.push(...news.shots);
     m.decisions.push(...news.decisions);
     Object.assign(m.moraleDelta, news.morale);
+    if (news.moves) m.moves = news.moves;
   }
 
   /** Copies the standing orders of the coach's own side. */

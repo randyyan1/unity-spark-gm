@@ -9,6 +9,7 @@ namespace Bm.Match
         public float X, Z, VX, VZ, Heading, ActTime, ActLength;
         public Act Act;
         public bool Stance;
+        public int How;
     }
 
     /// <summary>One moment of the match, as a camera would see it. Nothing in it points back at the live simulation.</summary>
@@ -20,6 +21,8 @@ namespace Bm.Match
         public readonly AgentFrame[] Agents = new AgentFrame[10];
         public float BallX, BallY, BallZ;
         public BallState Ball;
+        /// <summary>The hand the ball is in: 1 the holder's shooting hand, -1 the other.</summary>
+        public int Hand = 1;
         public int Holder = -1, Target = -1, Rejected = -1, Rejector = -1;
         public bool Dribbling, Dead;
         public string Moment = "";
@@ -60,7 +63,7 @@ namespace Bm.Match
             for (int i = 0; i < 10; i++)
             {
                 var a = sim.Floor[i];
-                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance };
+                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance, How = a.How };
                 if (a == sim.Ball.Holder) f.Holder = i;
                 if (stop != null && a == stop.Value.shooter) f.Rejected = i;
                 if (stop != null && a == stop.Value.by) f.Rejector = i;
@@ -71,6 +74,7 @@ namespace Bm.Match
             f.BallY = sim.Ball.Y;
             f.BallZ = sim.Ball.Z;
             f.Dribbling = sim.Dribbling;
+            f.Hand = sim.Ball.Holder != null ? sim.Ball.Holder.Hand : 1;
             f.Dead = sim.Phase != Phase.Live;
             f.Moment = sim.Moment;
             f.Moments = sim.Moments;

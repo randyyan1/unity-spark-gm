@@ -50,6 +50,16 @@
     return { ...look, headband: false, sleeve: false, hairstyle: ['hightop', 'dreads', 'braids', 'afro'].includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
+  /** How a player goes about it: his shares of every move as plain lists, and what he looks like doing them. */
+  function styleFor(p) {
+    const mind = GM.moves || GM.moveStart;
+    const shares = kind => {
+      const odds = mind.odds(p, kind);
+      return GM.data.MOVES[kind].map(move => Math.round((odds[move.id] || 0) * 1000) / 1000);
+    };
+    return { handle: mind.favourite(p, 'handle'), form: mind.favourite(p, 'form'), dribble: shares('dribble'), shot: shares('shot'), finish: shares('finish'), pass: shares('pass') };
+  }
+
   const known = (team, side) => Object.keys(side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS).map(name => team.tactics.familiarity?.[side]?.[name] ?? 25);
 
   /** The tables behind every set, so the match weighs tactics exactly as the season does. */
@@ -125,7 +135,8 @@
           takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
-          look: lookFor(p)
+          look: lookFor(p),
+          style: styleFor(p)
         };
       })
     };
@@ -145,5 +156,5 @@
     };
   }
 
-  Object.assign(GM.match, { createSpec, lookFor });
+  Object.assign(GM.match, { createSpec, lookFor, styleFor });
 })(window.GM = window.GM || {});

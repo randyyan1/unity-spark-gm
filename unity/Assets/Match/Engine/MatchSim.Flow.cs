@@ -56,6 +56,11 @@ namespace Bm.Match
             drive = null;
             a.TouchUntil = Time + TouchTime(a);
             a.ProbeUntil = 0;
+            a.Combo.Clear();
+            a.Hand = 1;
+            a.PullUp = false;
+            a.ShadedFor = 0;
+            a.FlickAt = Time + 0.9f;
             a.DecideAt = Time + 0.12f + 0.25f * (1 - M.R(a.Rt.shotIq));
             if (a == turnCorner) StartDrive(a, turnVia);
             turnCorner = null;
