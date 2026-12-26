@@ -213,7 +213,8 @@ test('the assistant replaces a tired guard with a guard, even when the best play
   const GM = loadGame();
   const m = newMatch(GM, 11);
   const side = m.sides[0];
-  const tired = side.players[side.lineup.find(id => side.players[id].pos === 'SG')];
+  // Rosters differ from run to run, and not every five has a shooting guard.
+  const tired = Object.assign(side.players[side.lineup[1]], { pos: 'SG' });
   const [center, guard, ...rest] = Object.values(side.players).filter(p => !side.lineup.includes(p.id));
   Object.assign(center, { pos: 'C', overall: 85, energy: 95 });
   Object.assign(guard, { pos: 'SG', overall: 76, energy: 95 });

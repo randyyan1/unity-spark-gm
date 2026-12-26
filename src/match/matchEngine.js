@@ -203,6 +203,7 @@
       shots: [],
       moraleDelta: {},
       taught: {},
+      talks: [],
       moves: {},
       possessions: 0
     };
@@ -1020,6 +1021,20 @@
       return { ok: true, reactions };
     }
 
+    /**
+     * What was said in the locker room (speech.js), already weighed: [[playerId, points of confidence]], and how hard and
+     * how calmly the team starts because of it.
+     */
+    function lift(took, { effort = 0, calm = 0, seconds = 0 } = {}) {
+      took.forEach(([id, delta]) => {
+        const p = user().players[id];
+        if (!p) return;
+        p.confidence = clamp(p.confidence + delta, 5, 95);
+        m.moraleDelta[id] = clamp((m.moraleDelta[id] || 0) + Math.sign(delta), -3, 3);
+      });
+      if (seconds > 0) user().effect = { effort, calm, until: elapsed() + seconds };
+    }
+
     /** Assistant coach notes, most urgent first. Each carries one action the UI can apply directly. */
     function advice() {
       if (userSide < 0 || m.over) return [];
@@ -1105,6 +1120,7 @@
         aScore: sides[1].score,
         box, moraleDelta: m.moraleDelta,
         taught: m.taught,
+        talks: m.talks,
         moves: m.moves,
         decisions: m.decisions.slice(-200),
         coach: { manual: manual.length, auto: m.decisions.length - manual.length, timeoutsLeft: userSide >= 0 ? sides[userSide].timeouts : null },
@@ -1122,7 +1138,7 @@
     return Object.assign(m, {
       nextPossession, simToEnd, toResult, clockText, elapsed, onFloor, bench, sideOf, margin,
       matchupsFor, zoneTotals, rating, playerOfTheGame, teamStats, advice,
-      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk, brief
+      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk, lift, brief
     });
   }
 

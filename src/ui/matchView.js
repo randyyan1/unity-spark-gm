@@ -34,6 +34,9 @@
     const fallback = ['#475569', '#e2e8f0'];
     s = {
       match,
+      fixture,
+      speech: null,
+      talked: false,
       playback: GM.match.createPlayback(match),
       colors: match.sides.map(side => GM.data.TEAM_COLORS[side.id] || fallback),
       court: null,
@@ -98,7 +101,7 @@
     clearTimeout(s.askTimer);
     hush();
     const host = root();
-    host.classList.remove('unity', 'huddle', 'over');
+    host.classList.remove('unity', 'huddle', 'over', 'intro', 'room');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     window.removeEventListener('keydown', onKey);
@@ -120,7 +123,7 @@
   function paceNow() {
     if (document.hidden) return 1;
     if (!document.hasFocus()) return 6;
-    if (s.paused || s.overlay === 'leave' || s.stage === 'final') return 8;
+    if (s.paused || s.overlay === 'leave' || (s.stage === 'final' && !s.speech)) return 8;
     return s.quality === 'high' ? 60 : 30;
   }
 
@@ -235,6 +238,7 @@
           const seen = s.badgeCount[news.playerId] = s.badgeCount[news.playerId] || {};
           seen[news.id] = (seen[news.id] || 0) + 1;
         },
+        room: news => (news.beat === 'talk' ? roomReady() : leftRoom()),
         pick: news => pick(news.playerId),
         key: k => onKey({ ...k, target: document.body, preventDefault() {} })
       }
@@ -255,7 +259,9 @@
     takeSnapshot();
     if (kind !== 'final') openQuestions();
     refresh();
-    if (kind === 'final' || kind === 'half') interview(kind === 'half' ? 'tvHalf' : 'tvPost');
+    if (kind === 'final') interview('tvPost');
+    // The half belongs to the locker room, once the cameras are done with the coach.
+    if (kind === 'half') interview('tvHalf', () => toRoom('half'));
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -263,12 +269,16 @@
     s.unity.dispose();
     s.link.release();
     s.unity = s.link = s.replay = null;
+    if (s.speech) {
+      if (s.stage === 'break') s.speech = null;
+      else s.speech.ready = true;
+    }
     s.speed = SPEEDS.includes(s.speed) ? s.speed : 2;
     root().classList.remove('unity', 'huddle');
     GM.ui.showToast('The Unity match could not run, so the simpler court has taken over.');
     s.playback = GM.match.createPlayback(s.match);
     if (s.stage === 'break') s.stage = 'live';
-    if (s.overlay === 'timeout' || s.overlay === 'break') s.overlay = null;
+    if (s.stage === 'live') s.overlay = null;
     s.started = false;
     takeSnapshot();
     startLocal();
@@ -358,7 +368,8 @@
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
       if (s.stage === 'break') openQuestions();
       refresh();
-      if (s.stage === 'final' || s.match.breakPending?.half) interview(s.stage === 'final' ? 'tvPost' : 'tvHalf');
+      if (s.stage === 'final') interview('tvPost');
+      else if (s.match.breakPending?.half) interview('tvHalf', () => toRoom('half'));
       return;
     }
     if (s.timeoutAsked) {
@@ -403,7 +414,7 @@
   function resume() {
     if (s.unity && s.loaded < 1) return;
     const first = s.stage === 'pre' || s.stage === 'intro'; // skipping the show has to end it too
-    s.overlay = s.scene = s.ask = null;
+    s.overlay = s.scene = s.ask = s.speech = null;
     clearTimeout(s.askTimer);
     s.paused = false;
     s.stage = 'live';
@@ -421,6 +432,7 @@
   /** Runs the clock without showing it. The assistant handles subs and adjustments if asked to. */
   function skipTo(target) {
     s.left = target === 'end';
+    s.speech = null;
     if (s.unity) {
       s.paused = false;
       s.overlay = s.scene = null;
@@ -445,6 +457,7 @@
     s.timeoutAsked = false;
     s.talk = null;
     s.stage = s.overlay = m.over ? 'final' : 'break';
+    if (m.breakPending?.half) interview('tvHalf', () => toRoom('half'));
     if (s.court.cut) s.court.cut();
     refresh();
   }
@@ -466,6 +479,57 @@
     else setTimeout(() => { if (s === mine && s.stage === (slot === 'tvPost' ? 'final' : 'break')) show(); }, slot === 'tvPost' ? 1600 : 500);
   }
 
+  // ---- the locker room --------------------------------------------------------
+
+  /** Into the locker room to talk to them: 'pre', 'half' or 'post'. Short scenes play first in Unity. */
+  function toRoom(moment) {
+    if ((s.left && moment !== 'post') || s.speech) return;
+    s.speech = {
+      ...GM.match.openTalk(s.match, moment, { night: GM.match.occasionFor(s.fixture), heard: GM.core.getState().lastTalks }),
+      ready: !s.unity,
+      leaving: false
+    };
+    s.scene = s.overlay = 'speech';
+    hush();
+    if (s.unity) s.unity.send('room', moment, s.speech.won ? 1 : 0);
+    refresh();
+  }
+
+  function roomReady() {
+    if (!s.speech) return;
+    s.speech.ready = true;
+    refresh();
+  }
+
+  /** The talk is over. In Unity they put their hands in and walk out first. */
+  function leaveRoom() {
+    if (!s.speech || s.speech.leaving) return;
+    clearTimeout(s.askTimer);
+    if (!s.unity) return leftRoom();
+    s.speech.leaving = true;
+    s.unity.send('roomout');
+    refresh();
+  }
+
+  function leftRoom() {
+    if (!s.speech) return;
+    const { moment } = s.speech;
+    s.speech = null;
+    if (moment === 'post') {
+      s.scene = s.overlay = 'final';
+      s.talked = true;
+    } else if (moment === 'half') {
+      resume();
+    } else if (s.unity && s.loaded === 1) {
+      s.scene = null;
+      s.stage = s.overlay = 'intro';
+      s.unity.send('intro');
+    } else {
+      resume();
+    }
+    refresh();
+  }
+
   function finish() {
     const live = s.match.toResult();
     close();
@@ -483,8 +547,9 @@
   }
 
   /** The camera stays on the answer for a moment before the next player speaks. */
-  function nextQuestion(wait) {
-    s.ask.at++;
+  function nextQuestion(wait, step = 1) {
+    if (!s.ask) return;
+    s.ask.at += step;
     const next = s.ask.list[s.ask.at];
     clearTimeout(s.askTimer);
     if (s.unity && next) s.askTimer = setTimeout(() => { if (s && s.ask && s.unity) s.unity.send('ask', next.playerId); }, wait);
@@ -535,14 +600,26 @@
 
   const commands = {
     tip() { interview('tvPre', () => resume()); },
-    /** The night before the tip, as it is on television. */
-    intro() {
-      if (!s.unity || s.loaded < 1) return commands.tip();
-      interview('tvPre', () => {
-        s.stage = s.overlay = 'intro';
-        s.unity.send('intro');
-        refresh();
-      });
+    /** The night before the tip, as it is on television: the reporter, the locker room, then the show. */
+    intro() { interview('tvPre', () => toRoom('pre')); },
+    room() { toRoom('post'); },
+    say(id) {
+      const talk = s.speech;
+      if (!talk || !talk.ready || talk.leaving) return;
+      const said = GM.match.sayInTalk(s.match, talk, id);
+      if (!said) return;
+      if (s.unity && said.single) s.unity.send('single', said.single.id, said.single.how);
+      // Once the coach is done, the players get their turn.
+      if (!talk.step && talk.moment === 'half') nextQuestion(2600, 0);
+      takeSnapshot();
+    },
+    nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
+    roomout() { leaveRoom(); },
+    /** Straight on, without waiting for them to walk out. */
+    roomskip() {
+      if (!s.speech) return;
+      if (s.unity) s.unity.send('roomskip');
+      else leftRoom();
     },
     nextintro() { if (s.stage === 'intro') s.unity.send('nextintro'); },
     answer(id) {
@@ -709,7 +786,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu', 'room', 'say', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -752,6 +829,7 @@
     if (k === ' ') {
       e.preventDefault();
       if (s.stage === 'intro') run('nextintro');
+      else if (s.overlay === 'speech') run(!s.speech.ready ? 'nextscene' : s.speech.leaving ? 'roomskip' : s.speech.step ? '' : 'roomout');
       else if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
@@ -805,7 +883,8 @@
     put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
     el('mv-overlay').classList.toggle('open', !!s.overlay);
     root().classList.toggle('huddle', inHuddle());
-    root().classList.toggle('intro', s.stage === 'intro');
+    root().classList.toggle('intro', s.stage === 'intro' || watching());
+    root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
     root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
@@ -1114,6 +1193,34 @@
   }
 
   const inHuddle = () => !!s.unity && s.stage === 'break' && s.overlay === s.scene;
+  const watching = () => !!s.speech && s.overlay === 'speech' && (!s.speech.ready || s.speech.leaving);
+
+  /** The locker room. In Unity a card along the bottom leaves the room in view; on the simpler court it is a sheet. */
+  function speechHtml() {
+    const talk = s.speech;
+    if (!talk.ready) return '<div class="mv-skip"><button class="mv-btn" data-do="nextscene" title="Space">Next</button></div>';
+    if (talk.leaving) return '<div class="mv-skip"><button class="mv-btn" data-do="roomskip" title="Space">Skip</button></div>';
+    const [h, a] = s.match.sides;
+    const { step, said, moment } = talk;
+    const place = { pre: 'Locker room, before the game', half: 'Locker room, halftime', post: 'Locker room, after the game' }[moment];
+    const go = { pre: s.unity ? 'Take the floor' : 'Tip off', half: 'Start the second half', post: 'Leave the room' }[moment];
+    const moods = said && said.reactions.length ? `<p class="mv-took">${['Fired up', 'Focused', 'Unmoved', 'Deflated'].map(k => [k, said.reactions.filter(r => r.mood === k)]).filter(([, list]) => list.length).map(([k, list]) => `<span class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b> ${list.map(r => esc(r.last)).join(', ')}</span>`).join('')}</p>` : '';
+    const heard = said ? `<div class="mv-said"><p class="${said.tone}">“${esc(said.label)}” <b>${esc(said.verdict)}</b></p>${moods}</div>` : '';
+    const words = step
+      ? `<h4>${esc(step.title)}</h4><div class="mv-talks">${step.options.map(o => `<button data-do="say:${o.id}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span></button>`).join('')}</div>`
+      : moment === 'half' ? askHtml(true) : '';
+    return `
+      <div class="${s.unity ? 'mv-huddle' : 'mv-sheet'} mv-room">
+        <header><p class="mv-kicker">${place}</p><h2>${moment === 'pre' ? `${esc(a.name)} at ${esc(h.name)}` : `${h.short} ${h.score}, ${a.short} ${a.score}`}</h2></header>
+        ${said ? heard : `<p class="mv-hint">${esc(talk.setting)}</p>`}
+        ${words}
+        <footer>
+          <p class="mv-hint">${moment === 'half' ? 'Subs, tactics and matchups in the side panels start with the second half.' : ''}</p>
+          ${moment === 'pre' && s.unity ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}
+          <button class="mv-btn ${step ? '' : 'go'}" data-do="roomout">${step ? 'Say no more' : go}</button>
+        </footer>
+      </div>`;
+  }
 
   /** Timeouts and breaks in Unity happen inside the huddle, so the controls sit under it and leave the players in view. */
   function huddleHtml() {
@@ -1134,14 +1241,14 @@
   }
 
   /** One question at a time, with the last answer's reply above it. Empty when nobody has anything left to say. */
-  function askHtml() {
+  function askHtml(alone = false) {
     const a = s.ask;
     if (!a) return '';
     const q = a.list[a.at];
     const said = a.replies[a.replies.length - 1];
     const known = a.at === 0 && a.known.length ? `<p class="mv-known">${a.known.map(k => `<b>${esc(k.last)}</b> already knows: ${esc(k.answer.label.replace(/\.$/, '').toLowerCase())}.`).join(' ')}</p>` : '';
     const reply = said ? `<p class="mv-reply ${said.right ? 'good' : ''}"><b>${esc(said.last)}:</b> “${esc(said.line)}” <small>Reads your plan ${said.vision}%</small></p>` : '';
-    if (!q) return reply || known ? `<div class="mv-ask">${known}${reply}</div>${talkHtml('Talk to them')}` : '';
+    if (!q) return reply || known ? `<div class="mv-ask">${known}${reply}</div>${alone ? '' : talkHtml('Talk to them')}` : '';
     const p = user().players[q.playerId];
     return `
       <div class="mv-ask">
@@ -1164,6 +1271,22 @@
     return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
   }
 
+  /** What the coach should have in mind on the way to the locker room. */
+  function tonightHtml() {
+    const m = s.match;
+    const them = m.sides[1 - m.userSide];
+    const top = side => Object.values(side.players).sort((x, y) => y.overall - x.overall)[0];
+    const record = side => { const t = GM.core.getTeam(side.id); return `${t.w}-${t.l}`; };
+    const out = GM.core.getTeamPlayers(user().id, 'NBA').filter(p => p.injury).map(p => p.name);
+    const rows = [
+      ['Records', `You ${record(user())}, ${esc(them.short)} ${record(them)}`],
+      ['Watch', `${esc(top(them).name)}, ${esc(top(them).archetype)}`],
+      ['Your best', `${esc(top(user()).name)}, ${esc(top(user()).archetype)}`],
+      ['Out', out.length ? esc(out.join(', ')) : 'Nobody']
+    ];
+    return `<dl class="mv-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="mv-hint">The team is waiting for you in the locker room.</p>`;
+  }
+
   function quarterTable() {
     const n = Math.max(4, ...s.snap.sides.map(x => x.byQuarter.length));
     const heads = Array.from({ length: n }, (_, i) => `<th>${GM.match.periodName(i + 1)}</th>`).join('');
@@ -1172,6 +1295,7 @@
 
   function overlayHtml() {
     if (!s.overlay) return '';
+    if (s.overlay === 'speech') return speechHtml();
     if (inHuddle()) return huddleHtml();
     if (s.overlay === 'intro') return `${captionHtml()}<div class="mv-skip"><button class="mv-btn" data-do="nextintro" title="Space">Next</button><button class="mv-btn go" data-do="tip">Skip to tip-off</button></div>`;
     const m = s.match;
@@ -1192,9 +1316,9 @@
               }).join('')}
               <p class="mv-hint">They run ${esc(m.sides[1 - m.userSide].tactics.offense)} with ${esc(m.sides[1 - m.userSide].tactics.defense)}. You run ${esc(user().tactics.offense)} with ${esc(user().tactics.defense)}. Change yours any time in the panel on the right.</p>
             </div>
-            <div>${talkHtml('Pre-game talk')}</div>
+            <div><h4>Tonight</h4>${tonightHtml()}</div>
           </div>
-          <footer><button class="mv-btn" data-do="leave">Not now</button>${s.unity && s.loaded === 1 ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}<button class="mv-btn go" data-do="intro" ${s.unity && s.loaded < 1 ? 'disabled' : ''}>${s.unity && s.loaded < 1 ? `Opening the arena ${Math.round(s.loaded * 100)}%` : s.unity ? 'Start the show' : 'Tip off'}</button></footer>
+          <footer><button class="mv-btn" data-do="leave">Not now</button>${s.unity && s.loaded === 1 ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}<button class="mv-btn go" data-do="intro" ${s.unity && s.loaded < 1 ? 'disabled' : ''}>${s.unity && s.loaded < 1 ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Go to the locker room'}</button></footer>
         </div>`;
     }
     if (s.overlay === 'break') {
@@ -1235,7 +1359,7 @@
           <h4>${esc(h.name)}</h4>${boxHtml(0)}
           <h4>${esc(a.name)}</h4>${boxHtml(1)}
         </div>
-        <footer><button class="mv-btn go" data-do="finish">Save result and continue</button></footer>
+        <footer>${s.talked ? '' : '<button class="mv-btn" data-do="room">Talk to the team</button>'}<button class="mv-btn go" data-do="finish">Save result and continue</button></footer>
       </div>`;
   }
 

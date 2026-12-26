@@ -149,6 +149,12 @@
     swap('setDouble', id => stage.send('double', id));
     swap('shout', type => stage.ask('shout', type));
     swap('teamTalk', type => stage.ask('talk', type));
+    // Counted here as well, because nothing more is reported once the game is over.
+    const lift = m.lift;
+    swap('lift', (took, feel, toOne) => {
+      lift(took, feel);
+      stage.send('lift', took.map(([id, delta]) => `${id}:${delta}`).join(','), `${feel.effort}:${feel.calm}:${feel.seconds}`, toOne ? 1 : '');
+    });
     const teach = m.brief;
     swap('brief', (playerId, kind, fits, gain) => {
       teach(playerId, kind, fits, gain);

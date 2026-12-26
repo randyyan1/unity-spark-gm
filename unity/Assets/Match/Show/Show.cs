@@ -468,6 +468,7 @@ namespace Bm.Match
                 case "room": Intro.End(); Stands.Skip(); Speech.Begin(a, b == "1"); break;
                 case "roomnext": Speech.NextShot(); break;
                 case "roomout": Speech.End(); break;
+                case "roomskip": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } break;
                 case "single": Speech.Single(a, b); break;
                 case "lift":
                     // "id:3,id:-2", then "effort:calm:seconds".
@@ -486,7 +487,7 @@ namespace Bm.Match
                     Huddle.Answer(a, word[0] == "1");
                     if (Speech.Active) Speech.Answer(a, word[0] == "1");
                     break;
-                case "start": Speech.Skip(); SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
+                case "start": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } SkipIntro(); Started = true; if (!Huddle.Active && Play < 1) Fade = 1; break;
                 case "pause": Paused = a == "1"; break;
                 case "speed": Speed = Math.Max(0.25f, Math.Min(16, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "viewing": KeyMoments = a == "key"; keyUntil = Play; break;

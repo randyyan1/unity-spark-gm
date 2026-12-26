@@ -101,9 +101,29 @@ async function main() {
     if (leave) leave.click();
     return !!leave;
   }, null, { timeout: 8000, polling: 200 }).catch(() => {});
+  /** Skips the scenes and says the first line of every step. */
+  const talk = async () => {
+    await page.waitForFunction(() => {
+      const { speech } = GM.ui.matchView.session;
+      if (!speech.ready) GM.ui.matchView.run('nextscene');
+      return speech.ready;
+    }, null, { timeout: 120000, polling: 1000 });
+    await page.evaluate(() => {
+      const { run, session } = GM.ui.matchView;
+      while (session.speech.step) run(`say:${session.speech.step.options[0].id}`);
+    });
+    await pause(3000);
+  };
   await page.evaluate(() => GM.ui.matchView.run('intro'));
   await passTheCamera();
-  await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 60000 });
+  // The locker room: scenes, then what the coach says, then out to the show.
+  await page.waitForFunction(() => GM.ui.matchView.session.speech, null, { timeout: 60000 });
+  await pause(4000);
+  await shot('3-match-locker-room');
+  await talk();
+  await shot('3-match-pregame-talk');
+  await page.evaluate(() => GM.ui.matchView.run('roomout'));
+  await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 180000 });
   await shot('3-match-intro');
   await page.evaluate(() => GM.ui.matchView.run('nextintro'));
   await pause(3000);
@@ -135,6 +155,11 @@ async function main() {
   await pause(1000);
   await passTheCamera();
   await shot('4-final-score');
+  await page.evaluate(() => GM.ui.matchView.run('room'));
+  await talk();
+  await shot('4-final-talk');
+  await page.evaluate(() => GM.ui.matchView.run('roomout'));
+  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'final', null, { timeout: 120000 });
   await page.evaluate(() => GM.ui.matchView.run('finish'));
   const after = await progress(page);
   assert(after.gamesPlayed > before.gamesPlayed, 'the coached match was not counted');
