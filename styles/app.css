@@ -1077,26 +1077,6 @@ button.person small { font-weight: 400; }
 .hero-ovr .pot-hero > span { display: flex; align-items: center; gap: 8px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .pot-hero .pot-bars i { width: 8px; height: 14px; }
 
-.pot-acc { display: inline-flex; align-items: center; gap: 8px; color: var(--soft); }
-.track { padding-top: 2px; }
-.track-pins { position: relative; height: 27px; }
-.track-now { position: absolute; bottom: 5px; padding: 1px 8px 2px; transform: translateX(-50%); background: var(--on); color: #fff; font-size: 13px; line-height: 1.3; white-space: nowrap; border-radius: 8px; }
-.track-now::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--on); }
-.track ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 0; padding: 0; list-style: none; }
-.track li { display: grid; gap: 3px; min-width: 0; color: var(--dim); font-size: 13px; line-height: 1.25; }
-.track li i { height: 10px; margin-bottom: 4px; background: rgba(255, 255, 255, 0.11); }
-.track li:first-child i { border-radius: 6px 2px 2px 6px; }
-.track li:last-child i { border-radius: 2px 6px 6px 2px; }
-.track li b { font-weight: 500; }
-.track li small { font-size: 13px; font-variant-numeric: tabular-nums; }
-.track li.maybe { color: var(--text); }
-.track li.maybe i { background: color-mix(in oklab, var(--pot), transparent 55%); }
-.track li.best i { background: var(--pot); }
-.track li.best b { font-weight: 700; }
-
-.pot-know { display: grid; grid-template-columns: auto minmax(80px, 150px) minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; color: var(--soft); }
-.pot-know > span { font-weight: 600; color: var(--text); white-space: nowrap; }
-
 .player-page, .player-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .hero-top { position: absolute; z-index: 2; inset: 12px 12px auto auto; display: flex; align-items: center; gap: 10px; }
 .hero .hero-top .close { position: static; }
@@ -1115,8 +1095,6 @@ button.person small { font-weight: 400; }
 .web-name { fill: var(--soft); font-size: 13px; }
 .web-value { fill: var(--text); font-size: 14px; font-weight: 600; }
 
-.pros-cons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 22px; }
-.pros-cons h4 { font-weight: 600; margin-bottom: 7px; }
 .points { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .points li { position: relative; padding-left: 21px; color: var(--soft); line-height: 1.35; }
 .points li::before { position: absolute; left: 0; font-weight: 700; line-height: 1.35; }
@@ -1129,12 +1107,6 @@ button.person small { font-weight: 400; }
 .pick u { text-decoration: none; font-weight: 600; }
 .pick.on u:hover { color: inherit; }
 
-@media (max-width: 760px) {
-  .track li small, .track li:not(.best):not(.maybe) b { display: none; }
-  .pot-know { grid-template-columns: auto minmax(0, 1fr); }
-  .pot-know p, .pot-know .tools { grid-column: 1 / -1; }
-  .pros-cons { grid-template-columns: minmax(0, 1fr); }
-}
 .plan-worth { font: 600 24px/1.2 var(--copy); }
 .plan-worth.good { color: var(--good); }
 .plan-worth.bad { color: var(--bad); }
