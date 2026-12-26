@@ -402,7 +402,7 @@
 
   function resume() {
     if (s.unity && s.loaded < 1) return;
-    const first = s.stage === 'pre';
+    const first = s.stage === 'pre' || s.stage === 'intro'; // skipping the show has to end it too
     s.overlay = s.scene = s.ask = null;
     clearTimeout(s.askTimer);
     s.paused = false;
