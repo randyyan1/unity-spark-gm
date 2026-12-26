@@ -82,6 +82,7 @@
     const top = box(2.6, 0.035, 0.66, '#15161a', 0.35);
     top.position.set(0, 0.745, 0.6);
     const cloth = box(2.6, 0.74, 0.02, colour, 0.85);
+    cloth.material.color.lerp(new T.Color('#1a1c1f'), 0.6);
     cloth.position.set(0, 0.36, 0.92);
     const line = box(2.6, 0.03, 0.022, trim, 0.7);
     line.position.set(0, 0.69, 0.922);
