@@ -53,7 +53,29 @@
      reflectedLight.directDiffuse += seep * directLight.color * diffuseBRDF * (1.0 - F);`
   );
 
-  function patch(material, key, uniforms, { vertexHead = '', vertexMain = '', vertexEnd = '', head = '', map = '', rough = '', normal = '', lights = '', soft = false }) {
+  /**
+   * Hair is thousands of thin fibres, not a surface. Lit like skin or cloth it turns into clay, so the light is worked out
+   * from which way the strands run (Kajiya and Kay): a sharp white shine across them, and further along a broad one in the
+   * hair's own colour. `strandWay` is that direction, `strandShift` moves the shine from strand to strand.
+   */
+  const STRANDS = T => `${T.ShaderChunk.lights_physical_pars_fragment}
+    vec3 strandWay = vec3(0.0, 1.0, 0.0); float strandShift = 0.0, strandGloss = 1.0;
+    float acrossStrand(vec3 way, vec3 h, float power) {
+      float along = dot(way, h);
+      return smoothstep(-1.0, 0.0, along) * pow(max(0.0, 1.0 - along * along), power * 0.5);
+    }
+    void RE_Direct_Strands(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+      vec3 l = directLight.direction, h = normalize(l + geometryViewDir);
+      float side = clamp((dot(geometryNormal, l) + 0.3) / 1.3, 0.0, 1.0), run = dot(strandWay, l);
+      float body = side * mix(1.0, sqrt(max(0.0, 1.0 - run * run)), 0.6);
+      reflectedLight.directDiffuse += directLight.color * body * BRDF_Lambert(material.diffuseColor);
+      float first = acrossStrand(normalize(strandWay + geometryNormal * (strandShift + 0.10)), h, 90.0), second = acrossStrand(normalize(strandWay + geometryNormal * (strandShift - 0.16)), h, 18.0);
+      reflectedLight.directSpecular += directLight.color * side * strandGloss * (first * 0.028 + second * (material.diffuseColor * 0.55 + 0.004));
+    }
+    #undef RE_Direct
+    #define RE_Direct RE_Direct_Strands`;
+
+  function patch(material, key, uniforms, { vertexHead = '', vertexMain = '', vertexEnd = '', head = '', map = '', rough = '', normal = '', lights = '', soft = false, strands = false }) {
     material.userData.uniforms = uniforms;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = shader => {
@@ -70,6 +92,7 @@
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${lights}`);
       if (soft) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', SOFT_SKIN(window.THREE));
+      if (strands) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', STRANDS(window.THREE));
     };
     return material;
   }
@@ -96,6 +119,7 @@
       soft: true,
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; attribute vec2 aLimb; uniform vec4 uWorn[4]; varying vec2 vLimb; ${SKIN_VARYINGS}`,
       vertexMain: `vSheet = uv; vRest = aRest; vGrow = aGrow; vBeard = aBeard; vCloth = aCloth; vLimb = aLimb;
+        transformed -= normal * 0.014 * smoothstep(-0.002, 0.03, aCloth); // under the uniform he makes room for it
         // What he wears on this limb lifts the skin under it by its own thickness; a pad stands out over the elbow or the kneecap.
         vec4 piece = aLimb.x > 0.5 ? uWorn[int(aLimb.x - 0.5)] : vec4(0.0);
         if (piece.y > 0.0) {
@@ -213,7 +237,7 @@
     return patch(m, 'player-fur', u, {
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute vec3 aRest; attribute float aLayer;
         uniform float uTop, uSide, uFlat, uCeiling, uIsBeard, uComb, uBandY, uBandZ; uniform vec3 uBeardLen;
-        varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut;`,
+        varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut; varying vec3 vWay;`,
       vertexMain: `
         vRest = aRest; vGrow = aGrow; vBeard = aBeard; vLayer = aLayer;
         float top = smoothstep(0.25, 0.85, aGrow.w);
@@ -231,7 +255,20 @@
         len *= 1.0 - 0.9 * exp(-under * under);
         vLen = len;
         transformed += vOut * len * aLayer;`,
-      head: `varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut;
+      vertexEnd: `
+        vec3 way = vOut;
+        #ifdef USE_SKINNING
+        way = (skinMatrix * vec4(way, 0.0)).xyz;
+        #endif
+        vWay = (modelViewMatrix * vec4(way, 0.0)).xyz;`,
+      strands: true,
+      lights: `
+        // Curls turn every way, straight hair stands or lies one way.
+        vec3 stray = vec3(noise3(vRest * 310.0), noise3(vRest * 310.0 + 21.0), noise3(vRest * 310.0 + 43.0)) - 0.5;
+        strandWay = normalize(normalize(vWay) + stray * mix(0.7, 3.2, uCurl));
+        strandShift = (clump - 0.5) * 0.5;
+        strandGloss = mix(0.8, 0.55, uCurl) * smoothstep(0.1, 0.9, vLayer);`,
+      head: `varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut; varying vec3 vWay;
         uniform vec3 uHairTone; uniform float uGrey, uIsBeard, uCurl, uDense, uComb; uniform vec3 uBeardLen;
         ${HAIRLINE}
         float clump, tuft;`,
@@ -292,9 +329,9 @@
   function cloth(T, u) {
     const m = new T.MeshPhysicalMaterial({ roughness: 0.72, sheen: 0.3, sheenRoughness: 0.55, side: T.DoubleSide });
     return patch(m, 'player-cloth', u, {
-      vertexHead: 'attribute float aEdge; attribute float aWaist; attribute float aSeam; varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;',
-      vertexMain: 'vEdge = aEdge; vWaist = aWaist; vSeam = aSeam; vSheet = uv; vRest = position;',
-      head: `varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;
+      vertexHead: 'attribute float aEdge; attribute float aWaist; attribute float aSeam; attribute float aShade; varying float vShade; varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;',
+      vertexMain: 'vEdge = aEdge; vWaist = aWaist; vSeam = aSeam; vShade = aShade; vSheet = uv; vRest = position;',
+      head: `varying float vEdge; varying float vShade; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;
         uniform sampler2D uPrint; uniform vec3 uMain, uTrim, uSecond; uniform float uHasPrint, uBand; float raise, letter, trimmed;`,
       map: `
         vec3 base = uMain;
@@ -329,18 +366,13 @@
         diffuseColor.rgb = base * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));
         if (!gl_FrontFacing) diffuseColor.rgb *= 0.35;`,
       normal: `
-        // Cloth hangs, so its small creases run up and down and are long and thin, not round lumps. The big folds are
-        // already in the shape from the cloth simulation, so these only need to be faint.
-        float creases = noise3(vRest * vec3(70.0, 9.0, 70.0) + 3.0) * 0.6 + noise3(vRest * vec3(150.0, 22.0, 150.0)) * 0.4;
-        // Wider folds that lean in from the shoulders and pull towards the sides.
-        float lean = noise3(vec3(abs(vRest.x) * 34.0 - vRest.y * 6.0, vRest.y * 3.5, vRest.z * 20.0)) * 0.65 + noise3(vec3(abs(vRest.x) * 62.0 + vRest.y * 9.0, vRest.y * 7.0, vRest.z * 34.0 + 5.0)) * 0.35;
-        lean = smoothstep(0.22, 0.78, lean);
+        // The folds are real: the cloth simulation made them, and measured how much light gets into each. All that is left
+        // to add is the fine crumple of thin cloth, too small for the shape, and only where it hangs free.
         float free = smoothstep(0.004, 0.05, vEdge);
-        // Folds hold shade: deep where the cloth curves in, or lies low.
-        vec3 flatN = normalize(vNormal), at3 = -vViewPosition, ax = dFdx(at3), ay = dFdy(at3);
-        float sunk = smoothstep(2.0, 40.0, -(dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12) + dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12)) * 0.5 * faceDirection);
-        diffuseColor.rgb *= (1.0 - 0.4 * sunk) * mix(1.0, 0.84 + 0.22 * lean, free);
-        normal = bumped(normal, -vViewPosition, creases * 0.0014 + lean * 0.0055 * free + raise - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
+        float crumple = noise3(vRest * vec3(64.0, 15.0, 64.0) + 3.0) * 0.7 + noise3(vRest * vec3(140.0, 45.0, 140.0)) * 0.3;
+        diffuseColor.rgb *= mix(0.4, 1.0, vShade);
+        float drape = (noise3(vRest * vec3(24.0, 4.0, 24.0) + 9.0) - 0.5) * 0.0055 * smoothstep(0.06, 0.16, vWaist) * (1.0 - uHasPrint);
+        normal = bumped(normal, -vViewPosition, drape + crumple * 0.0016 * free + raise - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
     });
   }
 
@@ -441,18 +473,58 @@
   function plait(T, tone) {
     const m = new T.MeshPhysicalMaterial({ color: tone, roughness: 0.5, specularIntensity: 0.32, specularColor: tone.clone().multiplyScalar(2.2).addScalar(0.18), sheen: 0.35, sheenRoughness: 0.5, sheenColor: tone.clone().multiplyScalar(1.6).addScalar(0.06), side: T.DoubleSide });
     return patch(m, 'player-plait', {}, {
-      vertexHead: 'varying vec2 vSheet; varying vec3 vRest;',
+      vertexHead: 'attribute vec3 aWay; varying vec2 vSheet; varying vec3 vRest; varying vec3 vWay;',
       vertexMain: 'vSheet = uv; vRest = position;',
-      head: 'varying vec2 vSheet; varying vec3 vRest; float strand;',
+      vertexEnd: 'vWay = (modelViewMatrix * vec4(aWay, 0.0)).xyz;',
+      head: 'varying vec2 vSheet; varying vec3 vRest; varying vec3 vWay; float strand, wisp;',
+      strands: true,
+      lights: `
+        // Inside a plait the fibres run at a slant, over one side and then the other.
+        vec3 along = normalize(vWay), round = normalize(cross(along, normal));
+        strandWay = normalize(along + round * mix(-0.9, 0.9, strand) + round * (wisp - 0.5));
+        strandShift = (wisp - 0.5) * 0.4;
+        strandGloss = 0.9;`,
       map: `
         #include <map_fragment>
         // uv.x goes round the plait, uv.y along it in units of about 17 mm.
         float twist = fract(vSheet.y * 0.29 + vSheet.x * 2.0);
         strand = smoothstep(0.0, 0.18, twist) * smoothstep(1.0, 0.7, twist);
         float fibre = even(noise3(vRest * vec3(2600.0, 900.0, 2600.0)), 2600.0);
-        diffuseColor.rgb *= (0.62 + 0.38 * strand) * (0.85 + 0.3 * fibre);`,
+        wisp = noise3(vRest * vec3(900.0, 260.0, 900.0));
+        diffuseColor.rgb *= (0.30 + 0.70 * strand) * (0.55 + 0.9 * wisp) * (0.8 + 0.4 * fibre);`,
       rough: 'roughnessFactor = mix(0.72, 0.46, strand);',
-      normal: 'normal = bumped(normal, -vViewPosition, strand * 0.0007 + fibre * 0.00012, 1.0);'
+      normal: 'normal = bumped(normal, -vViewPosition, strand * 0.0011 + fibre * 0.0002 + wisp * 0.0005, 1.0);'
+    });
+  }
+
+  /** Locks and coils from strands.js: each ribbon is a few dozen hairs that thin out towards the tip. */
+  function locks(T, u) {
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.7, specularIntensity: 0.25, side: T.DoubleSide });
+    thin(m);
+    return patch(m, 'player-locks', u, {
+      vertexHead: 'attribute vec3 aWay; varying vec2 vSheet; varying vec3 vRest; varying vec3 vWay;',
+      vertexMain: 'vSheet = uv; vRest = position;',
+      vertexEnd: 'vWay = (modelViewMatrix * vec4(aWay, 0.0)).xyz;',
+      head: 'varying vec2 vSheet; varying vec3 vRest; varying vec3 vWay; uniform vec3 uHairTone; uniform float uGrey, uCurl; float hair;',
+      strands: true,
+      map: `
+        float one = floor(vSheet.x * 0.5), across = vSheet.x - one * 2.0;
+        // Hairs finer than a pixel melt together.
+        float fine = noise3(vec3(across * 34.0 + one * 7.3, vSheet.y * 2.2, one * 3.1)), broad = noise3(vec3(across * 8.0 + one * 5.1, vSheet.y * 1.2, one));
+        hair = mix(fine, broad, smoothstep(0.00025, 0.0009, uPixel));
+        float need = mix(0.02, 0.86, pow(vSheet.y, 3.0)) + 0.55 * pow(abs(across - 0.5) * 2.0, 5.0);
+        float cover = smoothstep(need - 0.16, need + 0.16, hair);
+        if (cover < 0.06) discard;
+        diffuseColor.a = cover;
+        float silver = smoothstep(-0.15, 0.15, uGrey * 1.1 - noise3(vec3(across * 26.0 + one * 7.3, one, 3.0))) * smoothstep(0.0, 0.1, uGrey);
+        vec3 tone = mix(uHairTone * (0.85 + 0.3 * noise3(vec3(one * 1.7, 0.5, 2.0))), vec3(0.34, 0.33, 0.32), silver * 0.85) + 0.004;
+        // Little light reaches the roots, or the gaps between hairs.
+        diffuseColor.rgb = tone * (0.35 + 1.05 * hair) * mix(0.45, 1.1, smoothstep(0.0, 0.4, vSheet.y));`,
+      normal: 'normal = normalize(vNormal);',
+      lights: `
+        strandWay = normalize(vWay);
+        strandShift = (hair - 0.5) * 0.45 + (noise3(vec3(one * 2.3, 1.0, 1.0)) - 0.5) * 0.25;
+        strandGloss = mix(1.0, 0.7, uCurl);`
     });
   }
 
@@ -473,5 +545,5 @@
     });
   }
 
-  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, towel, tailored, leather, shoe, eye, plait } });
+  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, towel, tailored, leather, shoe, eye, plait, locks } });
 })(window.GM = window.GM || {});
