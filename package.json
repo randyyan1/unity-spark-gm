@@ -19,6 +19,7 @@
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/lexend": "^5.1.0",
+    "@fontsource/source-sans-3": "^6.0.0",
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.28.2",
