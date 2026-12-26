@@ -75,6 +75,7 @@ namespace Bm.Match
         static float Smooth(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
 
         /// <summary>A wristband: towelling pulled over the wrist, turned in at both rims and pinched a little round the bone.</summary>
+        /// The piece must be the full skin: the plainer one has too few corners to measure a wrist by.
         public static void Cuff(PersonMesh m, People.Piece p, Vector3[] at, Vector3[] joints, int[] root, int limb, bool near)
         {
             int around = near ? 28 : 12, r0 = root[limb - 1];
@@ -87,6 +88,8 @@ namespace Bm.Match
             float width = (To - From) * length / (Rings - 1);
             for (int i = 0; i < at.Length; i++)
             {
+                float down = Vector3.Dot(at[i] - elbow, along) / length;
+                if (down < From - 1.2f || down > To - 0.8f || Vector3.DistanceSquared(at[i], elbow + along * (down * length)) > 0.005f) continue;
                 var (on, far) = Place(p, i, at[i], joints, root);
                 if (on != limb || far < From - 0.12f || far > To + 0.12f) continue;
                 Vector3 q = at[i] - elbow;
@@ -108,7 +111,7 @@ namespace Bm.Match
                 {
                     float a = k * 2 * MathF.PI / around, t = Math.Clamp(up[s], 0, 1) * (Rings - 1);
                     int low = Math.Min(Rings - 2, (int)t);
-                    float wide = reach[low, k] + (reach[low + 1, k] - reach[low, k]) * (t - low) + proud[s] + (near ? 0.0004f * MathF.Sin(k * 2.7f + s) : 0);
+                    float wide = reach[low, k] + (reach[low + 1, k] - reach[low, k]) * (t - low) + proud[s] + (near ? 0.0004f * MathF.Sin(k * 2.7f + s) : 0.0045f);
                     Vector3 way = u * MathF.Cos(a) + v * MathF.Sin(a);
                     float place = From + (To - From) * up[s];
                     m.P.Add(elbow + along * ((place - 1) * length) + way * wide);

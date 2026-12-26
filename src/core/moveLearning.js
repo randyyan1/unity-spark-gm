@@ -14,6 +14,8 @@
   const NET_RATE = 0.004;
   const PRACTICE_CHANCE = 0.2; // a simulated game teaches one player in five, a coached game teaches everyone
   const LOG_SIZE = 6;
+  const LEAST_TRIES = 9;
+  const MOST_ROWS = 4;
 
   // How often a move of each kind comes off in a simulated game, as log odds.
   const SIM_BASE = { dribble: -0.4, shot: -0.2, finish: 0.4, pass: 2.2 };
@@ -206,6 +208,12 @@
       changed.forEach(([kind, id]) => { p.moves.was[kind] = id; });
       const look = settleLook(p);
       if (look) changed.push(look);
+      // A handful of tries says next to nothing, and hundreds of players each carrying a dozen of those swell the save, so only the moves used most stay.
+      KINDS.forEach(kind => {
+        const kept = Object.entries(p.moves[kind] || {}).filter(([, [, n]]) => n >= LEAST_TRIES).sort((a, b) => b[1][1] - a[1][1]).slice(0, MOST_ROWS);
+        if (kept.length) p.moves[kind] = Object.fromEntries(kept);
+        else delete p.moves[kind];
+      });
       p.moves.log = [...changed.map(([kind, id]) => [state.season, kind, id]), ...p.moves.log].slice(0, LOG_SIZE);
       if (changed.length && p.teamId === state.userTeamId && p.league === 'NBA') news.push([p, changed[0]]);
     });

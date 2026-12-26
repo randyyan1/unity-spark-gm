@@ -23,3 +23,13 @@ test('a season in a shoe teaches the league, and a few players switch', () => {
   assert.ok(changed > 0 && changed < league().length / 4, `${changed} changed`);
   assert.notEqual(JSON.stringify(GM.neural.ensureNet().shoes.fit), learned);
 });
+
+test('where a player comes from shows on the feet', () => {
+  const share = (taste, style) => {
+    const those = league().filter(p => (GM.story.gear(p).shoe || {}).taste === taste);
+    assert.ok(those.length > 10);
+    return those.filter(p => GM.shoes.ranked(p)[0].model.style === style).length / those.length;
+  };
+  assert.ok(share('loud', 'loud') > share('plain', 'loud'));
+  assert.ok(share('plain', 'plain') > share('loud', 'plain'));
+});

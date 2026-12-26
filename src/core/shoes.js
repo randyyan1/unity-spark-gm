@@ -5,7 +5,7 @@
   // network; what a player has worn, and how it felt, is the player's own. The past and money pull on the choice as well.
 
   const FEEL_RATE = 0.06;
-  const TRUST = 2; // seasons in a shoe before a player's own feet count as much as the league's guess
+  const OWN = 0.5; // how much a player's own feet count beside the league's guess, for a shoe already worn
   const SWITCH = 0.08; // how much better another pair must look before a player changes
   // How each feel suits: nobody in particular, the quick, the jumpers, the tall and heavy, the old, the hurt.
   const START = [[0.1, 0.5, 0.1, -0.5, -0.2, -0.1], [0.25, 0.4, 0, 0.1, 0, 0], [0.1, -0.1, 0.4, 0.5, 0.3, 0.2], [0, -0.2, 0, 0.35, 0.4, 0.6]];
@@ -29,14 +29,21 @@
 
   const suits = (weights, traits, model) => model.feel.reduce((sum, v, f) => sum + (v - 0.5) * traits.reduce((s, x, i) => s + x * weights[f][i], 0), 0);
 
+  // Saved as short as it goes, because there are hundreds of players: the pair on now and the last ones before it, two letters each.
+  const KEPT = 5;
+  const tried = p => (typeof p.shoes === 'string' && p.shoes.match(/../g)) || [];
+
+  /** How a shoe really feels. Every player has feet of their own, and only a season in a pair tells. */
+  const comfort = (p, model) => (GM.core.hash01(`${p.id}:${model.id}:feet`) - 0.5) * 1.6;
+
   /** How much a player wants each shoe, best first. */
   function ranked(p) {
     const weights = GM.neural && GM.neural.ensureNet ? fit() : START;
     const traits = traitsOf(p);
     const past = (GM.story && GM.story.gear && p.buckets && GM.story.gear(p).shoe) || {};
-    const money = (GM.story && GM.story.needs && p.buckets && GM.story.needs(p).contract) || 0.5;
+    const money = 0.5 + 0.5 * ((GM.story && GM.story.needs && p.buckets && GM.story.needs(p).contract) || 0);
     const star = clamp(((p.overall || 72) - 74) / 14, 0, 1.4);
-    const mine = p.shoes || {};
+    const worn = tried(p);
     const first = GM.data.SHOES.BRANDS[Math.floor(hash(p, 'first') * GM.data.SHOES.BRANDS.length)].id;
     return all().map(({ brand, model }) => {
       let want = suits(weights, traits, model) + (hash(p, model.id) - 0.5) * 0.9;
@@ -46,18 +53,17 @@
       want += (brand.pays - 1) * star * money * 0.8; // brands pay for the best
       if (past.cut) want += past.cut === model.cut ? 0.4 : 0;
       if (past.taste) want += past.taste === model.style ? 0.4 : 0;
-      const [felt, worn] = (mine.felt && mine.felt[model.id]) || [0, 0];
-      want += (felt * worn) / (worn + TRUST);
+      if (worn.includes(model.id)) want += OWN * comfort(p, model);
       return { brand, model, want };
     }).sort((a, b) => b.want - a.want);
   }
 
-  /** The pair a player has on: { brand, model }. The first choice is kept, so a knock or a birthday doesn't swap it overnight. */
+  /** The pair a player has on: { brand, model }. A club's player keeps the first choice, so a knock doesn't swap it overnight. */
   function of(p) {
-    const now = p.shoes && find(p.shoes.id);
+    const now = find(tried(p)[0]);
     if (now) return now;
     const first = ranked(p)[0];
-    p.shoes = { id: first.model.id, felt: {} };
+    if (p.teamId) p.shoes = first.model.id;
     return first;
   }
 
@@ -78,27 +84,22 @@
     };
   }
 
-  /** How a season in a shoe really felt. Every player has feet of their own, and only wearing a pair tells. */
-  const comfort = (p, model) => (GM.core.hash01(`${p.id}:${model.id}:feet`) - 0.5) * 1.6 - (p.injury ? 0.4 : 0) + (Math.random() - 0.5) * 0.3;
-
   /** After a season players know how their shoes felt. The league learns from it, and some change. */
   function endSeason(state) {
     const news = [];
     const weights = fit();
     state.players.forEach(p => {
+      if (!p.teamId) return;
       const now = of(p);
-      const mine = (p.shoes = p.shoes || { id: now.model.id, felt: {} });
-      const felt = comfort(p, now.model);
-      const [was, years] = mine.felt[now.model.id] || [0, 0];
-      mine.felt[now.model.id] = [Number(((was * years + felt) / (years + 1)).toFixed(2)), Math.min(years + 1, 6)];
       const traits = traitsOf(p);
+      const felt = comfort(p, now.model) - (p.injury ? 0.4 : 0);
       const miss = clamp(felt - suits(weights, traits, now.model), -1, 1);
       weights.forEach((row, f) => row.forEach((w, i) => { row[i] = Number(clamp(w + (FEEL_RATE / 20) * miss * (now.model.feel[f] - 0.5) * traits[i], -1.2, 1.2).toFixed(5)); }));
       const list = ranked(p);
       const past = (GM.story && GM.story.gear && p.buckets && GM.story.gear(p).shoe) || {};
       const need = SWITCH * (past.taste === 'worn' ? 3 : past.taste === 'loud' ? 0.6 : 1);
       if (list[0].model.id === now.model.id || list[0].want - list.find(s => s.model.id === now.model.id).want < need) return;
-      mine.id = list[0].model.id;
+      p.shoes = [list[0].model.id, ...tried(p).filter(id => id !== list[0].model.id)].slice(0, KEPT).join('');
       if (p.teamId && p.teamId === state.userTeamId && p.league === 'NBA') news.push([p, list[0], now]);
     });
     if (!news.length) return;

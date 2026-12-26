@@ -200,7 +200,7 @@
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${(p.shoes && p.shoes.id) || ''}`;
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
