@@ -69,20 +69,28 @@
     return cut;
   }
 
-  /** Working with a player every day shows the staff what the player can become. A full season covers about half of it. */
+  /**
+   * Your own players need no scouts: working with them every day shows the staff what they are and what they can become.
+   * A full season covers about half of a young player's potential, and the last part waits until he has settled.
+   * Once he has, a season at the club is enough to be certain, and a newcomer takes a few weeks.
+   */
   function studyOwnPlayers(state) {
     const coach = teamOf(state, state.userTeamId)?.staff?.headCoach?.rating || 78;
-    const gain = 0.35 + (coach - 60) * 0.01;
+    const slow = 0.35 + (coach - 60) * 0.01;
     state.players.forEach(p => {
-      if (p.teamId !== state.userTeamId || p.age >= 30) return;
+      const mine = p.teamId === state.userTeamId;
+      GM.potential.watch(p, mine);
+      if (!mine || p.age >= 30) return;
       const before = GM.potential.knowledge(state, p);
-      if (before >= 100 || GM.potential.learn(state, p, gain) < 100 || p.age > 25) return;
+      const settled = GM.potential.settled(p);
+      const gain = settled ? (p.joinedSeason < state.season ? 100 : 3) : Math.min(slow, 90 - before);
+      if (before >= 100 || gain <= 0 || GM.potential.learn(state, p, gain) < 100 || p.age > 25) return;
       const r = GM.potential.read(state, p);
       if (Math.abs(r.gap) < 4) return;
       GM.core.pushInbox({
         category: 'draft',
         title: r.gap > 0 ? `${p.name} can be better than anyone thought` : `Your coaches have a clear view of ${p.name}`,
-        body: `After months of working together the staff are certain: ${GM.potential.say(state, p)}. Everyone else expects ${r.media.label}.`,
+        body: `The guessing is over and the staff are certain: ${GM.potential.say(state, p)}. Everyone else expects ${r.media.label}.`,
         entityType: 'player',
         entityId: p.id
       });
@@ -105,6 +113,7 @@
     const team = teamOf(state, p.teamId);
     const arrived = p.overall >= 80 && p.overall - gain < 80;
     if (mine) {
+      delete p.unseen;
       GM.core.pushInbox({
         category: 'draft',
         title: arrived && isLongShot(p) ? `${p.name}, ${originOf(p)}, now looks like a starter` : `${p.name} has taken a leap`,
@@ -213,6 +222,38 @@
     return { status, tone, advice, chance };
   }
 
+  const LEAST_GAMES = 10;
+  const LEAST_PEERS = 12;
+  const LIKE_RATED = 8;
+
+  /** Points, rebounds and assists per 36 minutes, and all three in one number. */
+  function per36(p) {
+    const s = GM.sim.perGame(p);
+    const k = 36 / Math.max(1, s.min);
+    const [pts, reb, ast] = [s.pts * k, s.reb * k, s.ast * k];
+    return { pts, reb, ast, all: pts + reb * 0.8 + ast * 1.1 };
+  }
+
+  /**
+   * What a young player's numbers say about him, until his potential is settled. He is ranked against players
+   * within two years of his age in the same league, and judged against the ones rated closest to him.
+   */
+  function youngNumbers(state, p) {
+    const enough = x => { const s = GM.sim.perGame(x); return s.gp >= LEAST_GAMES && s.min >= 8; };
+    if (!p.teamId || GM.potential.settled(p) || !enough(p)) return null;
+    const peers = state.players.filter(x => x !== p && x.teamId && x.league === p.league && Math.abs(x.age - p.age) <= 2 && enough(x)).map(x => ({ x, line: per36(x) }));
+    if (peers.length < LEAST_PEERS) return null;
+    const mine = per36(p);
+    const near = [...peers].sort((a, b) => Math.abs(a.x.overall - p.overall) - Math.abs(b.x.overall - p.overall)).slice(0, LIKE_RATED);
+    const ratio = mine.all / GM.core.avg(near.map(o => o.line.all));
+    return {
+      of: peers.length + 1,
+      ratio,
+      verdict: ratio >= 1.1 ? 'above' : ratio <= 0.9 ? 'below' : 'level',
+      rows: [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists']].map(([key, label]) => ({ key, label, value: mine[key], place: 1 + peers.filter(o => o.line[key] > mine[key]).length }))
+    };
+  }
+
   // Draft origins and history
 
   /** Players who were already in the league get a draft past, and a few G League players hide more than anyone expects. */
@@ -280,6 +321,7 @@
     trimAiRosters,
     releaseYoungster,
     outlook,
+    youngNumbers,
     ensureOrigins,
     originOf,
     standing,

@@ -406,7 +406,7 @@
     GM.core.pushInbox({
       category: 'draft',
       title,
-      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together. ${p.name} ${GM.story.line(p)}.`,
+      body: `${p.pos}, ${Math.floor(p.age)}, rated ${GM.potential.span(GM.potential.rating(state, p))} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will get to know the player by working together. ${p.name} ${GM.story.line(p)}.`,
       entityType: 'player',
       entityId: p.id
     });
