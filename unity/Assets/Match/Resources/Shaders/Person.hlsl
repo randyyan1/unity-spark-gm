@@ -168,7 +168,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float3 sheet = pow(max(lerp(skin, tex2D(_OldTex, i.uv).rgb, _Age.x) / 0.4, 0.001), _Age.w * (1 + 0.4 * _Age.x * step(1.7, i.rest.y)));
         float width = length(fwidth(i.rest)), close = saturate(1.4 - width * 900), arm = step(0.26, abs(i.rest.x));
         float hollow = lerp(1, max(ao, 0.55), 0.38), follicle = Noise3(i.rest * Seen(i.world, 1500));
-        c = _SkinTint.rgb * sheet * float3(hollow, hollow * hollow, hollow * hollow);
+        c = _SkinTint.rgb * sheet * float3(hollow, pow(hollow, 1.5), pow(hollow, 1.6));
         // The warm arena light pushes brown skin towards orange, so it starts a little less colourful.
         c = lerp(dot(c, float3(0.3, 0.59, 0.11)), c, 0.84);
         // Blood shows through where skin is thin and warm: nose, cheeks and ears are redder, the jaw and brow cooler. Most on fair skin.
@@ -177,10 +177,11 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float cheeks = exp(-dot(float2(abs(h.x) - 0.040, h.y - 0.002) / float2(0.021, 0.020), float2(abs(h.x) - 0.040, h.y - 0.002) / float2(0.021, 0.020))) * smoothstep(0.04, 0.08, h.z);
         float nose = exp(-dot(float2(h.x, h.y - 0.006) / float2(0.018, 0.018), float2(h.x, h.y - 0.006) / float2(0.018, 0.018))) * smoothstep(0.09, 0.115, h.z);
         float ears = smoothstep(0.076, 0.088, abs(h.x)) * smoothstep(-0.05, -0.02, h.y);
-        c *= lerp(1, float3(1.10, 0.80, 0.76), fair * saturate(cheeks * 0.55 + nose * 0.6 + ears * 0.8));
+        c *= lerp(1, float3(1.05, 0.88, 0.86), fair * saturate(cheeks * 0.55 + nose * 0.6 + ears * 0.8));
         c *= lerp(1, float3(0.99, 1.0, 1.0), fair * smoothstep(-0.02, -0.07, h.y) * (1 - arm));
-        float scalp = saturate(i.part.y + (Noise3(i.rest * Seen(i.world, 900)) - 0.5) * 0.8) * _Look.z * (0.62 + 0.5 * follicle) * (1 - arm);
-        c = lerp(c, lerp(_HairTint.rgb, 0.42, _Age.y * lerp(step(follicle, 0.5), 0.6, saturate(length(fwidth(i.rest)) * 1800 - 0.4))), min(scalp, 0.94));
+        // Roots cover the scalp wherever hair grows, also where it is clipped short, so no bare skin shows between the strands.
+        float scalp = saturate(i.part.y * 2.1 + (Noise3(i.rest * Seen(i.world, 900)) - 0.5) * 0.5) * saturate(_Look.z * 1.15) * (0.80 + 0.24 * follicle) * (1 - arm);
+        c = lerp(c, lerp(_HairTint.rgb, float3(0.150, 0.144, 0.138), saturate(_Age.y * 1.2)), min(scalp, 0.94));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
@@ -217,7 +218,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         spec = lerp((i.part.y > -3.5 ? 0.060 + 0.022 * t : 0.055) + _Look.w * 0.12, 0.015, sleeve);
         film = (0.12 + 0.25 * t + _Look.w * 0.5) * (1 - sleeve);
         edge0 = 0.085;
-        bleed = lerp(float3(0.34, 0.17, 0.115), 0.12, sleeve);
+        bleed = lerp(float3(0.34, 0.17, 0.115), 0.12, max(sleeve, saturate(scalp)));
         ao = lerp(0.18 + 0.72 * ao, 0.9, sleeve);
         // Where the picture is dark, as between the lips, no light gets in to shine back.
         float open = lerp(1, smoothstep(0.1, 0.45, dot(sheet, 0.333)), step(1.7, i.rest.y));

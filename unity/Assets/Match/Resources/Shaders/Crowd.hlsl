@@ -167,12 +167,12 @@ float4 TowelFrag(TowelOut i) : SV_Target
 Texture2D<float4> _FanMoves, _FanList;
 sampler2D _FanTex;
 float4 _FanFrom;            // the first fan in the list, this person's first corner
-static const int FanRow = 2040;
+static const uint FanRow = 2040;
 struct SolidIn { float3 uv : TEXCOORD0; float2 corner : TEXCOORD1; uint which : SV_InstanceID; };     // uv: place in the picture, kind
 struct SolidOut { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float3 col : TEXCOORD1; float3 world : TEXCOORD2; float3 nrm : TEXCOORD3; float4 light : TEXCOORD4; float3 rest : TEXCOORD5; };
 
-float4 FanCorner(int corner, int slot) { int at = corner * 12 + slot; return _FanMoves.Load(int3(at % FanRow, at / FanRow, 0)); }
-float4 FanFact(int fan, int slot) { int at = fan * 3 + slot; return _FanList.Load(int3(at % 1024, at / 1024, 0)); }
+float4 FanCorner(int corner, int slot) { uint at = (uint)(corner * 12 + slot); return _FanMoves.Load(int3(at % FanRow, at / FanRow, 0)); }
+float4 FanFact(int fan, int slot) { uint at = (uint)(fan * 3 + slot); return _FanList.Load(int3(at % 1024u, at / 1024u, 0)); }
 /// A choice that holds for a while and then changes over in a second or so. Between 0 and 1.
 float Mood(float r, float t, float often, float k)
 {
