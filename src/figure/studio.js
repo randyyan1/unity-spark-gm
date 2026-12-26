@@ -40,7 +40,7 @@
     panel(10, 10, 0, -6, 0, 0.18, '#b98a58');
     const pmrem = new T.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(room, 0.03).texture;
-    scene.environmentIntensity = 0.3;
+    scene.environmentIntensity = 0.31;
     pmrem.dispose();
 
     const lamp = (tint, power, x, y, z) => {
@@ -49,16 +49,16 @@
       scene.add(l, l.target);
       return l;
     };
-    const key = lamp('#fff4e6', 2.75, -1.9, 2.1, 2.2);
+    const key = lamp('#fff1e0', 3.15, -2.3, 2.2, 1.9);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.radius = 3.5;
     key.shadow.bias = -0.0006;
     key.shadow.normalBias = 0.016;
-    const fill = lamp('#dce7ff', 0.36, 2.2, 0.5, 2);
-    const rimA = lamp('#ffffff', 2.6, 2.4, 1.6, -2.2);
-    const rimB = lamp('#ffffff', 1.5, -2.6, 1.2, -2);
-    const lamps = [[key, [-1.9, 2.1, 2.2]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
+    const fill = lamp('#cfdcff', 0.34, 2.2, 0.5, 2);
+    const rimA = lamp('#ffffff', 1.7, 2.4, 1.6, -2.2);
+    const rimB = lamp('#ffffff', 1.1, -2.6, 1.2, -2);
+    const lamps = [[key, [-2.3, 2.2, 1.9]], [fill, [2.2, 0.5, 2]], [rimA, [2.4, 1.6, -2.2]], [rimB, [-2.6, 1.2, -2]]];
     const about = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
     const card = about ? renderer.getContext().getParameter(about.UNMASKED_RENDERER_WEBGL) : '';
     // With no graphics card the processor does the drawing, about fifty times slower. Everyone then holds still in smaller pictures.
