@@ -191,14 +191,25 @@
     // Panels read the last frame Unity reported, in the shape the built-in playback uses.
     let hud = { q: 1, clock: s.match.clock, shotClock: 24, score: [0, 0], mode: 'idle', cues: [] };
     s.playback = { frame: () => hud, done: false, record: null };
+    // The first state means the arena is up, with the teams warming up until the tip.
+    const arrive = () => {
+      if (s.loaded === 1) return;
+      s.loaded = 1;
+      s.unity.send('camera', s.camera);
+      s.unity.send('speed', s.speed);
+      s.unity.send('volume', s.sound ? 0.7 : 0);
+      s.unity.send('quality', detail());
+      refresh();
+    };
     s.unity = GM.match.createUnityStage({
       host: el('mv-stage'),
       url,
       spec: GM.match.createSpec(fixture),
       handlers: {
-        loading: news => { s.loaded = Math.min(0.99, news.progress); refreshSoon(); },
+        loading: news => { if (s.loaded < 1) { s.loaded = Math.min(0.99, news.progress); refreshSoon(); } },
         failed: news => { console.warn('Unity match:', news.message); leaveUnity(); },
         state(news) {
+          arrive();
           s.link.state(news);
           takeSnapshot();
           refreshSoon();
@@ -210,15 +221,6 @@
         },
         hud(news) {
           hud = { ...news, mode: news.phase === 'Live' ? 'live' : 'idle', cues: [] };
-          // The first of these means the arena is up and waiting for the tip.
-          if (s.loaded < 1) {
-            s.loaded = 1;
-            s.unity.send('camera', s.camera);
-            s.unity.send('speed', s.speed);
-            s.unity.send('volume', s.sound ? 0.7 : 0);
-            s.unity.send('quality', detail());
-            refresh();
-          }
           drawScore(hud);
         },
         break(news) {
