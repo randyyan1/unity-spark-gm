@@ -54,7 +54,7 @@
     const idle = [4, 5].includes(state.phaseIndex) ? 'Your club has no game right now. Advance the day to follow the playoffs.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.';
 
     return page('Season Calendar', `${PHASES[state.phaseIndex]}, day ${state.dayOfYear}. The regular season is ${CBA.REG_GAMES} games.`,
-      `<div class="tools">${match ? button('Coach Next Match', 'GM.actions.openMatch()', 'primary') : ''}${button(state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Advance 1 Day', 'GM.actions.advanceDay()')}</div>${tabs('calendarPage', chosen, pages)}`, `
+      `<div class="tools">${state.phaseIndex === 6 ? '' : button('Skip ahead', 'GM.actions.openQuickSimModal()')}</div>${tabs('calendarPage', chosen, pages)}`, `
       <div class="split wide-left top">
         ${chosen === 'playoffs' ? card('Your playoff run', `<div class="stack">${playoffRun(state, match)}</div>`, '<button class="link" onclick="GM.actions.openCompTab(\'playoffs\')">Full bracket</button>') : card('Schedule', `<div class="season-grid">${schedule.slice(chosen * PAGE, (Number(chosen) + 1) * PAGE).map(r => tile(state, userGame(state, r.games), r.round, r.round === nextRound)).join('') || empty('No games on the book yet.')}</div>`)}
         <div class="stack">
