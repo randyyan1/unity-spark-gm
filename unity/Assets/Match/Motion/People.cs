@@ -101,6 +101,7 @@ namespace Bm.Match
                 p.Same = new int[n];
                 var at = Place(p, rest, null);
                 Hands.Share(skeleton, plain, at, p.Bones, p.Weights);
+                Neck.Share(skeleton, plain, at, p.Bones, p.Weights);
                 for (int k = 0; k < n; k++)
                 {
                     var key = ((int)MathF.Round(at[k].X * 2e5f), (int)MathF.Round(at[k].Y * 2e5f), (int)MathF.Round(at[k].Z * 2e5f));
@@ -147,6 +148,7 @@ namespace Bm.Match
             for (int i = 0; i < look.shapes.Length && i < look.amounts.Length; i++) Add(p.Body, look.shapes[i], look.amounts[i]);
             RoundCrown(p.Body);
             Joint(p);
+            Neck.Build(p.Body, p.Joints[skeleton.Find("Neck")], p.Joints[headBone]);
             // Back on the floor, hips over the origin.
             float floor = float.MaxValue, top = 0;
             foreach (var v in Place(Get("Shoes"), p.Body, null)) floor = Math.Min(floor, v.Y);
