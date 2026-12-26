@@ -251,7 +251,7 @@ namespace Bm.Match
         {
             // He turns to who it is for: some with the feet, some with the shoulders, the rest with the arms.
             float turned = Smooth01((into + 0.32f) / 0.24f) * Smooth01((0.5f - into) / 0.3f), way = c.How == Moves.NoLook || c.How == Moves.BackPass ? 0 : PassWay(p, c, into);
-            c.Yaw += way * 0.55f * turned;
+            p.Aside = way * 0.55f * turned;
             float shoulders = Math.Max(-0.55f, Math.Min(0.55f, way * 0.45f));
             if (into < -0.3f || into > 0.42f) return;
             float w = Smooth01((into + 0.3f) / 0.1f) * Smooth01((0.42f - into) / 0.18f), t = Smooth01((into + 0.26f) / 0.26f);

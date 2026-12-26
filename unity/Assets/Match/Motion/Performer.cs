@@ -36,23 +36,23 @@ namespace Bm.Match
         public readonly int Build;
         public readonly bool Lefty;
 
-        readonly Quaternion[] slip;
-        Vector3 hipsSlip;
-        readonly Quaternion[] shown;
-        Vector3 shownHips;
-        readonly Pose over;
+        readonly Vector3[] slip, slipSpeed;
+        Vector3 hipsSlip, hipsSlipSpeed;
+        readonly Quaternion[] shown, shownBefore;
+        Vector3 shownHips, shownHipsBefore;
+        readonly Pose over, old;
         readonly float[] query = new float[MotionLibrary.Features];
         int clip, armR, armL, thighL, thighR, handL, handR, head, neck, chest, footL, footR;
         float frame, searchAt, act, tumble;
         bool started, staged;
-        Vector3 lockL, lockR;
-        float holdL, holdR;
+        Step stepL, stepR;
         Vector3 oldFootL, oldFootR;
 
         public Vector3 World;
         public float Yaw;
         Vector3 reachL, reachR;
-        float wantL, wantR, haveL, haveR;
+        float wantL, wantR;
+        Grab grabL = new Grab { Turned = Quaternion.Identity }, grabR = new Grab { Turned = Quaternion.Identity };
         public Vector3? LookAt;
         public float Lift;
         /// <summary>How far loose cloth trails the body, in metres across the world.</summary>
@@ -69,9 +69,13 @@ namespace Bm.Match
             int n = body.Names.Length;
             Pose = new Pose(n);
             over = new Pose(n);
-            slip = new Quaternion[n];
+            old = new Pose(n);
+            topped = new Quaternion[n];
+            slip = new Vector3[n];
+            slipSpeed = new Vector3[n];
             shown = new Quaternion[n];
-            for (int i = 0; i < n; i++) slip[i] = shown[i] = Quaternion.Identity;
+            shownBefore = new Quaternion[n];
+            for (int i = 0; i < n; i++) shown[i] = shownBefore[i] = Quaternion.Identity;
             armL = body.Find("ArmL"); armR = body.Find("ArmR");
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
@@ -170,7 +174,16 @@ namespace Bm.Match
             }
         }
 
-        public void Restart() { started = settled = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
+        public void Restart()
+        {
+            Array.Clear(slip, 0, slip.Length);
+            Array.Clear(slipSpeed, 0, slipSpeed.Length);
+            hipsSlip = hipsSlipSpeed = Vector3.Zero;
+            stepL.Live = stepR.Live = false;
+            grabL = grabR = new Grab { Turned = Quaternion.Identity };
+            stood = overlaid = aside = 0;
+            started = settled = staged = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0;
+        }
 
         float landed, landSpeed, lastLift, liftFall;
 
@@ -221,6 +234,7 @@ namespace Bm.Match
             sat = started || sat > 0 ? Math.Min(1, sat + dt / 0.8f) : 1;
             float s = Smooth(sat);
             Pose.Hips = new Vector3(0, rest[0].Y + (seat / Scale + 0.12f - rest[0].Y) * s, 0.3f * (1 - s));
+            Shown(idle, f, 0);
             Settle(dt);
             Pose.Solve(body, rest);
             float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.17f + 0.05f * MathF.Abs(MathF.Sin(at.X * 13));
@@ -256,10 +270,13 @@ namespace Bm.Match
                     Pose.Refresh(body, rest, hand);
                 }
             Fingers(HandShape.Loose, dt);
+            Leave(handL, ref grabL, dt);
+            Leave(handR, ref grabR, dt);
             Gaze(dt);
             // Remembered as it looks, so getting up starts from here.
-            for (int i = 0; i < shown.Length; i++) { int up = body.Parents[i]; shown[i] = up < 0 ? Pose.World[i] : Quaternion.Conjugate(Pose.World[up]) * Pose.World[i]; }
-            shownHips = Pose.Hips;
+            for (int i = 0; i < shown.Length; i++) { int up = body.Parents[i]; shown[i] = shownBefore[i] = up < 0 ? Pose.World[i] : Quaternion.Conjugate(Pose.World[up]) * Pose.World[i]; }
+            shownHips = shownHipsBefore = Pose.Hips;
+            stood = 0;
             started = false;
         }
         float sat, slow;
@@ -275,18 +292,23 @@ namespace Bm.Match
         public void Update(Cue c, float dt)
         {
             World = new Vector3(c.At.X, 0, c.At.Y);
-            Yaw = c.Yaw;
+            aside += Math.Max(-8 * dt, Math.Min(8 * dt, (Aside - aside) * (1 - MathF.Exp(-dt * 14))));
+            Aside = 0;
+            Yaw = c.Yaw += aside;
             if (sat > 0) { sat = 0; slow = 1; Blend(); }
             slow = Math.Max(0, slow - dt / 1.1f);
             var special = ClipFor(c, out float moment, out float before, out float after, out bool upper);
             float into = c.Now - moment;
             bool on = special != null && into > -before && into < after;
             float spin = 0;
+            bool laid = false;
             if (on && !upper)
             {
                 float f = special.Event + into * MotionLibrary.Fps * rate;
-                if (!staged) { Blend(); staged = true; }
+                // Also when one act runs into the next, or its moment turns out to be another.
+                if (!staged || special != source || MathF.Abs(f - sourceFrame - dt * MotionLibrary.Fps * rate) > 1.5f) { Blend(); staged = true; }
                 Pose.Sample(special, f);
+                Shown(special, f, rate);
                 if (c.Act == Act.Spin)
                 {
                     float t = Math.Max(0, Math.Min(1, (into + before) / (before + after)));
@@ -300,22 +322,16 @@ namespace Bm.Match
                 if (staged) { staged = false; Match(c, true); Blend(); }
                 Move(c, dt);
                 Pose.Sample(library.Clips[clip], frame);
+                Shown(library.Clips[clip], frame, 1);
                 act = Math.Max(0, act - dt * 6);
-                if (on)
-                {
-                    over.Sample(special, special.Event + into * MotionLibrary.Fps);
-                    float w = Smooth(Math.Min((into + before) / 0.14f, (after - into) / 0.16f));
-                    for (int i = 2; i < Pose.Local.Length; i++)
-                    {
-                        if (i >= thighL && i < thighL + 4 || i >= thighR && i < thighR + 4) continue;
-                        Pose.Local[i] = Quaternion.Slerp(Pose.Local[i], over.Local[i], w * (i == 2 ? 0.5f : 1));
-                    }
-                }
+                laid = on;
             }
             // Shoes flex far less than bare toes.
             Pose.Local[footL + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footL + 1], 0.35f);
             Pose.Local[footR + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footR + 1], 0.35f);
+            if (blend && staged && overlaid > 0.05f) { Array.Copy(topped, shown, shown.Length); odd = true; }
             Settle(dt);
+            if (staged) overlaid = 0; else Lay(laid ? special : null, special == null ? 0 : special.Event + into * MotionLibrary.Fps, laid ? Smooth(Math.Min((into + before) / 0.14f, (after - into) / 0.16f)) : 0, dt);
             Yaw += spin;
             Pose.Solve(body, rest);
             Posture(c, on && !upper, dt);
@@ -332,6 +348,8 @@ namespace Bm.Match
             Raise(dt);
             Arms(dt);
             Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
+            Leave(handL, ref grabL, dt);
+            Leave(handR, ref grabR, dt);
             Gaze(dt);
             Trail(dt);
         }
@@ -343,7 +361,8 @@ namespace Bm.Match
         bool fresh = true;
 
         /// <summary>A shove from another body, in metres per second across the floor.</summary>
-        public void Shove(Vector2 push) { knockSpeed += push; }
+        public void Shove(Vector2 push) { shoved += push; }
+        Vector2 shoved;
 
         /// <summary>
         /// Leans into every start, stop and cut as far as the turn needs to stay on its feet, and gives at the
@@ -355,6 +374,11 @@ namespace Bm.Match
             float n = pull.Length();
             if (n > 0.3f) pull *= 0.3f / n;
             weight += (pull - weight) * Math.Min(1, dt * 7);
+            // A body has mass: even a hard bump takes a few pictures to throw it.
+            float hit = shoved.Length(), most = 24 * dt;
+            Vector2 felt = hit > most ? shoved * (most / hit) : shoved;
+            knockSpeed += felt;
+            shoved = (shoved - felt) * MathF.Exp(-dt * 12);
             for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
             {
                 float h = Math.Min(left, 0.01f);
@@ -487,28 +511,96 @@ namespace Bm.Match
             frame = f2;
         }
 
-        /// <summary>Remembers how far the shown pose is from the one about to start, so the difference can fade out instead of popping.</summary>
-        bool blend;
+        /// <summary>
+        /// Starts the next motion from the pose and the speed the body has now. What it still differs from the new motion fades
+        /// out like a spring at rest, so a limb never stops dead or turns round between two pictures.
+        /// </summary>
+        bool blend, odd;
+
+        float overlaid, overlayFrame;
+        Clip overlay;
+        readonly Quaternion[] topped;
+        /// <summary>The arms and shoulders of a pass over whatever the legs do. One pass that runs into the next lets go of the first one first.</summary>
+        void Lay(Clip c, float f, float want, float dt)
+        {
+            bool same = c != null && (overlaid < 0.02f || c == overlay && MathF.Abs(f - overlayFrame - dt * MotionLibrary.Fps) < 1.5f);
+            if (same) { overlay = c; overlayFrame = f; } else { want = 0; overlayFrame += dt * MotionLibrary.Fps; }
+            overlaid += Math.Max(-9 * dt, Math.Min(9 * dt, want - overlaid));
+            if (overlaid <= 0.001f || overlay == null) return;
+            over.Sample(overlay, overlayFrame);
+            for (int i = 2; i < Pose.Local.Length; i++)
+            {
+                if (i >= thighL && i < thighL + 4 || i >= thighR && i < thighR + 4) continue;
+                Pose.Local[i] = Quaternion.Slerp(Pose.Local[i], over.Local[i], overlaid * (i == 2 ? 0.5f : 1));
+            }
+            Array.Copy(Pose.Local, topped, topped.Length);
+        }
+
         void Blend() { blend = true; }
+
+        Clip source;
+        float sourceFrame, sourceRate, lastDt, stood;
+        void Shown(Clip c, float f, float r) { source = c; sourceFrame = f; sourceRate = r; }
+
+        static Vector3 Turned(Quaternion q)
+        {
+            if (q.W < 0) q = Quaternion.Negate(q);
+            var v = new Vector3(q.X, q.Y, q.Z);
+            float n = v.Length();
+            return n < 1e-6f ? v * 2 : v * (2 * MathF.Atan2(n, q.W) / n);
+        }
+
+        static Quaternion Turning(Vector3 v)
+        {
+            float n = v.Length();
+            return n < 1e-6f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(v / n, n);
+        }
+
+        /// <summary>One step of a spring that comes to rest without swinging past, exact for any length of step.</summary>
+        static void Fade(ref Vector3 x, ref Vector3 v, float quick, float dt)
+        {
+            Vector3 y = v + x * quick;
+            float e = MathF.Exp(-quick * dt);
+            x = (x + y * dt) * e;
+            v = (v - y * (quick * dt)) * e;
+        }
+
+        static Vector3 Most(Vector3 v, float most) { float n = v.Length(); return n > most ? v * (most / n) : v; }
 
         void Settle(float dt)
         {
             if (blend)
             {
-                for (int i = 0; i < slip.Length; i++) slip[i] = Quaternion.Normalize(Quaternion.Conjugate(Pose.Local[i]) * shown[i]);
-                hipsSlip = shownHips - Pose.Hips;
-                blend = false;
+                // Against where the new motion was a picture ago and two ago, for the gap and how fast it closes.
+                bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f;
+                float back = dt * MotionLibrary.Fps * sourceRate;
+                var first = Pose;
+                if (moving) { old.Sample(source, sourceFrame - back); first = old; }
+                for (int i = 0; i < slip.Length; i++) { slip[i] = Turned(Quaternion.Conjugate(first.Local[i]) * shown[i]); slipSpeed[i] = Vector3.Zero; }
+                hipsSlip = shownHips - first.Hips;
+                hipsSlipSpeed = Vector3.Zero;
+                if (moving)
+                {
+                    old.Sample(source, sourceFrame - back - lastDt * MotionLibrary.Fps * sourceRate);
+                    for (int i = 0; i < slip.Length; i++) slipSpeed[i] = Most((slip[i] - Turned(Quaternion.Conjugate(old.Local[i]) * shownBefore[i])) / lastDt, 14);
+                    hipsSlipSpeed = Most((hipsSlip - (shownHipsBefore - old.Hips)) / lastDt, 3);
+                }
+                blend = odd = false;
             }
-            float keep = MathF.Exp(-dt * (slow > 0 ? 4.5f : 11));
+            float quick = slow > 0 ? 8 : 19;
             for (int i = 0; i < slip.Length; i++)
             {
-                slip[i] = Quaternion.Slerp(Quaternion.Identity, slip[i], keep);
-                Pose.Local[i] = Quaternion.Normalize(Pose.Local[i] * slip[i]);
+                Fade(ref slip[i], ref slipSpeed[i], quick, dt);
+                Pose.Local[i] = Quaternion.Normalize(Pose.Local[i] * Turning(slip[i]));
+                shownBefore[i] = shown[i];
                 shown[i] = Pose.Local[i];
             }
-            hipsSlip *= keep;
+            Fade(ref hipsSlip, ref hipsSlipSpeed, quick, dt);
             Pose.Hips += hipsSlip;
+            shownHipsBefore = shownHips;
             shownHips = Pose.Hips;
+            stood = lastDt;
+            lastDt = dt;
         }
 
         // ---- personal style ------------------------------------------------------
@@ -519,6 +611,9 @@ namespace Bm.Match
         /// step, minus for the left foot). Asked for afresh every frame; it eases in and out by itself.
         /// </summary>
         public float Crouch, Bend, Tip, Twist, Stagger, Kick;
+        /// <summary>How far he turns away from his heading, radians: towards the man he passes to.</summary>
+        public float Aside;
+        float aside;
         float crouch, bend, tip, twist, split, splitWay = 1, kick;
 
         void Carve(float dt)
@@ -583,14 +678,14 @@ namespace Bm.Match
             lastL = l;
             lastR = r;
             bool ground = tumble < 0.05f && Lift < 0.02f && split < 0.25f;
-            Hold(footL, ground && (Pose.Contact & 1) != 0, ref lockL, ref holdL, ref stepL, stepR && holdR > 0, dt);
-            Hold(footR, ground && (Pose.Contact & 2) != 0, ref lockR, ref holdR, ref stepR, stepL && holdL > 0, dt);
+            Hold(footL, ground && (Pose.Contact & 1) != 0, ref stepL, stepR.Away, dt);
+            Hold(footR, ground && (Pose.Contact & 2) != 0, ref stepR, stepL.Away, dt);
             float floor = rest[footL].Y;
             for (int k = 0; k < 2; k++)
             {
                 int f = k == 0 ? footL : footR;
-                if (tumble < 0.05f && Pose.Pos[f].Y < floor - 0.004f) Pose.Reach(body, rest, f - 2, new Vector3(Pose.Pos[f].X, floor, Pose.Pos[f].Z), 1);
-                Flatten(f, k == 0 ? holdL : holdR, floor);
+                if (tumble < 0.05f && Pose.Pos[f].Y < floor) Pose.Reach(body, rest, f - 2, new Vector3(Pose.Pos[f].X, floor, Pose.Pos[f].Z), 1);
+                Flatten(f, Smooth(k == 0 ? stepL.Flat : stepR.Flat), floor);
             }
         }
         Vector3 lastL, lastR;
@@ -638,38 +733,101 @@ namespace Bm.Match
             Pose.Refresh(body, rest, f);
         }
 
-        bool stepL, stepR;
-        void Hold(int foot, bool planted, ref Vector3 at, ref float hold, ref bool stepping, bool otherUp, float dt)
+        /// <summary>A foot on the floor or on its way: where it stands, and how far it still is from where it should be.</summary>
+        struct Step
+        {
+            public bool Live, Down, Away;
+            public Vector3 Spot, Off, OffSpeed, Shown, Speed, Was;
+            public float Flat, Arc;
+        }
+
+        void Hold(int foot, bool planted, ref Step s, bool otherAway, float dt)
         {
             Vector3 now = ToWorld(Pose.Pos[foot]);
-            if (planted && hold <= 0) { at = now; hold = 1; stepping = false; }
-            float drift = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(now.X, now.Z));
+            if (!s.Live) s = new Step { Live = true, Down = planted, Spot = now, Shown = now, Was = now, Flat = planted ? 1 : 0 };
+            Vector3 speed = dt > 1e-4f ? (now - s.Was) / dt : Vector3.Zero;
+            s.Was = now;
+            float drift = Vector2.Distance(new Vector2(s.Spot.X, s.Spot.Z), new Vector2(now.X, now.Z)), left = new Vector2(s.Off.X, s.Off.Z).Length();
+            bool down = s.Down;
             // Lifted, or left too far behind: the foot comes off and only lands again where the body now is.
             // Whoever has stopped brings the feet back under the hips, one and then the other, and does not stay in half a stride.
-            if (!planted || drift > (settledIn && easy > 0.35f && !otherUp ? 0.06f : 0.42f)) stepping = true;
-            bool keep = !stepping;
-            hold = Math.Max(0, Math.Min(1, hold + (keep ? dt * 14 : -dt * 13)));
-            if (hold <= 0) return;
-            if (!keep) at = Vector3.Lerp(at, now, Math.Min(1, dt * 12));
-            // A foot that has to catch up with the body steps there, lifted in a small arc, instead of sliding
-            // across the floor.
-            at.Y = now.Y + (keep ? 0 : 0.28f * hold * (1 - hold) * Math.Min(1, drift / 0.2f));
+            if (down && (!planted || drift > (settledIn && easy > 0.35f && !otherAway ? 0.06f : 0.36f))) { down = false; s.Away = planted; }
+            else if (!down && planted && (!s.Away || left < 0.03f)) { down = true; s.Away = false; }
+            if (!planted) s.Away = false;
+            const float Quick = 36;
+            if (down != s.Down)
+            {
+                // A landing foot runs out in a few centimetres; one that leaves takes its place in the stride over a few pictures.
+                if (down) s.Spot = s.Shown + Most(new Vector3(s.Speed.X, 0, s.Speed.Z) / Quick, 0.07f);
+                Vector3 to = down ? s.Spot : now - speed * dt;
+                s.Off = s.Shown - to;
+                s.OffSpeed = s.Speed - (down ? Vector3.Zero : Most(speed, 9));
+                s.Off.Y = s.OffSpeed.Y = 0;
+                s.Down = down;
+            }
+            Fade(ref s.Off, ref s.OffSpeed, down ? Quick : 20, dt);
+            // A foot that has to catch up with the body steps there, lifted in a small arc, instead of sliding across the floor.
+            s.Arc += ((s.Away ? Math.Min(0.09f, left * 0.45f) : 0) - s.Arc) * (1 - MathF.Exp(-dt * 16));
+            s.Flat += ((down ? 1 : 0) - s.Flat) * (1 - MathF.Exp(-dt * 20));
+            Vector3 at = (down ? s.Spot : now) + s.Off;
+            at.Y = now.Y + s.Arc;
+            // Heel to the seat is as far as a leg folds.
+            Vector3 hip = ToWorld(Pose.Pos[foot - 2]), below = at - hip;
+            float near = 0.34f * Scale, far = below.Length();
+            if (far < near) at -= new Vector3(0, near - far, 0);
+            if (dt > 1e-4f) s.Speed = Most((at - s.Shown) / dt, 12);
+            s.Shown = at;
+            if ((at - now).LengthSquared() < 1e-8f) return;
             var turn = Pose.World[foot];
-            Pose.Reach(body, rest, foot - 2, ToBody(at), hold);
+            Pose.Reach(body, rest, foot - 2, ToBody(at), 1);
             Pose.World[foot] = turn;
             Pose.Refresh(body, rest, foot);
         }
 
+        /// <summary>A hand on its way to something: how much it is reaching, and how far it still is from what it reaches for.</summary>
+        struct Grab
+        {
+            public float Have, HaveSpeed, Grip;
+            public Vector3 At, Speed, Goal, GoalSpeed, Off, OffSpeed, Free, Stays, Pole;
+            public Quaternion FreeTurn, Turned;
+            public bool Fresh, Gripped;
+        }
+
         void Arms(float dt)
         {
-            float k = Math.Min(1, dt * 13);
-            haveL += (wantL - haveL) * k;
-            haveR += (wantR - haveR) * k;
-            Pose.Reach(body, rest, armL, ToBody(fromL is Vector3 l ? From(l) : reachL), haveL);
-            Elbow(armL, haveL);
-            Pose.Reach(body, rest, armR, ToBody(fromR is Vector3 r ? From(r) : reachR), haveR);
-            Elbow(armR, haveR);
+            Arm(armL, fromL is Vector3 l ? From(l) : reachL, wantL, ref grabL, dt);
+            Arm(armR, fromR is Vector3 r ? From(r) : reachR, wantR, ref grabR, dt);
             wantL = wantR = 0;
+        }
+
+        /// <summary>
+        /// Takes a hand to where it is asked to be. It stays with whatever it follows, but when that suddenly is somewhere else
+        /// the hand travels there from the place and the speed it has.
+        /// </summary>
+        void Arm(int arm, Vector3 target, float want, ref Grab g, float dt)
+        {
+            const float Quick = 24, Hardest = 150;
+            Vector3 goal = ToBody(target);
+            if (want <= 0) goal = g.Goal;       // nothing asked for: let go from where it is
+            else if (g.Have < 0.02f) { g.At = g.Goal = goal; g.Speed = g.GoalSpeed = g.Off = g.OffSpeed = Vector3.Zero; g.Fresh = true; }
+            var gap = new Vector3(g.Have - want, 0, 0);
+            var close = new Vector3(g.HaveSpeed, 0, 0);
+            Fade(ref gap, ref close, Quick, dt);
+            g.Have = Math.Max(0, Math.Min(1, want + gap.X));
+            g.HaveSpeed = close.X;
+            if (dt > 1e-4f)
+            {
+                Vector3 v = (goal - g.Goal) / dt;
+                if (g.Fresh && v.Length() < 13) { g.OffSpeed = Most(g.Speed - v, 9); g.GoalSpeed = v; g.Fresh = false; }
+                else if (g.Fresh || (v - g.GoalSpeed).Length() > Hardest * dt) { g.Off = g.At - goal + g.Speed * (dt * 0.8f); g.OffSpeed = Vector3.Zero; g.Fresh = true; }
+                else g.GoalSpeed = v;
+                Fade(ref g.Off, ref g.OffSpeed, 20, dt);
+                g.Speed = Most((goal + g.Off - g.At) / dt, 12);
+                g.At = goal + g.Off;
+            }
+            g.Goal = goal;
+            Pose.Reach(body, rest, arm, g.At, g.Have);
+            Elbow(arm, g.Have);
         }
 
         float gazeTurn, gazeTip, gazeOn;

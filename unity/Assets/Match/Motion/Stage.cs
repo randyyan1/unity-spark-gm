@@ -78,10 +78,12 @@ namespace Bm.Match
             {
                 var who = f.Agents[i].Who;
                 nudges.TryGetValue(who, out var n);
-                // Out of the way at once (the room needed changes smoothly, so this does not jitter), back onto the
-                // engine's spot gently.
-                if (room[i].LengthSquared() >= n.LengthSquared()) n = room[i];
-                else n += (room[i] - n) * (1 - MathF.Exp(-Math.Max(dt, 0) * 5));
+                // Out of the way quickly but at the pace of a step, since two men who run through each other swap sides
+                // in an instant; back onto the engine's spot gently.
+                bool away = room[i].LengthSquared() >= n.LengthSquared();
+                Vector2 by = (room[i] - n) * (1 - MathF.Exp(-Math.Max(dt, 0) * (away ? 22 : 5)));
+                float most = 2.6f * Math.Max(dt, 0), step = by.Length();
+                n += step > most ? by * (most / step) : by;
                 float far = n.Length();
                 if (far > 0.45f) n *= 0.45f / far;
                 if (far < 1e-4f && room[i] == Vector2.Zero) { nudges.Remove(who); continue; }
@@ -109,7 +111,17 @@ namespace Bm.Match
             float C(float p, float m, float q, float n) => (2 * t3 - 3 * t2 + 1) * p + (t3 - 2 * t2 + t) * h * m + (-2 * t3 + 3 * t2) * q + (t3 - t2) * h * n;
             at = Metres(C(fa.X, fa.VX, fb.X, fb.VX), C(fa.Z, fa.VZ, fb.Z, fb.VZ));
             float ya = YawOf(fa.Heading);
-            yaw = ya + (Near(ya, YawOf(fb.Heading)) - ya) * t;
+            // Averaged over the pictures around it, so he does not turn with a jerk at every sample of the tape.
+            float Heading(float when)
+            {
+                int j = tape.IndexAt(when);
+                var x = tape[j];
+                var y = tape[Math.Min(tape.Count - 1, j + 1)];
+                if (x.Agents[i].Who != who || y.Agents[i].Who != who) return ya;
+                float from = YawOf(x.Agents[i].Heading), part = Math.Max(0, Math.Min(1, (when - x.Time) / Math.Max(1e-4f, y.Time - x.Time)));
+                return Near(ya, from + (Near(from, YawOf(y.Agents[i].Heading)) - from) * part);
+            }
+            yaw = (Heading(time - 0.1f) + Heading(time - 0.05f) * 2 + Heading(time) * 2 + Heading(time + 0.05f) * 2 + Heading(time + 0.1f)) / 8;
         }
 
         public void Update(Tape tape, float now, float dt)
