@@ -34,7 +34,7 @@
     const weights = GM.neural && GM.neural.ensureNet ? fit() : START;
     const traits = traitsOf(p);
     const past = (GM.story && GM.story.gear && p.buckets && GM.story.gear(p).shoe) || {};
-    const money = (GM.story && GM.story.needs && p.buckets && GM.story.needs(p).contract) || 0.5;
+    const money = 0.5 + 0.5 * ((GM.story && GM.story.needs && p.buckets && GM.story.needs(p).contract) || 0);
     const star = clamp(((p.overall || 72) - 74) / 14, 0, 1.4);
     const mine = p.shoes || {};
     const first = GM.data.SHOES.BRANDS[Math.floor(hash(p, 'first') * GM.data.SHOES.BRANDS.length)].id;

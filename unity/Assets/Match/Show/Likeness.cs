@@ -147,8 +147,10 @@ namespace Bm.Match
             if (suit || detail == Detail.Faint) return m;
             string band = BandOf(look);
             if (band != "none") Gear.Band(m, who.Joints[skeleton.Find("Head")], skeleton.Find("Head"), bare, band, detail == Detail.Full);
-            if (look.gear?.wristL == "band") Gear.Cuff(m, skin, at, who.Joints, limbs, 1, detail == Detail.Full);
-            if (look.gear?.wristR == "band") Gear.Cuff(m, skin, at, who.Joints, limbs, 2, detail == Detail.Full);
+            bool left = look.gear?.wristL == "band", right = look.gear?.wristR == "band";
+            if (detail != Detail.Full && (left || right)) { skin = all.Get("Skin"); at = all.Place(skin, who); }
+            if (left) Gear.Cuff(m, skin, at, who.Joints, limbs, 1, detail == Detail.Full);
+            if (right) Gear.Cuff(m, skin, at, who.Joints, limbs, 2, detail == Detail.Full);
             return m;
         }
 

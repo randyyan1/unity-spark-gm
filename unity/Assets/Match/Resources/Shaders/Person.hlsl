@@ -241,6 +241,8 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         // Sleeves, pads and tights (Show/Gear.cs). Places run along the limb: 0 at the shoulder or hip, 1 at the joint, 2 at the end.
         float down = -4 - i.part.y, sleeve = 0;
         int limb = i.part.y < -4.02 ? (int)(i.part.z + 0.5) : 0;
+        // Under the sock the foot has its colour, so nothing shows where the plainer model leaves a gap above the shoe.
+        if (limb > 2 && down > 1.84) { c = _Sock.w > 0 ? _Shoe.rgb * 0.75 : _Sock.rgb * 0.88; sleeve = 1; }
         if (limb > 0 && _Worn[limb - 1].y > 0)
         {
             float4 piece = _Worn[limb - 1];
