@@ -70,6 +70,7 @@ namespace Bm.Match
         public string id;
         public string name;
         public string shortName;
+        public string group;                // half of a squad at practice, on its shirts and the scoreboard; left out in a match
         public string primary = "#1f5fae";
         public string secondary = "#ffffff";
         public float coach = 78;
@@ -79,6 +80,9 @@ namespace Bm.Match
         public PlayerSpec[] players;
         public float[] knownOffense, knownDefense;      // how well the squad knows each set, in the order of the plan's tables
         public LookSpec coachLook;          // left out, one is made up
+
+        /// <summary>What stands on the chest: the club, or the group at practice.</summary>
+        public string Chest => string.IsNullOrEmpty(group) ? shortName : group;
     }
 
     [Serializable]

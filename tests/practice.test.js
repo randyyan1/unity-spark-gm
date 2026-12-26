@@ -140,6 +140,8 @@ test('practice sends the Unity court two groups of five in an empty building', (
   spec.practice.drills.forEach(d => assert.ok(['shooting', 'ones', 'offense', 'defense', 'sprints', 'scrimmage'].includes(d.kind)));
   assert.strictEqual(spec.occasion.kind, 'practice');
   assert.strictEqual(spec.userSide, 0);
+  const club = GM.core.getUserTeam();
+  assert.deepStrictEqual(plain(spec.teams.map(t => [t.name, t.shortName, t.group])), [[club.name, club.short, '1ST'], [club.name, club.short, '2ND']], 'the building keeps the club\'s name');
   spec.teams.forEach((t, i) => {
     assert.strictEqual(t.players.length, 5);
     assert.deepStrictEqual(plain(t.players.map(p => p.id)), plain(practice.groups[i].map(p => p.id)));

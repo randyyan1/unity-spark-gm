@@ -167,8 +167,7 @@
     const sides = practice.groups.map((group, i) => ({
       ...whole,
       id: `${club.id}-${i + 1}`,
-      name: i ? 'Second group' : 'First group',
-      shortName: i ? '2ND' : '1ST',
+      group: i ? '2ND' : '1ST',
       tactics: { ...whole.tactics, ...(i && rival ? { offense: rival.tactics.offense, defense: rival.tactics.defense } : {}) },
       players: group.map(p => whole.players.find(x => x.id === p.id)),
       starters: group.slice(0, 5).map(p => p.id)
