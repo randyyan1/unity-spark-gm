@@ -24,6 +24,7 @@
     const scoring = [a.three, a.mid, a.close, a.layup, a.dunk].sort((x, y) => y - x).slice(0, 3);
     const skill = GM.core.avg(scoring) * 0.45 + (p.overall || 70) * 0.55;
     return {
+      a,
       pts: exp((skill - 80) / 13) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
       reb: exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
       ast: exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13) * badgeLift(p, id => ASSIST_BADGES.includes(id))
@@ -49,6 +50,24 @@
     });
   }
 
+  /** A whole number that averages `mean` over many games. */
+  function chanceCount(mean) {
+    let n = 0;
+    const floor = exp(-mean);
+    for (let left = random(); left > floor && n < 12; left *= random()) n += 1;
+    return n;
+  }
+
+  /** Steals, blocks and threes for one night. Threes are part of the points already scored. */
+  function sideStats(a, min, pts) {
+    const deep = GM.core.clamp(0.34 + (a.three - 78) * 0.016, 0.02, 0.45);
+    return {
+      stl: chanceCount(min * 0.026 * exp((a.steal - 76) / 25)),
+      blk: chanceCount(min * 0.0105 * exp((a.block - 72) / 14)),
+      tpm: Math.min(Math.floor(pts / 3), chanceCount((pts * deep) / 3))
+    };
+  }
+
   /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
   function simBoxScore({ players, minutesById }, score) {
     const mins = players.map(p => minutesById[p.id] || 12);
@@ -61,7 +80,7 @@
     const ast = share('ast', round(score * 0.235 + gauss() * 3), 0.35);
     const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
     players.forEach((p, i) => {
-      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], expected: (usage[i].pts * mins[i] / load) * score };
+      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i].a, mins[i], pts[i]), expected: (usage[i].pts * mins[i] / load) * score };
     });
     return lines;
   }
@@ -71,7 +90,7 @@
     const lines = simBoxScore({ players, minutesById }, score);
     players.forEach(p => {
       const b = box[p.id];
-      Object.assign(lines[p.id], { min: round(b.min), pts: b.pts, reb: b.oreb + b.dreb, ast: b.ast });
+      Object.assign(lines[p.id], { min: round(b.min), pts: b.pts, reb: b.oreb + b.dreb, ast: b.ast, stl: b.stl, blk: b.blk, tpm: b.tpm });
     });
     return lines;
   }
