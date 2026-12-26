@@ -105,10 +105,10 @@ async function main() {
   await passTheCamera();
   await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 60000 });
   await shot('3-match-intro');
-  await page.waitForFunction(() => {
-    if (GM.ui.matchView.session.stage === 'intro') GM.ui.matchView.run('nextintro');
-    return GM.ui.matchView.session.stage === 'live';
-  }, null, { timeout: 240000, polling: 500 });
+  await page.evaluate(() => GM.ui.matchView.run('nextintro'));
+  await pause(3000);
+  // "Skip to tip-off" has to end the show in Unity as well, or the clock stands at 12:00.
+  await page.evaluate(() => GM.ui.matchView.run('tip'));
   // Without a graphics card the match plays in slow motion, so this only waits for the ball to be live.
   await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 720 || !GM.ui.matchView.session.unity, null, { timeout: 240000 });
   assert(await onUnity(), 'the Unity match stopped during play');
@@ -119,6 +119,15 @@ async function main() {
   await pause(8000);
   facts.matchSecondsIn8 = from - (await clock());
   await shot('3-match-coach-camera');
+  facts.pace = await page.evaluate(() => GM.ui.matchView.session.pace);
+  assert(facts.pace <= 30, `the match draws ${facts.pace} pictures a second, which is hot for a laptop`);
+  await page.evaluate(() => GM.ui.matchView.run('timeout'));
+  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'timeout', null, { timeout: 180000 });
+  await pause(6000);
+  await shot('3-match-timeout');
+  const paused = await clock();
+  await page.evaluate(() => GM.ui.matchView.run('resume'));
+  await page.waitForFunction(c => GM.ui.matchView.session.playback.frame().clock < c, paused, { timeout: 180000 });
   await page.evaluate(() => GM.ui.matchView.run('skip:end'));
   await page.waitForFunction(() => GM.ui.matchView.session.stage === 'final', null, { timeout: 180000 });
   assert(await onUnity(), 'the Unity match stopped before the end');
