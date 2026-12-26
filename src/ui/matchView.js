@@ -256,13 +256,20 @@
     s.breakSide = side;
     m.breakPending = kind === 'quarter' || kind === 'half' ? { q: m.q, half: kind === 'half' } : null;
     s.stage = kind === 'final' ? 'final' : 'break';
-    s.scene = s.overlay = kind === 'final' ? 'final' : kind === 'timeout' ? 'timeout' : 'break';
+    s.scene = s.overlay = kind === 'timeout' ? 'timeout' : 'break';
     takeSnapshot();
     if (kind !== 'final') openQuestions();
+    if (kind === 'final' || kind === 'half') toTalk(kind);
     refresh();
-    if (kind === 'final') interview('tvPost');
-    // The half belongs to the locker room, once the cameras are done with the coach.
-    if (kind === 'half') interview('tvHalf', () => toRoom('half'));
+  }
+
+  /**
+   * The half and the end belong to the locker room, once the cameras are done with the coach. Nothing else is on the
+   * screen until then, so no button or key can carry the game past the talk.
+   */
+  function toTalk(kind) {
+    s.scene = s.overlay = null;
+    interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -368,9 +375,8 @@
       s.talk = null;
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
       if (s.stage === 'break') openQuestions();
+      if (s.stage === 'final' || s.match.breakPending?.half) toTalk(s.stage === 'final' ? 'final' : 'half');
       refresh();
-      if (s.stage === 'final') interview('tvPost');
-      else if (s.match.breakPending?.half) interview('tvHalf', () => toRoom('half'));
       return;
     }
     if (s.timeoutAsked) {
@@ -458,7 +464,7 @@
     s.timeoutAsked = false;
     s.talk = null;
     s.stage = s.overlay = m.over ? 'final' : 'break';
-    if (m.breakPending?.half) interview('tvHalf', () => toRoom('half'));
+    if (m.over || m.breakPending?.half) toTalk(m.over ? 'final' : 'half');
     if (s.court.cut) s.court.cut();
     refresh();
   }
@@ -474,10 +480,17 @@
     const show = () => {
       if (s !== mine) return;
       hush();
-      GM.ui.broadcast.show(slot, { match: s.match, sound: s.sound, then: () => { if (s === mine) go(); } });
+      try {
+        GM.ui.broadcast.show(slot, { match: s.match, sound: s.sound, then: () => { if (s === mine) go(); } });
+      } catch (e) {
+        // A broken interview must not cost the coach the talk that follows it.
+        console.warn('The television interview could not run.', e);
+        GM.ui.broadcast.drop();
+        go();
+      }
     };
     if (slot === 'tvPre') show();
-    else setTimeout(() => { if (s === mine && s.stage === (slot === 'tvPost' ? 'final' : 'break')) show(); }, slot === 'tvPost' ? 1600 : 500);
+    else setTimeout(show, slot === 'tvPost' ? 1600 : 500);
   }
 
   // ---- the locker room --------------------------------------------------------
@@ -881,7 +894,8 @@
       e.preventDefault();
       if (s.stage === 'intro') run('nextintro');
       else if (s.overlay === 'speech') run(!s.speech.ready ? 'nextscene' : s.speech.leaving ? 'roomskip' : s.speech.step ? '' : 'roomout');
-      else if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
+      else if (s.overlay === 'pre') run('intro');
+      else if (s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
     else if (k === 'c') {
@@ -938,6 +952,8 @@
     root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
     root().classList.toggle('panels', !!s.panels);
     root().classList.toggle('over', s.stage === 'final');
+    root().classList.toggle('before', s.stage === 'pre');
+    root().classList.toggle('between', !s.overlay && (s.stage === 'break' || s.stage === 'final'));
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
@@ -1322,22 +1338,6 @@
     return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}" title="${esc(s.stage === 'pre' ? t.pre : t.text)}">${t.label}</button>`).join('')}</div>`;
   }
 
-  /** What the coach should have in mind on the way to the locker room. */
-  function tonightHtml() {
-    const m = s.match;
-    const them = m.sides[1 - m.userSide];
-    const top = side => Object.values(side.players).sort((x, y) => y.overall - x.overall)[0];
-    const record = side => { const t = GM.core.getTeam(side.id); return `${t.w}-${t.l}`; };
-    const out = GM.core.getTeamPlayers(user().id, 'NBA').filter(p => p.injury).map(p => p.name);
-    const rows = [
-      ['Records', `You ${record(user())}, ${esc(them.short)} ${record(them)}`],
-      ['Watch', `${esc(top(them).name)}, ${esc(top(them).archetype)}`],
-      ['Your best', `${esc(top(user()).name)}, ${esc(top(user()).archetype)}`],
-      ['Out', out.length ? esc(out.join(', ')) : 'Nobody']
-    ];
-    return `<dl class="mv-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="mv-hint">The team is waiting for you in the locker room.</p>`;
-  }
-
   function quarterTable() {
     const n = Math.max(4, ...s.snap.sides.map(x => x.byQuarter.length));
     const heads = Array.from({ length: n }, (_, i) => `<th>${GM.match.periodName(i + 1)}</th>`).join('');
@@ -1352,24 +1352,12 @@
     const m = s.match;
     const [h, a] = m.sides;
     if (s.overlay === 'pre') {
-      const five = i => m.sides[i].lineup.map(id => m.sides[i].players[id]);
-      const [mine, theirs] = [five(m.userSide), five(1 - m.userSide)];
+      const opening = s.unity && s.loaded < 1;
       return `
-        <div class="mv-sheet">
+        <div class="mv-sheet small mv-night">
           <p class="mv-kicker">${esc(m.label)}</p>
           <h2>${esc(a.name)} at ${esc(h.name)}</h2>
-          <div class="mv-cols">
-            <div><h4>Starting matchups</h4>
-              ${mine.map((p, i) => {
-                const o = theirs[i];
-                const edge = Math.round(p.overall - o.overall);
-                return `<div class="mv-vs"><span>${esc(p.name)} <b>${Math.round(p.overall)}</b></span><em class="${edge > 2 ? 'good' : edge < -2 ? 'bad' : ''}">${p.pos}</em><span><b>${Math.round(o.overall)}</b> ${esc(o.name)}</span></div>`;
-              }).join('')}
-              <p class="mv-hint">They run ${esc(m.sides[1 - m.userSide].tactics.offense)} with ${esc(m.sides[1 - m.userSide].tactics.defense)}. You run ${esc(user().tactics.offense)} with ${esc(user().tactics.defense)}. Change yours any time in the panel on the right.</p>
-            </div>
-            <div><h4>Tonight</h4>${tonightHtml()}</div>
-          </div>
-          <footer><button class="mv-btn" data-do="leave">Not now</button>${s.unity && s.loaded === 1 ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}<button class="mv-btn go" data-do="intro" ${s.unity && s.loaded < 1 ? 'disabled' : ''}>${s.unity && s.loaded < 1 ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Go to the locker room'}</button></footer>
+          <footer>${s.unity && !opening ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}<button class="mv-btn go" data-do="intro" ${opening ? 'disabled' : ''}>${opening ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Start'}</button></footer>
         </div>`;
     }
     if (s.overlay === 'break') {

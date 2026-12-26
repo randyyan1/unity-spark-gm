@@ -120,7 +120,8 @@ namespace Bm.Match.View
         void Update()
         {
             if (show == null) return;
-            float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
+            // Below four pictures a second the match slows down; above it the clock keeps time, or a tired laptop would see half the baskets.
+            float dt = Mathf.Min(0.25f, Time.unscaledDeltaTime);
             show.Update(dt);
             painter.Frame();
             speakers.Update(show, dt, volume);
