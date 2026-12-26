@@ -66,6 +66,32 @@
     return averages({ gp: p.gp, min: p.minTotal, pts: p.pts, reb: p.reb, ast: p.ast });
   }
 
+  const STAT_WORDS = { pts: 'points', reb: 'rebounds', ast: 'assists', stl: 'steals', blk: 'blocks', tpm: 'threes' };
+
+  /** All six per game this season. The ones not counted yet are left out. */
+  function statLine(p) {
+    const { pts, reb, ast } = perGame(p);
+    const { gp = 0, stl, blk, tpm } = p.extra || {};
+    return { pts, reb, ast, ...(gp ? { stl: stl / gp, blk: blk / gp, tpm: tpm / gp } : {}) };
+  }
+
+  /**
+   * What a player does best next to the rest of the league: the stats in which the fewest regulars are ahead of him,
+   * best first. Before his first game it is last season's line, and before that nothing.
+   */
+  function bestStats(state, p, count = 3) {
+    if (!p.gp) {
+      const last = (p.history || [])[0];
+      return last && last.gp ? ['pts', 'reb', 'ast'].map(key => ({ key, label: STAT_WORDS[key], value: last[key], last: true })) : [];
+    }
+    const regulars = eligible(state, 1).filter(o => perGame(o).min >= 15).map(statLine);
+    return Object.entries(statLine(p)).map(([key, value]) => {
+      const field = regulars.map(line => line[key] || 0);
+      const top = Math.max(value, ...field) || 1;
+      return { key, label: STAT_WORDS[key], value, ahead: field.filter(v => v > value).length, share: value / top };
+    }).sort((a, b) => a.ahead - b.ahead || b.share - a.share).slice(0, count);
+  }
+
   /** Averages in this year's playoffs, which do not count towards the season. */
   const playoffAverages = p => averages(p.post || {});
 
@@ -439,6 +465,7 @@
     JOB_QUESTIONS,
     ensureCareer,
     perGame,
+    bestStats,
     awardScore,
     playoffAverages,
     recordRetirement,
