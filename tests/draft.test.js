@@ -129,7 +129,8 @@ test('staff follow your board and never pick someone you ruled out', () => {
 test('a prospect can agree to go undrafted and sign with you', () => {
   let kept = 0;
   let agreed = 0;
-  for (let i = 0; i < 12; i++) {
+  // About 88% are kept. With only 12 tries, bad luck alone failed this now and then.
+  for (let i = 0; i < 24; i++) {
     const { GM, state } = start();
     toStage(GM, state, 'combine');
     assert.equal(GM.sim.askToGoUndrafted(state.draftClass[0].id).ok, false, 'a top prospect will not risk it');
@@ -146,7 +147,7 @@ test('a prospect can agree to go undrafted and sign with you', () => {
       assert.equal(p.league, 'GLEAGUE');
     }
   }
-  assert(agreed >= 8 && kept >= agreed * 0.55, `${kept} of ${agreed} agreements were kept`);
+  assert(agreed >= 16 && kept >= agreed * 0.55, `${kept} of ${agreed} agreements were kept`);
 });
 
 test('undrafted players choose a club, and you can sign three at most', () => {
