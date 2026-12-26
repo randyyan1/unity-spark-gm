@@ -45,6 +45,7 @@ namespace Bm.Match
                 Skeleton.Rest[k] = Points(nb);
                 o += nb * 12;
             }
+            Hands.Grow(Skeleton);
             Parts = new BodyPart[np];
             for (int p = 0; p < np; p++)
             {
@@ -64,6 +65,7 @@ namespace Bm.Match
                 part.Position = new Vector3[nv][];
                 part.Normal = new Vector3[nv][];
                 for (int k = 0; k < nv; k++) { part.Position[k] = Points(n); part.Normal[k] = Points(n); }
+                Hands.Share(Skeleton, Skeleton.Rest[1], part.Position[1], part.Bones, part.Weights);
             }
         }
     }

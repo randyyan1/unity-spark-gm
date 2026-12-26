@@ -1,7 +1,7 @@
 // Skinned people. One mesh holds the whole outfit; a part number on each corner picks its surface.
 #include "Light.hlsl"
 
-float4 _Bones[69];
+float4 _Bones[81];
 float4 _SkinTint, _HairTint, _Kit, _Trim, _Shoe;
 float4 _Look;               // beard, sleeve, clipped scalp, sweat
 float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut

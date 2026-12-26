@@ -67,6 +67,7 @@ namespace Bm.Match
             rest = Points(nv);
             joints = new ushort[nb][];
             for (int i = 0; i < nb; i++) joints[i] = Shorts(d[o++]);
+            var plain = Joints(rest);
             for (int i = 0; i < ns; i++)
             {
                 string name = Text();
@@ -99,6 +100,7 @@ namespace Bm.Match
                 var seen = new Dictionary<(int, int, int), int>();
                 p.Same = new int[n];
                 var at = Place(p, rest, null);
+                Hands.Share(skeleton, plain, at, p.Bones, p.Weights);
                 for (int k = 0; k < n; k++)
                 {
                     var key = ((int)MathF.Round(at[k].X * 2e5f), (int)MathF.Round(at[k].Y * 2e5f), (int)MathF.Round(at[k].Z * 2e5f));
@@ -214,14 +216,17 @@ namespace Bm.Match
             }
         }
 
-        void Joint(Person p)
+        void Joint(Person p) => p.Joints = Joints(p.Body);
+
+        Vector3[] Joints(Vector3[] body)
         {
-            p.Joints = new Vector3[joints.Length];
+            var at = new Vector3[joints.Length];
             for (int i = 0; i < joints.Length; i++)
             {
-                foreach (ushort v in joints[i]) p.Joints[i] += p.Body[v];
-                p.Joints[i] /= joints[i].Length;
+                foreach (ushort v in joints[i]) at[i] += body[v];
+                at[i] /= joints[i].Length;
             }
+            return Hands.Joints(skeleton, at);
         }
 
         static Vector3[] Place(Piece p, Vector3[] body, Person who)

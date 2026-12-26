@@ -1,0 +1,137 @@
+using System;
+using System.Numerics;
+
+namespace Bm.Match
+{
+    /// <summary>How a hand is held: the bend at the knuckles, the bend of the fingers themselves, and where the thumb goes.</summary>
+    public struct HandShape
+    {
+        public float Knuckles, Tips, Thumb;     // radians; the thumb runs from -1 (across the palm) through 0 (beside it) to 1 (stretched out)
+        public HandShape(float knuckles, float tips, float thumb) { Knuckles = knuckles; Tips = tips; Thumb = thumb; }
+
+        public static readonly HandShape Loose = new HandShape(0.32f, 0.5f, 0.05f), Running = new HandShape(0.62f, 0.85f, -0.15f), Ready = new HandShape(0.12f, 0.22f, 0.7f),
+            Ball = new HandShape(0.2f, 0.34f, 1), Flat = new HandShape(0.04f, 0.08f, 0.2f), Fist = new HandShape(1.35f, 1.55f, -1), Follow = new HandShape(0.5f, 0.35f, 0.4f);
+
+        public static HandShape Mix(HandShape a, HandShape b, float t) => new HandShape(a.Knuckles + (b.Knuckles - a.Knuckles) * t, a.Tips + (b.Tips - a.Tips) * t, a.Thumb + (b.Thumb - a.Thumb) * t);
+    }
+
+    /// <summary>
+    /// Gives each hand the joints the files leave out. They have one bone for the four fingers and none for the thumb, which
+    /// makes every hand a stiff paddle. This adds the middle joint of the fingers and the thumb, and shares out the skin between them.
+    /// Distances are for a hand 9.64 cm from wrist to middle knuckle, along it, across it towards the thumb, and out of the palm.
+    /// </summary>
+    public static class Hands
+    {
+        const float Size = 0.0964f;
+        static readonly Vector3 middle = new Vector3(0.1195f, -0.004f, 0.001f), thumbRoot = new Vector3(0.049f, 0.037f, 0.021f), thumbTip = new Vector3(0.0982f, 0.066f, 0.0461f), thumbHeel = new Vector3(0.0333f, 0.0219f, 0.0138f);
+        /// <summary>The middle of the palm, on the skin.</summary>
+        static readonly Vector3 palm = new Vector3(0.082f, 0.002f, 0.017f);
+        // Where the middle joint of each finger is, from the little finger to the first.
+        static readonly float[] across = { -0.0442f, -0.0266f, -0.0036f, 0.0287f }, along = { 0.1011f, 0.1171f, 0.128f, 0.1216f };
+
+        /// <summary>A hand's own directions with the body at rest: along the fingers, towards the thumb, and out of the palm.</summary>
+        public readonly struct Frame
+        {
+            public readonly Vector3 Root, Along, Across, Out;
+            public readonly float Scale;
+            public Frame(Vector3[] joints, int hand)
+            {
+                Root = joints[hand];
+                Vector3 d = joints[hand + 1] - Root;
+                Scale = d.Length() / Size;
+                float way = joints[hand].X < 0 ? -1 : 1;
+                Along = Vector3.Normalize(d);
+                Across = new Vector3(-0.484f * way, 0.582f, 0.654f);
+                Across = Vector3.Normalize(Across - Along * Vector3.Dot(Across, Along));
+                Out = Vector3.Normalize(new Vector3(-0.819f * way, -0.563f, -0.105f));
+                Out = Vector3.Normalize(Out - Along * Vector3.Dot(Out, Along) - Across * Vector3.Dot(Out, Across));
+            }
+            public Vector3 Offset(Vector3 v) => (Along * v.X + Across * v.Y + Out * v.Z) * Scale;
+            public Vector3 Place(Vector3 v) => Root + Offset(v);
+            public Vector3 Find(Vector3 p) { p -= Root; return new Vector3(Vector3.Dot(p, Along), Vector3.Dot(p, Across), Vector3.Dot(p, Out)) / Scale; }
+            public Vector3 Palm => Offset(palm);
+            public Vector3 Thumb => Vector3.Normalize(Offset(thumbTip - thumbRoot));
+        }
+
+        /// <summary>Adds the new bones to a skeleton that was just read.</summary>
+        public static void Grow(Skeleton s)
+        {
+            int n = s.Names.Length;
+            Array.Resize(ref s.Names, n + 4);
+            Array.Resize(ref s.Parents, n + 4);
+            for (int k = 0; k < 2; k++)
+            {
+                string side = k == 0 ? "L" : "R";
+                int hand = Array.IndexOf(s.Names, "Hand" + side);
+                s.Names[n + k * 2] = "Tips" + side;
+                s.Parents[n + k * 2] = hand + 1;
+                s.Names[n + k * 2 + 1] = "Thumb" + side;
+                s.Parents[n + k * 2 + 1] = hand;
+            }
+            for (int b = 0; b < s.Rest.Length; b++) s.Rest[b] = Joints(s, s.Rest[b]);
+        }
+
+        /// <summary>The joints of a body with the new ones added.</summary>
+        public static Vector3[] Joints(Skeleton s, Vector3[] rest)
+        {
+            int n = rest.Length;
+            if (n >= s.Names.Length) return rest;
+            Array.Resize(ref rest, s.Names.Length);
+            for (int k = 0; k < 2; k++)
+            {
+                var f = new Frame(rest, s.Find(k == 0 ? "HandL" : "HandR"));
+                rest[n + k * 2] = f.Place(middle);
+                rest[n + k * 2 + 1] = f.Place(thumbRoot);
+            }
+            return rest;
+        }
+
+        /// <summary>Moves the skin past the middle joints, and the skin of the thumb, onto the new bones.</summary>
+        public static void Share(Skeleton s, Vector3[] joints, Vector3[] at, byte[] bones, byte[] weights)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                int hand = s.Find(k == 0 ? "HandL" : "HandR"), tips = s.Find(k == 0 ? "TipsL" : "TipsR"), thumb = tips + 1;
+                var f = new Frame(joints, hand);
+                for (int i = 0; i < at.Length; i++)
+                {
+                    int o = i * 4;
+                    bool near = false;
+                    for (int e = o; e < o + 4; e++) near |= weights[e] > 0 && (bones[e] == hand || bones[e] == hand + 1);
+                    if (!near) continue;
+                    Vector3 p = f.Find(at[i]);
+                    int a = 0;
+                    while (a < 2 && p.Y > across[a + 1]) a++;
+                    float t = Math.Max(0, Math.Min(1, (p.Y - across[a]) / (across[a + 1] - across[a]))), joint = along[a] + (along[a + 1] - along[a]) * t;
+                    Give(bones, weights, o, hand + 1, tips, Ease((p.X - joint + 0.007f) / 0.014f));
+                    // The thumb is what lies along its own line, clear of the palm.
+                    Vector3 line = thumbTip - thumbHeel, d = p - thumbHeel;
+                    float u = Vector3.Dot(d, line) / line.LengthSquared(), off = (d - line * u).Length(), root = Vector3.Dot(thumbRoot - thumbHeel, line) / line.LengthSquared();
+                    Give(bones, weights, o, hand, thumb, Ease((u - root + 0.16f) / 0.32f) * Ease((0.024f - off) / 0.006f) * Ease((p.Y - 0.022f) / 0.014f));
+                }
+            }
+        }
+
+        static float Ease(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
+
+        static void Give(byte[] bones, byte[] weights, int o, int from, int to, float share)
+        {
+            if (share <= 0) return;
+            for (int e = o; e < o + 4; e++)
+            {
+                if (bones[e] != from || weights[e] == 0) continue;
+                int part = (int)MathF.Round(weights[e] * share);
+                if (part == weights[e]) { bones[e] = (byte)to; return; }
+                if (part == 0) return;
+                int spare = -1;
+                for (int k = o; k < o + 4; k++) if (k != e && (spare < 0 || weights[k] < weights[spare])) spare = k;
+                // The smallest share gives up its place when all four are taken.
+                weights[e] = (byte)(weights[e] - part);
+                weights[e] = (byte)Math.Min(255, weights[e] + weights[spare]);
+                bones[spare] = (byte)to;
+                weights[spare] = (byte)part;
+                return;
+            }
+        }
+    }
+}

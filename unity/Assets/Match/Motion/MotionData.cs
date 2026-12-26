@@ -125,7 +125,7 @@ namespace Bm.Match
         static Clip Mirror(Clip c, Skeleton body)
         {
             var m = new Clip { Name = c.Name + "~", Tags = c.Tags, Event = c.Event, Length = c.Length, Root = new Vector2[c.Length], Yaw = new float[c.Length], Hips = new Vector3[c.Length], Bones = new Quaternion[c.Bones.Length], Contact = new byte[c.Length] };
-            int n = body.Names.Length;
+            int n = Bones;
             var twin = new int[n];
             for (int i = 0; i < n; i++)
             {
@@ -264,12 +264,13 @@ namespace Bm.Match
 
         public void Sample(Clip c, float frame)
         {
-            int n = Local.Length;
+            int n = MotionLibrary.Bones;
             float f = Math.Max(0, Math.Min(c.Length - 1, frame));
             int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
             float t = f - a;
             Hips = Vector3.Lerp(c.Hips[a], c.Hips[b], t);
             for (int i = 0; i < n; i++) Local[i] = t < 0.01f ? c.Bones[a * n + i] : Quaternion.Slerp(c.Bones[a * n + i], c.Bones[b * n + i], t);
+            for (int i = n; i < Local.Length; i++) Local[i] = Quaternion.Identity;
             Contact = c.Contact[t < 0.5f ? a : b];
         }
 
