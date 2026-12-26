@@ -15,12 +15,19 @@ static class Flow
     public static int Run(Func<int, MatchSpec> spec, int games)
     {
         var all = new Tally();
+        int[,] tried = new int[4, 11], worked = new int[4, 11];
         Parallel.For(0, games, i =>
         {
             var s = spec(i);
             s.seed = i + 1;
-            var t = Watch(new MatchSim(s) { AutoCoach = true });
-            lock (all) all.Add(t);
+            var m = new MatchSim(s) { AutoCoach = true };
+            var t = Watch(m);
+            lock (all)
+            {
+                all.Add(t);
+                foreach (var a in m.Sides.SelectMany(x => x.Roster))
+                    for (int k = 0; k < 4; k++) for (int j = 0; j < Moves.Ids[k].Length; j++) { tried[k, j] += a.Moves.Tried(k, j); worked[k, j] += a.Moves.Worked(k, j); }
+            }
         });
         Console.WriteLine($"{games} games, in the half court with the ball live:");
         Console.WriteLine($"  without the ball: standing (under 2 ft/s) {all.Still / all.Off:P0} of the time, average speed {all.Speed / all.Off:0.0} ft/s, standing spells last {all.SpellTime / all.Spells:0.0} s, {all.Longest / all.Spells:P0} of them over 3 s");
@@ -29,6 +36,8 @@ static class Flow
         Console.WriteLine($"  room: the nearest team-mate is {all.Room / all.Looks:0.0} ft away, within 8 ft {all.Near / all.Looks:P0} of the time; {all.Crowd / all.Looks:0.0} others within 10 ft of the ball");
         Console.WriteLine($"  bringing it up: {all.BreakPack / all.Break:0.0} of the other nine within 8 ft of the ball");
         Console.WriteLine($"  jerks: {1000 * all.Sharp / all.Steps:0.0} in a thousand steps change speed by more than 45 ft/s²");
+        for (int k = 0; k < 4; k++)
+            Console.WriteLine($"  {Moves.Kinds[k]} a game (worked): " + string.Join(", ", Moves.Ids[k].Select((id, j) => $"{id} {(double)tried[k, j] / games:0.0} ({(double)worked[k, j] / Math.Max(1, tried[k, j]):P0})")));
         return 0;
     }
 

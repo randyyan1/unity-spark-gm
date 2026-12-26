@@ -56,11 +56,11 @@ namespace Bm.Match
         {
             switch (h.Style.handle)
             {
-                case "rhythm": return rng.Range(0.35f, 0.9f);
-                case "shifty": return rng.Range(0.5f, 1.2f);
-                case "strong": return rng.Range(1.6f, 3);
-                case "tall": return rng.Range(1.3f, 2.6f);
-                default: return rng.Range(1, 2.2f);
+                case "rhythm": return rng.Range(0.7f, 1.5f);
+                case "shifty": return rng.Range(0.9f, 1.9f);
+                case "strong": return rng.Range(2.2f, 4);
+                case "tall": return rng.Range(2, 3.6f);
+                default: return rng.Range(1.4f, 3);
             }
         }
 
@@ -144,7 +144,7 @@ namespace Bm.Match
         }
 
         /// <summary>Settles how a drive ends: which layup or which dunk.</summary>
-        int PickFinish(Agent a, Act act)
+        int PickFinish(Agent a, Act act, bool alone)
         {
             switch (act)
             {
@@ -152,17 +152,19 @@ namespace Bm.Match
                 case Act.Floater: return Moves.Floater;
                 case Act.DunkTwo: return Moves.TwoHand;
                 case Act.AlleyOop: return Moves.OneHand;
-                case Act.DunkOne: return Pick(a.Style, Moves.OneHand, Moves.FinishCount, Moves.TwoHand);
+                case Act.DunkOne: return Pick(a.Style, Moves.OneHand, Moves.FinishCount, Moves.TwoHand, -1, alone ? 4 : 0.6f);
                 default: return Pick(a.Style, 0, Moves.OneHand, Moves.Euro, Moves.Floater);
             }
         }
 
-        int Pick(StyleSpec style, int from, int to, int not, int nor = -1)
+        /// <summary>One of a run of finishes by his shares. With nobody near, the showy ones come out.</summary>
+        int Pick(StyleSpec style, int from, int to, int not, int nor = -1, float show = 1)
         {
+            float Of(int i) => i == not || i == nor ? 0 : Moves.Share(style, Moves.Finish, i) * (i >= Moves.Hawk ? show : 1);
             float all = 0;
-            for (int i = from; i < to; i++) if (i != not && i != nor) all += Moves.Share(style, Moves.Finish, i);
+            for (int i = from; i < to; i++) all += Of(i);
             float roll = rng.Next() * all;
-            for (int i = from; i < to; i++) if (i != not && i != nor) { roll -= Moves.Share(style, Moves.Finish, i); if (roll < 0) return i; }
+            for (int i = from; i < to; i++) { roll -= Of(i); if (roll < 0) return i; }
             return from;
         }
 
@@ -174,7 +176,7 @@ namespace Bm.Match
             for (int i = 0; i < Moves.PassCount; i++)
             {
                 float w = i == Moves.Bounce ? 0 : Moves.Share(from.Style, Moves.Pass, i);
-                if (dist > 22 && i != Moves.Whip) w *= i == Moves.Over ? 6 : 0.15f;
+                if (dist > 30 && i != Moves.Whip) w *= i == Moves.Over ? 3 : 0.3f;
                 if (i == Moves.Whip && dist < 8) w *= 0.4f;
                 if ((i == Moves.BackPass || i == Moves.NoLook) && (safe || dist < 7)) w = 0;
                 if (i == Moves.BackPass && dist > 18) w = 0;

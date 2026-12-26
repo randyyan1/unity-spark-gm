@@ -658,7 +658,7 @@ namespace Bm.Match
             {
                 Vec2 away = (h.Pos - man.Pos).Normal;
                 h.Combo.Clear();
-                h.Moves.Note(Moves.Dribble, Moves.Stepback, true);
+                h.Moves.Note(Moves.Dribble, Moves.Stepback, edge > 0.15f);
                 h.Do(Act.Stepback, 0.36f);
                 h.Push = away * 11;
                 h.ShoveUntil = Time + 0.3f;
