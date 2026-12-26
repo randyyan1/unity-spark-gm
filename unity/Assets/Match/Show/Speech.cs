@@ -337,6 +337,7 @@ namespace Bm.Match
                     : b.Chest + b.Forward * 1.5f + new Vector3(0, -0.35f + 0.16f * MathF.Sin(all * 9.8f + s.Job), 0);
             }
             b.LookAt = look;
+            if (s == holds && beat != Beat.Hands) Hold(b, Rest(b), Smooth((all - ballAt - 0.1f) / 0.4f));
 
             if (beat == Beat.Hands) { Together(s, b, w, dt); return; }
             if (s.Up < 0)
@@ -369,7 +370,7 @@ namespace Bm.Match
             }
             else if (beat == Beat.Scenes && Moment == "pre" && (s == pair.a || s == pair.b)) Dap(s, b);
             else if (beat == Beat.Scenes && Moment == "half" && w.There) { s.Up = -1; b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, s.Lean, all, dt); return; }
-            else if (w.There && !s.Hands.Busy(all)) Gesturer.Rest(b, all, s.Job);
+            else if (w.There && !s.Hands.Busy(all) && (s != holds || all < ballAt)) Gesturer.Rest(b, all, s.Job);
             w.Update(b, all, dt, lift: lift);
         }
 
@@ -438,7 +439,7 @@ namespace Bm.Match
             }
             var b = coach.Body;
             b.LookAt = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.3f, 0) : new Vector3(0.6f * MathF.Sin(all * 0.4f), 1.1f, 2.4f);
-            if (beat == Beat.Talk) c.Face = speaker != null ? MathF.Atan2(speaker.Stall.Seat.X - c.At.X, speaker.Stall.Seat.Y - c.At.Y) * 0.65f : 0;
+            if (beat == Beat.Talk) c.Face = speaker != null ? MathF.Atan2(speaker.Who.Walk.At.X - c.At.X, speaker.Who.Walk.At.Y - c.At.Y) * 0.65f : 0;
             if (beat == Beat.Hands)
             {
                 c.Goal = new Vector2(0, clock < 3.7f ? -0.55f : -0.9f);
@@ -451,6 +452,7 @@ namespace Bm.Match
             else
             {
                 coachHands.Apply(b, all);
+                if (all < ballAt + 0.05f) Hold(b, b.Chest + b.Forward * 0.36f - new Vector3(0, 0.2f, 0), Smooth((all - ballAt + 0.7f) / 0.3f));
                 if (!coachHands.Busy(all) && c.Speed.Length() < 0.4f && ballAt < all - 3) Gesturer.Rest(b, all, 3);
             }
             c.Update(b, all, dt);
@@ -459,12 +461,23 @@ namespace Bm.Match
         }
 
         /// <summary>The game ball: from under the coach's arm, through the air, into both hands.</summary>
+        static Vector3 Rest(Performer b) => b.Chest + b.Forward * 0.34f * b.Scale - new Vector3(0, 0.2f, 0);
+
+        /// <summary>Both hands go to where the ball is, one on each side.</summary>
+        static void Hold(Performer b, Vector3 at, float w)
+        {
+            if (w <= 0) return;
+            Vector3 side = new Vector3(b.Forward.Z, 0, -b.Forward.X) * (b.Lefty ? -0.13f : 0.13f);
+            b.Reach(true, at + side, w);
+            b.Reach(false, at - side, w);
+        }
+
         void Ball()
         {
             if (holds == null || beat == Beat.Scenes) return;
             float t = all - ballAt, fly = 0.62f;
             var to = holds.Who.Body;
-            Vector3 mine = coach.Body.Chest + coach.Body.Forward * 0.36f - new Vector3(0, 0.12f, 0), his = to.Chest + to.Forward * 0.36f - new Vector3(0, 0.08f, 0), at;
+            Vector3 mine = coach.Body.Chest + coach.Body.Forward * 0.36f - new Vector3(0, 0.2f, 0), his = Rest(to), at;
             if (t < 0) at = mine;
             else if (t < fly) { at = Vector3.Lerp(mine, his, t / fly); at.Y += 0.8f * (t / fly) * (1 - t / fly) * 1.6f; }
             else at = his;
