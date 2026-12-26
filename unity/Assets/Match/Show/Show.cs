@@ -86,7 +86,7 @@ namespace Bm.Match
             Speech = new Speech(this, letters);
             Stands = new Stands(this, library, body, letters);
             Cutscenes = new Cutscenes(this);
-            if (mascot != null && squad != null && !PracticeScene.Wanted(spec)) Spirit = new Spirit(this, library, body, letters, mascot, squad);
+            if (mascot != null && squad != null && !PracticeScene.Wanted(spec) && !FilmScene.Wanted(spec)) Spirit = new Spirit(this, library, body, letters, mascot, squad);
             Camera.View = Views.Broadcast;
             Tape.Record(Sim);
             // The coach's screen gets its first picture of the teams before the tip.

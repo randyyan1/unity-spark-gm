@@ -129,6 +129,7 @@ float4 PlushFrag(PlushOut i) : SV_Target
         // Felt: a mat of short fibres without any shine.
         float mat = Grain(i.rest * 900, width * 900), patch = Noise3(i.rest * 45);
         c *= (0.80 + 0.32 * mat) * lerp(0.92, 1.06, patch);
+        c /= 1 + 0.45 * dot(c, float3(0.3, 0.59, 0.11));
         n = normalize(lerp(n, Bumped(n, i.world, mat * 0.0006 + patch * 0.0015), saturate(1.5 - width * 400)));
         rough = 0.95; spec = 0.01;
     }

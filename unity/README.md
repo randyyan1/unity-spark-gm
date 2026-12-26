@@ -23,3 +23,9 @@ Windows.
 - `MotionTests`: plays the sample match through the bodies without Unity and counts bodies inside each other, crossover
   dribbles and broken joints: `dotnet run -c Release --project unity/MotionTests -- 240`
 - `Tools`: how the bodies, movement and pictures were made.
+  - `build_mascots.py`: sculpts every club's mascot (`Resources/Mascots`). A new club needs an entry there; without one its
+    matches have no mascot and no dancers. `python3 build_mascots.py ../Assets/Match/Resources/bodies.bytes
+    ../Assets/Match/Resources/Mascots BOS LAL` does two of them, no names does all.
+  - `build_squad.py`: the eight dancers (`Resources/squad.bytes`) from MakeHuman's CC0 people.
+- Mascot and dancers in the match: `Show/Spirit.cs` says what they do and when, `Show/Costume.cs` and `Show/Squad.cs` read their
+  files, `View/Costumes.cs` draws them. `dotnet run -c Release --project unity/ShowTests -- spirit` checks only them.
