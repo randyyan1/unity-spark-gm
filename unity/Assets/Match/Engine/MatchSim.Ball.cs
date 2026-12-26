@@ -70,13 +70,13 @@ namespace Bm.Match
                     p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
-                    p = (0.400f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
+                    p = (0.475f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
                     break;
                 case Act.Hook:
-                    p = (0.32f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
+                    p = (0.35f + 0.34f * a.Skill((a.Rt.post + a.Rt.close) / 2)) * (1 - 0.33f * contest);
                     break;
                 case Act.Floater:
-                    p = (0.28f + 0.32f * a.Skill(a.Rt.close)) * (1 - 0.3f * contest);
+                    p = (0.31f + 0.32f * a.Skill(a.Rt.close)) * (1 - 0.3f * contest);
                     break;
                 default:
                     if (IsThree(from, a.Team.Index))
@@ -87,7 +87,7 @@ namespace Bm.Match
                     }
                     else
                     {
-                        p = (0.232f + 0.32f * a.Skill(a.Rt.mid)) * (1 - (0.42f - deadeye * 0.03f) * contest);
+                        p = (0.242f + 0.32f * a.Skill(a.Rt.mid)) * (1 - (0.42f - deadeye * 0.03f) * contest);
                         p += MathF.Max(0, 12 - dist) * 0.012f;
                     }
                     if (act == Act.StepbackShot || act == Act.Fade) p *= 0.88f + 0.1f * a.Skill(a.Rt.shotIq);
@@ -127,7 +127,7 @@ namespace Bm.Match
                 if (a.Rt.handle > 60 && contest > 0.25f && Whim(a) < 2.5f * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
                 return MathF.Abs((a.Pos - Rim(a.Team.Index)).z) > 4 && rngFlip(a) ? Act.Reverse : Act.Layup;
             }
-            if (dist < 12 && a.Big && !moving && a.Rt.post > a.Rt.mid - 6) return Act.Hook;
+            if (dist < 12 && a.Big && !moving && a.Rt.post > a.Rt.mid - 6 && (play == "post" && a == playMan || Whim(a) < 2 * Moves.Share(a.Style, Moves.Shot, 4))) return Act.Hook;
             if (dist < 14 && moving) return Act.Floater;
             atRim = false;
             if (contest > 0.42f && dist < 22 && a.Rt.mid > 74) return Act.Fade;

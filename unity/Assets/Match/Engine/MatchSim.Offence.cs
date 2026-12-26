@@ -376,7 +376,7 @@ namespace Bm.Match
         bool Hurrying(int side) => Q >= 4 && Clock < 60 && Margin(side) < -3;
 
         /// <summary>What the possession is still worth if nobody shoots now. It falls as the shot clock runs.</summary>
-        const float PatientWorth = 1.63f;
+        const float PatientWorth = 1.54f;
 
         float WorthWaiting()
         {
