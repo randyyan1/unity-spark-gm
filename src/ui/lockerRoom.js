@@ -87,12 +87,11 @@
     return texture(c, { repeat: [1, 1] });
   }
 
-  /** Charcoal carpet with the club's crest in the middle. */
+  /** Charcoal carpet with the club's logo in the middle. */
   function carpet(team, colours) {
     const [c, g] = canvas(1024, 1024);
-    const rnd = seeded(hash(team.id));
-    void rnd;
-    // A thin ring of the club colour round the crest.
+    const { id, name } = team, nick = GM.core.nickname(team);
+    // A thin ring of the club colour, then the club's logo.
     g.strokeStyle = colours.accent;
     g.globalAlpha = 0.7;
     g.lineWidth = 10;
@@ -100,44 +99,8 @@
     g.arc(512, 512, 500, 0, Math.PI * 2);
     g.stroke();
     g.globalAlpha = 1;
-    // The crest.
-    const cx = 512;
-    const cy = 512;
-    g.fillStyle = colours.secondary;
-    g.beginPath();
-    g.arc(cx, cy, 440, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = colours.primary;
-    g.beginPath();
-    g.arc(cx, cy, 404, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = colours.secondary;
-    g.lineWidth = 5;
-    g.beginPath();
-    g.arc(cx, cy, 318, 0, Math.PI * 2);
-    g.stroke();
-    // The city round the top of the ring, the nickname across the middle.
-    const city = (team.city || '').toUpperCase();
-    g.fillStyle = '#ffffff';
-    g.font = '600 60px "Barlow Condensed", "Barlow", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const letters = [...city];
-    const spread = Math.min(Math.PI * 0.9, letters.length * 0.12);
-    letters.forEach((ch, i) => {
-      const a = -Math.PI / 2 - spread / 2 + (spread * (i + 0.5)) / letters.length;
-      g.save();
-      g.translate(cx + Math.cos(a) * 360, cy + Math.sin(a) * 360);
-      g.rotate(a + Math.PI / 2);
-      g.fillText(ch, 0, 0);
-      g.restore();
-    });
-    const nick = (GM.core.nickname ? GM.core.nickname(team) : team.name.split(' ').pop()).toUpperCase();
-    g.font = `italic 800 ${nick.length > 8 ? 140 : 180}px "Barlow Condensed", "Barlow", sans-serif`;
-    g.fillText(nick, cx, cy + 6);
-    g.font = '700 56px "Barlow Condensed", "Barlow", sans-serif';
-    g.fillStyle = colours.secondary;
-    g.fillText(team.short || team.id, cx, cy + 210);
+    g.translate(72, 72);
+    GM.figure.drawLogo(g, { id, nick, city: name.endsWith(nick) ? name.slice(0, -nick.length).trim() : team.city || '' }, 880, { primary: colours.primary, secondary: colours.secondary, ink: '#ffffff' });
     return texture(c);
   }
 

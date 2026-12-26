@@ -39,13 +39,14 @@ namespace Bm.Match
     /// </summary>
     public sealed class MotionLibrary
     {
-        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16;
+        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16, Walk = 32;
         public const int Fps = 30, Bones = 23, Features = 24;
 
         public readonly List<Clip> Clips = new List<Clip>();
         readonly Dictionary<string, int> named = new Dictionary<string, int>();
         float[] features;
         float[] crouched;
+        readonly Dictionary<int, float[]> apart = new Dictionary<int, float[]>();       // between the feet, frame by frame
         int[] frameClip, frameIndex;
         int count;
         readonly float[] scale = new float[Features];
@@ -92,13 +93,15 @@ namespace Bm.Match
             float d = 0;
             for (int i = 1; i < c.Length; i++) d += Vector2.Distance(c.Root[i], c.Root[i - 1]);
             c.Speed = d / Math.Max(1, c.Length - 1) * Fps;
+            // Real walking, not a run that starts slowly: anyone strolling is shown with these alone.
+            if ((c.Tags & Run) != 0 && (c.Tags & Action) == 0 && c.Speed < 1.6f) c.Tags |= Walk;
             named[c.Name] = Clips.Count;
             Clips.Add(c);
         }
 
         public Clip Named(string name) => Clips[named[name]];
 
-        /// <summary>A place to start standing about, different for every seed. Skips crouches.</summary>
+        /// <summary>A place to start standing about, different for every seed. Skips crouches and wide stances.</summary>
         public int Stand(int seed, out int frame)
         {
             if (stands == null)
@@ -108,10 +111,10 @@ namespace Bm.Match
                 {
                     var c = Clips[i];
                     if ((c.Tags & Idle) == 0 || (c.Tags & Action) != 0) continue;
-                    for (int f = 0; f + 45 < c.Length; f += 15)
+                    for (int f = 0; f + 36 < c.Length; f += 6)
                     {
                         bool good = true;
-                        for (int k = f; k < f + 45 && good; k += 5) good = c.Hips[k].Y > 1.14f && Vector2.Distance(c.Root[k], c.Root[f]) < 0.15f && Math.Abs(c.Yaw[k] - c.Yaw[f]) < 0.35f;
+                        for (int k = f; k < f + 36 && good; k += 5) good = c.Hips[k].Y > 1.14f && apart[i][k] < 0.42f && Vector2.Distance(c.Root[k], c.Root[f]) < 0.15f && Math.Abs(c.Yaw[k] - c.Yaw[f]) < 0.35f;
                         if (good) stands.Add((i, f));
                     }
                 }
@@ -175,6 +178,8 @@ namespace Bm.Match
                     left[f] = pose.Pos[fl];
                     right[f] = pose.Pos[fr];
                 }
+                var gap = apart[k] = new float[c.Length];
+                for (int f = 0; f < c.Length; f++) gap[f] = new Vector2(left[f].X - right[f].X, left[f].Z - right[f].Z).Length();
                 for (int f = 0; f < c.Length; f++, at++)
                 {
                     frameClip[at] = k;

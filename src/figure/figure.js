@@ -12,13 +12,13 @@
     fade: { stubble: 0.85, top: 0.013, side: 0.0016, curl: 0.55, layers: 10, faded: true },
     hightop: { stubble: 0.85, top: 0.05, side: 0.0025, curl: 0.75, layers: 22, flat: 1, faded: true },
     afro: { stubble: 0.9, top: 0.062, side: 0.044, curl: 0.95, layers: 22 },
-    curls: { stubble: 0.85, top: 0.034, side: 0.0035, curl: 1, layers: 18, faded: true, dense: 0.95 },
-    crop: { stubble: 0.7, top: 0.016, side: 0.007, curl: 0.2, layers: 12, comb: 0.9 },
+    curls: { stubble: 0.9, top: 0.016, side: 0.0035, curl: 1, layers: 12, faded: true, dense: 0.95, locks: true },
+    crop: { stubble: 0.75, top: 0.007, side: 0.005, curl: 0.2, layers: 8, comb: 0.9, locks: true },
     braids: { stubble: 0.85, rows: true },
     dreads: { stubble: 0.8, top: 0.012, side: 0.01, curl: 0.8, layers: 8, locs: true },
-    quiff: { stubble: 0.7, top: 0.03, side: 0.005, curl: 0.12, layers: 20, comb: -0.9, faded: true },
-    slick: { stubble: 0.45, card: 'short04' },
-    swept: { stubble: 0.45, card: 'short01' }
+    quiff: { stubble: 0.75, top: 0.008, side: 0.004, curl: 0.12, layers: 8, comb: -0.9, faded: true, locks: true },
+    slick: { stubble: 0.75, top: 0.005, side: 0.004, curl: 0.1, layers: 6, comb: -0.9, locks: true },
+    swept: { stubble: 0.75, top: 0.006, side: 0.004, curl: 0.1, layers: 6, comb: -0.5, locks: true }
   };
   const FACIAL = {
     none: { shade: 0, len: [0, 0, 0] },
@@ -65,7 +65,7 @@
     const key = JSON.stringify(kit);
     if (prints.has(key)) return prints.get(key);
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
+    canvas.width = 1396; // 30 cm either side of the middle, front and back
     canvas.height = 720;
     const g = canvas.getContext('2d');
     g.textAlign = 'center';
@@ -79,9 +79,9 @@
       g.fillStyle = kit.ink;
       g.fillText(value, x, y);
     };
-    text(kit.short, 256, 258, 92);
-    text(kit.number, 256, 395, 190);
-    text(kit.number, 768, 330, 260);
+    text(kit.short, 349, 258, 92);
+    text(kit.number, 349, 395, 190);
+    text(kit.number, 1047, 330, 260);
     const t = new T.CanvasTexture(canvas);
     t.flipY = false;
     t.colorSpace = T.SRGBColorSpace;
@@ -142,6 +142,7 @@
       g.setAttribute('aEdge', new T.BufferAttribute(part.extra.edge, 1));
       g.setAttribute('aWaist', new T.BufferAttribute(part.extra.waist, 1));
       g.setAttribute('aSeam', new T.BufferAttribute(part.extra.seam, 1));
+      g.setAttribute('aShade', new T.BufferAttribute(part.extra.shade, 1));
     }
     return g;
   }
@@ -186,7 +187,7 @@
       if (roots.every(r => Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]) > 0.0145)) roots.push(p);
     }
     const [SIDES, STEPS] = [7, 16];
-    const [pos, nrm, uv, tris] = [[], [], [], []];
+    const [pos, nrm, uv, tris, ways] = [[], [], [], [], []];
     const length = 0.125 + chance('loc') * 0.085;
     const parting = 0.012 * (chance('parting') - 0.5);
     roots.forEach((root, n) => {
@@ -230,6 +231,7 @@
           const q = [0, 1, 2].map(i => u[i] * Math.cos(w) + v[i] * Math.sin(w));
           pos.push(at[0] + q[0] * width, at[1] + q[1] * width, at[2] + q[2] * width);
           nrm.push(...q);
+          ways.push(...d);
           uv.push(k / SIDES, t * long * 60);
           if (s < STEPS) {
             const [a0, a1] = [start + s * SIDES + k, start + s * SIDES + ((k + 1) % SIDES)];
@@ -243,6 +245,7 @@
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aWay', new T.Float32BufferAttribute(ways, 3));
     g.setIndex(tris);
     return g;
   }
@@ -271,7 +274,7 @@
       return sum ? [far / sum, hair / sum] : null;
     };
     const SIDES = 8, ROWS = 19, PLAIT = 0.0115;
-    const [pos, uv, tris] = [[], [], []];
+    const [pos, uv, tris, lines] = [[], [], [], []];
     const chance = k => GM.core.hash01(`${look.number}:${look.skin}:${k}`);
     for (let r = 0; r < ROWS; r++) {
       const lean = ((r + 0.5) / ROWS - 0.5) * 2 * 1.72;
@@ -315,6 +318,7 @@
           const [x, y] = [Math.cos(w) * 0.0064 * swell * end, (Math.sin(w) * 0.0046 + 0.0022) * swell * end];
           for (let q = 0; q < 3; q++) pos.push(p[q] + across.getComponent(q) * x + up.getComponent(q) * y);
           uv.push(k / SIDES, want * 60);
+          lines.push(along.x, along.y, along.z);
           if (j < steps) {
             const [a, b] = [first + j * SIDES + k, first + j * SIDES + ((k + 1) % SIDES)];
             tris.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
@@ -325,6 +329,7 @@
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aWay', new T.Float32BufferAttribute(lines, 3));
     g.setIndex(tris);
     g.computeVertexNormals();
     return g;
@@ -443,18 +448,17 @@
         uIsBeard: ONE, uBeardLen: { value: new T.Vector3(...beardLen) }, uGrey: { value: look.beardGrey }, uCurl: { value: look.tight ? 0.75 : 0.25 }
       });
     }
-    if (cut.card) {
-      const hair = simple(`Hair_${cut.card}`);
-      // Lit as one smooth head of hair, not card by card.
-      const [p, n] = [hair.attributes.position.array, hair.attributes.normal.array];
-      const middle = [at.Head[0], at.Head[1] + 0.055, at.Head[2] + 0.005];
-      for (let i = 0; i < p.length; i += 3) {
-        const out = [0, 1, 2].map(k => p[i + k] - middle[k]);
-        const far = Math.hypot(...out);
-        const same = n[i] * out[0] + n[i + 1] * out[1] + n[i + 2] * out[2] < 0 ? -1 : 1;
-        for (let k = 0; k < 3; k++) n[i + k] = (n[i + k] * same * 0.25 + (out[k] / far) * 0.75);
-      }
-      wear(hair, M.cards(T, { ...shared, uCard: { value: picture(T, model, `hair_${cut.card}`) }, uGrey: { value: look.grey }, uKeep: { value: 2.4 } }));
+    if (cut.locks) {
+      const middle = [at.Head[0], at.Head[1] + 0.05, at.Head[2] + 0.005];
+      const part = model.parts.Scalp;
+      const grows = part.extra.hair.map((v, i) => Math.min(v - look.hairline * 0.062 * part.extra.recede[i], (0.42 - Math.max(0, look.hairline - 0.35) * part.extra.crown[i]) * 0.05));
+      const mesh = new T.Mesh(F.locksOf(T, look.hairstyle, part, scalp, grows, reachOf(skinPos, middle), middle, Math.floor(GM.core.hash01(`${idOf(look)}:locks`) * 1e9), look.headband ? bandY : null),
+        M.locks(T, { uHairTone: hairTone, uGrey: { value: look.grey }, uCurl: { value: cut.curl > 0.5 ? 1 : 0 } }));
+      mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      byName.Head.add(mesh);
+      made.push(mesh.geometry, mesh.material);
     }
     if (cut.locs || cut.rows) {
       const plaitTone = colour(look.hair).lerp(colour('#77716b'), look.grey * 0.7);

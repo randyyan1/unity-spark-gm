@@ -3,7 +3,7 @@
     pip install numpy scipy pillow trimesh embreex
     python3 build_wardrobe.py <MakeHuman 1.2.0 data folder> <out folder, normally ../../data/players>
 
-Writes wardrobe.bin and textures/wear_*.webp. The clothes are saved where they sit on the body at rest. The game ties
+Writes wardrobe.bin and textures/wear_*.webp. The clothes are saved where they sit on the plain body at rest. The game ties
 them to the body when it loads (src/figure/wardrobe.js), so players.bin can be rebuilt without rebuilding these.
 
 Every picture holds: red, how light this spot is against the cloth's own colour (half is the same); green, the tie or
@@ -25,6 +25,7 @@ MODELS = Path(__file__).with_name('build_players.py')
 sys.argv = [str(MODELS), str(SRC), tempfile.mkdtemp()]
 G = runpy.run_path(str(MODELS))
 REST, BW, J, NAMES, DM = (G[k] for k in ('REST', 'BW', 'J', 'NAMES', 'DM'))
+REST = REST + G['shapes']['build:plain']  # a coach is not built like his players, so his clothes are cut for a plain man
 proxy, refine, normals, split = (G[k] for k in ('proxy', 'refine', 'normals', 'split'))
 to_tris = G['quads_to_tris']
 

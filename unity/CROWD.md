@@ -62,3 +62,9 @@ Checks: `dotnet run -c Release --project unity/ShowTests`. A crowd timeline for 
 - They are the same 16 people as on the sheet, in the same seats and the same poses, so a fan does not change into someone else when the camera moves. `Crowd.hlsl` leaves out the flat picture of every fan that has a body (`_BmSolid`).
 - `Resources/crowd_people.bytes` holds six poses for every corner, blended in the vertex shader from a texture. `Tools/build_fans.py` writes it and `Textures/crowd_people.png` from the output of `build_crowd.py`: `python3 -I build_fans.py <crowd folder> <Resources folder>`.
 - Cost: about 160,000 triangles in the broadcast view and up to about 450,000 when the lens stands right in front of a stand. Medium and low draw none of it.
+
+## The logo at centre court
+
+`node scripts/build-logos.js` draws `Resources/Textures/logo_<club>.png` for every club from `src/data/logoData.js` and
+`src/figure/logo.js`: red is the mark and the letters, green the second club colour. `Floor.hlsl` puts the colours in. The marks
+are icons from https://game-icons.net, licence CC BY 3.0, so that credit has to stay with the game.

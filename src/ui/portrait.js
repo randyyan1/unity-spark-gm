@@ -96,10 +96,10 @@
     return p ? GM.figure.photoTag(p, age) : '';
   }
 
-  /** Club mark: the short name on a slab in the club's colours. */
+  /** Club mark: its logo's middle and the short name on a slab in the club's colours. */
   function crest(teamId, size = '') {
     const team = GM.core.getTeam(teamId);
-    return `<span class="crest ${size}" style="${GM.ui.clubVars(team.id)}"><b>${team.short}</b></span>`;
+    return `<span class="crest ${size}" style="${GM.ui.clubVars(team.id)}">${GM.figure.markTag(team.id)}<b>${team.short}</b></span>`;
   }
 
   /** Blank outline for an empty slot. */

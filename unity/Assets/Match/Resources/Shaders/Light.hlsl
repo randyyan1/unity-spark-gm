@@ -96,6 +96,28 @@ float3 LitAs(float3 albedo, float3 n, float3 soft, float3 v, float3 world, float
     return albedo * light + shine + pow(facing, 3) * saturate(n.y * 0.6 + 0.5) * court * ao * sheen;
 }
 
+/// Hair is thousands of thin fibres, not a surface. Lit like skin or cloth it turns into clay, so the light is worked out from
+/// which way the strands run (Kajiya and Kay): a sharp white shine across them, and further along a broad one in the hair's own
+/// colour. shift moves the shine from strand to strand.
+float AcrossStrand(float3 way, float3 h, float power)
+{
+    float along = dot(way, h);
+    return smoothstep(-1, 0, along) * pow(max(0, 1 - along * along), power * 0.5);
+}
+float3 LitHair(float3 albedo, float3 n, float3 way, float3 v, float3 world, float ao, float shift, float gloss)
+{
+    float court = CourtLight(world), shade = Shadow(world, n), up = n.y * 0.5 + 0.5;
+    float3 l = normalize(_BmKeyDir.xyz), h = normalize(l + v), back = normalize(float3(-l.x, 0.35, -l.z) + v);
+    float side = saturate((dot(n, l) + 0.3) / 1.3) * (0.25 + 0.75 * shade), run = dot(way, l);
+    float3 sky = float3(0.50, 0.54, 0.62) * up * up, bounce = float3(0.42, 0.29, 0.17) * (1 - up) * 0.6;
+    float3 light = side * lerp(1, sqrt(max(0, 1 - run * run)), 0.6) * float3(1.62, 1.54, 1.42) + (sky + bounce + 0.09) * ao;
+    float3 first = normalize(way + n * (shift + 0.10)), second = normalize(way + n * (shift - 0.16)), own = albedo * 0.55 + 0.004;
+    float3 shine = side * (AcrossStrand(first, h, 90) * 0.030 + AcrossStrand(second, h, 18) * own) * float3(1.62, 1.54, 1.42);
+    // The lamps behind the far stands and the ceiling run along the strands too.
+    shine += (AcrossStrand(first, back, 60) * 0.012 + AcrossStrand(second, back, 14) * own * 0.5) * (0.4 + 0.6 * up);
+    return (albedo * light + shine * gloss * ao) * court;
+}
+
 float3 Lit(float3 albedo, float3 n, float3 v, float3 world, float rough, float spec, float wrap, float3 bleed, float ao)
 {
     return LitAs(albedo, n, n, v, world, rough, spec, wrap, bleed, ao, 0, 0.26 * float3(0.75, 0.85, 1.0));
