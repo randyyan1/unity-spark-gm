@@ -317,40 +317,32 @@
 
   /** Next practice, at the top of Training: what it works on, and whether you lead it or simulate it. */
   function practiceCard(state) {
-    const { card, select, tabBar, button: kitButton } = GM.ui;
+    const { card, tabBar, button: kitButton } = GM.ui;
     const done = GM.sim.practiceDone(state);
     if (done) {
       return card('Practice', `
         <p>${done.how === 'led' ? 'You led practice' : 'Your staff ran practice'}. Training on your next day counts <b>${GM.sim.effectText(done)}</b>.</p>
         ${practiceMarks(done)}`, `<span>Grade <b>${done.grade}</b></span>`);
     }
-    const { TRAINING_SESSIONS, PRACTICE_PACE, DRILLS } = GM.data;
+    const { PRACTICE_PACE, DRILLS } = GM.data;
     const plan = GM.sim.practicePlan(state);
     const bar = GM.sim.practiceBar(state);
-    const options = Object.entries(TRAINING_SESSIONS).map(([id, x]) => [id, x.label]);
     const off = state.phaseIndex === 6 || state.job?.status === 'fired';
     if (off) return card('Practice', GM.ui.empty(bar));
     return card('Next practice', `
       <div class="practice">
         <div class="practice-plan">
-          <div class="practice-sessions">${plan.sessions.map((id, slot) => select(options, id, `GM.actions.setPracticeSession(${slot}, this.value)`, `aria-label="Session ${slot + 1} of the next practice"`)).join('')}</div>
+          <div class="practice-sessions">${plan.sessions.map((id, slot) => GM.ui.sessionButton(id, `GM.actions.pickDaySession(${state.dayOfYear + 1}, ${slot})`, `Session ${slot + 1} of the next practice`)).join('')}</div>
           ${tabBar(plan.pace, Object.entries(PRACTICE_PACE).map(([id, x]) => [id, x.label]), id => `GM.actions.setPracticePace('${id}')`)}
-          <p class="note">${PRACTICE_PACE[plan.pace].note}. Changes here are for this practice only.</p>
+          <p class="note">${PRACTICE_PACE[plan.pace].note}. Changes here are for this day only.</p>
         </div>
         ${plan.drills.length ? `<ol class="practice-drills">${plan.drills.map(id => `<li><b>${DRILLS[id].label}</b><span>${DRILLS[id].note}</span></li>`).join('')}</ol>` : `<p class="note">${bar}</p>`}
         <div class="practice-go">${kitButton('Lead practice', 'GM.actions.leadPractice()', 'primary', !!bar)}${kitButton('Simulate practice', 'GM.actions.simulatePractice()', 'plain', !!bar)}
-          <p class="note">Do neither, and your staff follow the weekly schedule.</p></div>
+          <p class="note">Do neither, and your staff run these sessions.</p></div>
       </div>`);
   }
 
   // ---- buttons ----------------------------------------------------------------------------------------
-
-  function setPracticeSession(slot, id) {
-    if (!GM.data.TRAINING_SESSIONS[id]) return;
-    const { sessions } = GM.sim.practicePlan(GM.core.getState());
-    GM.sim.setPracticePlan({ sessions: sessions.map((x, i) => (i === Number(slot) ? id : x)) });
-    GM.ui.renderAll();
-  }
 
   function setPracticePace(pace) {
     if (!GM.data.PRACTICE_PACE[pace]) return;
@@ -367,5 +359,5 @@
 
   Object.assign(GM.ui, { practiceCard, practiceMarks, practiceView: { open, close, command: (name, value) => COMMANDS[name](value), stage: () => s && s.stage } });
   GM.actions = GM.actions || {};
-  Object.assign(GM.actions, { leadPractice: open, simulatePractice, setPracticeSession, setPracticePace });
+  Object.assign(GM.actions, { leadPractice: open, simulatePractice, setPracticePace });
 })(window.GM = window.GM || {});

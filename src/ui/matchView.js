@@ -99,9 +99,10 @@
     if (s.court) s.court.dispose();
     if (s.unity) s.unity.dispose();
     clearTimeout(s.askTimer);
+    clearTimeout(s.staffTimer);
     hush();
     const host = root();
-    host.classList.remove('unity', 'huddle', 'over', 'intro', 'room');
+    host.classList.remove('unity', 'huddle', 'over', 'intro', 'room', 'panels');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
     window.removeEventListener('keydown', onKey);
@@ -487,17 +488,65 @@
     s.speech = {
       ...GM.match.openTalk(s.match, moment, { night: GM.match.occasionFor(s.fixture), heard: GM.core.getState().lastTalks }),
       ready: !s.unity,
-      leaving: false
+      leaving: false,
+      crew: GM.match.crewInRoom(GM.core.getUserTeam()).filter(p => p.role !== 'trainer'),
+      by: -1
     };
+    if (GM.core.getState().duties?.roomTalks && s.speech.crew.length) s.speech.by = 0;
     s.scene = s.overlay = 'speech';
     hush();
     if (s.unity) s.unity.send('room', moment, s.speech.won ? 1 : 0);
+    if (s.speech.ready) staffTalk();
     refresh();
+  }
+
+  /** Whoever has the floor instead of you, or nothing. */
+  const stands = () => s.speech && s.speech.crew[s.speech.by];
+
+  /** Hands the talk to one of the staff, or takes it back with -1. */
+  function giveFloor(who) {
+    const talk = s.speech;
+    talk.by = who;
+    talk.choosing = false;
+    clearTimeout(s.staffTimer);
+    if (s.unity) s.unity.send('voice', who);
+    staffTalk();
+  }
+
+  /** The one who stands in for you goes through the talk alone, with time for each line to land. */
+  function staffTalk(wait = s.unity ? 2200 : 700) {
+    clearTimeout(s.staffTimer);
+    const talk = s.speech;
+    if (!stands()) return;
+    s.staffTimer = setTimeout(() => {
+      if (!s || s.speech !== talk || !talk.ready || talk.leaving || !stands()) return;
+      const by = stands();
+      const q = !talk.step && talk.moment === 'half' && s.ask && s.ask.list[s.ask.at];
+      if (talk.step) speak(GM.match.staffLine(s.match, talk, by).id, by);
+      else if (q) commands.answer(GM.match.staffAnswer(s.match, q, by));
+      else return;
+      takeSnapshot();
+      refresh();
+      staffTalk(s.unity ? 4600 : 1200);
+    }, wait);
+  }
+
+  /** One line of the talk: the coach in the picture acts it out while the players take it in. */
+  function speak(id, by) {
+    const talk = s.speech;
+    const option = talk.step && talk.step.options.find(o => o.id === id);
+    if (!option) return;
+    if (s.unity && !option.single) s.unity.send('tone', option.tone);
+    const said = GM.match.sayInTalk(s.match, talk, id, by);
+    if (s.unity && said.single) s.unity.send('single', said.single.id, said.single.how);
+    // Once the coach is done, the players get their turn.
+    if (!talk.step && talk.moment === 'half') nextQuestion(2600, 0);
   }
 
   function roomReady() {
     if (!s.speech) return;
     s.speech.ready = true;
+    if (stands()) giveFloor(s.speech.by);
     refresh();
   }
 
@@ -505,6 +554,7 @@
   function leaveRoom() {
     if (!s.speech || s.speech.leaving) return;
     clearTimeout(s.askTimer);
+    clearTimeout(s.staffTimer);
     if (!s.unity) return leftRoom();
     s.speech.leaving = true;
     s.unity.send('roomout');
@@ -514,7 +564,9 @@
   function leftRoom() {
     if (!s.speech) return;
     const { moment } = s.speech;
+    clearTimeout(s.staffTimer);
     s.speech = null;
+    s.panels = false;
     if (moment === 'post') {
       s.scene = s.overlay = 'final';
       s.talked = true;
@@ -606,13 +658,12 @@
     say(id) {
       const talk = s.speech;
       if (!talk || !talk.ready || talk.leaving) return;
-      const said = GM.match.sayInTalk(s.match, talk, id);
-      if (!said) return;
-      if (s.unity && said.single) s.unity.send('single', said.single.id, said.single.how);
-      // Once the coach is done, the players get their turn.
-      if (!talk.step && talk.moment === 'half') nextQuestion(2600, 0);
+      speak(id);
       takeSnapshot();
     },
+    voices() { if (s.speech) s.speech.choosing = !s.speech.choosing; },
+    voice(who) { if (s.speech && s.speech.ready && !s.speech.leaving) giveFloor(Number(who)); },
+    panels() { s.panels = !s.panels; },
     nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
     roomout() { leaveRoom(); },
     /** Straight on, without waiting for them to walk out. */
@@ -786,7 +837,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu', 'room', 'say', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -885,6 +936,7 @@
     root().classList.toggle('huddle', inHuddle());
     root().classList.toggle('intro', s.stage === 'intro' || watching());
     root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
+    root().classList.toggle('panels', !!s.panels);
     root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
@@ -1200,23 +1252,25 @@
     const talk = s.speech;
     if (!talk.ready) return '<div class="mv-skip"><button class="mv-btn" data-do="nextscene" title="Space">Next</button></div>';
     if (talk.leaving) return '<div class="mv-skip"><button class="mv-btn" data-do="roomskip" title="Space">Skip</button></div>';
-    const [h, a] = s.match.sides;
     const { step, said, moment } = talk;
-    const place = { pre: 'Locker room, before the game', half: 'Locker room, halftime', post: 'Locker room, after the game' }[moment];
+    const by = stands();
     const go = { pre: s.unity ? 'Take the floor' : 'Tip off', half: 'Start the second half', post: 'Leave the room' }[moment];
-    const moods = said && said.reactions.length ? `<p class="mv-took">${['Fired up', 'Focused', 'Unmoved', 'Deflated'].map(k => [k, said.reactions.filter(r => r.mood === k)]).filter(([, list]) => list.length).map(([k, list]) => `<span class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b> ${list.map(r => esc(r.last)).join(', ')}</span>`).join('')}</p>` : '';
-    const heard = said ? `<div class="mv-said"><p class="${said.tone}">“${esc(said.label)}” <b>${esc(said.verdict)}</b></p>${moods}</div>` : '';
-    const words = step
-      ? `<h4>${esc(step.title)}</h4><div class="mv-talks">${step.options.map(o => `<button data-do="say:${o.id}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span></button>`).join('')}</div>`
-      : moment === 'half' ? askHtml(true) : '';
+    const asking = !step && moment === 'half' ? askHtml(true) : '';
+    const title = talk.choosing ? 'Who talks to them?' : by && step ? `${esc(by.name)} has the floor` : step ? esc(step.title) : asking ? 'Their turn' : 'That is all';
+    const choices = talk.choosing
+      ? talk.crew.map((p, i) => `<button data-do="voice:${i}"><b>${esc(p.name)}</b><span>${esc(GM.data.STAFF_ROLES[p.role].label)}</span></button>`).join('')
+      : step && !by ? step.options.map(o => `<button data-do="say:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('') : '';
+    const landed = said && !talk.choosing ? `<p class="mv-said ${said.tone}">${by ? `“${esc(said.label)}” ` : ''}<b>${esc(said.verdict)}</b></p>` : '';
+    const hand = talk.choosing ? '<button class="mv-link" data-do="voices">Never mind</button>'
+      : by ? (!step && !asking ? '' : '<button class="mv-link" data-do="voice:-1">Take over</button>')
+        : step && talk.crew.length ? '<button class="mv-link" data-do="voices">Let someone else talk</button>' : '';
     return `
       <div class="${s.unity ? 'mv-huddle' : 'mv-sheet'} mv-room">
-        <header><p class="mv-kicker">${place}</p><h2>${moment === 'pre' ? `${esc(a.name)} at ${esc(h.name)}` : `${h.short} ${h.score}, ${a.short} ${a.score}`}</h2></header>
-        ${said ? heard : `<p class="mv-hint">${esc(talk.setting)}</p>`}
-        ${words}
+        <header><h2>${title}</h2>${landed}</header>
+        ${choices ? `<div class="mv-talks">${choices}</div>` : ''}
+        ${talk.choosing ? '' : asking}
         <footer>
-          <p class="mv-hint">${moment === 'half' ? 'Subs, tactics and matchups in the side panels start with the second half.' : ''}</p>
-          ${moment === 'pre' && s.unity ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}
+          <div class="mv-side">${hand}${moment === 'half' && s.unity ? `<button class="mv-link" data-do="panels" aria-pressed="${!!s.panels}">${s.panels ? 'Hide subs and tactics' : 'Subs and tactics'}</button>` : ''}${moment === 'pre' && s.unity ? '<button class="mv-link" data-do="tip">Straight to tip-off</button>' : ''}</div>
           <button class="mv-btn ${step ? '' : 'go'}" data-do="roomout">${step ? 'End the talk' : go}</button>
         </footer>
       </div>`;
@@ -1233,7 +1287,7 @@
         <header><p class="mv-kicker">${title}</p><h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2></header>
         ${askHtml() || talkHtml('Talk to them')}
         <footer>
-          <p class="mv-hint">Subs, tactics and matchups in the side panels start as soon as they go back out.</p>
+          <div class="mv-side"></div>
           ${done ? '<button class="mv-btn" data-do="skip:quarter">Skip next quarter</button>' : ''}
           <button class="mv-btn go" data-do="resume">${done ? `Start ${GM.match.periodName(done.q + 1)}` : 'Back to the game'}</button>
         </footer>
@@ -1246,19 +1300,16 @@
     if (!a) return '';
     const q = a.list[a.at];
     const said = a.replies[a.replies.length - 1];
-    const known = a.at === 0 && a.known.length ? `<p class="mv-known">${a.known.map(k => `<b>${esc(k.last)}</b> already knows: ${esc(k.answer.label.replace(/\.$/, '').toLowerCase())}.`).join(' ')}</p>` : '';
-    const reply = said ? `<p class="mv-reply ${said.right ? 'good' : ''}"><b>${esc(said.last)}:</b> “${esc(said.line)}” <small>Reads your plan ${said.vision}%</small></p>` : '';
+    const known = !alone && a.at === 0 && a.known.length ? `<p class="mv-known">${a.known.map(k => `<b>${esc(k.last)}</b>`).join(', ')} already know${a.known.length > 1 ? '' : 's'} what you want.</p>` : '';
+    const reply = said ? `<p class="mv-reply ${said.right ? 'good' : ''}" title="Reads your plan ${said.vision}%"><b>${esc(said.last)}:</b> “${esc(said.line)}”</p>` : '';
     if (!q) return reply || known ? `<div class="mv-ask">${known}${reply}</div>${alone ? '' : talkHtml('Talk to them')}` : '';
     const p = user().players[q.playerId];
     return `
       <div class="mv-ask">
         ${known}${reply}
-        <div class="mv-says">
-          <span class="num">${p.number}</span>
-          <div><b>${esc(q.name)}</b> <small>${p.pos}, ${esc(p.archetype)}. ${GM.ui.visionWord(p.vision)}, ${Math.round(p.vision)}%.${q.suggestion ? ' Has an idea.' : ''}</small><p>“${esc(q.text)}”</p></div>
-        </div>
-        <div class="mv-talks">${q.options.map(o => `<button data-do="answer:${o.id}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span></button>`).join('')}
-          <button class="quiet" data-do="letplay"><b>You decide</b><span>They play their own game</span></button></div>
+        <p class="mv-says" title="${p.pos}, ${esc(p.archetype)}. ${GM.ui.visionWord(p.vision)}, ${Math.round(p.vision)}%."><b>${esc(p.last)}:</b> “${esc(q.text)}”</p>
+        ${alone && stands() ? '' : `<div class="mv-talks">${q.options.map(o => `<button data-do="answer:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('')}
+          <button class="quiet" data-do="letplay" title="They play their own game">You decide</button></div>`}
       </div>`;
   }
 
@@ -1268,7 +1319,7 @@
       s.talk.reactions.forEach(r => { (by[r.mood] = by[r.mood] || []).push(r.name.split(' ').slice(1).join(' ')); });
       return `<h4>${GM.match.TALKS[s.talk.type].label}</h4><div class="mv-moods">${Object.entries(by).map(([k, names]) => `<div class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b><span>${names.map(esc).join(', ')}</span></div>`).join('')}</div>`;
     }
-    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
+    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}" title="${esc(s.stage === 'pre' ? t.pre : t.text)}">${t.label}</button>`).join('')}</div>`;
   }
 
   /** What the coach should have in mind on the way to the locker room. */

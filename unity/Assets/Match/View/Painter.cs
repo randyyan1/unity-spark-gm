@@ -35,7 +35,7 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[81];
         readonly Vector4[] matrix = new Vector4[81];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         readonly int footL, footR;
         Mesh roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
@@ -63,6 +63,7 @@ namespace Bm.Match.View
             person = Make("Person", 2000);
             hair = Make("Hair", 2010);
             set = Make("Set", 2020);
+            room = Make("Room", 2021);
             crowd = Make("Crowd", 2030);
             towel = Make("Towel", 2031);
             card = Make("Card", 2035);
@@ -89,6 +90,7 @@ namespace Bm.Match.View
             crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
+            floor.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
             var a = show.Arena;
             var spec = show.Sim.Sides[0].Spec;
@@ -129,6 +131,13 @@ namespace Bm.Match.View
         {
             if (!pictures.TryGetValue(name, out var t)) pictures[name] = t = Resources.Load<Texture2D>("Textures/" + name);
             return t;
+        }
+
+        /// <summary>A club's logo as amounts of ink and second colour; scripts/build-logos.js draws them. Practice sides are called BOS-1 and BOS-2.</summary>
+        Texture2D Logo(string club)
+        {
+            var t = Picture("logo_" + (club ?? "").Split('-')[0]);
+            return t != null ? t : Picture("logo_none");
         }
 
         RenderTexture PaintCourt()
@@ -324,8 +333,10 @@ namespace Bm.Match.View
         /// <summary>The locker room has its own four walls, and nothing of the arena is drawn while they are up.</summary>
         void Room()
         {
+            room.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
+            room.SetVector("_RoomLogo", new Vector4(show.Speech.Room.Visitors ? 0 : LockerRoom.Logo, 0, 0, 0));
             if (roomMesh == null) roomMesh = Convert.Fill(null, show.Speech.Room.Set);
-            Draw(roomMesh, set);
+            Draw(roomMesh, room);
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
             scratch.Clear();
             Arena.Shades(scratch, show.Actors, footL, footR);

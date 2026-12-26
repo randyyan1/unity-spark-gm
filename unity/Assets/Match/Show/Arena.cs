@@ -356,8 +356,8 @@ namespace Bm.Match
                 Panel(-w * 0.31f, -0.1f * k, w * 0.34f, 2.6f * k, Shape.Rgb(home.primary) * 0.55f);
                 Panel(w * 0.31f, -0.1f * k, w * 0.34f, 2.6f * k, Shape.Rgb(away.primary) * 0.55f);
                 c += o;
-                letters.Write(into, home.shortName, c + right * (-w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
-                letters.Write(into, away.shortName, c + right * (w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
+                letters.Write(into, home.Chest, c + right * (-w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
+                letters.Write(into, away.Chest, c + right * (w * 0.31f) + up * 0.55f * k, right, up, 0.42f * k, white, 0.5f, w * 0.3f);
                 letters.Write(into, homeScore.ToString(), c + right * (-w * 0.31f) - up * 0.95f * k, right, up, 1.0f * k, white, 0.5f, w * 0.31f);
                 letters.Write(into, awayScore.ToString(), c + right * (w * 0.31f) - up * 0.95f * k, right, up, 1.0f * k, white, 0.5f, w * 0.31f);
                 letters.Write(into, period, c + up * 0.75f * k, right, up, 0.3f * k, dim, 0.5f, w * 0.25f);
@@ -573,7 +573,6 @@ namespace Bm.Match
         {
             const float y = 0.004f;
             Vector3 ink = Shape.Light(a) > 0.3f ? new Vector3(0.02f) : new Vector3(0.9f);
-            letters.Write(Paint, home.shortName, new Vector3(0, y, -0.42f), Vector3.UnitX, Vector3.UnitZ, 0.95f, new Vector4(ink, 1), 0.5f, 2.6f);
             // Read from the near side on both ends of the apron, and along each baseline.
             foreach (int s in new[] { -1, 1 })
             {

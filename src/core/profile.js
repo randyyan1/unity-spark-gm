@@ -23,7 +23,7 @@
 
   function attributesFor(p) {
     const b = p.buckets || {};
-    const key = `${p.pos}|${p.archetype}|${b.shooting}|${b.technical}|${b.iq}|${b.physical}`;
+    const key = `${p.pos}|${p.archetype}|${b.shooting}|${b.technical}|${b.iq}|${b.physical}|${p.gym ? Object.values(p.gym).join() : ''}`;
     let hit = cache.get(p);
     if (!hit || hit.key !== key) {
       hit = { key, attrs: deriveAttributes(p) };
@@ -45,7 +45,8 @@
     Object.entries(ATTRIBUTES).forEach(([key, def]) => {
       const base = Object.entries(def.mix).reduce((sum, [bucket, w]) => sum + (p.buckets?.[bucket] || 70) * w, 0);
       const spread = (hash01(`${p.id}:${key}`) - 0.5) * 22;
-      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread), 25, 99));
+      // What he has added in the weight room comes on top.
+      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread) + (p.gym?.[key] || 0), 25, 99));
     });
     return out;
   }

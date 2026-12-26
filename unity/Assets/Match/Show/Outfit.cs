@@ -105,7 +105,7 @@ namespace Bm.Match
                 if (fat > 0) letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, rim, fit * big, fat * big);
                 letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, ink, fit * big);
             }
-            Text(team.shortName, 0.25f, 0.62f, 52, 150, 0);
+            Text(team.Chest, 0.25f, 0.62f, 52, 150, 0);
             Text(p.number.ToString(), 0.25f, 0.36f, 104, 140, 4);
             Text(p.last, 0.75f, 0.765f, 40, 178, 0);
             Text(p.number.ToString(), 0.75f, 0.38f, 158, 176, 5);

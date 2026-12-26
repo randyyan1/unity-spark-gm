@@ -58,6 +58,21 @@
       name: () => 'Weekly training',
       show: v => (v.template === 'custom' ? 'your own week' : GM.data.TRAINING_TEMPLATES[v.template]?.label || '')
     },
+    ahead: {
+      read: () => club().training.ahead || {},
+      write: (id, v) => { club().training.ahead = v; },
+      name: () => 'Training plan',
+      show: v => (Object.keys(v).length ? `${GM.core.plural(Object.keys(v).length, 'day')} planned` : 'the repeating week')
+    },
+    weights: {
+      read: () => ({ coach: club().training.weightCoach, programs: Object.fromEntries(GM.core.getTeamPlayers(club().id).map(p => [p.id, p.weights ?? null])) }),
+      write: (id, v) => {
+        club().training.weightCoach = v.coach;
+        Object.entries(v.programs).filter(([pid]) => player(pid)).forEach(([pid, program]) => { player(pid).weights = program; });
+      },
+      name: () => 'Weight programs',
+      show: () => ''
+    },
     focus: {
       read: id => player(id)?.trainingFocus,
       write: (id, v) => { if (player(id)) player(id).trainingFocus = v; },
@@ -87,6 +102,12 @@
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,
+    setDaySession: () => 'ahead:',
+    setPracticePace: () => 'ahead:',
+    planWeekByStaff: () => 'ahead:',
+    setWeights: () => 'weights:',
+    takeWeightAdvice: () => 'weights:',
+    setWeightCoach: () => 'weights:',
     setTicketPrice: () => 'ticket:',
     rankProspect: () => 'board:'
   };

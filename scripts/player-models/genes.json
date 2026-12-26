@@ -7,6 +7,16 @@
     "big": { "maxmuscle-averageweight": 0.72, "maxmuscle-maxweight": 0.28 },
     "heavy": { "averagemuscle-maxweight": 0.15, "maxmuscle-averageweight": 0.45, "maxmuscle-maxweight": 0.4 }
   },
+  "athletic": {
+    "note": "What years of training add to the plain builds: round shoulders, a V from the armpits to the waist, full arms and calves. The builds below say how much of it each one has.",
+    "much": { "slight": 0.72, "guard": 0.95, "wing": 1.05, "big": 1.25, "heavy": 1.1 },
+    "of": {
+      "armslegs/*-upperarm-muscle-incr": 0.9, "armslegs/*-upperarm-shoulder-muscle-incr": 0.9, "armslegs/*-lowerarm-muscle-incr": 0.75,
+      "torso/torso-vshape-incr": 0.7, "torso/torso-muscle-dorsi-incr": 0.5, "torso/torso-muscle-pectoral-incr": 0.6, "measure/measure-shoulder-dist-incr": 0.5,
+      "stomach/stomach-tone-incr": 1.0, "hip/hip-scale-horiz-decr": 0.25, "armslegs/lowerlegs-height-incr": 0.35,
+      "armslegs/*-upperleg-muscle-incr": 0.5, "armslegs/*-lowerleg-muscle-incr": 0.85, "neck/neck-scale-horiz-incr": 0.35, "neck/neck-scale-depth-incr": 0.2
+    }
+  },
   "shared": {
     "macrodetails/height/male-young-maxmuscle-averageweight-maxheight": 0.55,
     "macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions": 0.6

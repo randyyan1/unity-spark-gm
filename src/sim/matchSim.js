@@ -98,6 +98,11 @@
       }
       const totals = isPlayoff ? p.post : p;
       ['pts', 'reb', 'ast'].forEach(key => { totals[key] += line[key]; });
+      if (isPlayoff) return;
+      // Counted apart, with their own number of games, because careers begun earlier have none.
+      p.extra = p.extra || { gp: 0, stl: 0, blk: 0, tpm: 0 };
+      p.extra.gp += 1;
+      ['stl', 'blk', 'tpm'].forEach(key => { p.extra[key] += line[key]; });
     });
   }
 

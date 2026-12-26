@@ -224,10 +224,7 @@ div.mv-man { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 
 /* Players asking in the huddle. */
 .mv-ask { margin-top: 6px; }
-.mv-says { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 8px; }
-#match-view .mv-says .num { flex: none; min-width: 36px; padding: 6px 4px; border-radius: 8px; background: var(--card); font-size: 18px; color: var(--text); }
-.mv-says small, .mv-reply small { color: var(--dim); }
-.mv-says p { font-size: 17px; line-height: 1.35; margin-top: 2px; }
+.mv-says { margin: 4px 0 8px; font-size: 17px; line-height: 1.35; }
 .mv-known { color: var(--dim); }
 .mv-known b { color: var(--text); }
 .mv-reply { font-size: 14px; }
@@ -259,14 +256,16 @@ div.mv-man { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 #match-view.room:not(.huddle) #mv-overlay { left: 24px; right: 24px; }
 #match-view.room:not(.huddle) .mv-panel { display: none; }
 #match-view.room.huddle .mv-panel { max-height: calc(100% - 104px); }
-.mv-room .mv-talks { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+#match-view.room.huddle:not(.panels) .mv-panel { display: none; }
+#match-view.room.huddle:not(.panels) #mv-overlay { left: 24px; right: 24px; }
+.mv-room .mv-talks { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .mv-room.mv-sheet .mv-talks { grid-template-columns: 1fr; }
-.mv-room h4 { margin: 8px 0 6px; }
-.mv-said { padding: 8px 0 2px; font-size: 14px; }
-.mv-said .good b { color: var(--go); }
-.mv-said .bad b { color: var(--bad); }
-.mv-took { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; font-size: 13px; color: var(--dim); }
-.mv-took .fired-up b, .mv-took .focused b { color: var(--go); }
-.mv-took .deflated b { color: var(--bad); }
+.mv-room.mv-huddle { width: min(880px, 100%); }
+.mv-room header { margin-bottom: 8px; }
+.mv-huddle .mv-talks button { font-size: 15px; line-height: 1.3; }
+.mv-said { font-size: 14px; text-align: right; }
+.mv-said.good b { color: var(--go); }
+.mv-said.bad b { color: var(--bad); }
+.mv-side { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .mv-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-bottom: 12px; }
 .mv-facts dt { color: var(--dim); }

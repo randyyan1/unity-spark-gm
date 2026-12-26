@@ -269,19 +269,41 @@
     });
   }
 
-  const VERDICTS = [[0.55, 'good', 'That landed.'], [0.05, '', 'They nod along.'], [-9, 'bad', 'You lost some of them there.']];
+  const VERDICTS = [[0.55, 'good', 'That landed.'], [0.05, '', 'They nod along.'], [-9, 'bad', 'You lost some of them.']];
 
-  /** Says it. The orders take effect, the players react, and the talk moves on. Null when there is no such line. */
-  function say(m, talk, optionId) {
+  // A talk from one of the staff reaches them, but not quite like yours.
+  const STAFF_WEIGHT = 0.85;
+  // The step each of them knows most about.
+  const STRONG = { assistant: 'plan', defenseCoach: 'plan', shootingCoach: 'single', skillsCoach: 'single' };
+  const readsIt = (by, stepId) => clamp((by.rating - 55) / 35, 0.25, 0.92) + (STRONG[by.role] === stepId ? 0.08 : 0);
+
+  /** What a member of staff says at this step. The better they are, the more often it is what the moment needs. */
+  function staffLine(m, talk, by) {
+    const { step } = talk;
+    if (!step) return null;
+    const ranked = [...step.options].sort((a, b) => (b.stale ? b.right - 1 : b.right) - (a.stale ? a.right - 1 : a.right));
+    if (rollOf(m, by.name, `${talk.moment}${step.id}`) < readsIt(by, step.id)) return ranked[0];
+    return ranked[1 + Math.floor(rollOf(m, step.id, by.name) * (ranked.length - 1))] || ranked[0];
+  }
+
+  /** How they answer a player's question. */
+  function staffAnswer(m, q, by) {
+    if (rollOf(m, by.name, q.playerId) < readsIt(by, 'plan')) return q.answer.id;
+    return (q.options.find(o => o.id !== q.answer.id) || q.answer).id;
+  }
+
+  /** Says it. The orders take effect, the players react, and the talk moves on. `by` is the member of staff who speaks for you. */
+  function say(m, talk, optionId, by) {
     const { step } = talk;
     const o = step && step.options.find(x => x.id === optionId);
     if (!o) return null;
     (o.orders || []).forEach(([name, ...args]) => m[name](...args));
     const reactions = reactionsTo(m, talk, step, o);
+    if (by) reactions.forEach(r => { if (r.delta > 1) r.delta = Math.max(1, Math.round(r.delta * STAFF_WEIGHT)); r.mood = moodOf(r.delta); });
     reactions.forEach(r => { talk.given[r.playerId] = (talk.given[r.playerId] || 0) + r.delta; });
     // Words that miss the moment do not make anyone run harder.
     const effect = o.effect && o.right > -0.2 ? o.effect : NONE;
-    const weight = o.stale ? 0.4 : 1;
+    const weight = (o.stale ? 0.4 : 1) * (by ? STAFF_WEIGHT : 1);
     ['effort', 'calm'].forEach(k => { talk.feel[k] = Math.max(talk.feel[k], effect[k] * weight); });
     const seconds = talk.feel.effort || talk.feel.calm ? SECONDS[talk.moment] : 0;
     m.lift(reactions.map(r => [r.playerId, r.delta]), { ...talk.feel, seconds }, !!o.single);
@@ -289,7 +311,7 @@
       // A plan that makes sense to them is a lesson too.
       talk.facts.squad.forEach(p => { (m.taught[p.id] = m.taught[p.id] || { vision: 0, topics: [] }).vision += 0.3; });
     }
-    m.decisions.push({ q: m.q, clock: m.clockText(), margin: m.margin(m.userSide), type: 'talk', detail: { type: `${talk.moment}-${o.id}` }, auto: false });
+    m.decisions.push({ q: m.q, clock: m.clockText(), margin: m.margin(m.userSide), type: 'talk', detail: { type: `${talk.moment}-${o.id}` }, auto: !!by });
     m.talks.push({ moment: talk.moment, step: step.id, id: o.id.split('-')[0], ...(o.next && { next: o.next }), ...(talk.moment === 'pre' && o.single && { lead: o.single.id }) });
     const him = o.single && reactions.find(r => r.playerId === o.single.id);
     const [, tone, verdict] = VERDICTS.find(([from]) => (him ? him.delta / 4 : avg(reactions.map(r => r.delta)) / 3) >= from);
@@ -299,5 +321,5 @@
     return talk.said;
   }
 
-  Object.assign(GM.match, { openTalk, sayInTalk: say });
+  Object.assign(GM.match, { openTalk, sayInTalk: say, staffLine, staffAnswer });
 })(window.GM = window.GM || {});
