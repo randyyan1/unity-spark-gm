@@ -4,9 +4,9 @@
   // Tab bodies used by the main screens.
   GM.tabs = GM.tabs || {};
 
-  const WIN = '#3987e5';
-  const LOSS = '#e66767';
-  const MUTED = '#a6a6a8';
+  const WIN = '#7fa3c4';
+  const LOSS = '#c48484';
+  const MUTED = '#969ba3';
 
   function marginChart(state) {
     const rows = GM.sim.userResults(state).slice(-24);
@@ -104,7 +104,7 @@
         ${card('League map', scatter(rows, state.userTeamId))}
       </div>
       ${card('Team comparison', table(['Club', 'Scored', 'Allowed', 'Net', 'Home', 'Away', 'Close games', 'Last 10', 'Top-8 rating', 'Average age'], ranked.map(r => [
-        clubCell(r.team), r.off.toFixed(1), r.def.toFixed(1), `<b class="${r.net > 0 ? 'text-emerald-300' : r.net < 0 ? 'text-rose-300' : ''}">${r.net >= 0 ? '+' : ''}${r.net.toFixed(1)}</b>`, r.home, r.away, r.close, r.last10, ovr(r.rating), r.age.toFixed(1)
+        clubCell(r.team), r.off.toFixed(1), r.def.toFixed(1), `<b>${GM.ui.signed(r.net)}</b>`, r.home, r.away, r.close, r.last10, ovr(r.rating), r.age.toFixed(1)
       ]), '', ranked.map(r => (r === me ? 'class="mine"' : ''))))}
     `;
   }
@@ -112,7 +112,7 @@
   function opponentTab(state) {
     const { card, table, playerCell, button, row, empty, playerCard } = GM.ui;
     const rep = GM.sim.opponentReport(state);
-    if (!rep) return card('Next opponent', empty('Reports return when the next regular-season game is scheduled.'));
+    if (!rep) return card('Next opponent', empty([4, 5].includes(state.phaseIndex) ? 'Your club has no game right now. The next report comes with your next game.' : 'The next report comes with the new schedule.'));
     const t = rep.opp.team;
     const plan = rep.plan;
     const pair = (label, value) => row(`<span class="text-slate-400">${label}</span>`, `<b>${value[0].toUpperCase()}${value.slice(1)}</b>`);
@@ -126,7 +126,8 @@
           ${pair('Setup', `${t.tactics.offense}, ${t.tactics.defense}`)}
           ${pair('Strong at', rep.strengths.map(s => s.label).join(' and '))}
           ${pair('Weak at', rep.weaknesses.map(s => s.label).join(' and '))}
-          ${pair('This season against you', rep.meetings.length ? rep.meetings.slice(-3).map(m => `${m.won ? 'W' : 'L'} ${m.forPts}-${m.agPts}`).join(', ') : 'Not played yet')}
+          ${rep.next.series && !rep.next.series.playIn ? pair('This series', GM.sim.seriesLine(rep.next.series)) : ''}
+          ${pair(rep.next.isPlayoff ? 'Regular season against you' : 'This season against you', rep.meetings.length ? rep.meetings.slice(-3).map(m => `${m.won ? 'W' : 'L'} ${m.forPts}-${m.agPts}`).join(', ') : 'Not played yet')}
           ${rep.injured.length ? pair('Injured', rep.injured.map(p => p.name).join(', ')) : ''}
         `)}
         ${card('Suggested plan', `

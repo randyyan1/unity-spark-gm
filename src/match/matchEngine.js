@@ -103,11 +103,12 @@
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
       const numbers = jerseys(available);
+      const called = shortNames(available);
       available.forEach(p => {
         players[p.id] = {
           id: p.id,
           name: p.name,
-          last: p.name.split(' ').slice(1).join(' ') || p.name,
+          last: called[p.id],
           number: numbers[p.id],
           pos: p.pos,
           heightCm: p.heightCm || 200,
@@ -1127,6 +1128,14 @@
     return q <= 4 ? `Q${q}` : q === 5 ? 'OT' : `OT${q - 4}`;
   }
 
+  /** The name each player goes by in the feed: the surname, with an initial when a team-mate shares it. */
+  function shortNames(players) {
+    const last = p => p.name.split(' ').slice(1).join(' ') || p.name;
+    const count = {};
+    players.forEach(p => { count[last(p)] = (count[last(p)] || 0) + 1; });
+    return Object.fromEntries(players.map(p => [p.id, count[last(p)] > 1 && last(p) !== p.name ? `${p.name[0]}. ${last(p)}` : last(p)]));
+  }
+
   /** The shirt number of everyone in a squad. Their own if it is free (a borrowed player may clash), otherwise the next one. */
   function jerseys(players) {
     const numbers = {};
@@ -1142,5 +1151,5 @@
     return numbers;
   }
 
-  Object.assign(GM.match, { createMatch, jerseys, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
+  Object.assign(GM.match, { createMatch, jerseys, shortNames, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
 })(window.GM = window.GM || {});

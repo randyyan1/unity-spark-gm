@@ -27,6 +27,24 @@
 
   const shade = (hex, k) => `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
 
+  const jersey = kit => `
+    <path d="M34 200 C42 188 46 172 48 158 L70 150 C76 184 124 184 130 150 L152 158 C154 172 158 188 166 200 Z" fill="${kit.main}"/>
+    <path d="M118 176 C126 170 129 160 130 150 L152 158 C154 172 158 188 166 200 L112 200 Z" fill="#000" opacity=".2"/>
+    <path d="M70 149 C76 184 124 184 130 149" fill="none" stroke="${kit.trim}" stroke-width="5"/>
+    <path d="M48 157 C46 172 42 188 34 200 M152 157 C154 172 158 188 166 200" fill="none" stroke="${kit.trim}" stroke-width="4"/>`;
+
+  /** A coach wears his own clothes: a suit, a shirt or a zip top. */
+  const jacket = o => `
+    <path d="M0 200 L4 176 C10 166 40 160 66 150 C80 176 120 176 134 150 C160 160 190 166 196 176 L200 200 Z" fill="${o.main}"/>
+    <path d="M134 150 C160 160 190 166 196 176 L200 200 L122 200 Z" fill="#000" opacity=".2"/>
+    ${o.type === 'suit' ? `<path d="M70 148 L100 200 L130 148 L121 140 L79 140 Z" fill="${o.shirt}"/>` : ''}`;
+
+  /** What sits in front of the neck: collar points, and a tie if he wears one. */
+  const collar = o => `
+    ${o.type === 'suit' && !o.open ? `<path d="M95 160 L105 160 L107 168 L111 200 L89 200 L93 168 Z" fill="${o.tie}"/>` : ''}
+    <path d="M78 140 L100 162 L86 174 L68 150 Z M122 140 L100 162 L114 174 L132 150 Z" fill="${o.type === 'zip' ? o.main : o.shirt}" stroke="#000" stroke-opacity=".14"/>
+    ${o.type === 'zip' ? `<path d="M100 162 V200" stroke="${o.shirt}" stroke-width="2.5"/>` : ''}`;
+
   /** The stand-in drawing, as a picture address. */
   function sketch(look, kit) {
     const { skin, number } = look;
@@ -46,14 +64,11 @@
       <g clip-path="url(#b)">
         <rect y="130" width="200" height="70" fill="${skin}"/>
         <path d="M112 130 L200 130 L200 200 L128 200 Z" fill="${dark}" opacity=".6"/>
-        <path d="M34 200 C42 188 46 172 48 158 L70 150 C76 184 124 184 130 150 L152 158 C154 172 158 188 166 200 Z" fill="${kit.main}"/>
-        <path d="M118 176 C126 170 129 160 130 150 L152 158 C154 172 158 188 166 200 L112 200 Z" fill="#000" opacity=".2"/>
-        <path d="M70 149 C76 184 124 184 130 149" fill="none" stroke="${kit.trim}" stroke-width="5"/>
-        <path d="M48 157 C46 172 42 188 34 200 M152 157 C154 172 158 188 166 200" fill="none" stroke="${kit.trim}" stroke-width="4"/>
+        ${kit.outfit ? jacket(kit.outfit) : jersey(kit)}
       </g>
       <path d="M79 118 L121 118 L121 146 C116 160 84 160 79 146 Z" fill="${dark}"/>
       <path d="M79 118 L98 118 L96 154 C88 153 81 150 79 146 Z" fill="${skin}" opacity=".45"/>
-      <text x="100" y="197" text-anchor="middle" font-size="22" font-weight="800" font-family="'Barlow Condensed',sans-serif" fill="${kit.trim}">${number}</text>
+      ${kit.outfit ? collar(kit.outfit) : `<text x="100" y="197" text-anchor="middle" font-size="22" font-weight="800" font-family="'Barlow Condensed',sans-serif" fill="${kit.trim}">${number}</text>`}
       <g transform="translate(${(100 - 100 * wide).toFixed(2)} 0) scale(${wide.toFixed(3)} 1)">
         <path d="M67 82 C58 78 57 100 68 103 Z" fill="${skin}"/><path d="M133 82 C142 78 143 100 132 103 Z" fill="${dark}"/>
         <path d="${HEAD}" fill="${skin}"/>

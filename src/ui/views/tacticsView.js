@@ -21,10 +21,10 @@
   function floor() {
     const planks = Array.from({ length: 24 }, (_, i) => `<path d="M${i * 21} 0V430"/>`).join('');
     return `<svg viewBox="0 0 500 430" class="floor" aria-hidden="true">
-      <rect width="500" height="430" fill="#c4935f"/><g stroke="#a97847" stroke-width="1" opacity=".55">${planks}</g>
-      <rect x="170" y="0" width="160" height="190" fill="var(--club)"/>
-      <g fill="none" stroke="#fff" stroke-width="3.4"><path d="M2 0H498"/><rect x="170" y="0" width="160" height="190"/><circle cx="250" cy="190" r="60"/><path d="M30 0V140A237 237 0 0 0 470 140V0"/><path d="M210 40V52A40 40 0 0 0 290 52V40"/><path d="M190 430A60 60 0 0 1 310 430"/></g>
-      <path d="M220 40H280" stroke="#fff" stroke-width="6"/><circle cx="250" cy="52" r="8" fill="none" stroke="#ff6a2b" stroke-width="4"/>
+      <rect width="500" height="430" fill="#8a7966"/><g stroke="#7a6a58" stroke-width="1" opacity=".55">${planks}</g>
+      <rect x="170" y="0" width="160" height="190" fill="color-mix(in oklab, var(--club) 45%, #4a4640)"/>
+      <g fill="none" stroke="#e4e0d9" stroke-width="2.4"><path d="M2 0H498"/><rect x="170" y="0" width="160" height="190"/><circle cx="250" cy="190" r="60"/><path d="M30 0V140A237 237 0 0 0 470 140V0"/><path d="M210 40V52A40 40 0 0 0 290 52V40"/><path d="M190 430A60 60 0 0 1 310 430"/></g>
+      <path d="M220 40H280" stroke="#e4e0d9" stroke-width="5"/><circle cx="250" cy="52" r="8" fill="none" stroke="#c98a63" stroke-width="4"/>
     </svg>`;
   }
 

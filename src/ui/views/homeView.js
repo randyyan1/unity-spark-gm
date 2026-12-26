@@ -3,7 +3,9 @@
 
   GM.views = GM.views || {};
 
-  const topEight = teamId => GM.core.avg(GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall).sort((a, b) => b - a).slice(0, 8));
+  /** The eight best players. Empty places count as the fill-ins staff would sign. */
+  const FILL_IN = 70;
+  const topEight = teamId => GM.core.avg([...GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall), ...Array(8).fill(FILL_IN)].sort((a, b) => b - a).slice(0, 8));
   const starOf = teamId => GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
 
   /** Next game as a split poster: your star on the left, theirs on the right. */
@@ -76,7 +78,7 @@
       `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${GM.core.nickname(t)}</span></button>`,
       t.w,
       t.l,
-      `${t.ptsFor - t.ptsAgainst > 0 ? '+' : ''}${t.ptsFor - t.ptsAgainst}`
+      GM.ui.margin(t)
     ]), '', rows.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${conf && [5, 9].includes(i) ? 'cut' : ''}"`)), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
   }
 
@@ -108,7 +110,6 @@
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
-    const cash = ut.finances?.cash;
     const objectives = state.board?.objectives || [];
 
     return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
@@ -119,7 +120,7 @@
         [`${ut.ownerPatience}%`, 'Owner patience and job security', '', meter(ut.ownerPatience)],
         [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
         [`$${payroll}M`, `Payroll, tax line $${CBA.LUXURY_TAX}M`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
-        [`$${cash == null ? 0 : cash}M`, `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
+        [GM.ui.money(ut.finances?.cash), `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
       ])}
       <div class="split thirds">
         ${standings(state)}

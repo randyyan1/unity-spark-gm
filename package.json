@@ -9,18 +9,21 @@
     "build:css": "tailwindcss -i styles/input.css -o styles/tailwind.css --minify",
     "prepare:app": "npm run build:assets && npm run build:css",
     "test": "node --test test/*.test.js tests/*.test.js",
+    "check:app": "node scripts/check-desktop.js",
     "start": "npm run prepare:app && electron .",
-    "dist:win": "npm run prepare:app && electron-builder --win",
-    "dist:mac": "npm run prepare:app && electron-builder --mac",
-    "dist": "npm run prepare:app && electron-builder"
+    "dist:win": "npm run prepare:app && electron-builder --win --publish never",
+    "dist:mac": "npm run prepare:app && electron-builder --mac --publish never",
+    "dist": "npm run prepare:app && electron-builder --publish never"
   },
   "devDependencies": {
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/lexend": "^5.1.0",
+    "@fontsource/source-sans-3": "^6.0.0",
+    "country-flag-emoji-polyfill": "^0.1.10",
     "electron": "^35.0.0",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "tailwindcss": "^3.4.17",
     "three": "^0.188.0"
@@ -48,13 +51,13 @@
       "styles/interviews.css",
       "styles/tailwind.css",
       "styles/fonts.css",
+      "styles/windows-flags.css",
       "styles/fonts/**/*",
       "build/icon.png",
       "package.json"
     ],
     "win": {
       "icon": "build/icon.png",
-      "signAndEditExecutable": false,
       "target": [
         {
           "target": "nsis",
@@ -70,7 +73,12 @@
         }
       ]
     },
+    "portable": {
+      "artifactName": "Unity Spark GM.${ext}",
+      "splashImage": "build/splash.bmp"
+    },
     "nsis": {
+      "artifactName": "Unity Spark GM Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
@@ -80,7 +88,8 @@
     "mac": {
       "category": "public.app-category.sports-games",
       "icon": "build/icon.png",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
       "target": [
         {
           "target": "dmg",

@@ -6,7 +6,7 @@
   const SPEEDS = [1, 2, 4, 8];
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
-  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high (runs hot)'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
+  const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
   const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
@@ -583,6 +583,7 @@
       if (s.unity) s.unity.send('camera', v);
       else s.court.setCamera(v);
     },
+    menu() { s.menu = !s.menu; },
     panels() {
       s.panels = !s.panels;
       savePrefs();
@@ -697,7 +698,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -715,6 +716,10 @@
 
   function onClick(e) {
     const target = e.target.closest('[data-do]');
+    if (s.menu && !e.target.closest('.mv-more')) {
+      s.menu = false;
+      if (!target) return refresh();
+    }
     if (!target || target.disabled) return;
     run(target.dataset.do);
     // Keep Space for pausing rather than re-pressing the last button.
@@ -792,7 +797,7 @@
     root().classList.toggle('intro', s.stage === 'intro');
     root().classList.toggle('over', s.stage === 'final');
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
-    put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
+    put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
   }
 
@@ -807,6 +812,17 @@
 
   const seg = (items, current, command) => `<div class="mv-seg">${items.map(([v, label, title]) => `<button data-do="${command}:${v}" class="${String(current) === String(v) ? 'on' : ''}"${title ? ` title="${title}"` : ''}>${label}</button>`).join('')}</div>`;
 
+  /** What is set once and left alone. It hangs under one button, so the bar stays a single row on any window. */
+  function optionsHtml() {
+    return `
+      <div class="mv-menu">
+        <span>Watch</span>${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
+        ${s.unity ? `<span>Graphics</span><select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <span>Sound</span><button class="mv-btn" data-do="sound">${s.sound ? 'On' : 'Off'}</button>` : `<span>Court</span>${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}`}
+        <span>Side panels</span><button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'}</button>
+      </div>`;
+  }
+
   function topHtml() {
     const [h, a] = s.match.sides;
     const team = (side, i) => `
@@ -818,9 +834,11 @@
       <div class="mv-tools">
         <button class="mv-btn" data-do="leave">${s.stage === 'pre' ? 'Back' : 'Leave'}</button>
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
-        <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'} panels</button>
+        ` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
+        <div class="mv-more">
+          <button class="mv-btn ${s.menu ? 'open' : ''}" data-do="menu" aria-expanded="${!!s.menu}">Options</button>
+          ${s.menu ? optionsHtml() : ''}
+        </div>
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
@@ -829,8 +847,6 @@
         <div class="mv-mom" title="Momentum"><i id="mv-mom"></i></div>
       </div>
       <div class="mv-tools end">
-        ${s.unity ? '' : seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}
-        ${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
         ${seg(SPEEDS.map(v => [v, `${v}x`]), s.speed, 'speed')}
         ${s.stage === 'live' ? '<button class="mv-btn" data-do="skip:quarter" title="The assistant sees out the quarter">Skip quarter</button>' : ''}
         <button class="mv-btn ${s.paused ? 'warn' : ''}" data-do="pause" title="Space">${s.paused ? 'Resume' : 'Pause'}</button>
@@ -865,7 +881,7 @@
     bar.style.background = s.colors[swing >= 0 ? 0 : 1][0];
   }
 
-  const mood = c => (c >= 66 ? ['Hot', 'good'] : c >= 54 ? ['Confident', 'good'] : c >= 42 ? ['Steady', ''] : c >= 30 ? ['Unsure', 'warn'] : ['Rattled', 'bad']);
+  const mood = (c, box) => (c >= 66 && box && box.fgm >= 3 && box.fgm * 2 >= box.fga ? ['Hot', 'good'] : c >= 54 ? ['Confident', 'good'] : c >= 42 ? ['Steady', ''] : c >= 30 ? ['Unsure', 'warn'] : ['Rattled', 'bad']);
   const energyClass = e => (e >= 72 ? 'good' : e >= 55 ? 'warn' : 'bad');
 
   /** A name that opens the player's page. */
@@ -875,7 +891,7 @@
     const p = user().players[id];
     const b = s.snap.box[id];
     const c = s.snap.sides[s.match.userSide].cond[id];
-    const [word, tone] = mood(c.confidence);
+    const [word, tone] = mood(c.confidence, b);
     const rating = s.snap.ratings[id];
     const queued = user().subQueue.find(q => q.outId === id);
     return `

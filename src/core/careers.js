@@ -129,7 +129,7 @@
   /** Starts a new career. The one being played goes on the shelf first. `league` can change the new league before the first game, such as adding clubs. */
   async function beginCareer({ coach, teamId, fog = true, league = null }) {
     if (!(await shelveCareer())) return { ok: false, message: 'Your present career could not be put aside, so the new one was not started.' };
-    const font = GM.ui ? GM.ui.fontNow() : 'lexend';
+    const font = GM.ui ? GM.ui.fontNow() : 'source';
     const state = GM.core.createInitialState(teamId, 'GM Pro', fog, 10);
     GM.core.migrateState(state);
     state.careerId = newId();

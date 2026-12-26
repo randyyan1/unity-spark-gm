@@ -9,7 +9,18 @@
   const YOUNGEST = 18;
   const OLDEST = 40;
   const SHARP = 1.35;
+  const REST = 15000; // without a key, a click or a mouse move for this long, everyone stands still
   const live = new Set();
+  let touched = 0; // when the user last did something
+
+  /** Whether anyone is looking: the window is in front, and it was used a moment ago. */
+  const watched = () => document.hasFocus() && !document.hidden && performance.now() - touched < REST;
+
+  /** Someone is at the computer again, so resting models go on breathing at once. */
+  function touch() {
+    touched = performance.now();
+    live.forEach(man => man.wake());
+  }
 
   /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
   function stage(p) {
@@ -44,6 +55,7 @@
       this.listen();
       this.zoom = view === 'full' ? 1 : 0;
       this.last = 0;
+      this.clock = 0;
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
 
@@ -120,13 +132,36 @@
 
     tick(time) {
       if (!this.canvas.isConnected || !this.canvas.offsetParent) return this.stop();
+      if (this.step(time)) {
+        this.frame = requestAnimationFrame(t => this.tick(t));
+        return undefined;
+      }
+      // At rest nothing is drawn. He only looks up now and then, to see whether something changed.
+      this.rested = true;
+      this.nap = setTimeout(() => this.wake(), 250);
+      return undefined;
+    }
+
+    /** Ends a rest early. */
+    wake() {
+      if (!this.nap || this.gone) return;
+      clearTimeout(this.nap);
+      this.nap = 0;
       this.frame = requestAnimationFrame(t => this.tick(t));
-      if (this.covered()) return undefined;
+    }
+
+    /** One frame. Returns false when there is nothing to draw until something changes. */
+    step(time) {
+      if (this.covered() || document.hidden) return false;
+      const resized = this.resized(time);
+      if (resized === 'still going') return true;
+      if (resized) this.dirty = true;
       const goal = this.view === 'full' ? 1 : 0;
       const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
+      if (!moving && (this.still || !watched())) return false;
       // Breathing does not need every frame; a hand on the model does.
       const gap = time - this.last;
-      if (gap < (moving ? 15 : 40) || (!moving && this.still) || document.hidden) return undefined;
+      if (gap < (moving ? 15 : 40)) return true;
       this.last = time;
       if (this.next != null && !this.dressing) {
         if (this.next !== this.age) {
@@ -136,15 +171,27 @@
         this.next = null;
       }
       const step = Math.min(gap, 60) / 1000;
+      this.clock += step; // stops while he rests, so he goes on from the same breath
       this.zoom += (goal - this.zoom) * Math.min(1, step * 7);
       if (!this.grip) {
         this.turn += this.spin;
         this.spin *= Math.pow(0.004, step);
       }
       this.dirty = false;
-      this.draw(time / 1000);
-      this.pace(gap, moving);
-      return undefined;
+      this.draw(this.clock);
+      // Going to full screen always costs a few slow frames, and a rest is not one. Neither says anything about the computer.
+      if (!resized && !this.rested) this.pace(gap, moving);
+      this.rested = false;
+      return true;
+    }
+
+    /** Whether his box has a new size, as in full screen. A model that holds still has to be drawn again then too. */
+    resized(time) {
+      const size = [this.canvas.clientWidth, this.canvas.clientHeight, window.devicePixelRatio].join();
+      if (size !== this.size) Object.assign(this, { size, sizedAt: time });
+      if (size === this.drawn) return false;
+      // Without a graphics card every picture is slow, so it waits until the window has settled.
+      return GM.figure.noCard && this.drawn && time - this.sizedAt < 150 ? 'still going' : true;
     }
 
     /** Whether a pop-up or the match is in front of him. */
@@ -180,6 +227,7 @@
       this.pen.imageSmoothingQuality = 'high';
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
       this.box.classList.add('ready');
+      this.drawn = this.size;
     }
 
     /** Gives up sharpness, then breathing, on a computer that cannot keep up. */
@@ -193,6 +241,7 @@
 
     stop() {
       cancelAnimationFrame(this.frame);
+      clearTimeout(this.nap);
       this.gone = true;
       if (this.figure) this.figure.dispose();
       live.delete(this);
@@ -221,6 +270,8 @@
 
   /** Brings every stage that appears on the page to life. */
   function watchStages() {
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus', 'resize'].forEach(sign => window.addEventListener(sign, touch, { capture: true, passive: true }));
+    window.addEventListener('blur', () => live.forEach(man => { man.grip = null; }));
     const look = node => {
       if (node.nodeType !== 1) return;
       const boxes = node.matches('[data-figure]') ? [node] : node.querySelectorAll('[data-figure]');

@@ -1,12 +1,17 @@
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, screen, shell, ipcMain } = require('electron');
 const { readSignalFile, writeSignalFile } = require('./signalFiles');
 const unityMatch = require('./unityMatch');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
+
+// The self-check starts a new career and resets it, so it must never see the player's save.
+if (isSmokeTest) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'unity-spark-gm-check-')));
 
 let mainWindow = null;
 
@@ -101,14 +106,31 @@ function buildAppMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** The Mac menu brings these shortcuts. Windows and Linux have no menu bar, so the window handles them. */
+function addWindowShortcuts(win) {
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const contents = win.webContents;
+    if (input.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    else if (!input.control || input.alt) return;
+    else if (input.key === '=' || input.key === '+') contents.setZoomLevel(Math.min(contents.getZoomLevel() + 0.5, 3));
+    else if (input.key === '-') contents.setZoomLevel(Math.max(contents.getZoomLevel() - 0.5, -3));
+    else if (input.key === '0') contents.setZoomLevel(0);
+    else return;
+    event.preventDefault();
+  });
+}
+
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+  // Windows laptops often scale the screen to 125% or 150%, which leaves less room than the full size needs.
+  const room = screen.getPrimaryDisplay().workAreaSize;
 
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 680,
+    width: Math.min(1440, room.width),
+    height: Math.min(900, room.height),
+    minWidth: Math.min(1024, room.width),
+    minHeight: Math.min(680, room.height),
     title: 'Unity Spark GM — Hoops Front Office',
     backgroundColor: '#090d16',
     show: false,
@@ -123,6 +145,7 @@ function createWindow() {
   });
 
   mainWindow = win;
+  if (!isMac) addWindowShortcuts(win);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) {

@@ -57,8 +57,8 @@
 
   /** Suggested plan against the next opponent, based on what their roster does well and badly. */
   function opponentReport(state) {
-    const next = GM.sim.nextUserFixture(state);
-    if (!next || state.phaseIndex > 3) return null;
+    const next = GM.sim.nextUserMatch(state);
+    if (!next) return null;
     const oppId = next.homeId === state.userTeamId ? next.awayId : next.homeId;
     const rows = teamAnalytics(state);
     const opp = rows.find(r => r.team.id === oppId);
