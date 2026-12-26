@@ -85,10 +85,10 @@
     shooting: { label: 'Shooting', load: 1.2, gains: { shooting: 1 }, note: 'Spot-up, movement and free throws' },
     skills: { label: 'Skill Work', load: 1.2, gains: { technical: 1 }, note: 'Handle, passing and finishing' },
     defense: { label: 'Defense', load: 1.6, gains: { iq: 0.8, physical: 0.2 }, note: 'Closeouts, help and box-outs' },
-    strength: { label: 'Strength', load: 2.2, gains: { physical: 1 }, note: 'Weights and running' },
+    strength: { label: 'Weight Training', load: 2.2, gains: { physical: 1 }, note: 'Everyone on his own program in the weight room' },
     offense_install: { label: 'Offense Sets', load: 1, gains: { iq: 0.3 }, famOff: 1.6, note: 'Familiarity with your offense' },
     defense_install: { label: 'Defense Sets', load: 1, gains: { iq: 0.3 }, famDef: 1.6, note: 'Familiarity with your defense' },
-    film: { label: 'Film Session', load: -0.5, gains: { iq: 0.4 }, famOff: 0.6, famDef: 0.6, note: 'Next-opponent preparation' },
+    film: { label: 'Film Session', load: -0.5, gains: { iq: 0.4 }, famOff: 0.6, famDef: 0.6, note: 'Extra time on the next opponent, on top of the daily film' },
     scrimmage: { label: 'Scrimmage', load: 2.4, gains: { shooting: 0.3, technical: 0.3, iq: 0.3, physical: 0.2 }, famOff: 0.5, famDef: 0.5, note: 'A bit of everything, at a cost' },
     bonding: { label: 'Team Bonding', load: -0.5, gains: {}, cohesion: 1.2, note: 'Builds team cohesion' }
   };

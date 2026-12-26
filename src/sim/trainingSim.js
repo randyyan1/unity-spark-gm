@@ -65,10 +65,16 @@
     const { TRAINING_SESSIONS } = GM.data;
     // A practice the user led or simulated for today replaces the scheduled one, and pays out by how it went.
     const practice = GM.sim.practiceToday(state, team);
-    const worth = practice ? practice.effect : 1;
-    const day = (practice ? practice.sessions : team.training.schedule[state.dayOfYear % 7] || []).map(id => TRAINING_SESSIONS[id]).filter(Boolean);
+    const plan = team.id === state.userTeamId ? GM.sim.dayPlan(state, state.dayOfYear) : null;
+    const pace = GM.data.PRACTICE_PACE[(practice || plan)?.pace || 'normal'];
+    const worth = practice ? practice.effect : pace.gain;
+    const sessions = practice?.sessions || plan?.sessions || team.training.schedule[state.dayOfYear % 7] || [];
+    const day = sessions.map(id => TRAINING_SESSIONS[id]).filter(Boolean);
     // Going harder costs more, going easier costs less; neither makes a rest day more restful.
-    const load = day.reduce((s, x) => s + (x.load > 0 && practice ? x.load * practice.load : x.load), 0);
+    const load = day.reduce((s, x) => s + (x.load > 0 ? x.load * pace.load : x.load), 0);
+    const film = GM.sim.filmToday(state, team);
+    if (film) day.push(GM.sim.filmSession(film));
+    GM.sim.weightsDay(state, team, sessions.filter(id => id === 'strength').length, pace.gain);
     const roster = state.players.filter(p => p.teamId === team.id);
 
     roster.forEach(p => {
@@ -136,6 +142,7 @@
     GM.sim.ensureSquadFields(state);
     state.teams.forEach(team => trainDay(state, team));
     runMentoring(state);
+    GM.sim.forgetPastDays(state);
   }
 
   /** Daily recovery closes a share of the gap to full fitness, so heavy minutes settle at a level instead of the floor. */
@@ -158,6 +165,7 @@
     risk += Math.max(0, p.age - 30) * 0.08;
     risk += (GM.core.hash01(`${p.id}:injury`) - 0.5) * 0.6;
     risk += Math.max(0, (p.avgMin || 0) - 33) * 0.05;
+    risk = Math.max(0.6, risk - (p.gym?.guard || 0) * GM.sim.GYM_GUARD);
     return { value: risk, label: risk >= 1.7 ? 'High' : risk >= 1.25 ? 'Increased' : 'Low' };
   }
 
