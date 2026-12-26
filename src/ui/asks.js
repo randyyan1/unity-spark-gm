@@ -277,12 +277,8 @@
     takeNewJob: askJob,
     setUserTeam: askJob,
 
-    answerPress: id => {
-      const text = GM.ui.pressAnswer(id);
-      return text ? { title: 'Give this answer?', note: `"${GM.core.escapeHtml(text)}"`, yes: 'Say it' } : null;
-    },
     delegatePress: () => ({ title: 'Send your head coach instead?', note: `${club().staff.headCoach.name} answers for you. The effects are half as big.`, yes: 'Send the coach' }),
-    skipPress: () => ({ title: 'Skip the press?', note: 'The media will think less of you.', yes: 'Skip it', tone: 'danger' }),
+    skipPress: () => (GM.interviews.skipCost(S()) ? { title: 'Turn the media away?', note: 'They will think less of you.', yes: 'Turn them away', tone: 'danger' } : { title: 'Skip this interview?', note: 'It is an ordinary one, so nobody will mind.', yes: 'Skip it' }),
     markAllInboxRead: () => {
       const n = (S().inbox || []).filter(m => m.unread).length;
       return n ? { title: `Mark ${plural(n, 'message')} as read?`, yes: 'Mark as read' } : null;

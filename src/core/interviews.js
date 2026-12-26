@@ -70,6 +70,7 @@
   function tvReporter(state) {
     const press = ensurePress(state);
     if (!press.tv) press.tv = { name: GM.core.randName(), age: 34 + Math.floor(Math.random() * 20) };
+    if (!press.tv.look) press.tv.look = GM.core.randomLook(press.tv.age);
     return press.tv;
   }
 

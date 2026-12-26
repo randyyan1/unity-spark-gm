@@ -46,6 +46,20 @@
       </section>`;
   }
 
+  /** The day of the next game by the clock, with the interviews in their places. */
+  function gameDay(state) {
+    const day = GM.interviews.gameDay(state);
+    if (!day) return '';
+    const talked = GM.interviews.pregame(state).status !== 'open';
+    const steps = [
+      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`],
+      [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
+      [day.tip, 'Tip-off', 'You coach it live'],
+      [day.after, 'Press conference', 'And on air at the buzzer']
+    ];
+    return `<ol class="game-day">${steps.map(([at, what, more], i) => `<li class="${i === 2 ? 'tip' : ''} ${i === 0 && talked ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
+  }
+
   function news(state) {
     const items = (state.inbox || []).slice(0, 5);
     return GM.ui.card('Inbox', `<div class="mail-list">${items.map(m => `
@@ -98,7 +112,7 @@
     const objectives = state.board?.objectives || [];
 
     return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
-      <div class="split wide-left">${matchup(state, ut)}${news(state)}</div>
+      <div class="split wide-left"><div class="stack">${matchup(state, ut)}${gameDay(state)}</div>${news(state)}</div>
       ${statBand([
         [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Effective overall (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus} from chemistry)`],
         [`${chem.chemistry}%`, `Chemistry (players develop ${chem.devSpeedMult}x)`, '', meter(chem.chemistry)],
