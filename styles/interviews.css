@@ -70,7 +70,9 @@
 }
 
 /* ---- on air ---- */
-#broadcast { position: fixed; inset: 0; z-index: 58; overflow: hidden; color: #fff; font-family: var(--copy); background: radial-gradient(60% 55% at 50% 26%, color-mix(in oklab, var(--hue-a), transparent 60%), transparent), rgba(8, 9, 13, 0.36); backdrop-filter: blur(9px) brightness(0.72) saturate(1.2); -webkit-backdrop-filter: blur(9px) brightness(0.72) saturate(1.2); cursor: default; }
+#broadcast { position: fixed; inset: 0; z-index: 58; overflow: hidden; color: #fff; font-family: var(--copy); background: rgba(8, 9, 13, 0.14); backdrop-filter: blur(7px) brightness(0.8) saturate(1.1); -webkit-backdrop-filter: blur(7px) brightness(0.8) saturate(1.1); cursor: default; }
+/* Only the arena stays behind the interview, not the coach's panels. */
+body:has(#broadcast:not(.hidden)) #match-view > :not(:has(canvas, iframe)):not(canvas, iframe) { visibility: hidden; }
 .tv-shot { position: absolute; inset: 0; }
 .tv-shot canvas { width: 100%; height: 100%; opacity: 0; transition: opacity 0.25s; }
 .tv-shot canvas.ready { opacity: 1; }
