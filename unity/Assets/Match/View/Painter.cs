@@ -274,7 +274,8 @@ namespace Bm.Match.View
                 d.NearHair = Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
             }
             body = d.NearBody;
-            head = d.NearHair;
+            // Fine hair costs nearly as much as the body, so on the lighter settings only the person closest gets it.
+            if (Quality == 2 || a == closest[0].who) head = d.NearHair;
         }
 
         readonly Plane[] sight = new Plane[6];
