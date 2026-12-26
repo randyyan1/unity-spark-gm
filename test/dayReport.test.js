@@ -20,7 +20,7 @@ function keepJob(GM, state) {
   GM.core.getUserTeam().ownerPatience = 70;
 }
 
-test('a season day reports your game, the other games and five lines of news', () => {
+test('a season day reports your game, the other games and six lines of news', () => {
   const GM = loadGame();
   const state = GM.core.getState();
   for (let i = 0; i < 12; i++) {
@@ -33,7 +33,7 @@ test('a season day reports your game, the other games and five lines of news', (
     assert.equal(report.won, (own.homeId === state.userTeamId) === (own.hScore > own.aScore));
     assert.equal(report.results.length, round.length - 1);
     assert.ok(report.results.every(g => !mine(state, g) && g.hScore > 0));
-    assert.equal(report.lines.length, 5);
+    assert.equal(report.lines.length, 6);
     assert.ok(report.lines.every(([label, text]) => label && text && !/undefined|NaN|null/.test(text)), JSON.stringify(report.lines));
   }
 });

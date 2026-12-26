@@ -100,6 +100,13 @@
     GM.ui.renderAll();
   }
 
+  /** Opens one of the fans' chats, from wherever you are. */
+  function openFanChat(id) {
+    const { ui } = GM.core.getState();
+    Object.assign(ui, { socialFilter: 'fans', fanChat: id });
+    GM.actions.setNav('socials');
+  }
+
   function setSquadTab(tab) {
     const state = GM.core.getState();
     state.ui.squadTab = tab;
@@ -367,6 +374,7 @@
     advanceUntil,
     startNextSeason,
     setSocialFilter,
+    openFanChat,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,

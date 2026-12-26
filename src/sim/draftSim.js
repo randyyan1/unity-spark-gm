@@ -324,6 +324,7 @@
     const line = `No. ${slot.no}: ${team.short} take ${p.name} (${p.pos}, ${Math.floor(p.age)}), ranked ${p.draft.rank} by the media.`;
     announce(state, line + (gap >= STEAL ? ' That could be the steal of the night.' : gap <= -STEAL ? ' Few people saw that coming.' : ''), team.id === state.userTeamId ? 'mine' : 'pick');
     join(state, p, team.id, rookieDeal(slot.no), rosterSpot(state, team.id, slot.round));
+    if (team.id === state.userTeamId) GM.fans.drafted(state, p, slot.no);
     state.draft.at += 1;
     state.draft.offers = [];
     if (state.draft.at >= state.draft.order.length) openUndrafted(state);
