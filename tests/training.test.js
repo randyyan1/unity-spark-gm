@@ -158,3 +158,8 @@ test('injury prevention lowers the risk, and the coach sends the old and the fra
   for (let i = 0; i < 10; i += 1) { p.fitness = 90; GM.sim.weightsDay(state, team, 1); }
   assert.ok(GM.sim.injuryRisk(p).value < before);
 });
+
+test('the staff can recommend a session on the first days of a season', () => {
+  const { state } = newGame();
+  [0, 1, 2, 3].forEach(day => assert.ok(GM.sim.adviceFor(state, day, 0).length >= 2, `day ${day}`));
+});

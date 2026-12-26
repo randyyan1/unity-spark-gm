@@ -133,7 +133,7 @@ test('the people in the locker room are your own staff, in the order Unity is to
   const GM = loadGame();
   const team = GM.core.getUserTeam();
   const crew = GM.match.crewInRoom(team);
-  assert.ok(crew.length >= 4 && crew[0].role === 'assistant');
+  assert.ok(crew.length >= 4 && crew[0].role === 'assistantOffense');
   const other = GM.core.getState().teams.find(t => t.id !== team.id);
   assert.equal(GM.match.crewInRoom(other).length, 0);
 });

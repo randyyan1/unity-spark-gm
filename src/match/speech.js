@@ -274,7 +274,7 @@
   // A talk from one of the staff reaches them, but not quite like yours.
   const STAFF_WEIGHT = 0.85;
   // The step each of them knows most about.
-  const STRONG = { assistant: 'plan', defenseCoach: 'plan', shootingCoach: 'single', skillsCoach: 'single' };
+  const STRONG = { assistantOffense: 'plan', assistantDefense: 'plan', defenseCoach: 'plan', shootingCoach: 'single', skillsCoach: 'single' };
   const readsIt = (by, stepId) => clamp((by.rating - 55) / 35, 0.25, 0.92) + (STRONG[by.role] === stepId ? 0.08 : 0);
 
   /** What a member of staff says at this step. The better they are, the more often it is what the moment needs. */

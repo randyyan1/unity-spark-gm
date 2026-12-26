@@ -21,28 +21,28 @@
 
   // What to look at in a player's or a club's numbers, and what to do about it.
   const STAR_THREATS = {
-    outside: { hint: 'When he lives beyond the arc', say: 'Run him off the line. No air space.' },
-    drive: { hint: 'When he gets to the rim', say: 'Wall up early. Show him bodies in the lane.' },
-    post: { hint: 'When he wants it down low', say: 'Fight him before the catch.' }
+    outside: 'Run him off the line.',
+    drive: 'Wall up early.',
+    post: 'Deny him the catch.'
   };
   const TARGETS = {
-    three: 'Leave their shooters a step. Help inside.',
-    post: 'Guard their post straight up. No double.',
-    rebound: 'Crash the glass, every shot.',
-    perimD: 'Hunt threes off the catch.',
-    interiorD: 'Attack the rim all night.',
-    speed: 'Run. Beat them down the floor.',
-    pass: 'Pressure the ball. They will throw it away.'
+    three: 'Sag off their shooters.',
+    post: 'No double in the post.',
+    rebound: 'Crash the glass.',
+    perimD: 'Shoot threes.',
+    interiorD: 'Attack the rim.',
+    speed: 'Run.',
+    pass: 'Pressure the ball.'
   };
 
   // Weight programs. `lifts` says what one session works on, and `keep` protects instead of building.
   const WEIGHT_PROGRAMS = {
-    strength: { label: 'Strength', lifts: { strength: 1, post: 0.4, interiorD: 0.4 }, load: 0.6, note: 'Holds position in the post' },
-    power: { label: 'Explosive power', lifts: { vertical: 1, dunk: 0.6, block: 0.4 }, load: 0.6, note: 'Jumps and finishes higher' },
-    speed: { label: 'Speed', lifts: { speed: 0.8, agility: 0.8, speedBall: 0.4 }, load: 0.3, note: 'Quicker feet, first step' },
-    engine: { label: 'Conditioning', lifts: { stamina: 1, agility: 0.2 }, load: 0.2, note: 'Lasts longer in games' },
-    protect: { label: 'Injury prevention', lifts: {}, keep: 1, load: -0.4, note: 'Fewer injuries, builds nothing' },
-    off: { label: 'No weights', lifts: {}, load: -0.8, note: 'Sits it out' }
+    strength: { label: 'Strength', lifts: { strength: 1, post: 0.4, interiorD: 0.4 }, load: 0.6 },
+    power: { label: 'Explosive power', lifts: { vertical: 1, dunk: 0.6, block: 0.4 }, load: 0.6 },
+    speed: { label: 'Speed', lifts: { speed: 0.8, agility: 0.8, speedBall: 0.4 }, load: 0.3 },
+    engine: { label: 'Conditioning', lifts: { stamina: 1, agility: 0.2 }, load: 0.2 },
+    protect: { label: 'Injury prevention', lifts: {}, keep: 1, load: -0.4 },
+    off: { label: 'No weights', lifts: {}, load: -0.8 }
   };
 
   Object.assign(GM.data, { BOARDS, STAR_THREATS, TARGETS, WEIGHT_PROGRAMS });

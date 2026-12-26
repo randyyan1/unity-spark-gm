@@ -586,17 +586,17 @@
     const printed = state.socials.filter(s => s.author === 'Press Pool').map(s => s.title);
     const clash = conf.log.find(l => l.clash);
     const quote = [last.text, ...conf.log.filter(l => !l.player).map(l => l.answer)].find(text => text !== GM.data.PRESS.NO_COMMENT && !printed.some(t => t.includes(text)));
-    conf.headline = clash ? `${team.short} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${team.short} ${delegated ? 'coach' : 'GM'}: "${quote || last.text}"`;
+    conf.headline = clash ? `${team.short} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${team.short} ${delegated ? 'assistant' : 'GM'}: "${quote || last.text}"`;
     conf.coverage = total > 2 ? 'The coverage was warm.' : total < -2 ? 'The coverage was harsh.' : 'The coverage was even-handed.';
     if (quote) GM.core.pushSocial({ type: 'mail', author: 'Press Pool', tag: 'QUOTED', title: conf.headline, body: conf.coverage });
     if (save) GM.core.saveState();
   }
 
-  // The head coach answers instead. Better coaches pick better answers, and the effects are halved.
+  // An assistant answers instead. Better ones pick better answers, and the effects are halved.
   function delegate({ save = true } = {}) {
     const state = GM.core.getState();
     const conf = startConference();
-    const rating = (GM.core.getUserTeam().staff.headCoach || {}).rating || 78;
+    const rating = GM.staff.voice(GM.core.getUserTeam(), 'assistantOffense').rating;
     while (!conf.done) {
       const good = Math.random() < clamp((rating - 60) / 35, 0.2, 0.95);
       answerQuestion(conf, good ? (mood(state) < 0 ? 'accountable' : 'calm') : (Math.random() < 0.5 ? 'demanding' : 'evasive'), { delegated: true, save });

@@ -25,15 +25,14 @@
   function weightAdvice(p) {
     const r = GM.core.attributesFor(p);
     const risk = GM.sim.injuryRisk(p);
-    if (p.injury) return { program: 'off', why: `Out with ${p.injury.name.toLowerCase()}.` };
-    if (p.age >= 33) return { program: 'protect', why: `${Math.floor(p.age)} years old. Keep him on the floor.` };
-    if (risk.label === 'High') return { program: 'protect', why: 'High injury risk.' };
-    if (r.stamina < 68) return { program: 'engine', why: `Stamina is only ${r.stamina}.` };
+    if (p.injury) return { program: 'off', why: 'Injured' };
+    if (p.age >= 33) return { program: 'protect', why: `Age ${Math.floor(p.age)}` };
+    if (risk.label === 'High') return { program: 'protect', why: 'High injury risk' };
+    if (r.stamina < 68) return { program: 'engine', why: `Stamina ${r.stamina}` };
     const big = ['PF', 'C'].includes(p.pos);
     const wants = big ? [['strength', 'strength', 82], ['power', 'vertical', 76]] : p.pos === 'SF' ? [['speed', 'speed', 80], ['strength', 'strength', 74], ['power', 'vertical', 78]] : [['speed', 'speed', 84], ['power', 'vertical', 76], ['strength', 'strength', 66]];
     const [program, key] = wants.sort((a, b) => (r[a[1]] - a[2]) - (r[b[1]] - b[2]))[0];
-    if (r[key] >= 88) return { program, why: `${GM.data.ATTRIBUTES[key].label} is ${r[key]}. Nothing to repair, so build on his strengths.` };
-    return { program, why: `${GM.data.ATTRIBUTES[key].label} is ${r[key]}, low for a ${big ? 'big man' : p.pos === 'SF' ? 'wing' : 'guard'}.` };
+    return { program, why: `${GM.data.ATTRIBUTES[key].label} ${r[key]}` };
   }
 
   function setWeights(id, program) {

@@ -211,7 +211,7 @@
     const byPos = {};
     seen.slice(0, 12).forEach(p => { byPos[p.pos] = (byPos[p.pos] || 0) + 1; });
     const deep = Object.keys(byPos).sort((x, y) => byPos[y] - byPos[x])[0];
-    return { grade, deep, standout: seen[0], scout: ut.staff.scoutLead.name };
+    return { grade, deep, standout: seen[0], scout: GM.staff.voice(ut, 'scoutLead').name };
   }
 
   GM.newgen = {

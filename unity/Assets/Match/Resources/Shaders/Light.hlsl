@@ -9,6 +9,7 @@ float4 _BmShadowSize;       // texels, 1 / texels, strength, bias
 float4 _BmKeyDir;           // towards the light
 float4 _BmShow;             // court lights 0 to 1, then a follow spot: x, z, strength
 float4 _BmHouse;            // crowd light, lightning flash, crowd excitement, time
+float _BmIndoor;            // 1 in the locker room, which has a ceiling of its own
 float4 _BmLook;             // 1 when a finishing pass follows, which then does the tone mapping; unused
 
 float ShadowTap(float2 uv, float depth) { return tex2Dlod(_BmShadowTex, float4(uv, 0, 0)).r < depth ? 0.0 : 1.0; }
@@ -59,6 +60,12 @@ float3 Air(float3 c, float3 world)
 float3 Ceiling(float3 world, float3 r, float blur)
 {
     if (r.y < 0.02) return float3(0.05, 0.045, 0.045) * _BmHouse.x;
+    if (_BmIndoor > 0.5)
+    {
+        // One soft light in the middle of a dark ceiling.
+        float2 on = world.xz + r.xz * (max(3.1 - world.y, 0.3) / r.y);
+        return float3(1.0, 0.95, 0.87) * (smoothstep(1.9 + blur * 2, 1.2 - blur, length(on)) * 2.2 * _BmShow.x) + 0.03;
+    }
     float2 at = world.xz + r.xz * ((17.0 - world.y) / r.y);
     float2 inside = smoothstep(float2(19, 13) + 6 * blur, float2(15, 9) - 6 * blur, abs(at));
     float2 cell = abs(frac(at / float2(4.4, 3.6)) - 0.5) * 2;

@@ -52,23 +52,24 @@
     return { ...look, headband: false, sleeve: false, gear: null, hairstyle: WILD.includes(look.hairstyle) ? 'fade' : look.hairstyle };
   }
 
-  // Who is in the locker room and on the bench with your head coach, the assistant first.
-  const CREW = ['assistant', 'defenseCoach', 'shootingCoach', 'skillsCoach', 'trainer'];
+  // Who walks in behind you: both assistants, then one from each of these jobs, then whoever else is there. Unity has room for five.
+  const CREW = ['assistantOffense', 'assistantDefense', 'defenseCoach', 'shootingCoach', 'trainer'];
+  const CREW_SIZE = 5;
 
   /** Who comes into the locker room with you, in the order Unity counts them: { role, name, rating, ... }. Yours only. */
   function crewInRoom(team) {
     if (!team || team.id !== GM.core.getState().userTeamId || !team.staff) return [];
-    return CREW.filter(role => team.staff[role]).map(role => ({ ...team.staff[role], role }));
+    const first = CREW.map(post => GM.staff.lead(team, post)).filter(Boolean);
+    const others = GM.staff.coaches(team).filter(p => !first.includes(p));
+    return [...first, ...others].slice(0, CREW_SIZE).map(p => ({ ...p, role: p.post }));
   }
 
-  /** Your own staff as people. The same person always looks the same, whichever job they hold. */
+  /** Your own staff as people, with the faces they have in the menus. */
   function crewOf(team) {
     if (team.id !== GM.core.getState().userTeamId) return undefined;
-    return crewInRoom(team).map(({ name, id, role }) => {
-      const luck = [...`${id}${name}`].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-      const heightCm = 176 + luck % 17;
-      const look = lookFor({ id: `staff_${id}_${name}`, nationality: 'USA', pos: 'SG', heightCm, number: 0 }, 33 + (luck >>> 5) % 27);
-      return { name, role, heightCm, look: { ...look, headband: false, sleeve: false, gear: null, hairstyle: WILD.includes(look.hairstyle) ? 'fade' : look.hairstyle } };
+    return crewInRoom(team).map(p => {
+      const who = GM.staff.person(p, team);
+      return { name: p.name, role: p.role, heightCm: who.look.heightCm, look: lookFor(who) };
     });
   }
 
@@ -127,7 +128,7 @@
       shortName: team.short,
       primary,
       secondary,
-      coach: team.staff?.headCoach?.rating || 78,
+      coach: Math.round(GM.staff.bench(team)),
       chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
       tactics: {
         offense: team.tactics.offense,

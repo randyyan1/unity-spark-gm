@@ -20,7 +20,8 @@ namespace Bm.Match
             float speed = c.Speed.Length(), k = 1 - MathF.Exp(-dt * 7), lean, drop;
             if ((c.Tags & MotionLibrary.Dribble) != 0) { lean = 0.2f + Math.Min(0.1f, speed * 0.015f); drop = 0.1f; }
             else if ((c.Tags & MotionLibrary.Defend) != 0) { lean = 0.14f + 0.2f * c.Low; drop = 0.05f + 0.13f * c.Low; }
-            else if ((c.Tags & MotionLibrary.Idle) != 0) { lean = 0.05f + 0.1f * c.Low; drop = 0.022f + 0.06f * c.Low; }
+            else if ((c.Tags & MotionLibrary.Idle) != 0) { lean = 0.05f + 0.1f * c.Low; drop = 0.012f + 0.07f * c.Low; }
+            else if ((c.Tags & MotionLibrary.Walk) != 0) { lean = 0.06f; drop = 0.012f + 0.01f * speed; }
             else { lean = 0.07f + Math.Min(0.17f, speed * 0.024f); drop = 0.035f + Math.Min(0.035f, speed * 0.006f) + 0.03f * c.Low; }
             if (!started) k = 1;
             straight += ((special || tumble > 0.05f ? 0 : 1) - straight) * k;
@@ -85,6 +86,10 @@ namespace Bm.Match
             float high = Smooth((c.Y - a.Y + 0.25f) / 0.5f);
             var trunk = Pose.World[chest];
             Vector3 out_ = new Vector3(arm == armL ? -1 : 1, 0, 0), pole = Vector3.Transform(Vector3.Lerp(out_ * 0.45f + new Vector3(0, -1, -0.45f), out_ * 0.4f + new Vector3(0, -0.7f, 0.5f), high), trunk);
+            // A hand that crosses to the other side brings its elbow round in front of the body, not through it.
+            Vector3 reach = Vector3.Transform(c - Pose.Pos[chest], Quaternion.Conjugate(trunk));
+            float across = Smooth(((arm == armL ? reach.X : -reach.X) + 0.03f) / 0.12f) * (1 - high);
+            pole = Vector3.Lerp(pole, Vector3.Transform(out_ * 0.9f + new Vector3(0, -0.55f, 0.55f), trunk), across);
             Vector3 has = b - a - line * Vector3.Dot(b - a, line), want = pole - line * Vector3.Dot(pole, line);
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));

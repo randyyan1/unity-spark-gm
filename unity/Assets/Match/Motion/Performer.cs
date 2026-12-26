@@ -148,10 +148,12 @@ namespace Bm.Match
                     rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
                     before = 0.62f / rate;
                     return Pick(library, c.Form == "push" ? "SetShot" : "JumpShot", Lefty);
-                case Act.Hook: before = 0.62f; return Pick(library, "Layup", Lefty);
+                case Act.Hook: before = 0.62f; return Pick(library, "VideoHook", Lefty);
                 case Act.FreeThrow: moment = s + 0.6f; before = 0.9f; return Pick(library, "FreeThrow", Lefty);
+                case Act.Layup when c.How == Moves.Power: before = 0.6f; return Pick(library, "VideoPowerLayup", Lefty);
                 case Act.Layup: case Act.Euro: case Act.Reverse: case Act.Floater: before = 0.6f; return Pick(library, "Layup", Lefty);
-                case Act.DunkOne: case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
+                case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, "Layup", Lefty);
+                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, "VideoDunk", Lefty);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, "Layup", Lefty);
                 case Act.Block: case Act.Rebound: case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.35f; after = 0.35f; return Pick(library, "Jump", Lefty);
                 case Act.Pass when c.How == Moves.BackPass || c.How == Moves.Whip: moment = s; return null;
@@ -319,6 +321,7 @@ namespace Bm.Match
             Split();
             Stance(c, dt);
             Plant(dt);
+            Straighten(c, dt);
             Raise(dt);
             Arms(dt);
             Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
@@ -420,9 +423,9 @@ namespace Bm.Match
             float over = MathF.Sin(c.Now * (0.42f + 0.1f * b) + own);
             over = MathF.Sign(over) * MathF.Pow(MathF.Abs(over), 0.5f);
             Vector3 l = Pose.Pos[footL], r = Pose.Pos[footR];
-            l += new Vector3(-0.015f - 0.02f * a, 0, 0.055f * b) * easy;
-            r += new Vector3(0.015f + 0.02f * a, 0, -0.055f * b) * easy;
-            Pose.Hips += new Vector3(0.030f * over, -0.006f - 0.006f * MathF.Abs(over), 0) * easy;
+            l += new Vector3(-0.015f - 0.02f * a, 0, 0.055f * b - 0.035f) * easy;
+            r += new Vector3(0.015f + 0.02f * a, 0, -0.055f * b - 0.035f) * easy;
+            Pose.Hips += new Vector3(0.030f * over, tall - 0.004f * MathF.Abs(over), 0) * easy;
             Pose.World[0] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.045f * over * easy) * Pose.World[0]);
             Pose.Local[0] = Pose.World[0];
             Pose.Local[1] = Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(0.05f * a * easy, 0, -0.075f * over * easy) * Pose.Local[1]);
@@ -584,6 +587,30 @@ namespace Bm.Match
             }
         }
         Vector3 lastL, lastR;
+
+        float tall;
+        /// <summary>
+        /// Somebody who just stands has all but straight legs. How much taller he can still get is measured where the feet
+        /// ended up, and he grows into it slowly over the next frames.
+        /// </summary>
+        void Straighten(Cue c, float dt)
+        {
+            float room = -tall;
+            if (easy > 0.2f && c.Low < 0.1f && (c.Tags & MotionLibrary.Idle) != 0)
+            {
+                room = 1;
+                for (int foot = footL; ; foot = footR)
+                {
+                    Vector3 hip = Pose.Pos[foot - 2], at = Pose.Pos[foot];
+                    float leg = ((rest[foot - 1] - rest[foot - 2]).Length() + (rest[foot] - rest[foot - 1]).Length()) * 0.995f;
+                    float flat = (hip.X - at.X) * (hip.X - at.X) + (hip.Z - at.Z) * (hip.Z - at.Z);
+                    room = Math.Min(room, MathF.Sqrt(Math.Max(0, leg * leg - flat)) - (hip.Y - at.Y));
+                    if (foot == footR) break;
+                }
+                room -= crouch;
+            }
+            tall = Math.Max(0, Math.Min(0.08f, tall + room * (1 - MathF.Exp(-dt * 3))));
+        }
 
         /// <summary>Sets a planted sole flat, unless the heel is already on its way up.</summary>
         void Flatten(int f, float hold, float floor)

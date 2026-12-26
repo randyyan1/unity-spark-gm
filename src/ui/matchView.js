@@ -1258,7 +1258,7 @@
     const asking = !step && moment === 'half' ? askHtml(true) : '';
     const title = talk.choosing ? 'Who talks to them?' : by && step ? `${esc(by.name)} has the floor` : step ? esc(step.title) : asking ? 'Their turn' : 'That is all';
     const choices = talk.choosing
-      ? talk.crew.map((p, i) => `<button data-do="voice:${i}"><b>${esc(p.name)}</b><span>${esc(GM.data.STAFF_ROLES[p.role].label)}</span></button>`).join('')
+      ? talk.crew.map((p, i) => `<button data-do="voice:${i}"><b>${esc(p.name)}</b><span>${esc(GM.data.STAFF_POSTS[p.role].label)}</span></button>`).join('')
       : step && !by ? step.options.map(o => `<button data-do="say:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('') : '';
     const landed = said && !talk.choosing ? `<p class="mv-said ${said.tone}">${by ? `“${esc(said.label)}” ` : ''}<b>${esc(said.verdict)}</b></p>` : '';
     const hand = talk.choosing ? '<button class="mv-link" data-do="voices">Never mind</button>'
