@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run prepare:app
+      - name: Start the game and let it check itself
+        run: SMOKE_TEST=1 xvfb-run -a npx electron --no-sandbox .
   match-engine:
     runs-on: ubuntu-latest
     steps:
