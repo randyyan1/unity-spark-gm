@@ -204,6 +204,7 @@ def aged(kind, a):
 shapes = {}
 for k, v in builds.items():
     shapes['build:' + k] = v - builds['wing']
+shapes['build:plain'] = -mix(GENES['athletic']['of'])  # a man who does not train for a living: coaches, officials
 for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)
     shapes['old:' + a] = aged('old', a)

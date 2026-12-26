@@ -115,6 +115,7 @@
     const code = JSON.stringify(look);
     const spot = clamp(look.build, 0, 1) * (BUILDS.length - 1);
     const build = Object.fromEntries(BUILDS.map((name, i) => [name, round(Math.max(0, 1 - Math.abs(spot - i)))]));
+    build.plain = 1; // the other builds are those of athletes
     const metres = look.heightCm / 100;
     // The years add grey and take hair on top of what he started with.
     const grey = round(clamp(look.grey + now.grey - then.grey, 0, 1));

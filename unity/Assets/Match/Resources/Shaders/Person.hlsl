@@ -175,7 +175,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         c = lerp(c, sock > 0.5 ? min(_Shoe.rgb, 0.8) * (0.86 + 0.14 * step(0.3, frac(i.rest.y * 90))) : _Trim.rgb * 0.8, max(band, sock));
         rough = lerp(0.60 - _Look.w * 0.14, 0.8, sleeve);
         spec = lerp(0.14 + _Look.w * 0.22, 0.1, sleeve);
-        bleed = lerp(float3(0.35, 0.17, 0.115), 0.12, sleeve);
+        bleed = lerp(float3(0.24, 0.15, 0.115), 0.12, sleeve);
     }
     else if (part == 10)
     {
@@ -246,7 +246,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         spec = lerp((i.part.y > -3.5 ? 0.042 + 0.014 * t : 0.040) + _Look.w * 0.10, 0.015, sleeve);
         film = (0.12 + 0.25 * t + _Look.w * 0.5) * (1 - sleeve);
         edge0 = 0.085;
-        bleed = lerp(float3(0.34, 0.17, 0.115), 0.12, max(sleeve, saturate(scalp)));
+        bleed = lerp(float3(0.24, 0.15, 0.115), 0.12, max(sleeve, saturate(scalp)));
         ao = lerp(0.18 + 0.72 * ao, 0.9, sleeve);
         // Where the picture is dark, as between the lips, no light gets in to shine back.
         float open = lerp(1, smoothstep(0.1, 0.45, dot(sheet, 0.333)), step(1.7, i.rest.y));
