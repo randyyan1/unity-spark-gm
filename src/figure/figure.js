@@ -458,7 +458,8 @@
       byName.Head.add(mesh);
       made.push(mesh.geometry, mesh.material);
     }
-    const browTone = { value: colour(look.hair).multiplyScalar(0.75) };
+    const browTone = { value: colour(look.hair).multiplyScalar(0.7) };
+    browTone.value.lerp(colour('#2b2019'), 0.45); // brows are darker and duller than fair hair, or they turn green
     wear(simple(`Brows${look.brows + 1}`), M.cards(T, { uHairTone: browTone, uCard: { value: picture(T, model, `brows${look.brows + 1}`) }, uGrey: { value: look.grey * 0.6 }, uKeep: { value: 0 }, uThick: { value: [0.02, 0.011, 0.011, 0.011, 0.024, 0.011][look.brows] }, uFull: { value: 0.88 } }, 0.2), false);
     wear(simple('Lashes'), M.cards(T, { uHairTone: { value: colour('#120d0b') }, uCard: { value: picture(T, model, 'lashes') }, uGrey: { value: 0 }, uKeep: { value: 0 }, uFull: { value: 0.6 } }, 0.3), false);
 
@@ -504,7 +505,7 @@
       made.push(frame);
     }
     if (look.headband) {
-      const band = new T.Mesh(F.headband(T, model, [skinPos, scalp.pos], bandY, at.Head[2] + 0.012), new T.MeshPhysicalMaterial({ color: kit.trim, roughness: 0.85, sheen: 0.5, side: T.DoubleSide }));
+      const band = new T.Mesh(F.headband(T, model, [skinPos, scalp.pos], bandY, at.Head[2] + 0.012), M.towel(T, new T.Color(kit.trim)));
       band.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
       band.castShadow = band.receiveShadow = true;
       byName.Head.add(band);

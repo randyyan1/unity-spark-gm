@@ -45,7 +45,7 @@
         const uv = read(Float32Array, p.uv);
         for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
         const part = { name: p.name, n: p.n, rest, uv, tris: read(Uint16Array, p.tris), bones: read(Uint8Array, p.bones), weights: read(Uint8Array, p.weights), region: Float32Array.from(read(Uint8Array, p.region)) };
-        wardrobe.parts[p.name] = part;
+        wardrobe.parts[p.name] = p.name === 'Trousers' ? denser(part) : part;
       });
       model.wardrobe = wardrobe;
       return true;
@@ -117,6 +117,62 @@
       }
     }
     return out;
+  }
+
+  /** Four triangles for every one, so a trouser leg is round and can hold a crease. */
+  function denser(part) {
+    const fine = GM.figure.finer({ ...part, shown: part.tris.length / 3, extra: { region: part.region } });
+    const rest = new Float32Array(fine.n * 3);
+    rest.set(part.rest);
+    for (let e = 0, i = part.n * 3; i < rest.length; e += 2) for (let k = 0; k < 3; k++, i++) rest[i] = (part.rest[fine.ends[e] * 3 + k] + part.rest[fine.ends[e + 1] * 3 + k]) / 2;
+    return { name: part.name, n: fine.n, rest, uv: fine.uv, tris: Uint16Array.from(fine.tris), bones: fine.bones, weights: fine.weights, region: fine.extra.region };
+  }
+
+  // Where a trouser leg starts to hang free, and the heights its width is measured at. Metres on the body at rest.
+  const LEG = { from: 0.05, free: -0.17, wide: -0.06, hem: -0.7, end: -0.74 };
+
+  /**
+   * Tailors the legs. The cloth was cut close, so it took the shape of the knee and calf and looked like bunched tights.
+   * Real trousers fall straight from the thigh to the shoe, with a pressed crease and one soft break over the instep.
+   */
+  function press(part, pos) {
+    const { rest, region } = part;
+    const legs = [-1, 1].map(side => {
+      const at = [LEG.wide, LEG.hem].map(y => {
+        const r = [9, -9, 9, -9];
+        for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+          if (!region[v] || rest[i] * side <= 0 || Math.abs(rest[i + 1] - y) > 0.035) continue;
+          r[0] = Math.min(r[0], pos[i]); r[1] = Math.max(r[1], pos[i]);
+          r[2] = Math.min(r[2], pos[i + 2]); r[3] = Math.max(r[3], pos[i + 2]);
+        }
+        return [(r[0] + r[1]) / 2, (r[2] + r[3]) / 2, (r[1] - r[0]) / 2, (r[3] - r[2]) / 2];
+      });
+      at[2] = [...at[1]];
+      at[0][2] *= 0.94;
+      at[1][2] = Math.max(at[1][2] * 1.06, at[0][2] * 0.76); // a hem as wide as the shoe asks for, never a tight ankle
+      at[1][3] = Math.max(at[1][3], at[1][2] * 1.3);
+      return at;
+    });
+    const mix = (a, b, t) => a + (b - a) * t;
+    const step = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+      const y = rest[i + 1];
+      if (!region[v] || y > LEG.from) continue;
+      const [high, low, cut] = legs[rest[i] > 0 ? 1 : 0];
+      const down = (LEG.wide - y) / (LEG.wide - LEG.hem);
+      let [cx, cz, hx, hz] = high.map((a, k) => mix(a, low[k], Math.min(1.06, down)));
+      // The turned-up lining of the hem stays inside the leg.
+      const inner = y < -0.62 && Math.hypot((pos[i] - cut[0]) / cut[2], (pos[i + 2] - cut[1]) / cut[3]) < 0.86;
+      if (inner) { hx *= 0.93; hz *= 0.93; }
+      const a = Math.atan2((pos[i] - cx) / hx, (pos[i + 2] - cz) / hz);
+      const front = Math.exp(-((a / 0.3) ** 2)), back = Math.exp(-(((Math.PI - Math.abs(a)) / 0.3) ** 2));
+      const instep = Math.max(0, Math.cos(a));
+      const broken = 0.009 * instep * Math.exp(-(((y + 0.635) / 0.03) ** 2)) - 0.006 * instep * Math.exp(-(((y + 0.68) / 0.018) ** 2));
+      const free = step(LEG.from, LEG.free, y);
+      pos[i] = mix(pos[i], cx + Math.sin(a) * hx, free);
+      pos[i + 2] = mix(pos[i + 2], cz + Math.cos(a) * hz + 0.007 * front - 0.005 * back + broken, free);
+    }
+    return pos;
   }
 
   /** The triangles of the skin his clothes leave bare: the head, the neck above the collar, and the hands. */
@@ -222,7 +278,7 @@
     const put = (name, material, highest = 9) => {
       const part = parts[name];
       if (!part.weld) Object.assign(part, model.wardrobe.near(part.rest), { weld: GM.figure.weld(part.rest) }); // measured the first time he wears it
-      const pos = hang(model, part, body);
+      const pos = name === 'Trousers' || name === 'Shirt' ? press(part, hang(model, part, body)) : hang(model, part, body);
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.BufferAttribute(GM.figure.normalsOf(pos, part.tris, part.weld), 3));

@@ -81,14 +81,17 @@
     // Metres inside the hairline. A receding one moves back at the temples first, then the crown thins.
     float hairInside(vec4 grow, vec3 rest) {
       float ragged = (noise3(rest * 210.0) - 0.5) * 0.004;
-      return grow.x - uHairline * 0.062 * grow.y + ragged;
+      // The front line sits a little lower than the body it was measured on, and hair is trimmed round the ear in a clean arc.
+      float front = 0.0025 * smoothstep(1.27, 1.30, rest.y) * smoothstep(0.06, 0.11, rest.z);
+      float ear = abs(rest.x) > 0.055 ? (length((rest.yz - vec2(1.226, 0.05)) / vec2(0.039, 0.036)) - 1.0) * 0.036 : 1.0;
+      return min(grow.x + front, ear) - uHairline * 0.062 * grow.y + ragged;
     }
     float crownLeft(vec4 grow) { return 1.0 - smoothstep(0.25, 0.9, uHairline) * grow.z; }`;
 
   function skin(T, u) {
     // Two shines, as on real skin: a broad soft one from the surface, and a small sharp one from the oil on it. One
     // broad shine alone is what made the players look like clay or wax. A faint sheen catches the light at the edges.
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.42, clearcoat: 0.16, clearcoatRoughness: 0.34, sheen: 0.22, sheenRoughness: 0.85, sheenColor: new T.Color('#ffd9c4') });
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.42, clearcoat: 0.1, clearcoatRoughness: 0.4, sheen: 0.22, sheenRoughness: 0.85, sheenColor: new T.Color('#ffd9c4') });
     return patch(m, 'player-skin', u, {
       soft: true,
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; ${SKIN_VARYINGS}`,
@@ -107,7 +110,7 @@
           vec2 inside = step(vec2(0.0), h) * step(h, vec2(1.0));
           return mix(bodyTone, headTone, inside.x * inside.y);
         }
-        float skinHeight, underHair;`,
+        float skinHeight, underHair, lips;`,
       map: `
         vec3 sheet = sheetAt(vSheet) / 0.4;
         skinHeight = dot(sheet, vec3(0.3, 0.5, 0.2));
@@ -119,6 +122,19 @@
         float blotch = noise3(vRest * 26.0) * 0.6 + noise3(vRest * 61.0) * 0.4;
         diffuseColor.rgb *= mix(vec3(0.95, 0.985, 1.0), vec3(1.045, 0.975, 0.955), blotch) * (0.955 + 0.09 * noise3(vRest * 9.0 + 4.0));
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.9);
+        // Every face has its own regions: blood in the cheeks, nose and ears, a yellower brow, darker lids, and lips.
+        float pale = smoothstep(0.03, 0.3, dot(uTone, vec3(0.3, 0.59, 0.11)));
+        vec3 f = vec3(abs(vRest.x), vRest.yz);
+        float flush = exp(-dot((f - vec3(0.05, 1.194, 0.155)) / vec3(0.022, 0.018, 0.03), (f - vec3(0.05, 1.194, 0.155)) / vec3(0.022, 0.018, 0.03)))
+          + exp(-dot((f - vec3(0.0, 1.19, 0.2)) / vec3(0.019, 0.013, 0.02), (f - vec3(0.0, 1.19, 0.2)) / vec3(0.019, 0.013, 0.02)))
+          + 0.9 * smoothstep(0.08, 0.092, f.x) * smoothstep(1.15, 1.17, f.y) * smoothstep(1.27, 1.25, f.y);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.03, 0.86, 0.84), vec3(1.03, 0.86, 0.84), pale), min(1.0, flush) * (0.75 + 0.5 * blotch));
+        float brow = smoothstep(1.25, 1.275, f.y) * smoothstep(0.07, 0.03, f.x) * smoothstep(0.1, 0.15, f.z);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.035, 0.97), brow);
+        vec3 lidAt = (f - vec3(0.034, 1.237, 0.165)) / vec3(0.021, 0.014, 0.03);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.70, 0.72), vec3(0.88, 0.78, 0.78), pale), exp(-dot(lidAt, lidAt)));
+        lips = smoothstep(1.25, 0.7, length(vec2(f.x / 0.0265, (f.y - 1.1525 - 0.002 * cos(f.x * 180.0)) / 0.0115))) * step(0.15, f.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTone * mix(vec3(0.62, 0.46, 0.46), vec3(0.80, 0.56, 0.55), pale) * mix(vec3(1.0), vec3(1.35, 1.2, 1.2), smoothstep(1.1545, 1.149, f.y)) * (0.8 + 0.2 * sheet), lips * 0.75);
         float inHair = hairInside(vGrow, vRest);
         float follicle = even(noise3(vRest * seen(vec3(1500.0))), 1500.0);
         float cover = smoothstep(-0.005, 0.008, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
@@ -131,8 +147,9 @@
         diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);`,
       rough: `
         // Oilier and drier patches, so the shine breaks up instead of covering him like a glaze.
-        roughnessFactor = clamp(0.6 - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.16, 0.4, 0.88);
+        roughnessFactor = clamp(mix(0.72, 0.62, smoothstep(1.08, 1.13, vRest.y)) - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.2 + (noise3(vRest * 150.0) - 0.5) * 0.14, 0.42, 0.9);
         // Scalp under hair or between braids is matte; a bright shine there showed as white stripes between plaits.
+        roughnessFactor = mix(roughnessFactor, 0.46, lips);
         roughnessFactor = mix(roughnessFactor, 0.92, underHair);`,
       lights: `
         material.specularColor *= 1.0 - 0.8 * underHair;
@@ -148,7 +165,9 @@
         float hollowed = smoothstep(4.0, 45.0, -(bendX + bendY) * 0.5);
         diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
-        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.001, uLines) + pores * 0.00012, 1.0);`
+        // Skin is grained at every size. The coarse grain is what breaks up a shine seen from across the room.
+        float grain = noise3(vRest * 420.0) * 0.00016 + noise3(vRest * 190.0 + 2.0) * 0.00022 + noise3(vRest * vec3(330.0, 1100.0, 330.0)) * 0.00006 * lips;
+        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.0009, uLines) + pores * 0.00012 + grain, 1.0);`
     });
   }
 
@@ -160,7 +179,7 @@
 
   /** Short hair and beards: the same patch of skin drawn many times, each layer a little further out and a little thinner. */
   function fur(T, u) {
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.8, specularIntensity: 0.22, side: T.DoubleSide });
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.7, specularIntensity: 0.32, side: T.DoubleSide });
     thin(m);
     return patch(m, 'player-fur', u, {
       vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute vec3 aRest; attribute float aLayer;
@@ -186,12 +205,12 @@
       head: `varying vec3 vRest; varying vec4 vGrow; varying vec4 vBeard; varying float vLayer; varying float vLen; varying vec3 vOut;
         uniform vec3 uHairTone; uniform float uGrey, uIsBeard, uCurl, uDense, uComb; uniform vec3 uBeardLen;
         ${HAIRLINE}
-        float clump;`,
+        float clump, tuft;`,
       map: `
         float zone = uIsBeard > 0.5
           ? max(max(vBeard.x * step(0.0001, uBeardLen.x), vBeard.y * step(0.0001, uBeardLen.y)), vBeard.z * step(0.0001, uBeardLen.z)) + (noise3(vRest * 260.0) - 0.5) * 0.005
           : hairInside(vGrow, vRest);
-        float edge = clamp((zone + 0.003) / mix(0.013, 0.017, uIsBeard), 0.0, 1.0);
+        float edge = clamp((zone + 0.003) / mix(0.013, 0.03, uIsBeard), 0.0, 1.0);
         // Combed hair is drawn out into strands along the comb, and a beard grows downwards.
         vec3 grain = mix(mix(vec3(2300.0), vec3(1900.0, 460.0, 260.0), min(1.0, abs(uComb))), vec3(2100.0, 520.0, 1300.0), uIsBeard * (1.0 - uCurl));
         float fine = even(noise3((vRest - vOut * vLen * vLayer * abs(uComb)) * seen(grain) + vOut * vLayer * 1.5), 1900.0);
@@ -208,9 +227,12 @@
         float silver = smoothstep(-0.18, 0.18, uGrey * 1.15 - salt) * smoothstep(0.0, 0.12, uGrey);
         vec3 strand = uHairTone * (0.6 + 0.6 * fine) * (0.82 + 0.36 * noise3(vRest * vec3(260.0, 90.0, 90.0)));
         strand = mix(strand, vec3(0.36, 0.35, 0.34) * (0.7 + 0.5 * fine), silver * 0.85);
-        diffuseColor.rgb = strand * mix(0.4, 1.15, pow(vLayer, 0.8)) * mix(1.0, 0.7 + 0.6 * clump, uCurl);`,
+        // Light gets into gaps between tufts, so even black hair is never one flat black.
+        tuft = noise3(vRest * 150.0 + 7.0) * 0.55 + noise3(vRest * 330.0) * 0.45;
+        strand += vec3(0.0148, 0.0140, 0.0136);
+        diffuseColor.rgb = strand * mix(0.35, 1.25, pow(vLayer, 0.8)) * mix(1.0, 0.7 + 0.6 * clump, uCurl) * (0.45 + 1.1 * tuft);`,
       // Hair is lit as the shape of the head: the back of a layer must not catch the light from behind.
-      normal: `normal = normalize(vNormal);`
+      normal: `normal = bumped(normalize(vNormal), -vViewPosition, tuft * mix(0.0016, 0.003, uCurl) * smoothstep(0.0015, 0.008, vLen) * smoothstep(0.0013, 0.0005, uPixel), 0.8);`
     });
   }
 
@@ -244,29 +266,67 @@
       vertexHead: 'attribute float aEdge; attribute float aWaist; attribute float aSeam; varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;',
       vertexMain: 'vEdge = aEdge; vWaist = aWaist; vSeam = aSeam; vSheet = uv; vRest = position;',
       head: `varying float vEdge; varying float vWaist; varying float vSeam; varying vec2 vSheet; varying vec3 vRest;
-        uniform sampler2D uPrint; uniform vec3 uMain, uTrim, uSecond; uniform float uHasPrint, uBand;`,
+        uniform sampler2D uPrint; uniform vec3 uMain, uTrim, uSecond; uniform float uHasPrint, uBand; float raise, letter, trimmed;`,
       map: `
         vec3 base = uMain;
         // A stripe down each side, then the printed name and number, then two bands of piping at every edge.
         float off = vSeam, ps = min(fwidth(vSeam), 0.004);
         base = mix(uTrim, base, smoothstep(0.024 - ps, 0.024 + ps, off));
         base = mix(uTrim, base, smoothstep(0.002 - ps, 0.002 + ps, abs(off - 0.031)));
+        // Sewn-on panels, letters and collars stand a little proud of the cloth, with a line of stitching along the edge.
+        raise = 0.0006 * smoothstep(0.036, 0.034, off);
         vec4 print = texture2D(uPrint, vec2(vSheet.x, 1.0 - vSheet.y));
-        base = mix(base, print.rgb, print.a * uHasPrint);
+        letter = print.a * uHasPrint;
+        base = mix(base, print.rgb, letter);
         float px = fwidth(vEdge);
         base = mix(uTrim, base, smoothstep(uBand - px, uBand + px, vEdge));
         base = mix(uSecond, base, 1.0 - smoothstep(uBand * 0.36 - px, uBand * 0.36 + px, vEdge) * (1.0 - smoothstep(uBand * 0.7 - px, uBand * 0.7 + px, vEdge)));
         // The elastic of the shorts.
         float elastic = (1.0 - uHasPrint) * (1.0 - smoothstep(0.040, 0.0415, vWaist));
         base = mix(base, uTrim, elastic);
-        vec2 knit = fract(vec2(vRest.x + vRest.z, vRest.y) * 420.0) - 0.5;
-        diffuseColor.rgb = base * (0.93 + 0.09 * smoothstep(0.12, 0.3, length(knit))) * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));
+        trimmed = 1.0 - smoothstep(uBand - 0.0006, uBand + 0.0006, vEdge);
+        // Game cloth is a mesh: rows of small holes, every other row shifted. Too fine to see from far off, where it only dulls the colour.
+        vec2 weave = vec2(vRest.x + vRest.z * 0.6, vRest.y) / vec2(0.0034, 0.0029);
+        weave.x += 0.5 * mod(floor(weave.y), 2.0);
+        float plain = max(max(trimmed, letter), elastic);
+        float hole = (1.0 - smoothstep(0.16, 0.34, length(fract(weave) - 0.5))) * (1.0 - plain);
+        base *= 1.0 - mix(0.5 * hole, 0.1 * (1.0 - plain), smoothstep(0.0009, 0.0018, uPixel));
+        // Collar and arm bands are ribbed, and sewn down.
+        float ribs = sin(vEdge * 5200.0) * trimmed;
+        base *= 1.0 + 0.07 * ribs * smoothstep(0.0009, 0.0004, uPixel);
+        float sewn = smoothstep(0.0011, 0.0005, abs(vEdge - uBand - 0.0016)) + smoothstep(0.0011, 0.0005, abs(off - 0.0365));
+        base *= 1.0 - 0.3 * min(1.0, sewn);
+        raise += trimmed * 0.0012 + letter * 0.0009 - hole * 0.0003 * smoothstep(0.0012, 0.0006, uPixel) - 0.0005 * min(1.0, sewn);
+        diffuseColor.rgb = base * (1.0 - 0.25 * elastic * smoothstep(0.55, 1.0, sin(vWaist * 1400.0)));
         if (!gl_FrontFacing) diffuseColor.rgb *= 0.35;`,
       normal: `
         // Cloth hangs, so its small creases run up and down and are long and thin, not round lumps. The big folds are
         // already in the shape from the cloth simulation, so these only need to be faint.
         float creases = noise3(vRest * vec3(70.0, 9.0, 70.0) + 3.0) * 0.6 + noise3(vRest * vec3(150.0, 22.0, 150.0)) * 0.4;
-        normal = bumped(normal, -vViewPosition, creases * 0.0016 + smoothstep(0.0, uBand, vEdge) * -0.0007 - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
+        // Wider folds that lean in from the shoulders and pull towards the sides.
+        float lean = noise3(vec3(abs(vRest.x) * 34.0 - vRest.y * 6.0, vRest.y * 3.5, vRest.z * 20.0)) * 0.65 + noise3(vec3(abs(vRest.x) * 62.0 + vRest.y * 9.0, vRest.y * 7.0, vRest.z * 34.0 + 5.0)) * 0.35;
+        lean = smoothstep(0.22, 0.78, lean);
+        float free = smoothstep(0.004, 0.05, vEdge);
+        // Folds hold shade: deep where the cloth curves in, or lies low.
+        vec3 flatN = normalize(vNormal), at3 = -vViewPosition, ax = dFdx(at3), ay = dFdy(at3);
+        float sunk = smoothstep(2.0, 40.0, -(dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12) + dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12)) * 0.5 * faceDirection);
+        diffuseColor.rgb *= (1.0 - 0.4 * sunk) * mix(1.0, 0.84 + 0.22 * lean, free);
+        normal = bumped(normal, -vViewPosition, creases * 0.0014 + lean * 0.0055 * free + raise - smoothstep(0.0405, 0.0425, vWaist) * 0.0012 * (1.0 - uHasPrint), 1.0);`
+    });
+  }
+
+  /** The towelling of a headband: short loops that catch the light from the side. */
+  function towel(T, colour) {
+    const m = new T.MeshPhysicalMaterial({ color: colour, roughness: 0.95, specularIntensity: 0.2, sheen: 0.6, sheenRoughness: 0.7, sheenColor: colour.clone().multiplyScalar(0.5), side: T.DoubleSide });
+    return patch(m, 'player-towel', {}, {
+      vertexHead: 'varying vec3 vRest;',
+      vertexMain: 'vRest = position;',
+      head: 'varying vec3 vRest; float loops;',
+      map: `
+        #include <map_fragment>
+        loops = even(noise3(vRest * seen(vec3(900.0))), 900.0) * 0.6 + noise3(vRest * vec3(260.0, 520.0, 260.0)) * 0.4;
+        diffuseColor.rgb *= 0.62 + 0.6 * loops;`,
+      normal: 'normal = bumped(normal, -vViewPosition, loops * 0.0011 * smoothstep(0.0013, 0.0005, uPixel) + noise3(vRest * 60.0) * 0.0016, 1.0);'
     });
   }
 
@@ -295,12 +355,15 @@
       vertexHead: 'attribute vec3 aRest; attribute float aRegion; varying vec2 vSheet; varying vec3 vRest; varying float vRegion;',
       vertexMain: 'vSheet = uv; vRest = aRest; vRegion = aRegion;',
       head: `varying vec2 vSheet; varying vec3 vRest; varying float vRegion;
-        uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen; float silk;`,
+        uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen; float silk, leg;`,
       map: `
         vec3 sheet = texture2D(uSheet, vSheet).rgb;
         sheet.gb = smoothstep(vec2(0.1), vec2(0.62), sheet.gb); // the picture's own noise must not dye plain cloth
         // Worn patches in the photographed cloth would show up as pale bands.
         sheet.r = mix(min(sheet.r, 0.53), sheet.r, max(1.0 - uWool, min(1.0, 2.0 * max(sheet.g, sheet.b))));
+        // The photographed knees and calves do not belong on a leg that hangs straight.
+        leg = step(0.5, vRegion) * smoothstep(0.1, -0.05, vRest.y);
+        sheet.r = mix(sheet.r, 0.5, max(leg, step(0.5, vRegion) * uWool * smoothstep(0.36, 0.3, vRest.y)));
         // With no tie, the shirt buttons up where the tie would be.
         float bare = sheet.g * uOpen;
         float placket = 1.0 - 0.22 * (1.0 - smoothstep(0.0006, 0.0018, abs(vRest.x - 0.013)));
@@ -319,11 +382,16 @@
         // A little life in the weave, so dark cloth does not look like plastic.
         float weave = noise3(vRest * vec3(900.0, 260.0, 900.0)) * 0.5 + noise3(vRest * vec3(260.0, 900.0, 260.0)) * 0.5;
         diffuseColor.rgb = base * pow(max(sheet.r * 2.0, 0.02), 1.5) * (1.0 + (weave - 0.5) * 0.22 * uWool * (1.0 - max(sheet.g, sheet.b)));
-        if (!gl_FrontFacing) diffuseColor.rgb *= 0.4;`,
+        if (!gl_FrontFacing) diffuseColor.rgb *= mix(0.4, 1.0, leg * step(vRest.y, -0.6));`,
       rough: 'roughnessFactor = mix(roughnessFactor, 0.5, silk);',
       normal: `
         float folds = noise3(vRest * vec3(26.0, 11.0, 26.0) + 5.0) * 0.7 + noise3(vRest * vec3(60.0, 26.0, 60.0)) * 0.3;
-        normal = bumped(normal, -vViewPosition, folds * 0.0022, 1.0);`
+        // On the legs: long soft folds from the thigh, and short ones across where the hem meets the shoe.
+        float falls = noise3(vec3(vRest.x * 34.0, vRest.y * 3.0, vRest.z * 34.0)) * smoothstep(-0.05, -0.2, vRest.y);
+        float gathers = noise3(vec3(vRest.x * 9.0, vRest.y * 52.0 + vRest.z * 14.0, vRest.z * 9.0)) * smoothstep(-0.52, -0.68, vRest.y) + 0.5 * noise3(vec3(vRest.x * 12.0, vRest.y * 34.0 - abs(vRest.x) * 30.0, vRest.z * 12.0)) * exp(-pow((vRest.y + 0.30) / 0.07, 2.0));
+        diffuseColor.rgb *= 1.0 + leg * ((falls - 0.5) * 0.3 + (gathers - 0.3) * 0.16 * smoothstep(-0.52, -0.62, vRest.y));
+        normal = normalize(mix(normal, normalize(vNormal) * faceDirection, leg));
+        normal = bumped(normal, -vViewPosition, folds * 0.0022 + leg * (falls * 0.005 + gathers * 0.003), 1.0);`
     });
   }
 
@@ -372,9 +440,9 @@
         float white = smoothstep(0.0055, 0.0075, length(off.xy));
         float lid = mix(1.0, 0.36, smoothstep(-0.001, 0.0062, off.y)) * mix(1.0, 0.72, smoothstep(-0.003, -0.0065, off.y));
         float corner = mix(1.0, 0.5, smoothstep(0.007, 0.0135, abs(off.x)));
-        diffuseColor.rgb = mix(mix(ball, vec3(dot(ball, vec3(0.33, 0.5, 0.17))), 0.3) * 0.75, pow(ball, vec3(1.0, 1.04, 1.08)) * 0.66, white) * lid * corner;`
+        diffuseColor.rgb = mix(mix(ball, vec3(dot(ball, vec3(0.33, 0.5, 0.17))) * vec3(1.12, 0.98, 0.86), 0.55) * 0.8, pow(ball, vec3(1.0, 1.06, 1.16)) * 0.62, white) * lid * corner;`
     });
   }
 
-  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, tailored, leather, shoe, eye, plait } });
+  Object.assign(GM.figure, { materials: { skin, fur, cards, cloth, towel, tailored, leather, shoe, eye, plait } });
 })(window.GM = window.GM || {});

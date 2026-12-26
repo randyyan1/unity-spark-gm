@@ -13,6 +13,7 @@ const PACKAGES = [
   { name: '@fontsource/barlow', weights: [400, 500, 600, 700] },
   { name: '@fontsource/barlow-condensed', weights: [500, 600, 700, 800, '600-italic', '700-italic', '800-italic'] },
   { name: '@fontsource/inter', weights: [400, 500, 600, 700, 800] },
+  { name: '@fontsource/source-sans-3', weights: [400, 500, 600, 700] },
   { name: '@fontsource/lexend', weights: [400, 500, 600, 700, 800] }
 ];
 
@@ -49,7 +50,7 @@ function collectFontCss() {
           /latin/.test(block);
         if (!isLatin) continue;
 
-        const woff2Match = block.match(/url\(\.\/files\/([^)]+\.woff2)\)\s*format\(['"]woff2['"]\)/);
+        const woff2Match = block.match(/url\(\.\/files\/([^)]+\.woff2)\)\s*format\(['"]?woff2['"]?\)/);
         if (!woff2Match) continue;
 
         const fileName = woff2Match[1];

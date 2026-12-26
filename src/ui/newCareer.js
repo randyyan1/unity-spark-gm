@@ -63,7 +63,6 @@
     const owner = GM.data.OWNER_ARCHETYPES[t.ownerType];
     const { row, meter } = GM.ui;
     return `
-      <span class="front-ghost" aria-hidden="true">${t.short}</span>
       <div class="picker-about">
       <h2>${t.name}</h2>
       <p>${t.conf}ern Conference, ${t.div} Division</p>

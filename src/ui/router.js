@@ -5,10 +5,10 @@
 
   function renderAll() {
     const state = GM.core.getState();
-    if (state.ui.look !== 2) {
-      // Saves from before this look carry an older default font. Move them once and keep any later choice.
-      if (!state.ui.look || state.ui.font === 'barlow') state.ui.font = 'lexend';
-      state.ui.look = 2;
+    if (state.ui.look !== 3) {
+      // Saves from before the calmer look carry an older default font. Move them once and keep any later choice.
+      if (state.ui.font !== 'inter') state.ui.font = 'source';
+      state.ui.look = 3;
     }
     GM.ui.applyFont(state.ui.font);
 

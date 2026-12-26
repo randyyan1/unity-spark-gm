@@ -103,7 +103,8 @@
         selectedTeamId: ut.id,
         selectedGTeam: ut.id,
         selectedProLeague: 'euroleague',
-        font: 'lexend',
+        font: 'source',
+        look: 3,
         spacingPlus: false,
         initialized: true
       }
