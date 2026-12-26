@@ -75,7 +75,6 @@ test('a specialist counts for more with the players he suits, and helpers add a 
   GM.sim.hireStaff(candidate(GM, state, 'shootingCoach', 80).id);
   const guard = GM.staff.rating(team, 'shootingCoach', { pos: 'PG', age: 28 });
   assert.ok(guard > 86 && guard < 88, `${guard}`);
-  assert.deepStrictEqual(Array.from(GM.sim.coachesFor(team, 'shooting'), p => p.role), ['Shooting coach', 'Shooting coach']);
 });
 
 test('staff from an old save keep their names, and the old head coach becomes an assistant', () => {

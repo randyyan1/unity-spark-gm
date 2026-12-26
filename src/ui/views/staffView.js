@@ -3,31 +3,44 @@
 
   GM.views = GM.views || {};
 
-  const years = n => GM.core.plural(n, 'year');
   const post = id => GM.data.STAFF_POSTS[id];
   const face = (p, team) => `<span class="face" style="${GM.ui.clubVars(team?.id)}">${GM.ui.portrait(GM.staff.person(p, team))}</span>`;
-  const cell = (p, team, note) => `<div class="person">${face(p, team)}<div><b>${p.name}</b><small>${note}</small></div></div>`;
+  const named = (p, team) => `${face(p, team)}<div><b>${p.name}</b><small>${post(p.post).label}</small></div>`;
+  const count = team => `${GM.staff.coaches(team).length} of ${GM.data.MAX_COACHES} coaches`;
 
+  /** One line per person. What the job does, the contract and the buttons are in the pop-up a click away. */
   function staffTable(team, posts) {
-    const { table, attr, button, tag } = GM.ui;
-    const rows = posts.flatMap(id => {
+    const { table, attr, button } = GM.ui;
+    const lines = posts.flatMap(id => {
       const list = GM.staff.people(team, id);
-      if (!list.length) {
-        return [[`<b>${post(id).label}</b>`, tag('Nobody', 'warn'), '', '', post(id).effect, button('Find one', `GM.actions.openStaffMarket('${id}')`)]];
-      }
-      return list.map(p => [
-        cell(p, team, post(id).label),
-        attr(p.rating),
-        p.strength,
-        `<span class="nowrap">$${p.wage}M, ${years(p.years)}</span>`,
-        post(id).effect,
-        `<span class="staff-acts">${p.courseDays ? tag(`On a course, ${GM.core.plural(p.courseDays, 'day')}`, 'info') : button('Course', `GM.actions.sendStaffOnCourse('${p.id}')`)}${button('Let go', `GM.actions.letStaffGo('${p.id}')`)}</span>`
-      ]);
+      if (!list.length) return [{ cells: [`<b>${post(id).label}</b>`, '', button('Find one', `GM.actions.openStaffMarket('${id}')`)] }];
+      return list.map(p => ({
+        cells: [`<button class="person" onclick="event.stopPropagation(); GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`, attr(p.rating), p.courseDays ? 'On a course' : p.strength],
+        call: `class="opens" onclick="GM.actions.openStaffMember('${p.id}')"`
+      }));
     });
-    return table(['Name', 'Rating', 'Best at', 'Contract', 'Helps with', ''], rows);
+    return table(['Name', 'Rating', 'Best at'], lines.map(l => l.cells), '', lines.map(l => l.call));
   }
 
-  const countLine = team => `You have ${GM.staff.coaches(team).length} of ${GM.data.MAX_COACHES} coaches. Analysts and scouts are not counted.`;
+  function openStaffMember(id) {
+    const team = GM.core.getUserTeam();
+    const p = GM.staff.find(team, id);
+    if (!p) return;
+    const { row, button } = GM.ui;
+    const line = (label, value) => (value ? row(label, `<b>${value}</b>`) : '');
+    GM.ui.showModal(`
+      ${GM.ui.modalHead(p.name, post(p.post).label)}
+      ${GM.ui.card('', `
+        ${line('Helps with', post(p.post).effect)}
+        ${line('Contract', `$${p.wage}M a year, ${GM.core.plural(p.years, 'year')}`)}
+        ${line('On a course', p.courseDays && `${GM.core.plural(p.courseDays, 'day')} left`)}
+      `)}
+      <footer class="modal-foot">
+        ${button('Let go', `GM.actions.letStaffGo('${p.id}')`)}
+        ${p.courseDays ? '' : button('Send on a course', `GM.actions.sendStaffOnCourse('${p.id}')`)}
+      </footer>
+    `, { key: `staff:${p.id}`, label: p.name, draw: () => openStaffMember(id) });
+  }
 
   function marketTab(state, team) {
     const { card, table, button, attr, select } = GM.ui;
@@ -35,18 +48,17 @@
     const only = posts.includes(state.ui.staffPost) ? state.ui.staffPost : '';
     const list = state.staffMarket.filter(c => !only || c.post === only).sort((a, b) => posts.indexOf(a.post) - posts.indexOf(b.post) || b.rating - a.rating);
     const filter = select([['', 'Every job'], ...posts.map(id => [id, post(id).label])], only, "GM.actions.setTab('staffPost', this.value)", 'aria-label="Job"');
-    return card('Available staff', table(['Name', 'Rating', 'You have', 'Best at', 'Wage', ''], list.map(c => {
+    return card(count(team), table(['Name', 'Rating', 'Yours', 'Best at', 'Wage', ''], list.map(c => {
       const { replaces, problem } = GM.sim.hiringCheck(team, c);
-      const have = GM.staff.people(team, c.post).map(p => p.rating).join(', ');
       return [
-        cell(c, null, post(c.post).label),
+        `<div class="person">${named(c, null)}</div>`,
         attr(c.rating),
-        have || 'Nobody',
+        GM.staff.people(team, c.post).map(p => p.rating).join(', ') || 'None',
         c.strength,
         `$${c.wage}M`,
-        `${button(replaces ? 'Replace yours' : 'Hire', `GM.actions.hireStaff('${c.id}')`, 'primary', !!problem)}${problem ? `<small class="under">${problem}</small>` : ''}`
+        problem ? `<span title="${problem}">Full</span>` : button(replaces ? 'Replace' : 'Hire', `GM.actions.hireStaff('${c.id}')`, 'primary')
       ];
-    }), 'Nobody is free for this job right now.'), filter) + `<p class="note">${countLine(team)} New people come every four weeks.</p>`;
+    }), 'Nobody is free right now.'), filter);
   }
 
   function dutiesTab(state, team) {
@@ -59,14 +71,22 @@
   }
 
   function staffTab(team) {
-    const { card, row, button, empty } = GM.ui;
-    const all = Object.keys(GM.data.STAFF_POSTS).filter(id => id !== 'headCoach');
+    const { card, row, button } = GM.ui;
+    const posts = Object.keys(GM.data.STAFF_POSTS).filter(id => id !== 'headCoach');
+    const advice = GM.sim.backroomAdvice();
     return `
-      ${card('Staff meeting', GM.sim.backroomAdvice().map(t => row(`<b>${t.from}</b><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call, 'primary'))).join('') || empty('Nobody has anything to raise today.'))}
-      ${card('Coaching staff', staffTable(team, all.filter(id => !post(id).office)), `<span>${GM.staff.coaches(team).length} of ${GM.data.MAX_COACHES}</span>${button('Hire', "GM.actions.openStaffMarket('')")}`)}
-      ${card('Analysts and scouts', staffTable(team, all.filter(id => post(id).office)), `<span>All staff wages: $${GM.sim.staffBill(team)}M a year</span>`)}
+      <div class="split top">
+        ${card(count(team), staffTable(team, posts.filter(id => !post(id).office)), button('Hire', "GM.actions.openStaffMarket('')"))}
+        <div class="stack">
+          ${card('Analysts and scouts', staffTable(team, posts.filter(id => post(id).office)))}
+          ${advice.length ? card('Advice', advice.slice(0, 3).map(t => row(`<b>${t.from}</b><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call))).join('')) : ''}
+        </div>
+      </div>
     `;
   }
+
+  GM.actions = GM.actions || {};
+  GM.actions.openStaffMember = openStaffMember;
 
   GM.views.staff = function viewStaff() {
     const state = GM.core.getState();

@@ -226,7 +226,7 @@
     const bench = roster.slice(5).find(p => (p.form || 74) >= 82 && (p.avgMin || 0) < 20);
     if (bench) add(from('assistantOffense'), `${bench.name} is in great form and only playing ${Math.round(bench.avgMin || 0)} minutes.`, 'Review minutes', "GM.actions.setNav('tactics')");
     const vacant = Object.keys(GM.data.STAFF_POSTS).find(post => !GM.staff.lead(team, post));
-    if (vacant) add(from(vacant), `Nobody is working as ${GM.data.STAFF_POSTS[vacant].label.toLowerCase()}.`, 'See who is available', `GM.actions.openStaffMarket('${vacant}')`);
+    if (vacant) add(from(vacant), `We have no ${GM.data.STAFF_POSTS[vacant].label.toLowerCase()}.`, 'Find one', `GM.actions.openStaffMarket('${vacant}')`);
     const thin = ['PG', 'SG', 'SF', 'PF', 'C'].find(pos => roster.filter(p => p.pos === pos).length < 2);
     if (thin && !gap) add(from('scoutLead'), `We are thin at ${thin}. I can ask other clubs who might fit.`, 'Advertise the need', "GM.actions.setTab('scoutTab', 'requirements', 'scouting')");
     const unhappy = roster.filter(p => p.morale < 58)[0];
@@ -280,18 +280,11 @@
     ensureStaff(state);
   }
 
-  // The areas other screens ask for, and the job that covers each.
-  const AREAS = { offense: 'assistantOffense', defense: 'assistantDefense', shooting: 'shootingCoach', skills: 'skillsCoach', fitness: 'fitnessCoach', development: 'developmentCoach', film: 'filmCoach', medical: 'trainer', analyst: 'gameAnalyst', scouting: 'scoutAnalyst' };
-
-  /** Everyone who covers an area, best first, with a readable job title in `role`. */
-  const coachesFor = (team, area) => GM.staff.people(team, AREAS[area]).map(p => ({ ...p, role: GM.data.STAFF_POSTS[p.post].label }));
-
   Object.assign(GM.sim, {
     ensureStaff,
     staffBill,
     payoffFor,
     hiringCheck,
-    coachesFor,
     hireStaff,
     letStaffGo,
     sendOnCourse,

@@ -78,7 +78,7 @@
   function person(p, team) {
     if (p.you) return GM.core.coachPerson();
     if (!looks[p.id]) {
-      const look = GM.core.lookFrom(GM.core.peopleOf(p), `staff:${p.id}`, p.age);
+      const look = GM.core.lookFrom(GM.core.peopleOf(p), `staff:${p.id}`, p.age, { heightCm: 176 + Math.floor(GM.core.hash01(`${p.id}:height`) * 17) });
       const type = posts()[p.post].office ? 'shirt' : 'zip';
       looks[p.id] = { ...look, clothes: { ...look.clothes, type, main: '#1e1f24', trousers: '#1e1f24' } };
     }

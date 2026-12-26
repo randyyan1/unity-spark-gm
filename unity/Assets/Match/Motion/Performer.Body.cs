@@ -85,6 +85,10 @@ namespace Bm.Match
             float high = Smooth((c.Y - a.Y + 0.25f) / 0.5f);
             var trunk = Pose.World[chest];
             Vector3 out_ = new Vector3(arm == armL ? -1 : 1, 0, 0), pole = Vector3.Transform(Vector3.Lerp(out_ * 0.45f + new Vector3(0, -1, -0.45f), out_ * 0.4f + new Vector3(0, -0.7f, 0.5f), high), trunk);
+            // A hand that crosses to the other side brings its elbow round in front of the body, not through it.
+            Vector3 reach = Vector3.Transform(c - Pose.Pos[chest], Quaternion.Conjugate(trunk));
+            float across = Smooth(((arm == armL ? reach.X : -reach.X) + 0.03f) / 0.12f) * (1 - high);
+            pole = Vector3.Lerp(pole, Vector3.Transform(out_ * 0.9f + new Vector3(0, -0.55f, 0.55f), trunk), across);
             Vector3 has = b - a - line * Vector3.Dot(b - a, line), want = pole - line * Vector3.Dot(pole, line);
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));

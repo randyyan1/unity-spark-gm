@@ -54,8 +54,14 @@
 
   // Staff
   const hireStaff = id => report(GM.sim.hireStaff(id));
-  const sendStaffOnCourse = id => report(GM.sim.sendOnCourse(id));
-  const letStaffGo = id => report(GM.sim.letStaffGo(id));
+  /** Closes the person's pop-up once it is done, and leaves it open when it could not be. */
+  function reportStaff(result) {
+    if (result.ok) GM.ui.closeModal();
+    return report(result);
+  }
+
+  const sendStaffOnCourse = id => reportStaff(GM.sim.sendOnCourse(id));
+  const letStaffGo = id => reportStaff(GM.sim.letStaffGo(id));
 
   /** The hiring list, showing one job or all of them. */
   function openStaffMarket(post) {
