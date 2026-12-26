@@ -15,7 +15,7 @@ from scipy.signal import savgol_filter
 from scipy.spatial.transform import Rotation, Slerp
 
 FPS, ACTION, GRAVITY = 30, 16, 9.81
-CLIPS = [  # name, track, first and last second (None: to the end)
+CLIPS = [  # name, track, first and last second (None: to the end), and the moment that lines up with the match if it is not the hands at their highest
     ('VideoJumpShot', 's001', 1.3, 3.2),
     ('VideoHook', 's002', 1.7, 3.5),
     ('VideoLayup', 's003', 1.2, 3.3),
@@ -25,6 +25,10 @@ CLIPS = [  # name, track, first and last second (None: to the end)
     ('VideoRunningHook', 's007', 1.4, 3.0),
     ('VideoDriveLayup', 's008', .8, 3.2),
     ('VideoPullUp', 's009', 1.0, 3.8),
+    # From the pass arriving to squared up. The third number is the second in which the ball reaches his hands.
+    ('CatchFace', 's001', .9, 1.75, 1.3),
+    ('CatchTurn', 's006', .5, 1.75, .97),
+    ('CatchStep', 's007', 1.0, 1.95, 1.45),
 ]
 # MediaPipe's numbers for each side: shoulder, elbow, wrist, little finger, index finger, hip, knee, ankle, heel, toe.
 TRUNK = [11, 12, 23, 24]
@@ -296,7 +300,7 @@ def feet_flat(rot, down):
     return rot
 
 
-def clip(name, file, first, last):
+def clip(name, file, first, last, moment=None):
     d = np.load(file)
     p = d['world'] * [1, -1, 1]
     n = len(p)
@@ -328,7 +332,11 @@ def clip(name, file, first, last):
     rot = feet_flat(rot, down)
     hips, down = ground(fk(np.zeros((n, 3)), rot), rot, track, metre)
     hips, rot = pin(hips, rot, down)
-    hips, rot, down = hips[a:b], rot[a:b], down[a:b]
+    return finish(name, ACTION, hips[a:b], rot[a:b], down[a:b], moment and int(moment * FPS) - a)
+
+
+def finish(name, tags, hips, rot, down, event=None):
+    """A clip the way the game keeps it: a path on the floor, a heading, and each bone against the one it hangs from."""
     pos = fk(hips, rot)
 
     ahead = rot[:, IX['Hips'], :, 2] * .6 + rot[:, IX['Chest'], :, 2] * .4
@@ -341,13 +349,14 @@ def clip(name, file, first, last):
     local = np.stack([model[:, i] if o < 0 else np.swapaxes(model[:, o], 1, 2) @ model[:, i] for i, o in enumerate(PARENTS)], 1)
     q = Rotation.from_matrix(local.reshape(-1, 3, 3)).as_quat().reshape(len(hips), len(NAMES), 4)
     hands = pos[:, [IX['HandL'], IX['HandR']], 1].max(1)
-    event = int(hands.argmax())       # hands highest: the moment that lines up with the match
+    if event is None:
+        event = int(hands.argmax())       # hands highest: the moment that lines up with the match
     toes = pos[:, [IX['ToeL'], IX['ToeR']]]
     slide = np.linalg.norm(np.diff(toes, axis=0), axis=2)[down[1:] & down[:-1]]
     jerk = np.linalg.norm(np.diff(pos, 3, axis=0), axis=2).mean() * 1000
     print(f'{name:18s} {len(hips):4d} frames  event {event:3d}  hips {hips[:, 1].min():.2f}-{hips[:, 1].max():.2f}  toes off the floor {toes[:, :, 1].min(1).max():.2f} m  '
           f'speed {np.linalg.norm(np.gradient(root, axis=0), axis=1).max() * FPS:.1f} m/s  slide {slide.mean() * 1000 if len(slide) else 0:.1f} mm a frame  shake {jerk:.1f}')
-    return name, ACTION, event, root, yaw, local_hips, q, down[:, 0] * 1 | down[:, 1] * 2
+    return name, tags, event, root, yaw, local_hips, q, down[:, 0] * 1 | down[:, 1] * 2
 
 
 def read_clips(path):
@@ -371,9 +380,11 @@ def pack(name, tags, event, root, yaw, hips, q, contact):
 
 def main():
     folder, _, motion, out = map(Path, sys.argv[1:5])
-    new = {c[0]: pack(c[0], ACTION, event, root, yaw, hips, q, contact)
-           for c in (clip(name, folder / (file + '.npz'), a, b) for name, file, a, b in CLIPS if (folder / (file + '.npz')).exists())
-           for _, _, event, root, yaw, hips, q, contact in [c]}
+    add([clip(c[0], folder / (c[1] + '.npz'), *c[2:]) for c in CLIPS if (folder / (c[1] + '.npz')).exists()], motion, out)
+
+
+def add(clips, motion, out):
+    new = {c[0]: pack(*c) for c in clips}
     kept = [(n, b) for n, b in read_clips(motion) if n not in new] + list(new.items())
     data = b'BMMOVE1\0' + struct.pack('<HHH', len(NAMES), FPS, len(kept)) + b''.join(b for _, b in kept)
     out.write_bytes(data)
