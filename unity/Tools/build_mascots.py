@@ -977,6 +977,8 @@ def finish(m):
     covered = np.zeros(len(v), bool)
     for field, edge in ((shirt, shirt_edge),) + (((flare, edge),) if m.d.get('shorts', True) else ()):
         covered |= (edge(v) > .018) & (field(v) < (.012 if field is shirt else .035)) & np.isin(what, (FUR,))
+    if m.d.get('shorts', True):     # the hips, where the shirt ends and the shorts begin
+        covered |= (np.abs(v[:, 1] - 1.10) < .09) & (v[:, 2] > -.2) & np.isin(what, (FUR,))
     keep = ~covered[t].all(1)
     under = covered & np.isin(what, (FUR,))
     out[0]['fur'][under] = 0
@@ -1051,7 +1053,20 @@ def eyeball(e, s):
     return dict(v=v + C, n=n, t=t, col=np.array(c), fur=np.zeros(m), what=np.full(m, EYE), loose=np.zeros(m), open=shade, uv=np.zeros((m, 2)), bones=['Head'] * m)
 
 
-FAINT = .26
+def faint(v, t, what):
+    """Every material on its own, so that no shoe is drawn up a leg. The rest keeps more than the fur: the corners of cloth know how far the hem is, and shoes are small."""
+    made_of = what[t[:, 2]]         # the graphics card takes a triangle's material from its last corner
+    out = []
+    for k in np.unique(made_of):
+        part = t[made_of == k]
+        if len(part) > 300:
+            used, own = np.unique(part, return_inverse=True)
+            part = used[fewer(v[used], own.reshape(-1, 3), .2 if k == FUR else .55)]
+        right = what[part] == k     # so the last corner has to be one of this material
+        turn = np.where(right[:, 2], 0, np.where(right[:, 0], 1, 2))
+        part = np.where((turn == 0)[:, None], part, np.where((turn == 1)[:, None], part[:, [1, 2, 0]], part[:, [2, 0, 1]]))
+        out.append(part[right.any(1)])
+    return np.concatenate(out)
 
 
 def write(club, d, parts, folder):
@@ -1083,7 +1098,7 @@ def write(club, d, parts, folder):
     out += [np.round(np.clip(q['n'], -1, 1) * 127).astype('i1').tobytes(), u8(col).tobytes(), u8(q['fur'] / .06).tobytes(), (q['what'] + club_ink * 16).astype('u1').tobytes(),
             u8(q['loose']).tobytes(), u8(q['open']).tobytes(), bones.astype('u1').tobytes(), u8(w).tobytes(), np.round(np.clip(q['uv'], 0, 2) * 32000).astype('<u2').tobytes(), t.astype('<u2').tobytes()]
     # The same corners again with a quarter of the triangles, for the far side of the arena.
-    few = fewer(q['v'], t, FAINT)
+    few = faint(q['v'], t, q['what'])
     out += [struct.pack('<I', few.size), few.astype('<u2').tobytes()]
     data = b''.join(out)
     (Path(folder) / f'{club}.bytes').write_bytes(data)
