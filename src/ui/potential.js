@@ -15,7 +15,7 @@
   function potential(p, r = readOf(p)) {
     if (!r.level) return '<span class="pot pot-unknown" data-sort="0"><b>Unknown</b><small>Not scouted</small></span>';
     const { span } = GM.potential;
-    return `<span class="pot pot-${r.cls.id}" data-sort="${r.mid.toFixed(1)}" title="${r.accuracy.label} accuracy"><b>${r.cls.label}</b><small>${bars(r.level)}${span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></small></span>`;
+    return `<span class="pot pot-${r.cls.id}" data-sort="${r.mid.toFixed(1)}" title="${r.accuracy.label} accuracy${r.settled ? '' : ', can still change'}"><b>${r.cls.label}</b><small>${bars(r.level)}${span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></small></span>`;
   }
 
   /** The class on one line, for cards and small print. */
@@ -29,13 +29,36 @@
     const r = readOf(p);
     if (!r.level) return '<div class="pot-hero pot-unknown"><small>Potential</small><b>Unknown</b></div>';
     const media = p.age < 27 && r.media !== r.cls ? ` The media see ${r.media.label}.` : '';
-    return `<div class="pot-hero pot-${r.cls.id}" title="${Math.floor(r.known * 100)}% scouted.${media}"><small>Potential</small><b>${r.cls.label}</b><span>${bars(r.level)}${GM.potential.span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></span></div>`;
+    return `<div class="pot-hero pot-${r.cls.id}" title="${r.settled ? '' : 'Can still change until the early to mid 20s.'}${media}"><small>Potential</small><b>${r.cls.label}</b><span>${bars(r.level)}${GM.potential.span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></span>${r.settled ? '' : '<small>Can still change</small>'}</div>`;
   }
 
-  /** The button that sends a scout, until the reading is certain. */
+  // What a young player's numbers say next to his rating.
+  const VERDICTS = {
+    above: { label: 'Above the rating', tone: 'good', note: 'Does more than the rating says. That is the best sign of potential there is.' },
+    level: { label: 'As rated', tone: '', note: 'Does what the rating says.' },
+    below: { label: 'Below the rating', tone: 'warn', note: 'Does less than the rating says, whatever the scouts hope for.' }
+  };
+
+  /** The verdict as a second line in a table cell. */
+  function numbersLine(state, p) {
+    const read = GM.sim.youngNumbers(state, p);
+    return read ? `<small><em class="${VERDICTS[read.verdict].tone}">${VERDICTS[read.verdict].label}</em></small>` : '';
+  }
+
+  /** What a young player does with his minutes, next to others of his age. */
+  function numbersCard(state, p) {
+    const read = GM.sim.youngNumbers(state, p);
+    if (!read) return '';
+    const { label, tone, note } = VERDICTS[read.verdict];
+    const facts = read.rows.map(r => `<div><dt>${r.label}</dt><dd>${r.value.toFixed(1)}, No. ${r.place} of ${read.of}</dd></div>`).join('');
+    return GM.ui.card('What the numbers say', `<p>${note}</p><dl class="facts">${facts}</dl><p class="note">Per 36 minutes, against ${p.league === 'GLEAGUE' ? 'G League' : 'NBA'} players within two years of the same age.</p>`, GM.ui.tag(label, tone));
+  }
+
+  /** The button that sends a scout, until there is nothing left to see. Your own players need none. */
   function scoutButton(state, p) {
+    if (p.teamId === state.userTeamId || GM.potential.knowledge(state, p) >= 100) return '';
     const on = state.scouts.filter(s => s.targetId === p.id).length;
-    if (readOf(p).level === 4 || on >= state.scouts.length) return '';
+    if (on >= state.scouts.length) return '';
     return GM.ui.button(on ? 'Send another scout' : 'Send a scout', `GM.actions.scoutProspect('${p.id}')`);
   }
 
@@ -74,5 +97,5 @@
     return GM.ui.card('Staff report', `<p>${fit}</p>${list(pros, 'good')}${list(cons, 'bad')}`);
   }
 
-  Object.assign(GM.ui, { potential, potentialLine, potentialHero, scoutButton, skillWeb, reportCard, potentialBars: bars });
+  Object.assign(GM.ui, { numbersLine, numbersCard, potential, potentialLine, potentialHero, scoutButton, skillWeb, reportCard, potentialBars: bars });
 })(window.GM = window.GM || {});
