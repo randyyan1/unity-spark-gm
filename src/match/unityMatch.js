@@ -67,6 +67,8 @@
     const send = (name, a = '', b = '', c = '', id = '') => post('Do', JSON.stringify({ id, name, a: String(a ?? ''), b: String(b ?? ''), c: String(c ?? '') }));
     return {
       send,
+      /** The most pictures a second to draw. */
+      pace: fps => post('Pace', String(fps)),
       /** Sends an order and resolves with what the players or the rules said to it. */
       ask(name, a, b, c) {
         const id = `o${++asked}`;
