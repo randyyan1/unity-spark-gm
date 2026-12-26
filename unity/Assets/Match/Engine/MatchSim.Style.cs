@@ -152,7 +152,7 @@ namespace Bm.Match
                 case Act.Floater: return Moves.Floater;
                 case Act.DunkTwo: return Moves.TwoHand;
                 case Act.AlleyOop: return Moves.OneHand;
-                case Act.DunkOne: return Pick(a.Style, Moves.OneHand, Moves.FinishCount, Moves.TwoHand, -1, alone ? 4 : 0.6f);
+                case Act.DunkOne: return Pick(a.Style, Moves.OneHand, Moves.FinishCount, Moves.TwoHand, -1, alone ? 9 : 1.5f);
                 default: return Pick(a.Style, 0, Moves.OneHand, Moves.Euro, Moves.Floater);
             }
         }

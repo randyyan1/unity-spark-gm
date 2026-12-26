@@ -72,9 +72,12 @@ namespace Bm.Match
             var c = coach.Walk;
             c.Via.Clear();
             c.Goal = Centre - new Vector2(0, 0.55f);
-            c.At = c.Goal - new Vector2(0.4f, 1.1f);
-            c.Yaw = c.Face = 0;
-            c.Top = 1.8f;
+            // He walks in from wherever he was standing, with the camera at his shoulder all the way.
+            Vector2 way = c.At - c.Goal;
+            if (way.Length() > 4.5f) c.At = c.Goal + way * (4.5f / way.Length());
+            c.Speed = Vector2.Zero;
+            c.Face = 0;
+            c.Top = 1.9f;
         }
 
         /// <summary>Round the chairs, never through them. A player with a chair comes in by the gap beside it and sits down from the front.</summary>
@@ -157,7 +160,7 @@ namespace Bm.Match
         {
             clock += dt;
             if (beat == Beat.Gather && clock > 3.4f) beat = Beat.Talk;
-            if (beat == Beat.Break && clock > 2.3f) beat = Beat.Done;
+            if (beat == Beat.Break && clock > 4.4f) beat = Beat.Done;
             Vector3 middle = new Vector3(Centre.X, 1.15f, Centre.Y);
             Vector3 coachHead = coach.Body.Chest + new Vector3(0, 0.3f, 0);
             foreach (var p in places)
@@ -175,6 +178,19 @@ namespace Bm.Match
                     // Hands in, count of three, out.
                     float t = clock;
                     Vector2 dir = Vector2.Normalize(p.At - Centre);
+                    if (t > 2.3f)
+                    {
+                        // Out: the five back onto the floor, the rest to the bench round the outside.
+                        bool on = p.Who.Player.OnFloor;
+                        Vector2 away = on ? p.At + new Vector2(dir.X * 1.2f - MathF.Sign(Centre.X) * 1.5f, 4.5f) : new Vector2(Centre.X + (dir.X < 0 ? -3.4f : 3.4f), -7.4f);
+                        if (w.Goal != away) { w.Goal = away; w.Via.Clear(); if (on) w.Via.Add(Centre + new Vector2(dir.X < 0 ? -0.35f : 0.35f, 1.1f)); else w.Via.Add(Centre + new Vector2(dir.X < 0 ? -3.0f : 3.0f, 0.4f)); }
+                        w.Top = on ? 2.6f : 1.7f;
+                        body.LookAt = null;
+                        w.Update(body, clock, dt);
+                        p.Who.Near = true;
+                        into.Add(p.Who);
+                        continue;
+                    }
                     w.Goal = Centre + dir * (p.Seated ? 0.85f : 2.1f);
                     w.Top = 1.9f;
                     w.Face = MathF.Atan2(-dir.X, -dir.Y);
@@ -203,7 +219,8 @@ namespace Bm.Match
             }
             coach.Body.LookAt = speaker != null ? speaker.Who.Body.Chest + new Vector3(0, 0.35f, 0) : middle + new Vector3(0, -0.1f, 1.4f);
             if (speaker != null) c.Face = MathF.Atan2(speaker.At.X - c.At.X, speaker.At.Y - c.At.Y) * 0.6f;
-            if (beat == Beat.Break) coach.Body.Reach(true, new Vector3(Centre.X, 1.35f + (clock > 1.5f ? 0.5f : 0), Centre.Y - 0.1f), 1);
+            if (beat == Beat.Break && clock < 2.2f) coach.Body.Reach(true, new Vector3(Centre.X, 1.35f + 0.5f * Math.Max(0, Math.Min(1, (clock - 1.5f) / 0.25f)), Centre.Y - 0.1f), Math.Min(1, clock / 0.5f));
+            else if (beat == Beat.Break) { if (!coachHands.Busy(clock)) coachHands.Do(Gesture.Clap, clock, 2); coachHands.Apply(coach.Body, clock); }
             else coachHands.Apply(coach.Body, clock);
             // The board stays in the off hand.
             Vector3 f = coach.Body.Forward, r = new Vector3(f.Z, 0, -f.X);

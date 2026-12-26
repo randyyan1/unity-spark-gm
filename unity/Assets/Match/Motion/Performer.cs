@@ -145,7 +145,7 @@ namespace Bm.Match
             }
         }
 
-        public void Restart() { started = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
+        public void Restart() { started = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0; }
 
         float landed, landSpeed, lastLift, liftFall;
 
@@ -186,7 +186,11 @@ namespace Bm.Match
             for (int i = 1; i < head; i++) Pose.Local[i] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[i], 0.35f);
             Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.5f) * Pose.Local[1];
             Pose.Local[head] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean * 0.8f);
-            Pose.Hips = new Vector3(0, seat / Scale + 0.12f, 0);
+            // Down onto it, not dropped into it: from standing just in front, hips back and lower.
+            if (sat <= 0 && started) { Blend(); slow = 1; }
+            sat = started || sat > 0 ? Math.Min(1, sat + dt / 0.8f) : 1;
+            float s = Smooth(sat);
+            Pose.Hips = new Vector3(0, rest[0].Y + (seat / Scale + 0.12f - rest[0].Y) * s, 0.3f * (1 - s));
             Settle(dt);
             Pose.Solve(body, rest);
             float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.17f + 0.05f * MathF.Abs(MathF.Sin(at.X * 13));
@@ -195,7 +199,7 @@ namespace Bm.Match
                 int foot = k == 0 ? footL : footR;
                 float side = k == 0 ? -1 : 1;
                 // Knees ahead of the hips, shins close to upright.
-                Pose.World[foot - 2] = Quaternion.CreateFromYawPitchRoll(side * 0.16f, -1.42f, 0);
+                Pose.World[foot - 2] = Quaternion.CreateFromYawPitchRoll(side * 0.16f, -1.42f * s, 0);
                 Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
                 Pose.Refresh(body, rest, foot - 2);
                 Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
@@ -210,7 +214,7 @@ namespace Bm.Match
                 Reach(!Lefty, ToWorld(Pose.Pos[thighR + 1] + new Vector3(-0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
             }
             Arms(dt);
-            if (handsOnKnees > 0)
+            if (handsOnKnees > 0 && s > 0.9f)
                 for (int k = 0; k < 2; k++)
                 {
                     // Palms down over the knee, fingers hanging.
@@ -222,8 +226,12 @@ namespace Bm.Match
                     Pose.Refresh(body, rest, hand);
                 }
             Gaze(dt);
+            // Remembered as it looks, so getting up starts from here.
+            for (int i = 0; i < shown.Length; i++) { int up = body.Parents[i]; shown[i] = up < 0 ? Pose.World[i] : Quaternion.Conjugate(Pose.World[up]) * Pose.World[i]; }
+            shownHips = Pose.Hips;
             started = false;
         }
+        float sat, slow;
 
         Clip idleClip;
         Clip Idle()
@@ -237,6 +245,8 @@ namespace Bm.Match
         {
             World = new Vector3(c.At.X, 0, c.At.Y);
             Yaw = c.Yaw;
+            if (sat > 0) { sat = 0; slow = 1; Blend(); }
+            slow = Math.Max(0, slow - dt / 1.1f);
             var special = ClipFor(c, out float moment, out float before, out float after, out bool upper);
             float into = c.Now - moment;
             bool on = special != null && into > -before && into < after;
@@ -419,7 +429,7 @@ namespace Bm.Match
                 hipsSlip = shownHips - Pose.Hips;
                 blend = false;
             }
-            float keep = MathF.Exp(-dt * 11);
+            float keep = MathF.Exp(-dt * (slow > 0 ? 4.5f : 11));
             for (int i = 0; i < slip.Length; i++)
             {
                 slip[i] = Quaternion.Slerp(Quaternion.Identity, slip[i], keep);
