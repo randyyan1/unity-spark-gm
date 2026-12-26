@@ -163,6 +163,16 @@ namespace Bm.Match
 
     /// <summary>What a player wears besides his kit. GM.core.lookOf decides it.</summary>
     [Serializable]
+    public class ShoeSpec
+    {
+        public string model = "";           // see src/data/shoeData.js; empty for the plain pair
+        public int look;                    // which picture: people_shoe_0 to 5, a brand each
+        public string cut = "mid";          // low, mid, high
+        public string[] colours = new string[0];        // upper, accents, sole: white, black, team, second, gum or #rrggbb
+        public string sock = "white";       // white, black, team
+    }
+
+    [Serializable]
     public class GearSpec
     {
         public string band = "none";        // none, terry, slim, tied
@@ -184,11 +194,13 @@ namespace Bm.Match
         public bool sleeve;
         public bool lefty;
         public GearSpec gear;
+        public ShoeSpec shoe;
 
         // The rest comes from GM.core.lookOf, which ages with the player. Without shapes the plain bodies are used.
         public string beardStyle = "";      // none, stubble, goatee, short, full
         public float beardAmount, beardGrey, grey, hairline, old, lines;
         public bool tight;                  // tight curls
+        public float fuzz;                  // hair on the forearms and shins
         public string iris = "brown";
         public int brows;
         public string[] shapes = new string[0];

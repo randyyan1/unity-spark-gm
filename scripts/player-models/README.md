@@ -14,7 +14,9 @@ Then raise `EDITION` in `src/figure/photos.js`, or the game keeps showing the pi
 
 - `build_players.py`: puts it all together.
 - `drape.py`: hangs the jersey and the shorts on the body as real cloth, so they fold where cloth would.
-- `shoes.py`: draws the basketball shoes, laces and all.
+- `shoes.py`: draws the basketball shoes, laces and all: a plain pair and one for each brand in `src/data/shoeData.js`, for the menus
+  and the match. Run it alone after changing a mark or a panel: `python3 shoes.py ../../data/players/textures ../../unity/Assets/Match/Resources/Textures`.
+  The brands are our own; don't draw real ones.
 - `genes.json`: what each build, face gene, sign of age and mood is mixed from.
 - `players.bin`: `BMPLAY1`, the length of a JSON header, the header, then the numbers it points to.
 - `textures/`: skins stored as the difference from the man's own tone, so one set fits every tone.

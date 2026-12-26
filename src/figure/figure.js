@@ -34,7 +34,7 @@
   function picture(T, model, name) {
     if (!textures.has(name)) {
       const t = new T.Texture(model.images[name]);
-      if (name !== 'shoes') t.colorSpace = T.SRGBColorSpace; // that one holds amounts, not colours
+      if (!name.startsWith('shoes')) t.colorSpace = T.SRGBColorSpace; // that one holds amounts, not colours
       t.anisotropy = 4;
       t.needsUpdate = true;
       textures.set(name, t);
@@ -418,9 +418,10 @@
     const gearTint = colour(F.gear.tint(gear.tint, kit.trim));
     const pieces = kit.outfit ? F.gear.worn({}) : F.gear.worn(look);
     const skinMaterial = M.skin(T, {
+      uFuzz: { value: look.fuzz || 0 },
       uWorn: { value: pieces.map(v => new T.Vector4(...v)) },
       uGearTint: { value: gearTint },
-      uLegTint: { value: colour(F.gear.tint(gear.legTint, kit.trim)) },
+      uLegTint: { value: colour(F.gear.tint(gear.legTint, gear.legL === 'sock' ? kit.main : kit.trim)) },
       ...shared,
       uHead0: { value: picture(T, model, `head_${dark}_young`) },
       uHead1: { value: picture(T, model, `head_${dark}_mid`) },
@@ -509,10 +510,12 @@
     if (!kit.outfit) wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
     if (full && !kit.outfit) wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
     if (full && floor == null) {
-      const [base, accent, sole] = shoesFor(look, kit).map(colour);
+      const chosen = kit.outfit ? null : look.shoe;
+      const named = c => ({ white: '#ececea', black: '#17181b', gum: '#b07f4c', team: kit.main, second: kit.second }[c] || c || '#ececea');
+      const [base, accent, sole] = (chosen ? chosen.colours.map(named) : shoesFor(look, kit)).map(colour);
       const pair = simple('Shoes');
       if (kit.outfit) pair.setIndex(new T.BufferAttribute(F.underTrousers(model, model.parts.Shoes), 1));
-      wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, 'shoes') }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
+      wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, chosen ? `shoes_${chosen.look}` : 'shoes') }, uSock: { value: colour(named(chosen && chosen.sock)) }, uCollar: { value: { high: 0.963, mid: 0.953 }[chosen && chosen.cut] || 0 }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
     }
     if (look.glasses) {
       // How wide his head is beside the eyes, leaving out the ears, which stand off it.

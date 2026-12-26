@@ -10,7 +10,7 @@
     'head_dark_young', 'head_dark_mid', 'head_dark_old', 'head_light_young', 'head_light_mid', 'head_light_old',
     'body_dark_young', 'body_dark_old', 'body_light_young', 'body_light_old',
     'eye_brown', 'eye_brownlight', 'eye_blue', 'eye_green', 'eye_grey',
-    'brows1', 'brows2', 'brows3', 'brows4', 'brows5', 'brows6', 'lashes', 'shoes', 'hair_short01', 'hair_short04'
+    'brows1', 'brows2', 'brows3', 'brows4', 'brows5', 'brows6', 'lashes', 'shoes', 'shoes_0', 'shoes_1', 'shoes_2', 'shoes_3', 'shoes_4', 'shoes_5', 'hair_short01', 'hair_short04'
   ];
 
   function parse(buffer) {
