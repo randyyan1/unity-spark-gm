@@ -12,6 +12,7 @@
     GM.sim.finishSummerTournaments(state);
     GM.sim.runSeasonEnd(state);
     GM.moves.endSeason(state);
+    GM.shoes.endSeason(state);
     // Only players lost this summer are held back from other clubs, so older cases can move on.
     state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);

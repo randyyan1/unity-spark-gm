@@ -166,24 +166,28 @@
     tint: [['white', 38], ['black', 36], ['team', 26]]
   };
 
+  /** Where a player comes from shows in what the player puts on: src/data/storyData.js multiplies these chances. */
+  const leaning = (list, likes) => (likes ? list.map(([name, w]) => [name, w * (likes[name] || 1)]) : list);
+
   function gearOf(p, age, headband, lefty) {
+    const past = (!p.isCoach && p.buckets && GM.story && GM.story.gear && GM.story.gear(p)) || {};
     const r = trait => roll(p, `gear:${trait}`);
-    const near = pick(GEAR.arm, r('arm'));
+    const near = pick(leaning(GEAR.arm, past.arm), r('arm'));
     // A full sleeve on both arms is common; two different sleeves are not.
     const far = near === 'none' ? pick(GEAR.offArm, r('offArm') * 0.93) : r('offArm') < 0.24 ? near : 'none';
-    const wrist = pick(GEAR.wrist, r('wrist'));
+    const wrist = pick(leaning(GEAR.wrist, past.wrist), r('wrist'));
     // Knees start to need help around thirty.
     const sore = ease(28, 35, age) * 0.4;
-    const leg = r('sore') < sore ? pick([['knee', 6], ['kneepad', 2], ['tights', 2]], r('leg')) : pick(GEAR.leg, r('leg'));
+    const leg = r('sore') < sore ? pick([['knee', 6], ['kneepad', 2], ['tights', 2]], r('leg')) : pick(leaning(GEAR.leg, past.leg), r('leg'));
     const other = ['tights', 'capri', 'calf'].includes(leg) && r('legs') < 0.72 ? leg : ['knee', 'kneepad'].includes(leg) && r('legs') < 0.2 ? leg : 'none';
     const [near2, far2] = [wrist === 'shooting' || wrist === 'both' ? 'band' : 'none', wrist === 'other' || wrist === 'both' ? 'band' : 'none'];
     const left = r('side') < 0.5;
     return {
-      band: headband ? pick(GEAR.band, r('band')) : 'none',
+      band: headband ? pick(leaning(GEAR.band, past.band), r('band')) : 'none',
       armL: lefty ? near : far, armR: lefty ? far : near,
       wristL: lefty ? near2 : far2, wristR: lefty ? far2 : near2,
       legL: left ? leg : other, legR: left ? other : leg,
-      tint: pick(GEAR.tint, r('tint')), legTint: pick([['black', 52], ['white', 32], ['team', 16]], r('legTint'))
+      tint: pick(leaning(GEAR.tint, past.tint), r('tint')), legTint: pick([['black', 52], ['white', 32], ['team', 16]], r('legTint'))
     };
   }
 
@@ -196,7 +200,7 @@
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}`;
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${(p.shoes && p.shoes.id) || ''}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
@@ -241,6 +245,8 @@
       grey: round(clamp((age - greyFrom) / 15) * 0.9),
       beard: beardAt(p, age),
       beardGrey: round(clamp((age - greyFrom + 2.5) / 12)),
+      // Hair on the forearms and shins. Some men have next to none.
+      fuzz: round(((people === 'asian' ? 0.15 : people === 'european' ? 0.4 : 0.28) + r('fuzz') * 0.5) * ease(16, 22, age)),
       brows: Math.floor(r('brows') * 6),
       iris: people === 'european' ? pick(IRIS, r('iris')) : r('iris') < 0.95 ? 'brown' : 'lightbrown',
       face,
@@ -261,6 +267,12 @@
     };
     look.gear = gearOf(p, age, look.headband, look.lefty);
     look.sleeve = look.gear.armL === 'full' || look.gear.armR === 'full';
+    look.shoe = GM.shoes && !p.isCoach ? GM.shoes.worn(p) : null;
+    // Socks pulled up to the calf, where nothing else is on the leg.
+    if (look.shoe && look.shoe.tall && look.gear.legL === 'none' && look.gear.legR === 'none') {
+      look.gear.legL = look.gear.legR = 'sock';
+      look.gear.legTint = look.shoe.sock;
+    }
     if (memo.size > 1500) memo.clear();
     memo.set(key, look);
     return look;

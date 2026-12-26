@@ -20,6 +20,7 @@ namespace Bm.Match
             "half" => new Vector4(0.52f, 1.42f, 0.0016f, 0),
             "forearm" => new Vector4(1.20f, 1.93f, 0.0014f, 0),
             "pad" => new Vector4(0.72f, 1.27f, 0.0022f, 1),
+            "sock" => new Vector4(1.42f, 2.30f, 0.0018f, 0),
             "tights" => new Vector4(0.10f, 1.97f, 0.0014f, 0),
             "capri" => new Vector4(0.10f, 1.40f, 0.0014f, 0),
             "calf" => new Vector4(1.20f, 1.90f, 0.0016f, 0),

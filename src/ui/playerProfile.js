@@ -150,7 +150,8 @@
       ['Shots', most('shot', MOVES.shot)],
       ['At the rim', most('finish', MOVES.finish.filter(m => !m.dunk))],
       ['Dunks', most('finish', MOVES.finish.filter(m => m.dunk))],
-      ['Passes', most('pass', MOVES.pass)]
+      ['Passes', most('pass', MOVES.pass)],
+      ['Shoes', GM.shoes.of(p).model.label]
     ].filter(([, text]) => text);
     const log = (p.moves?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
     return card('Playing style', `
