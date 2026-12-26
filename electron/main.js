@@ -202,6 +202,7 @@ function createWindow() {
                 GM.actions.setNav('calendar');
                 GM.actions.setNav('tactics');
                 GM.actions.openPressConference();
+                GM.actions.closePressRoom();
                 GM.actions.closeModal();
                 GM.actions.advanceDay.now();
               }
@@ -210,9 +211,10 @@ function createWindow() {
               var match = null;
               if (window.GM && GM.ui.matchView) {
                 var playedBefore = GM.core.getState().gamesPlayed;
-                GM.actions.openMatch();
+                GM.actions.openMatch(true);
                 var court = GM.ui.matchView.session.court.kind;
                 GM.ui.matchView.run('tip');
+                GM.ui.broadcast.skip();
                 for (var i = 0; i < 40; i++) GM.ui.matchView.step(0.05);
                 var onCourt = GM.ui.matchView.session.playback.frame().players.length;
                 GM.ui.matchView.run('skip:end');

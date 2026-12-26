@@ -66,7 +66,13 @@
     const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
     if (res.type === 'fired') GM.ui.showToast(res.message);
-    else GM.ui.playDay(GM.sim.dayReport(state, before), () => afterDays(phase, res.message));
+    else {
+      GM.ui.playDay(GM.sim.dayReport(state, before), () => {
+        afterDays(phase, res.message);
+        // You were there, so the press conference is next.
+        if (options && options.liveMatch && state.press.pending && state.job?.status !== 'fired' && document.getElementById('generic-modal-backdrop').classList.contains('hidden')) GM.ui.openPressConference();
+      });
+    }
     return res;
   }
 
@@ -241,9 +247,13 @@
     });
   }
 
-  function openMatch() {
+  /** The way to the arena goes past the reporters, unless you have already talked to them or `straight` is true. */
+  function openMatch(straight = false) {
     GM.ui.closeModal();
-    GM.ui.matchView.open();
+    const toArena = () => GM.ui.matchView.open();
+    const pre = straight === true ? null : GM.interviews.pregame(GM.core.getState());
+    if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
+    else toArena();
   }
 
   /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
@@ -372,7 +382,12 @@
     openPlayerModal: GM.ui.openPlayerModal,
     openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,
+    openPressLobby: GM.ui.openPressLobby,
+    seatPress: GM.ui.seatPress,
     startPress: GM.ui.startPress,
+    choosePress: GM.ui.choosePress,
+    closePressRoom: GM.ui.closePressRoom,
+    leavePress: GM.ui.leavePress,
     answerPress: GM.ui.answerPress,
     delegatePress: GM.ui.delegatePress,
     skipPress: GM.ui.skipPress,

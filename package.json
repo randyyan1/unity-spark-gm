@@ -48,6 +48,7 @@
       "styles/match-theme.css",
       "styles/loading.css",
       "styles/front.css",
+      "styles/interviews.css",
       "styles/tailwind.css",
       "styles/fonts.css",
       "styles/windows-flags.css",

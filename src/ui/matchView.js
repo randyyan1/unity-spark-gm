@@ -90,6 +90,7 @@
 
   function close() {
     if (!s) return;
+    GM.ui.broadcast.drop();
     cancelAnimationFrame(s.raf);
     clearTimeout(s.drawTimer);
     if (s.court) s.court.dispose();
@@ -252,6 +253,7 @@
     takeSnapshot();
     if (kind !== 'final') openQuestions();
     refresh();
+    if (kind === 'final' || kind === 'half') interview(kind === 'half' ? 'tvHalf' : 'tvPost');
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -354,6 +356,7 @@
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
       if (s.stage === 'break') openQuestions();
       refresh();
+      if (s.stage === 'final' || s.match.breakPending?.half) interview(s.stage === 'final' ? 'tvPost' : 'tvHalf');
       return;
     }
     if (s.timeoutAsked) {
@@ -415,6 +418,7 @@
 
   /** Runs the clock without showing it. The assistant handles subs and adjustments if asked to. */
   function skipTo(target) {
+    s.left = target === 'end';
     if (s.unity) {
       s.paused = false;
       s.overlay = s.scene = null;
@@ -441,6 +445,23 @@
     s.stage = s.overlay = m.over ? 'final' : 'break';
     if (s.court.cut) s.court.cut();
     refresh();
+  }
+
+  /**
+   * The television interview (broadcast.js): before the tip, at the half, and a moment after the buzzer while the
+   * crowd is still up. Nobody waits for a coach who left the bench to the assistant.
+   */
+  function interview(slot, then) {
+    const go = () => then && then();
+    if (s.left || !GM.interviews.onAirDue(GM.core.getState(), slot)) return go();
+    const mine = s;
+    const show = () => {
+      if (s !== mine) return;
+      hush();
+      GM.ui.broadcast.show(slot, { match: s.match, sound: s.sound, then: () => { if (s === mine) go(); } });
+    };
+    if (slot === 'tvPre') show();
+    else setTimeout(() => { if (s === mine && s.stage === (slot === 'tvPost' ? 'final' : 'break')) show(); }, slot === 'tvPost' ? 1600 : 500);
   }
 
   function finish() {
@@ -511,12 +532,15 @@
   // ---- commands -------------------------------------------------------------
 
   const commands = {
-    tip() { resume(); },
+    tip() { interview('tvPre', () => resume()); },
     /** The night before the tip, as it is on television. */
     intro() {
-      if (!s.unity || s.loaded < 1) return resume();
-      s.stage = s.overlay = 'intro';
-      s.unity.send('intro');
+      if (!s.unity || s.loaded < 1) return commands.tip();
+      interview('tvPre', () => {
+        s.stage = s.overlay = 'intro';
+        s.unity.send('intro');
+        refresh();
+      });
     },
     nextintro() { if (s.stage === 'intro') s.unity.send('nextintro'); },
     answer(id) {
