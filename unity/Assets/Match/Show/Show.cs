@@ -475,6 +475,8 @@ namespace Bm.Match
                 case "roomout": Speech.End(); break;
                 case "roomskip": if (Speech.Active) { Speech.Skip(); LeaveRoom(); } break;
                 case "single": Speech.Single(a, b); break;
+                case "tone": Speech.Tone(a); break;
+                case "voice": Speech.Voice(int.TryParse(a, out int who) ? who : -1); break;
                 case "lift":
                     // "id:3,id:-2", then "effort:calm:seconds".
                     var inv = System.Globalization.CultureInfo.InvariantCulture;

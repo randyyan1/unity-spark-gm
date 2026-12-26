@@ -447,6 +447,11 @@ input[type='checkbox'] { accent-color: var(--act); }
 .mu-team > span { color: #fff; font-weight: 600; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .mu-player { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding: 4px 6px 4px 10px; background: rgba(0, 0, 0, 0.72); color: #fff; font-weight: 600; border-radius: 12px; }
 .mu-player:hover { background: #000; }
+.mu-player:has(.mu-stats) { flex-direction: column; align-items: stretch; gap: 3px; padding-bottom: 7px; }
+.mu-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mu-stats { display: flex; gap: 14px; padding-right: 4px; font-size: 13px; line-height: 1.2; font-weight: 500; color: rgba(255, 255, 255, 0.8); }
+.mu-stats > span { display: grid; text-align: left; }
+.mu-stats b { font: italic 800 21px/1 var(--display); color: #fff; }
 .mu-bar { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; min-height: 76px; padding: 12px 20px; background: rgba(8, 8, 11, 0.94); }
 .mu-bar b { display: block; font: 600 17px/1.3 var(--copy); }
 .mu-bar span { color: var(--soft); }

@@ -91,6 +91,45 @@ namespace Bm.Match
             return steps < 4 ? -(half - roll) + 2 * (half - roll) * (i - 1) / Math.Max(1, steps - 2) : i == 1 ? -half + roll * 0.45f : i == steps - 1 ? half - roll * 0.45f : -(half - roll) + 2 * (half - roll) * (i - 2) / Math.Max(1, steps - 4);
         }
 
+        /// <summary>
+        /// A surface drawn by a function of two numbers from 0 to 1, with its normals taken from its own shape. The normals
+        /// point away from the given place, whichever way round the function runs.
+        /// </summary>
+        public void Skin(int across, int along, Func<float, float, Vector3> at, Func<float, float, Vector3> col, Vector2 uv, Vector3 from)
+        {
+            int first = P.Count;
+            float side = 0;
+            for (int i = 0; i <= across; i++)
+                for (int j = 0; j <= along; j++)
+                {
+                    float u = i / (float)across, v = j / (float)along, e = 0.004f;
+                    Vector3 p = at(u, v), n = Vector3.Cross(at(Math.Min(1, u + e), v) - at(Math.Max(0, u - e), v), at(u, Math.Min(1, v + e)) - at(u, Math.Max(0, v - e)));
+                    // Where a row runs together to a point, the row beside it knows which way it faces.
+                    if (n.LengthSquared() < 1e-13f)
+                    {
+                        float w = v < 0.5f ? v + 0.02f : v - 0.02f, q = u < 0.5f ? u + 0.02f : u - 0.02f;
+                        n = Vector3.Cross(at(Math.Min(1, q + e), w) - at(Math.Max(0, q - e), w), at(q, Math.Min(1, w + e)) - at(q, Math.Max(0, w - e)));
+                    }
+                    n = n.LengthSquared() > 1e-16f ? Vector3.Normalize(n) : Vector3.UnitY;
+                    side += Vector3.Dot(n, p - from);
+                    Corner(p, n, uv, new Vector4(col(u, v), 1));
+                    if (i == across || j == along) continue;
+                    int k = first + i * (along + 1) + j;
+                    T.Add(k); T.Add(k + along + 1); T.Add(k + along + 2); T.Add(k); T.Add(k + along + 2); T.Add(k + 1);
+                }
+            if (side < 0) for (int i = first; i < P.Count; i++) N[i] = -N[i];
+        }
+
+        /// <summary>A box whose sides are cut into squares of about this size, so light can change across them.</summary>
+        public void Slab(Vector3 at, Vector3 size, Vector3 col, Vector2 uv, float yaw = 0, float cell = 0.14f)
+        {
+            float s = MathF.Sin(yaw), c = MathF.Cos(yaw);
+            Vector3 X = new Vector3(c, 0, -s) * size.X / 2, Y = new Vector3(0, size.Y / 2, 0), Z = new Vector3(s, 0, c) * size.Z / 2;
+            void Face(Vector3 n, Vector3 u, Vector3 v) => Skin(Cuts(u, cell), Cuts(v, cell), (a, b) => at + n + u * (2 * a - 1) + v * (2 * b - 1), (a, b) => col, uv, at);
+            Face(Z, X, Y); Face(-Z, X, Y); Face(X, Z, Y); Face(-X, Z, Y); Face(Y, X, Z); Face(-Y, X, Z);
+        }
+        static int Cuts(Vector3 half, float cell) => Math.Max(1, (int)MathF.Ceiling(half.Length() * 2 / cell - 0.2f));
+
         public void Tube(Vector3 a, Vector3 b, float radius, Vector3 col, float rough = 0.4f, int sides = 8)
         {
             Vector3 d = Vector3.Normalize(b - a), u = Vector3.Normalize(Vector3.Cross(d, MathF.Abs(d.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY)), v = Vector3.Cross(d, u);

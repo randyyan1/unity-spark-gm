@@ -8,6 +8,15 @@
   const topEight = teamId => GM.core.avg([...GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall), ...Array(8).fill(FILL_IN)].sort((a, b) => b - a).slice(0, 8));
   const starOf = teamId => GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
 
+  /** The three things a star does best, under his name. */
+  function starStats(state, star) {
+    // Chosen by standing, read in the usual order.
+    const usual = ['pts', 'reb', 'ast', 'stl', 'blk', 'tpm'];
+    const stats = GM.sim.bestStats(state, star).sort((a, b) => usual.indexOf(a.key) - usual.indexOf(b.key));
+    if (!stats.length) return '';
+    return `<span class="mu-stats" title="${stats[0].last ? 'Per game last season' : 'Per game, where he stands out most in the league'}">${stats.map(s => `<span><b>${s.value.toFixed(1)}</b> ${s.label}</span>`).join('')}</span>`;
+  }
+
   /** Your chance in the next game, shown once the network has learned enough to beat the plain home-court average. */
   function chance(state) {
     const o = GM.neural.userOutlook(state);
@@ -38,7 +47,7 @@
           <div class="mu-team">
             <b>${GM.core.nickname(team)}</b>
             <span>${team.name.replace(GM.core.nickname(team), '').trim()}, ${team.w}-${team.l}</span>
-            ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')">${star.name} ${ovr(GM.ui.knownRating(star))}</button>` : ''}
+            ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')"><span class="mu-name">${star.name} ${ovr(GM.ui.knownRating(star))}</span>${starStats(state, star)}</button>` : ''}
           </div>
         </div>`;
     };
@@ -62,14 +71,16 @@
     const talked = GM.interviews.pregame(state).status !== 'open';
     const practice = GM.sim.practiceDone(state);
     const rest = !practice && GM.sim.practiceBar(state);
+    const film = GM.sim.filmDone(state);
     const steps = [
       ['10:30 AM', 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
+      ['12:30 PM', 'Film session', film ? `Grade ${film.grade}` : '<button class="link" onclick="GM.actions.leadFilm()">Lead</button> or <button class="link" onclick="GM.actions.simulateFilm()">simulate</button>', !!film],
       [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`, talked],
       [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
       [day.tip, 'Tip-off', 'You coach it live'],
       [day.after, 'Press conference', 'And on air at the buzzer']
     ];
-    return `<ol class="game-day">${steps.map(([at, what, more, done], i) => `<li class="${i === 3 ? 'tip' : ''} ${done ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
+    return `<ol class="game-day">${steps.map(([at, what, more, done], i) => `<li class="${i === 4 ? 'tip' : ''} ${done ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
   }
 
   function news(state) {

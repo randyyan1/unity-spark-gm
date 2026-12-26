@@ -24,12 +24,10 @@
 
   // ---- the plan ---------------------------------------------------------------
 
-  /** What the next practice will work on: the week's schedule, unless the coach changed this one. */
+  /** What the next practice will work on: that day's plan. */
   function practicePlan(state) {
-    const team = GM.core.getUserTeam();
-    const own = isNow(state, state.practicePlan) ? state.practicePlan : null;
-    const sessions = own?.sessions || team.training.schedule[next(state) % 7].slice();
-    return { sessions, pace: own?.pace || 'normal', drills: drillsFor(sessions) };
+    const { sessions, pace } = GM.sim.dayPlan(state, next(state));
+    return { sessions, pace, drills: drillsFor(sessions) };
   }
 
   function drillsFor(sessions) {
@@ -43,9 +41,7 @@
   function setPracticePlan(change) {
     const state = GM.core.getState();
     if (practiceDone(state)) return;
-    const { sessions, pace } = practicePlan(state);
-    state.practicePlan = { season: state.season, day: next(state), sessions, pace, ...change };
-    GM.core.saveState();
+    GM.sim.setDayPlan(next(state), change);
   }
 
   /** The practice already held for the next day, or null. */
@@ -425,7 +421,6 @@
       bonus: practice.bonus,
       learn: practice.learn
     };
-    state.practicePlan = null;
     GM.core.logDecision('training', practice.how === 'led' ? 'practice_led' : 'practice_simulated', { sessions: practice.sessions, pace: practice.pace, grade: state.practice.grade });
     GM.core.saveState();
     return { ok: true, message: `${practice.how === 'led' ? 'Practice over' : 'The staff ran practice'}: ${state.practice.grade}. ${plural(practice.marks.length, 'drill')}, and training counts ${effectText(state.practice)}.` };

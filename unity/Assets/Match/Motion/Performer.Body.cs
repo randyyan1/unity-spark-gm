@@ -114,6 +114,22 @@ namespace Bm.Match
             if (shootingHand != Lefty) { askR = s; askedR = true; } else { askL = s; askedL = true; }
         }
 
+        Vector3? faceL, faceR;
+        /// <summary>Which way a palm looks this frame, in the world. The forearm turns with it, as far as one can.</summary>
+        public void Face(bool shootingHand, Vector3 way) { if (shootingHand != Lefty) faceR = way; else faceL = way; }
+
+        void Roll(int hand, in Hands.Frame f, Vector3 way, float weight)
+        {
+            Vector3 along = Vector3.Normalize(Pose.Pos[hand] - Pose.Pos[hand - 1]), now = Vector3.Transform(f.Out, Pose.World[hand]);
+            now -= along * Vector3.Dot(now, along);
+            way -= along * Vector3.Dot(way, along);
+            if (now.LengthSquared() < 1e-3f || way.LengthSquared() < 0.02f) return;
+            float turn = MathF.Atan2(Vector3.Dot(Vector3.Cross(now, way), along), Vector3.Dot(now, way));
+            Pose.World[hand] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(along, turn * weight) * Pose.World[hand]);
+            Pose.Refresh(body, rest, hand);
+            Forearm(hand);
+        }
+
         float followL, followR;
         /// <summary>The wrist broken over after a shot, fingers pointing down at the rim.</summary>
         public void Follow(bool shootingHand, float weight)
@@ -142,11 +158,14 @@ namespace Bm.Match
             {
                 int hand = e == 0 ? handL : handR;
                 Wrist(hand);
+                var way = e == 0 ? faceL : faceR;
+                if (way is Vector3 to) Roll(hand, e == 0 ? palmL : palmR, Vector3.Transform(to, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw)), 0.95f * (e == 0 ? haveL : haveR));
                 float follow = e == 0 ? followL : followR;
                 if (follow > 0.01f) Break(hand, e == 0 ? palmL : palmR, follow);
                 Curl(hand, e == 0 ? tipsL : tipsR, e == 0 ? palmL : palmR, e == 0 ? shapeL : shapeR);
             }
             followL = followR = 0;
+            faceL = faceR = null;
         }
 
         void Curl(int hand, int tips, in Hands.Frame f, HandShape s)

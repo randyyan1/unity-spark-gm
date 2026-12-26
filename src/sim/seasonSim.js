@@ -54,6 +54,7 @@
       p.pts = 0;
       p.reb = 0;
       p.ast = 0;
+      p.extra = null;
       p.farm = null;
       p.post = null;
       p.fitness = 92;
