@@ -18,6 +18,9 @@ namespace Bm.Match.View
             kitTex = Shader.PropertyToID("_KitTex"), shoeTex = Shader.PropertyToID("_ShoeTex"), hairTex = Shader.PropertyToID("_HairTex"), eyeTex = Shader.PropertyToID("_EyeTex"), signMode = Shader.PropertyToID("_SignMode"), sway = Shader.PropertyToID("_Sway"),
             oldTex = Shader.PropertyToID("_OldTex"), age = Shader.PropertyToID("_Age"), style = Shader.PropertyToID("_Style");
 
+        static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
+        readonly Vector4[] worn = new Vector4[4];
+
         sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
         bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
 
@@ -207,6 +210,10 @@ namespace Bm.Match.View
                 b.SetTexture(eyeTex, Picture(o.EyeTex));
                 b.SetVector(age, new Vector4(o.Age.X, o.Age.Y, o.Age.Z, o.Age.W));
                 b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
+                for (int i = 0; i < 4; i++) worn[i] = new Vector4(o.Worn[i].X, o.Worn[i].Y, o.Worn[i].Z, o.Worn[i].W);
+                b.SetVectorArray(wornId, worn);
+                b.SetVector(gearTint, Convert.V4(o.GearTint));
+                b.SetVector(legTint, Convert.V4(o.LegTint));
             }
             wardrobe[a] = d;
             return d;

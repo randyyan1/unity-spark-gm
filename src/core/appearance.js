@@ -133,6 +133,38 @@
     return mix;
   }
 
+  // What a man wears besides his kit, as in the NBA and in 2K: the same things every night, because players are creatures of
+  // habit. The unity match and the menus both draw from this list.
+  const GEAR = {
+    band: [['none', 0], ['terry', 58], ['slim', 24], ['tied', 18]],
+    arm: [['none', 56], ['full', 21], ['half', 13], ['pad', 6], ['forearm', 4]],
+    offArm: [['none', 84], ['full', 7], ['half', 5], ['pad', 4]],
+    wrist: [['none', 62], ['shooting', 10], ['other', 14], ['both', 14]],
+    leg: [['none', 48], ['tights', 19], ['capri', 10], ['calf', 8], ['knee', 10], ['kneepad', 5]],
+    tint: [['white', 38], ['black', 36], ['team', 26]]
+  };
+
+  function gearOf(p, age, headband, lefty) {
+    const r = trait => roll(p, `gear:${trait}`);
+    const near = pick(GEAR.arm, r('arm'));
+    // A full sleeve on both arms is common; two different sleeves are not.
+    const far = near === 'none' ? pick(GEAR.offArm, r('offArm') * 0.93) : r('offArm') < 0.24 ? near : 'none';
+    const wrist = pick(GEAR.wrist, r('wrist'));
+    // Knees start to need help around thirty.
+    const sore = ease(28, 35, age) * 0.4;
+    const leg = r('sore') < sore ? pick([['knee', 6], ['kneepad', 2], ['tights', 2]], r('leg')) : pick(GEAR.leg, r('leg'));
+    const other = ['tights', 'capri', 'calf'].includes(leg) && r('legs') < 0.72 ? leg : ['knee', 'kneepad'].includes(leg) && r('legs') < 0.2 ? leg : 'none';
+    const [near2, far2] = [wrist === 'shooting' || wrist === 'both' ? 'band' : 'none', wrist === 'other' || wrist === 'both' ? 'band' : 'none'];
+    const left = r('side') < 0.5;
+    return {
+      band: headband ? pick(GEAR.band, r('band')) : 'none',
+      armL: lefty ? near : far, armR: lefty ? far : near,
+      wristL: lefty ? near2 : far2, wristR: lefty ? far2 : near2,
+      legL: left ? leg : other, legR: left ? other : leg,
+      tint: pick(GEAR.tint, r('tint')), legTint: pick([['black', 52], ['white', 32], ['team', 16]], r('legTint'))
+    };
+  }
+
   const memo = new Map();
 
   /** The player's look now, or at another age. Plain data with no drawing in it. */
@@ -196,10 +228,11 @@
       heightCm: p.heightCm || 200,
       weightKg: Math.round(bmi * metres * metres),
       headband: r('headband') < 0.17,
-      sleeve: r('sleeve') < 0.25,
       lefty: r('lefty') < 0.125,
       number: p.number == null ? Math.floor(r('number') * 56) : p.number
     };
+    look.gear = gearOf(p, age, look.headband, look.lefty);
+    look.sleeve = look.gear.armL === 'full' || look.gear.armR === 'full';
     if (memo.size > 1500) memo.clear();
     memo.set(key, look);
     return look;

@@ -389,7 +389,13 @@
     const skinPart = model.parts.Skin;
     const skinPos = place('Skin');
     const skinNormal = F.normalsOf(skinPos, skinPart.tris, skinPart.weld);
+    const gear = look.gear || {};
+    const gearTint = colour(F.gear.tint(gear.tint, kit.trim));
+    const pieces = kit.outfit ? F.gear.worn({}) : F.gear.worn(look);
     const skinMaterial = M.skin(T, {
+      uWorn: { value: pieces.map(v => new T.Vector4(...v)) },
+      uGearTint: { value: gearTint },
+      uLegTint: { value: colour(F.gear.tint(gear.legTint, kit.trim)) },
       ...shared,
       uHead0: { value: picture(T, model, `head_${dark}_young`) },
       uHead1: { value: picture(T, model, `head_${dark}_mid`) },
@@ -406,6 +412,7 @@
     const round = F.rounded(model.skin, skinPos, skinNormal);
     const skinned = (part, pos, normal) => {
       const g = geometryFor(T, model, part, pos, normal);
+      if (part === model.skin) g.setAttribute('aLimb', new T.BufferAttribute(F.gear.limbsOf(model), 2));
       if (kit.outfit && part === model.skin) g.setIndex(new T.BufferAttribute(F.bareSkin(model, kit.outfit.type), 1));
       else g.setDrawRange(0, part.shown * 3);
       wear(g, skinMaterial);
@@ -505,11 +512,28 @@
       made.push(frame);
     }
     if (look.headband) {
-      const band = new T.Mesh(F.headband(T, model, [skinPos, scalp.pos], bandY, at.Head[2] + 0.012), M.towel(T, new T.Color(kit.trim)));
-      band.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
-      band.castShadow = band.receiveShadow = true;
-      byName.Head.add(band);
-      made.push(band.geometry, band.material);
+      const kind = BANDS[gear.band] ? gear.band : 'terry';
+      const cloth = M.towel(T, gearTint);
+      const loop = F.headband(T, model, [skinPos, scalp.pos], bandY + BANDS[kind].higher, at.Head[2] + 0.012, BANDS[kind]);
+      const ends = kind === 'tied' ? F.gear.knot(T, loop.back) : [];
+      [loop.geometry, ...ends].forEach(g => {
+        const mesh = new T.Mesh(g, cloth);
+        mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
+        mesh.castShadow = mesh.receiveShadow = true;
+        byName.Head.add(mesh);
+        made.push(g);
+      });
+      made.push(cloth);
+    }
+    if (!kit.outfit && (gear.wristL === 'band' || gear.wristR === 'band')) {
+      const cloth = M.towel(T, gearTint);
+      ['L', 'R'].filter(s => gear[`wrist${s}`] === 'band').forEach(s => {
+        const mesh = new T.Mesh(F.gear.cuff(T, model, skinPos, at, s), cloth);
+        mesh.castShadow = mesh.receiveShadow = true;
+        byName[`Forearm${s}`].add(mesh);
+        made.push(mesh.geometry);
+      });
+      made.push(cloth);
     }
 
     // ---- stand at his real height, with a head that does not grow as fast as the rest
@@ -554,10 +578,13 @@
     return m.map((row, i) => row[n] / row[i]);
   }
 
+  // Half the height, how thick, how much steeper it drops to the back, and how much higher it sits.
+  const BANDS = { terry: { half: 0.0225, thick: 0.0046, drop: 0, higher: 0 }, slim: { half: 0.0095, thick: 0.0024, drop: 0, higher: 0.007 }, tied: { half: 0.02, thick: 0.0028, drop: 0.09, higher: 0 } };
+
   /** A loop round the brow that hugs whatever head it is on. It sits lower at the back, by the same slope as the hair under it. */
-  function headband(T, model, points, middleY, middleZ) {
+  function headband(T, model, points, middleY, middleZ, { half: HALF, thick, drop }) {
     const AROUND = 72;
-    const HALF = 0.0185;
+    const tilt = z => Math.max(0, 0.05 - z) * (0.13 + drop);
     const wave = (a, y) => {
       const h = (y - middleY) * 20;
       const row = [1, Math.cos(a), Math.cos(2 * a), Math.cos(3 * a), Math.cos(4 * a), Math.sin(a), Math.sin(2 * a)];
@@ -578,7 +605,7 @@
     const pos = [];
     const tris = [];
     // Across the towelling: tucked in at the rims, full in the middle.
-    const section = [[-1, 0.0005], [-0.94, 0.0036], [-0.5, 0.0056], [0, 0.0061], [0.5, 0.0056], [0.94, 0.0036], [1, 0.0005]];
+    const section = [[-1.02, -0.2], [-0.96, 0.6], [-0.7, 0.96], [0, 1], [0.7, 0.96], [0.96, 0.6], [1.02, -0.2]].map(([up, out]) => [up, 0.001 + out * thick]);
     section.forEach(([up, out], r) => {
       for (let k = 0; k < AROUND; k++) {
         const a = (k / AROUND) * Math.PI * 2;
@@ -596,7 +623,8 @@
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setIndex(tris);
     g.computeVertexNormals();
-    return g;
+    const behind = (3 * AROUND + AROUND / 2) * 3;
+    return { geometry: g, back: pos.slice(behind, behind + 3) };
   }
 
   /** At ease: weight on one leg, the other knee loose, arms hanging. Every man stands his own way. `time` in seconds adds breathing, and more `slack` makes him lean on that one leg more. */

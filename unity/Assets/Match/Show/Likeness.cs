@@ -42,6 +42,8 @@ namespace Bm.Match
         static Cut CutOf(LookSpec l) => cuts.TryGetValue(l.hairstyle ?? "", out var c) ? c : cuts["buzz"];
         static float[] FacialOf(LookSpec l) => facial.TryGetValue(l.beardStyle ?? "", out var f) ? f : clean;
 
+        static string BandOf(LookSpec l) => !l.headband ? "none" : l.gear == null || string.IsNullOrEmpty(l.gear.band) || l.gear.band == "none" ? "terry" : l.gear.band;
+
         static float Step(float a, float b, float x) { x = Math.Max(0, Math.Min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
         static float Mix(float a, float b, float t) => a + (b - a) * t;
 
@@ -54,7 +56,7 @@ namespace Bm.Match
             return f[1] > 0 || f[2] == 0 ? Math.Max(e[People.Beard][i], chin) : chin;
         }
 
-        /// <summary>Everything the shader needs that is not a corner: x beard shade, y sleeve, z clipped scalp.</summary>
+        /// <summary>Everything the shader needs that is not a corner: x beard shade, y sleeve on the plain bodies, z clipped scalp.</summary>
         public static void Colours(Outfit o, LookSpec l)
         {
             var cut = CutOf(l);
@@ -65,8 +67,12 @@ namespace Bm.Match
             o.Hair = Shape.Rgb(l.hair);
             o.Beard = FacialOf(l)[0] * (l.beardStyle == "" || l.beardStyle == "none" ? 1 : l.beardAmount);
             o.Scalp = cut.Stubble;
-            if (!o.Suit) o.Sleeve = l.sleeve ? 1 : 0;
+            o.Sleeve = 0;
+            o.Bands = 0;
             o.Headband = l.headband;
+            o.Worn = Gear.Of(o.Suit ? null : l.gear);
+            o.GearTint = Gear.Tint(l.gear?.tint, o.Trim);
+            o.LegTint = Gear.Tint(l.gear?.legTint, o.Trim);
             string tone = l.tight ? "dark" : "light";
             o.SkinTex = $"people_{tone}_young";
             o.OldTex = $"people_{tone}_old";
@@ -116,20 +122,32 @@ namespace Bm.Match
                 for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == handL || skin.Bones[k] == handR || skin.Bones[k] >= MotionLibrary.Bones) hand += skin.Weights[k] / 255f;
                 return (at[i].Y > shoulder + 0.10f ? 0.3f : 1.5f) * (1 - 0.7f * hand);
             });
+            // What he wears on his arms and legs lifts the skin under it by its own thickness.
+            var limbs = Gear.Roots(skeleton);
+            var worn = Gear.Of(suit ? null : look.gear);
+            var bare = (Vector3[])at.Clone();
+            var limb = new (int on, float along)[at.Length];
+            for (int i = 0; i < at.Length; i++)
+            {
+                limb[i] = Gear.Place(skin, i, bare[i], who.Joints, limbs);
+                if (limb[i].on > 0) at[i] += n[i] * Gear.Lift(worn[limb[i].on - 1], limb[i].along, n[i], limb[i].on > 2);
+            }
             Append(m, skin, detail, at, n, i =>
             {
                 // Scalp and beard as distances from their edges, so the line stays crisp between corners.
                 float hair = Math.Max(-3, Math.Min(Mix(0.4f, 1, e[People.Fade][i]), Hairline(e, i, look.hairline) * 250));
                 float face = Math.Max(-3, Math.Min(1, (Bearded(e, i, beard) + 0.003f) * 90));
-                float arm = 0;
-                for (int k = i * 4; k < i * 4 + 4; k++) if (skin.Bones[k] == armR || skin.Bones[k] == armR + 1) arm += skin.Weights[k] / 255f;
                 bool head = at[i].Y > shoulder + 0.08f;
-                return new Vector4(Skin, head ? hair : -4, head ? face : arm, e[People.Sky][i] * groove[i]);
+                return new Vector4(Skin, head ? hair : -4 - limb[i].along, head ? face : limb[i].on, e[People.Sky][i] * groove[i]);
             });
             Wear(m, all, who, "Eyes", 1, detail);
             if (suit) { Wear(m, all, who, "Suit", 7, detail); Wear(m, all, who, "DressShoes", 8, detail); }
             else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", Sneakers, detail); }
-            if (look.headband && !suit && detail != Detail.Faint) Band(m, all, who, skeleton.Find("Head"), at);
+            if (suit || detail == Detail.Faint) return m;
+            string band = BandOf(look);
+            if (band != "none") Gear.Band(m, who.Joints[skeleton.Find("Head")], skeleton.Find("Head"), bare, band, detail == Detail.Full);
+            if (look.gear?.wristL == "band") Gear.Cuff(m, skin, at, who.Joints, limbs, 1, detail == Detail.Full);
+            if (look.gear?.wristR == "band") Gear.Cuff(m, skin, at, who.Joints, limbs, 2, detail == Detail.Full);
             return m;
         }
 
@@ -448,59 +466,6 @@ namespace Bm.Match
                     });
                 }
             }
-        }
-
-        /// <summary>A loop round the brow that follows whatever head it is on, a little lower at the back.</summary>
-        static void Band(PersonMesh m, People all, Person who, int bone, Vector3[] skin)
-        {
-            const int around = 40;
-            Vector3 head = who.Joints[bone];
-            float midY = head.Y + 0.1126f, midZ = head.Z + 0.012f;
-            float Tilt(float z) => Math.Max(0, 0.05f - z) * 0.13f;
-            // How far the skull reaches in each direction, just above, at and below the band.
-            var reach = new float[3, around];
-            foreach (var v in skin)
-            {
-                float x = v.X - head.X, z = v.Z - midZ, y = v.Y + Tilt(z) - midY, far = MathF.Sqrt(x * x + z * z);
-                if (MathF.Abs(y) > 0.03f || far < 0.055f || far > 0.13f) continue;
-                float a = MathF.Atan2(x, z) / (2 * MathF.PI) * around;
-                for (int r = 0; r < 3; r++)
-                {
-                    if (MathF.Abs(y - (r - 1) * 0.018f) > 0.0125f) continue;
-                    for (int k = (int)MathF.Floor(a) - 1; k <= (int)MathF.Floor(a) + 2; k++) { int j = ((k % around) + around) % around; reach[r, j] = Math.Max(reach[r, j], far); }
-                }
-            }
-            for (int r = 0; r < 3; r++)
-            {
-                for (int k = 0; k < around; k++) if (reach[r, k] == 0) reach[r, k] = reach[r, (k + around - 1) % around] > 0 ? reach[r, (k + around - 1) % around] : 0.09f;
-                for (int pass = 0; pass < 3; pass++)
-                {
-                    var was = new float[around];
-                    for (int k = 0; k < around; k++) was[k] = reach[r, k];
-                    for (int k = 0; k < around; k++) reach[r, k] = (was[k] * 2 + was[(k + 1) % around] + was[(k + around - 1) % around]) / 4;
-                }
-            }
-            // Across the towelling: tucked in at the rims, full in the middle.
-            float[] up = { -1, -0.9f, -0.4f, 0.4f, 0.9f, 1 }, proud = { 0, 0.0042f, 0.0066f, 0.0066f, 0.0042f, 0 };
-            int first = m.P.Count;
-            for (int s = 0; s < up.Length; s++)
-                for (int k = 0; k < around; k++)
-                {
-                    float a = k * 2 * MathF.PI / around, t = up[s] + 1;
-                    int low = t < 1 ? 0 : 1;
-                    float far = Mix(reach[low, k], reach[low + 1, k], t - low) + proud[s] + 0.001f;
-                    var way = new Vector3(MathF.Sin(a), 0, MathF.Cos(a));
-                    float y = midY + up[s] * 0.0185f, z = way.Z * far;
-                    m.P.Add(new Vector3(head.X + way.X * far, y - Tilt(z), midZ + z));
-                    m.N.Add(Vector3.Normalize(way + new Vector3(0, up[s] * 0.7f, 0)));
-                    m.Uv.Add(Vector2.Zero);
-                    m.Bone.Add(new Vector4(bone, 0, 0, 0));
-                    m.Weight.Add(new Vector4(1, 0, 0, 0));
-                    m.Part.Add(new Vector4(4, 0, 0, 1));
-                    if (s == up.Length - 1) continue;
-                    int i = first + s * around + k, j = first + s * around + (k + 1) % around;
-                    m.T.Add(i); m.T.Add(i + around); m.T.Add(j); m.T.Add(j); m.T.Add(i + around); m.T.Add(j + around);
-                }
         }
     }
 }

@@ -7,6 +7,8 @@ float4 _Look;               // beard, sleeve, clipped scalp, sweat
 float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut
 float4 _Sway;               // how far loose cloth trails, in world space
 float4 _Age;                // for people with a face of their own: lines, grey hair, grey beard, contrast
+float4 _Worn[4];            // left arm, right arm, left leg, right leg: from, to, thickness, padded
+float4 _GearTint, _LegTint;
 float4 _Style;              // curl, cornrows, comb, beard curl
 sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex;
 
@@ -50,7 +52,8 @@ struct PersonIn
     float4 bone : TEXCOORD1;
     float4 weight : TEXCOORD2;
     float4 part : TEXCOORD3;    // part, beard area (below zero: scalp), sleeve area, occlusion
-                                // 10 a person's own skin: part, inside the hair (-4 below the neck), inside the beard (sleeve on the arms), occlusion
+                                // 10 a person's own skin: part, inside the hair (below the neck -4 and then how far along the limb), inside the beard (below the neck the limb, 1 to 4), occlusion
+                                // 4 towelling: part, 1 on the wrist; 17 a slim or tied headband: part, how freely it swings
                                 // 14 jersey and 15 shorts: part, centimetres inside the cut edge, and below the waistband, metres from the side seam
                                 // 1 eyes: part, centimetres from their middle; 12 locs: part, how freely they swing; 16 sneakers
                                 // 11 hair and 13 beard: part, layer, centimetres inside the edge, thickness; uv is the root in metres
@@ -82,7 +85,7 @@ void Skin(PersonIn i, out float3 world, out float3 nrm)
     float loose = 0;
     if ((i.part.x > 2.5 && i.part.x < 6.5) || (i.part.x > 13.5 && i.part.x < 15.5)) loose = i.pos.y < 1.2 ? saturate((1.14 - i.pos.y) / 0.36) : 0.35 * saturate((i.pos.y - 1.24) / 0.1) * saturate((1.62 - i.pos.y) / 0.2);
     else if (i.part.x > 8.5 && i.part.x < 9.5) loose = saturate((1.98 - i.pos.y) / 0.4) * (1 - i.part.z);
-    else if (i.part.x > 11.5 && i.part.x < 12.5) loose = i.part.y;
+    else if ((i.part.x > 11.5 && i.part.x < 12.5) || i.part.x > 16.5) loose = i.part.y;
     if (loose > 0)
     {
         // Cloth can swing away from the body but not through it.
@@ -185,18 +188,31 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
-        // A sleeve on the shooting arm, from the shoulder to the wrist, with a hem at both ends. Socks are part of the shoes.
-        float down = dot(float2(abs(i.rest.x) - 0.46, i.rest.y - 1.55), float2(0.16, -0.16)) / 0.0512;
-        float hem = min(down + 1.26, 0.94 - down), soften = max(fwidth(down), 0.004);
-        float sleeve = smoothstep(-soften, soften, hem) * step(0, i.rest.x) * step(1.2, i.rest.y) * _Look.y * arm;
-        float band = step(0.66, down) * step(down, 0.86) * step(1.2, i.rest.y) * step(0.5, fmod(floor((_Pass.y + 0.1) / (i.rest.x < 0 ? 1 : 2)), 2));
-        // Tight knit: fine ribs down the arm, and small creases gathered at the elbow.
-        float knit = 0.5 + 0.5 * sin(i.rest.z * 2600), gather = Noise3(float3(down * 26, i.rest.z * 26, 3)) * exp(-down * down * 9);
-        float3 worn = _Trim.rgb / (1 + 0.5 * dot(_Trim.rgb, float3(0.3, 0.59, 0.11))) * 0.74;
-        worn *= (1 - 0.14 * knit * saturate(1.4 - width * 900)) * (1 - 0.30 * gather) * (1 - 0.35 * smoothstep(0.012, 0.0, abs(hem - 0.075)) * saturate(1.5 - width * 500));
-        c = lerp(c, worn, max(sleeve, band));
-        sleeve = max(sleeve, band);
-        n = normalize(lerp(n, Bumped(n, i.world, gather * 0.004 + band * 0.0022), sleeve * saturate(1.5 - width * 300)));
+        // Sleeves, pads and tights (Show/Gear.cs). Places run along the limb: 0 at the shoulder or hip, 1 at the joint, 2 at the end.
+        float down = -4 - i.part.y, sleeve = 0;
+        int limb = i.part.y < -4.02 ? (int)(i.part.z + 0.5) : 0;
+        if (limb > 0 && _Worn[limb - 1].y > 0)
+        {
+            float4 piece = _Worn[limb - 1];
+            float hem = min(down - piece.x, piece.y - down), soften = max(fwidth(down), 0.003);
+            sleeve = smoothstep(-soften, soften, hem);
+            // Tight knit: fine ribs along the limb, small creases gathered at the joint, a sewn hem at both ends.
+            float round = atan2(n.z, n.x), bent = down - 1;
+            float knit = 0.5 + 0.5 * sin((i.rest.x - i.rest.z) * 2600), gather = Noise3(float3(down * 26, i.rest.z * 26, limb * 3)) * exp(-bent * bent * 9);
+            float3 tint = limb > 2 ? _LegTint.rgb : _GearTint.rgb;
+            float pad = piece.w * smoothstep(0.19, 0.17, abs(bent)) * smoothstep(-0.1, 0.1, limb > 2 ? i.rest.z - 0.02 : 1);
+            float line2 = smoothstep(0.012, 0.0, abs(hem - 0.075)) + piece.w * smoothstep(0.012, 0.003, abs(abs(bent) - 0.18));
+            float3 worn = tint * (1 - 0.14 * knit * saturate(1.4 - width * 900)) * (1 - 0.30 * gather * (1 - pad)) * (1 - 0.35 * line2 * saturate(1.5 - width * 500));
+            // Padding is pressed foam in small cells.
+            float2 cells = float2(bent * 16, (i.rest.x + i.rest.z) * 60);
+            cells.x += 0.5 * fmod(abs(floor(cells.y)), 2);
+            float cell = smoothstep(0.5, 0.36, length(frac(cells) - 0.5));
+            worn *= 1 - 0.25 * pad * (1 - cell) * saturate(1.5 - width * 400);
+            // Dark cloth still shows its stretch: it is a little lighter where it is pulled over a muscle.
+            worn += 0.012 * saturate(n.y * 0.5 + 0.5) * (1 - 0.6 * gather);
+            c = lerp(c, worn, sleeve);
+            n = normalize(lerp(n, Bumped(n, i.world, gather * 0.003 + pad * cell * 0.0016), sleeve * saturate(1.5 - width * 300)));
+        }
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
         float oily = 0;
@@ -259,7 +275,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         folds = smoothstep(0.22, 0.78, folds) * smoothstep(0.4, 5, edge) * (1 - elastic);
         c *= lerp(1, (shirt ? 0.78 : 0.66) + (shirt ? 0.30 : 0.44) * folds, smoothstep(0.4, 5, edge) * (1 - elastic));
         c *= 1 - 0.4 * (inside ? 0 : Sunk(n, i.world, 2, 40)) * saturate(1.6 - width * 200);
-        n = normalize(lerp(n, Bumped(n, i.world, folds * (shirt ? 0.007 : 0.010) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
+        n = normalize(lerp(n, Bumped(n, i.world, folds * (shirt ? 0.0045 : 0.005) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
         rough = 0.82; spec = 0.06;
         // Dark inside the leg openings. A fold between the legs shows its other side too, and keeps its colour.
         if (inside) { c *= lerp(0.35, 0.85, smoothstep(5, 12, edge)); spec = 0; }
@@ -313,7 +329,10 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
     {
         // Headbands and cuffs are terry cloth: loops that swallow light and leave a soft, dull edge.
         float loops = Grain(i.rest * 1400, length(fwidth(i.rest)) * 1400), ribs = Noise3(i.rest * float3(70, 160, 70));
-        c = _Trim.rgb * (0.62 + 0.30 * loops + 0.12 * ribs);
+        bool plain = part == 17;
+        float3 dye = lerp(_Trim.rgb, _GearTint.rgb, step(0.5, _GearTint.w));     // the plain bodies have no gear of their own
+        if (plain) { loops = 0.7; ribs = 0.5 + 0.5 * sin(i.rest.y * 2400) * saturate(1.4 - length(fwidth(i.rest)) * 900); }
+        c = dye * (0.62 + 0.30 * loops + 0.12 * ribs);
         n = normalize(lerp(n, Bumped(n, i.world, loops * 0.0011 + ribs * 0.0007), saturate(1.5 - length(fwidth(i.rest)) * 500)));
         rough = 0.95; spec = 0.012;
     }

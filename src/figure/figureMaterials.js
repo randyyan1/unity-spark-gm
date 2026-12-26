@@ -94,11 +94,19 @@
     const m = new T.MeshPhysicalMaterial({ roughness: 0.55, specularIntensity: 0.42, clearcoat: 0.1, clearcoatRoughness: 0.4, sheen: 0.22, sheenRoughness: 0.85, sheenColor: new T.Color('#ffd9c4') });
     return patch(m, 'player-skin', u, {
       soft: true,
-      vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; ${SKIN_VARYINGS}`,
-      vertexMain: 'vSheet = uv; vRest = aRest; vGrow = aGrow; vBeard = aBeard; vCloth = aCloth;',
+      vertexHead: `attribute vec4 aGrow; attribute vec4 aBeard; attribute float aCloth; attribute vec3 aRest; attribute vec2 aLimb; uniform vec4 uWorn[4]; varying vec2 vLimb; ${SKIN_VARYINGS}`,
+      vertexMain: `vSheet = uv; vRest = aRest; vGrow = aGrow; vBeard = aBeard; vCloth = aCloth; vLimb = aLimb;
+        // What he wears on this limb lifts the skin under it by its own thickness; a pad stands out over the elbow or the kneecap.
+        vec4 piece = aLimb.x > 0.5 ? uWorn[int(aLimb.x - 0.5)] : vec4(0.0);
+        if (piece.y > 0.0) {
+          float hem = min(aLimb.y - piece.x, piece.y - aLimb.y);
+          float over = (aLimb.x > 2.5 ? normal.z : -normal.z) * 0.5 + 0.5;
+          transformed += normal * step(-0.02, hem) * (piece.z * clamp((hem + 0.02) / 0.04, 0.0, 1.0) + piece.w * 0.011 * smoothstep(0.45, 0.85, over) * (1.0 - smoothstep(0.45, 1.15, abs(aLimb.y - 1.0) / 0.17)));
+        }`,
       head: `${SKIN_VARYINGS}
         uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1;
         uniform vec3 uTone, uHairTone; uniform float uLines, uOld, uStubble, uBeardShade, uGrey, uContrast, uYouth;
+        uniform vec4 uWorn[4]; uniform vec3 uGearTint, uLegTint; varying vec2 vLimb; float worn, gathered;
         ${HAIRLINE}
         vec3 sheetAt(vec2 at) {
           vec2 px = vec2(at.x, 1.0 - at.y) * 2048.0;
@@ -144,18 +152,38 @@
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.45, 0.22, uBeardShade) + uHairTone * mix(0.3, 0.7, uBeardShade), clamp(jaw * (0.5 + 0.6 * follicle), 0.0, 0.9));
         float hollow = mix(1.0, max(vBeard.w, 0.55), 0.85);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(hollow, hollow * hollow, hollow * hollow) , 0.45);
-        diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);`,
+        diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);
+        // Tight knit: fine ribs, small creases gathered at the joint, a sewn hem at both ends, and foam cells on a pad.
+        worn = 0.0; gathered = 0.0;
+        vec4 piece = vLimb.x > 0.98 ? uWorn[int(vLimb.x - 0.5)] : vec4(0.0);
+        if (piece.y > 0.0) {
+          float hem = min(vLimb.y - piece.x, piece.y - vLimb.y), soften = max(fwidth(vLimb.y), 0.003), bent = vLimb.y - 1.0;
+          worn = smoothstep(-soften, soften, hem);
+          gathered = noise3(vec3(vLimb.y * 26.0, vRest.z * 26.0, floor(vLimb.x + 0.5) * 3.0)) * exp(-bent * bent * 9.0);
+          float ribs = even(0.5 + 0.5 * sin((vRest.x - vRest.z) * 2600.0), 420.0);
+          float line = smoothstep(0.012, 0.0, abs(hem - 0.075)) + piece.w * smoothstep(0.012, 0.003, abs(abs(bent) - 0.18));
+          vec3 knit = (vLimb.x > 2.5 ? uLegTint : uGearTint) * (1.0 - 0.14 * ribs) * (1.0 - 0.3 * gathered) * (1.0 - 0.3 * line);
+          vec2 cells = vec2(bent * 16.0, (vRest.x + vRest.z) * 60.0);
+          cells.x += 0.5 * mod(floor(cells.y), 2.0);
+          knit *= 1.0 - 0.25 * piece.w * smoothstep(0.19, 0.17, abs(bent)) * smoothstep(0.36, 0.5, length(fract(cells) - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, knit, worn);
+        }`,
       rough: `
         // Oilier and drier patches, so the shine breaks up instead of covering him like a glaze.
         roughnessFactor = clamp(mix(0.72, 0.62, smoothstep(1.08, 1.13, vRest.y)) - 0.12 * (skinHeight - 1.0) + 0.08 * uLines - 0.05 * vBeard.w + (noise3(vRest * 34.0 + 9.0) - 0.5) * 0.2 + (noise3(vRest * 150.0) - 0.5) * 0.14, 0.42, 0.9);
         // Scalp under hair or between braids is matte; a bright shine there showed as white stripes between plaits.
         roughnessFactor = mix(roughnessFactor, 0.46, lips);
-        roughnessFactor = mix(roughnessFactor, 0.92, underHair);`,
+        roughnessFactor = mix(roughnessFactor, 0.92, max(underHair, worn));`,
       lights: `
         material.specularColor *= 1.0 - 0.8 * underHair;
         material.specularColorBlended *= 1.0 - 0.8 * underHair;
         material.specularF90 = 1.0 - 0.75 * underHair;
-        material.clearcoat *= 1.0 - underHair;`,
+        material.clearcoat *= 1.0 - max(underHair, worn);
+        #ifdef USE_SHEEN
+        material.sheenColor *= 1.0 - 0.85 * worn;
+        #endif
+        material.specularColor *= 1.0 - 0.7 * worn;
+        material.specularColorBlended *= 1.0 - 0.7 * worn;`,
       normal: `
         // Creases and hollows (the armpit, under the collarbone, round the nose and lips) catch less light. With no
         // shadow in them the body reads as one smooth lump of clay, so they are darkened by how sharply they curve in.
@@ -167,7 +195,8 @@
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         // Skin is grained at every size. The coarse grain is what breaks up a shine seen from across the room.
         float grain = noise3(vRest * 420.0) * 0.00016 + noise3(vRest * 190.0 + 2.0) * 0.00022 + noise3(vRest * vec3(330.0, 1100.0, 330.0)) * 0.00006 * lips;
-        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.0009, uLines) + pores * 0.00012 + grain, 1.0);`
+        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.0009, uLines) + pores * 0.00012 + grain, 1.0 - worn);
+        normal = bumped(normal, -vViewPosition, gathered * 0.003, worn);`
     });
   }
 
