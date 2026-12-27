@@ -26,7 +26,7 @@
     ['Ears and neck', [['earSize', 'Ear size'], ['earOut', 'Ears out'], ['neckWidth', 'Neck']]]
   ];
 
-  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Club quarter-zip']];
+  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Quarter-zip']];
   const CLOTH = [['Charcoal', '#474a53'], ['Navy', '#25345a'], ['Black', '#1e1f24'], ['Mid gray', '#6f737d'], ['Light gray', '#a0a3ab'], ['Brown', '#544639'], ['Tan', '#ad9778'], ['Royal blue', '#2a4a8c'], ['Burgundy', '#542431'], ['Forest', '#2a463b'], ['Club color', 'club']];
   const SHIRTS = [['White', '#eceef2'], ['Sky', '#a9c1de'], ['Pink', '#e2bcc0'], ['Gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
   const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Red', '#8c1f27'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
@@ -162,7 +162,11 @@
     const accent = light(primary) > 0.2 ? primary : trim;
     const quiet = c.type === 'zip' && c.quiet;
     if (quiet) Object.assign(outfit, { main: c.main, shirt: c.main, tie: accent });
-    return { outfit, main: primary, trim: quiet ? accent : trim, short: seed ? seed.short : '' };
+    // His own color, with the club's in the zip and the badge where it shows.
+    const own = c.type === 'zip' && !quiet && c.zip && c.zip !== 'club';
+    const mark = own && [primary, secondary].find(hex => Math.abs(light(hex) - light(c.zip)) > 0.2) || (own && light(c.zip) > 0.55 ? '#14161c' : '#ffffff');
+    if (own) Object.assign(outfit, { main: c.zip, shirt: c.zip, tie: mark });
+    return { outfit, main: primary, trim: own ? mark : quiet ? accent : trim, short: seed ? seed.short : '' };
   }
 
   /** The user's coach as a person the menus can draw: GM.ui.portrait(GM.core.coachPerson()). */

@@ -163,6 +163,7 @@
       const c = d.look.clothes;
       return part('Outfit', chips(OUTFITS, c.type, 'look.clothes.type'))
         + (c.type === 'suit' ? part('Suit', swatches(dyes(CLOTH), c.main, 'look.clothes.main')) : '')
+        + (c.type === 'zip' ? part('Top', swatches(dyes(CLOTH), c.zip || 'club', 'look.clothes.zip')) : '')
         + (c.type !== 'zip' ? part('Shirt', swatches(dyes(SHIRTS), c.shirt, 'look.clothes.shirt')) : '')
         + (c.type === 'suit' ? part('Tie', swatches(dyes(TIES), c.tie, 'look.clothes.tie')) : '')
         + (c.type !== 'suit' ? part('Trousers', swatches(dyes(CLOTH.slice(0, -1)), c.trousers, 'look.clothes.trousers')) : '')

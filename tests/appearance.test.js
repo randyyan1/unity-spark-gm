@@ -88,3 +88,16 @@ test('every player has gear of his own, and keeps it', () => {
   crowd.slice(0, 50).forEach(p => assert.deepStrictEqual(gear(p), gear({ ...p })));
   assert.ok(average(38, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)) > average(22, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)), 'older knees need help');
 });
+
+test('a coach can wear a quarter-zip in the club color or one of his own', () => {
+  const look = GM.core.defaultLook();
+  look.clothes = { ...look.clothes, type: 'zip' };
+  const club = GM.core.coachKit(look, 'BOS');
+  look.clothes.zip = 'club';
+  assert.deepEqual(plain(GM.core.coachKit(look, 'BOS')), plain(club));
+  look.clothes.zip = '#25345a';
+  const navy = GM.core.coachKit(look, 'BOS');
+  assert.equal(navy.outfit.type, 'zip');
+  assert.equal(navy.outfit.main, '#25345a');
+  assert.notEqual(navy.outfit.tie, navy.outfit.main);
+});
