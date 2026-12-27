@@ -274,7 +274,7 @@
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
             ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
-            ${mine ? moodTag(p) : ''}
+            ${mine ? moodTag(p) + GM.ui.bondWord('player', p) : ''}
             ${mine && p.squadRole ? tag(SQUAD_ROLES[p.squadRole].label) : ''}
             ${team && team.captainId === p.id ? tag('Captain', 'warn') : ''}
             ${p.tradeListed ? tag('On the trade block', 'warn') : ''}

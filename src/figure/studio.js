@@ -92,9 +92,10 @@
   /**
    * Draws one frame. `shot` is { centre: [x, y, z], tall, turn } in metres: what to look at, how much height fits
    * in the picture, and how far the camera has walked round him. `front` and `behind` are how far before and past that spot things still show.
+   * A camera that moves through a room gives its place as `eye`, and then `tall` is how much shows at the distance of `centre`.
    * `light` is how far the lights walk round, and `glow` turns what skin and metal reflect.
    */
-  function shoot(figure, width, height, { centre, tall, turn = 0, lift = 0, front = 1.5, behind = 2, light = turn * 0.6, glow = 0 }) {
+  function shoot(figure, width, height, { centre, tall, turn = 0, lift = 0, front = 1.5, behind = 2, light = turn * 0.6, glow = 0, eye = null, fov = 20 }) {
     const { renderer, scene, camera, key, lamps } = open();
     const canvas = renderer.domElement;
     // The canvas only ever grows, because resizing it for every picture is slow. The picture is its bottom left corner.
@@ -104,12 +105,13 @@
     renderer.setScissorTest(true);
     camera.aspect = width / height;
     GM.figure.pixel.value = tall / height;
-    camera.fov = 20;
+    camera.fov = fov;
     const away = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
-    camera.near = Math.max(0.1, away - front);
+    camera.near = eye ? 0.12 : Math.max(0.1, away - front);
     camera.far = away + behind;
     camera.updateProjectionMatrix();
-    camera.position.set(centre[0] + Math.sin(turn) * away, centre[1] + lift, centre[2] + Math.cos(turn) * away);
+    if (eye) camera.position.set(...eye);
+    else camera.position.set(centre[0] + Math.sin(turn) * away, centre[1] + lift, centre[2] + Math.cos(turn) * away);
     camera.lookAt(...centre);
     // The lights walk round with the camera, as they would in a photo session.
     lamps.forEach(([l, [x, y, z]]) => {
