@@ -30,7 +30,7 @@
         const usable = focus && (options.some(o => o.def.id === focus.id) || flaws.includes(focus));
         const progress = Math.round(p.badgeXp?.[p.badgeFocus] || 0);
         return [
-          ovr(p.overall),
+          ovr(GM.ui.knownRating(p)),
           playerCell(p),
           badgeStrip(p),
           select([['', 'Nothing chosen'], ...options.map(o => [o.def.id, `${o.def.label} to ${next(o.def.id)}`]), ...flaws.map(d => [d.id, `Lose ${d.label}`])], usable ? focus.id : '', `GM.actions.setBadgeFocus('${p.id}', this.value)`, `aria-label="Badge for ${p.name} to work on"`),

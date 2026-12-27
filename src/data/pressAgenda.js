@@ -95,7 +95,7 @@
         confident: 'That is what this team looks like when it is locked in.',
         calm: 'Nights like this happen. We will not get carried away.',
         accountable: 'The bench earned those minutes. That is the depth we built.',
-        demanding: 'Fine, but I would trade the margin for a better second quarter.'
+        demanding: 'Fine, but I would trade the margin for {wish}.'
       }
     },
     star_line: {
@@ -561,13 +561,13 @@
       }
     },
     p_coach_said: {
-      q: ['{player}, your GM said "{said}" about you. Fair?', '{player}, did you hear what was said about you last time?'],
+      q: ['{player}, your coach said "{said}" about you. Fair?', '{player}, did you hear what was said about you last time?'],
       a: {
         confident: ['I take that as a compliment. I can handle it.', 'Good. I want to be the one carrying it.'],
         calm: ['We talk every day. Nothing in the papers surprises me.', 'That is fine. I just play.'],
         accountable: ['It is fair. I have to earn it every night.', 'They are right. I can give more.'],
         demanding: ['I would rather hear that to my face than in a press room.', 'That stung. I will answer it on the court.'],
-        evasive: ['I do not read that stuff.', 'You will have to ask the GM about that.']
+        evasive: ['I do not read that stuff.', 'You will have to ask the coach about that.']
       }
     },
     p_matchup: {

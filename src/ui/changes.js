@@ -3,7 +3,7 @@
 
   GM.ui = GM.ui || {};
 
-  // Lists and sliders you set several of at a time (tactics, minutes, training, ticket price, draft board).
+  // Lists and sliders you set several of at a time (minutes, training, ticket price, draft board). Tactics apply at once.
   // Each change shows at once, and one bar asks you to confirm or undo them together, as FM does.
   // The waiting changes live in the save as plain values, so closing the game does not lose the question.
 
@@ -13,23 +13,6 @@
 
   /** How to read, write and name each kind of setting. The part after the colon in a key is `id`. */
   const KINDS = {
-    tactic: {
-      read: id => club().tactics[id],
-      write: (id, v) => { club().tactics[id] = v; },
-      name: id => ({ offense: 'Offense', defense: 'Defense', pace: 'Tempo' }[id] || id)
-    },
-    plan: {
-      read: id => (club().tactics.matchPlan || GM.core.defaultMatchPlan())[id],
-      write: (id, v) => { club().tactics.matchPlan[id] = v; },
-      name: id => ({ crashBoards: 'Crash boards', threeVolume: 'Three-point volume', defIntensity: 'Defensive intensity', restStars: 'Rest stars' }[id] || id),
-      show: v => (v === true ? 'yes' : v === false ? 'no' : v)
-    },
-    philosophy: {
-      read: () => { const t = club().tactics; return { offense: t.offense, defense: t.defense, pace: t.pace, matchPlan: t.matchPlan || GM.core.defaultMatchPlan() }; },
-      write: (id, v) => { Object.assign(club().tactics, v); },
-      name: () => 'Philosophy',
-      show: v => `${v.offense} and ${v.defense}`
-    },
     minutes: {
       read: () => ({
         rotation: club().tactics.rotation || [],
@@ -94,11 +77,7 @@
 
   /** Which setting an action changes. Called with the action's own arguments. */
   const WATCHED = {
-    setTactic: field => `tactic:${field}`,
-    setPace: () => 'tactic:pace',
-    setMatchPlan: field => `plan:${field}`,
     setMinuteRole: () => 'minutes:',
-    setPhilosophy: () => 'philosophy:',
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,

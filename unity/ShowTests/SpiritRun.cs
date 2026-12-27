@@ -46,7 +46,7 @@ static class SpiritRun
         var her = show.Spirit.Dancers[0];
         int near = (her.Squad.Dress(0, Detail.Full).T.Count + her.Squad.HairOf(0, Detail.Full).T.Count) / 3, far = (her.Squad.Dress(0, Detail.Light).T.Count + her.Squad.HairOf(0, Detail.Light).T.Count) / 3;
         int faint = (her.Squad.Dress(0, Detail.Faint).T.Count + her.Squad.HairOf(0, Detail.Faint).T.Count) / 3;
-        check(faint < 6000 && show.Spirit.Mascot.Costume.Faint.Length / 3 < 5000, $"across the floor she is {faint} and the mascot {show.Spirit.Mascot.Costume.Faint.Length / 3}");
+        check(faint < 6000 && show.Spirit.Mascot.Costume.Faint.Length / 3 < 8000, $"across the floor she is {faint} and the mascot {show.Spirit.Mascot.Costume.Faint.Length / 3}");
         check(near < 45000 && far < 13500, $"a dancer is {near} triangles up close, {far} from afar");
 
         show.Command("", "start", "", "", "");

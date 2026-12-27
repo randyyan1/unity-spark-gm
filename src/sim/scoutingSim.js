@@ -13,9 +13,9 @@
     return [...(state.draftClass || []), ...(state.worldProPlayers || [])];
   }
 
-  /** Anyone can be scouted: prospects, players abroad, and players of any club, your own too. */
+  /** Anyone can be scouted: prospects, players abroad, and players of other clubs. Your own staff know your own players. */
   function findTarget(state, playerId) {
-    return [...scoutTargets(state), ...state.players].find(p => p.id === playerId) || null;
+    return [...scoutTargets(state), ...state.players].find(p => p.id === playerId && p.teamId !== state.userTeamId) || null;
   }
 
   function paceFor(p, known) {
@@ -38,8 +38,8 @@
   }
 
   function headline(seen, player) {
-    if (seen.bloomer) return seen.level === 4 ? `Late bloomer found: ${player.name}, ${seen.cls.label} potential` : `Possible late bloomer: ${player.name}`;
-    if (seen.level === 4 && seen.cls.id === 'franchise') return `${player.name} has Franchise potential`;
+    if (seen.bloomer) return seen.known >= 1 ? `Late bloomer found: ${player.name}, ${seen.cls.label} potential` : `Possible late bloomer: ${player.name}`;
+    if (seen.known >= 1 && seen.cls.id === 'franchise') return `${player.name} has Franchise potential`;
     return `Scout report: ${player.name}`;
   }
 
@@ -94,8 +94,8 @@
     const scout = (state.scouts || []).find(s => s.id === scoutId);
     const player = findTarget(state, playerId);
     if (!scout) return { ok: false, message: 'Scout not found.' };
-    if (!player) return { ok: false, message: 'That player cannot be scouted.' };
-    if (GM.potential.knowledge(state, player) >= 100) return { ok: false, message: `There is nothing left to learn about ${player.name}.` };
+    if (!player) return { ok: false, message: 'Your staff work with your own players every day, so they need no scout.' };
+    if (GM.potential.knowledge(state, player) >= 100) return { ok: false, message: GM.potential.settled(player) ? `There is nothing left to learn about ${player.name}.` : `Your scouts have seen all there is to see of ${player.name}. Only time will tell the rest.` };
     scout.targetId = player.id;
     scout.assignmentProgress = GM.potential.knowledge(state, player);
     GM.core.saveState();
@@ -107,7 +107,7 @@
     const watched = new Set(state.scouts.map(s => s.targetId));
     const wanted = [...(state.draft?.board || []), ...(state.shortlist || [])];
     const open = p => GM.potential.knowledge(state, p) < 100 && !watched.has(p.id);
-    const listed = (state.shortlist || []).map(id => state.players.find(p => p.id === id)).filter(Boolean);
+    const listed = (state.shortlist || []).map(id => findTarget(state, id)).filter(Boolean);
     return [...targets, ...listed].find(p => wanted.includes(p.id) && open(p)) || targets.find(open);
   }
 
@@ -185,7 +185,7 @@
     }
     if (player.teamId === state.userTeamId || state.fogMode === false || (player.scoutKnowledge || 0) >= 92) {
       const seen = GM.potential.read(state, player);
-      return `OVR ${player.overall} / PA ${seen.level ? span(seen.range) : 'unknown'}`;
+      return `OVR ${span(GM.potential.rating(state, player))} / PA ${seen.level ? span(seen.range) : 'unknown'}`;
     }
     const reports = (state.scoutReports || []).filter(r => r.playerId === player.id);
     if (reports.length) {

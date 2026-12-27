@@ -250,13 +250,21 @@ namespace Bm.Match
                 Vec2 push = need <= max ? dv * (1 / dt) : dv * (max / (need * dt));
                 a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
                 a.Vel += a.Thrust * dt;
+                // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
+                bool up = a.Act == Act.Rebound && a.ActTime < a.ActLength * 0.85f;
+                if (up)
+                {
+                    a.Thrust = default;
+                    a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.ActLength * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
+                }
                 if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
                 float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
                 float turn = face - a.Heading;
                 while (turn > MathF.PI) turn -= 2 * MathF.PI;
                 while (turn < -MathF.PI) turn += 2 * MathF.PI;
-                a.Heading += M.Clamp(turn, -11 * dt, 11 * dt);
+                float quick = up ? 2.5f : 11;
+                a.Heading += M.Clamp(turn, -quick * dt, quick * dt);
             }
             // In play, the lines are a wall for everyone but the man throwing it in.
             foreach (var a in all)

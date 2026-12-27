@@ -55,7 +55,7 @@
         <p class="note">New clubs can take one player from you at most, and only one you leave unprotected. G League players are safe.${open > 0 ? ` You have ${GM.core.plural(open, 'place')} left. Staff fill them on the day.` : ''}</p>
         ${table(['Rating', 'Player', 'Age', 'Salary', 'Contract', 'Expansion draft', ''], squad.map(p => {
           const on = safe.includes(p.id);
-          return [ovr(p.overall), playerCell(p), Math.floor(p.age), `$${p.salary}M`, GM.core.plural(p.contractYears, 'year'), tag(on ? 'Protected' : 'Can be picked', on ? 'good' : 'warn'), `<div class="acts">${button(on ? 'Unprotect' : 'Protect', `GM.actions.toggleProtected('${p.id}')`, 'plain', !on && open <= 0)}</div>`];
+          return [ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), `$${p.salary}M`, GM.core.plural(p.contractYears, 'year'), tag(on ? 'Protected' : 'Can be picked', on ? 'good' : 'warn'), `<div class="acts">${button(on ? 'Unprotect' : 'Protect', `GM.actions.toggleProtected('${p.id}')`, 'plain', !on && open <= 0)}</div>`];
         }), 'Nobody on your main roster is under contract for next season.')}
       `, `${safe.length} of ${most}`)}
     `;

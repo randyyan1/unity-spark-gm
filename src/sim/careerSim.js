@@ -343,6 +343,8 @@
     state.players.filter(p => p.teamId === team.id).forEach(p => {
       p.scouted = true;
       p.scoutKnowledge = 100;
+      delete p.unseen;
+      p.potKnown = GM.potential.settled(p) ? 100 : Math.max(p.potKnown || 0, 60);
       p.trust = 60;
     });
   }

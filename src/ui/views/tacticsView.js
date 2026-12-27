@@ -117,7 +117,7 @@
           ${table(['Rating', 'Player', 'Fitness', 'Form', 'Reads your plan', 'Job'], roster.map(p => {
             const minutes = (rotation.find(r => r.playerId === p.id) || { minutes: 0 }).minutes || 0;
             return [
-              ovr(p.overall),
+              ovr(GM.ui.knownRating(p)),
               playerCell(p, `${p.pos}, ${p.injury ? `<em class="bad">${p.injury.name}</em>` : p.archetype}`),
               attr(Math.round(p.fitness || 90)),
               attr(Math.round(p.form || 74)),

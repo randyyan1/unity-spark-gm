@@ -166,7 +166,8 @@
           targetMin: minutesById[p.id] || 0,
           vision: GM.core.visionOf(p),
           rookie: p.rookieSeason === GM.core.getState().season,
-          takeover: takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0,
+          // A young player with a lot left to give plays above the rating, as in simulated games.
+          takeover: (takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0) + GM.potential.promise(p) * 0.15,
           ratings: { ...attributesFor(p), ...intangiblesFor(p) },
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
           look: lookFor(p),

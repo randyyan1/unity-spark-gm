@@ -175,7 +175,8 @@ namespace Bm.Match.View
             {
                 Put(w.Body, plush, w.Block, far ? 2 : 0);
                 int layers = seen < 5.5f ? Layers : !far ? 7 : 4;
-                if (quality < 2) layers = layers * 2 / 3;
+                // Never fewer than four: with only the skin and the tips, the tips are white specks on bare cloth.
+                if (quality < 2) layers = Mathf.Max(4, layers * 2 / 3);
                 for (int i = 1; i < layers; i++)
                 {
                     w.Shells[i].SetVector(shell, new Vector4(i / (layers - 1f), layers, 0, 0));

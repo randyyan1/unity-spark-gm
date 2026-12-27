@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Threading.Tasks;
 using Bm.Match;
 
 // Usage: dotnet run -c Release -- <spec.json> [games]          averages over many games
+//        dotnet run -c Release -- <spec.json> windows [games] [alone]  baskets in each two minutes, on the game clock and on a watch
 //        dotnet run -c Release -- <spec.json> flow [games]     how much the players move, pass and work for a shot
 //        dotnet run -c Release -- <spec.json> stars [rounds]   what the biggest scorers average
 //        dotnet run -c Release -- <spec.json> check [games]    ratings, archetypes and orders all have to matter
@@ -17,6 +19,34 @@ static class Program
     static MatchSpec[] Load(string path) => JsonSerializer.Deserialize<MatchSpec[]>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true });
 
     static MatchSpec Copy(MatchSpec spec) => JsonSerializer.Deserialize<MatchSpec>(JsonSerializer.Serialize(spec, new JsonSerializerOptions { IncludeFields = true }), new JsonSerializerOptions { IncludeFields = true });
+
+    /// <summary>What somebody watching sees: how often two minutes go by with hardly a basket.</summary>
+    static int Windows(Func<int, MatchSpec> spec, int games, bool alone)
+    {
+        var clock = new List<int>(); var first = new List<int>(); var watch = new List<int>(); double seconds = 0, dead = 0;
+        for (int g = 0; g < games; g++)
+        {
+            var s = spec(g); s.seed = g + 1; if (alone) s.userSide = 0;
+            var m = new MatchSim(s) { AutoCoach = !alone };
+            int total = 0, q = 1, atClock = 0, atWatch = 0, made = 0; float mark = m.Clock, t = 0, next = 120;
+            for (int guard = 0; m.Phase != Phase.Over && guard < 400000; guard++)
+            {
+                m.Step(1 / 15f);
+                if (m.Phase == Phase.Break) { m.Resume(); }
+                t += 1 / 15f; seconds += 1 / 15.0; if (m.Phase != Phase.Live) dead += 1 / 15.0;
+                int score = m.Sides[0].Score + m.Sides[1].Score;
+                if (score > total) { if (score - total > 1) made++; total = score; }
+                if (m.Q != q) { q = m.Q; mark = m.Clock; atClock = made; }
+                if (mark - m.Clock >= 120) { clock.Add(made - atClock); if (q == 1 && mark > 700) first.Add(made); atClock = made; mark -= 120; }
+                if (t >= next) { watch.Add(made - atWatch); atWatch = made; next += 120; }
+            }
+        }
+        string Show(List<int> l) => $"{l.Average():0.0} on average, none {l.Count(x => x == 0) / (double)l.Count:P0}, one {l.Count(x => x == 1) / (double)l.Count:P0}, two {l.Count(x => x == 2) / (double)l.Count:P0}";
+        Console.WriteLine($"baskets in two minutes of game clock: {Show(clock)}");
+        Console.WriteLine($"  in the first two of the game: {Show(first)}");
+        Console.WriteLine($"  in two minutes on a watch: {Show(watch)}; the ball is dead {dead / seconds:P0} of the time, a game lasts {seconds / games / 60:0} minutes");
+        return 0;
+    }
 
     static int Main(string[] args)
     {
@@ -31,6 +61,7 @@ static class Program
             return Sets.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 200, args.Contains("raw"));
         }
         if (args.Length > 1 && args[1] == "flow") return Flow.Run(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24);
+        if (args.Length > 1 && args[1] == "windows") return Windows(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24, args.Length > 3);
         if (args.Length > 1 && args[1] == "stars") return Stars(Load(args[0]), args.Length > 2 ? int.Parse(args[2]) : 12);
         int games = args.Length > 1 ? int.Parse(args[1]) : 60;
         int count = Load(args[0]).Length;

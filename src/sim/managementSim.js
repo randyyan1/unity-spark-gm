@@ -86,7 +86,8 @@
     if (!state.board) state.board = GM.core.defaultBoard(state, ut);
 
     if (userResult) {
-      const delta = userResult.won ? 1 : -1;
+      // An owner who likes you lets a defeat go now and then, and one who does not makes it worse.
+      const delta = userResult.won ? 1 : -1 + GM.bonds.grace(ut);
       const blowout = Math.abs(userResult.hScore - userResult.aScore) >= 16 && !userResult.won ? -1 : 0;
       const floor = state.job?.hiredSeason === state.season ? 25 : 1;
       ut.ownerPatience = clamp((ut.ownerPatience || 70) + delta + blowout, Math.min(floor, ut.ownerPatience || 70), 99);
@@ -108,6 +109,7 @@
       ut.ownerPatience = clamp(ut.ownerPatience - 1, 1, 99);
     }
     if (reviewDay && payroll > (ut.finances?.wageBudget || 999)) {
+      GM.bonds.boss(-0.5, 'You are over the wage budget');
       ut.ownerPatience = clamp(ut.ownerPatience - 1, 1, 99);
     }
     if (chem >= 78) ut.ownerPatience = clamp(ut.ownerPatience + 0, 1, 99);
@@ -235,6 +237,7 @@
         }
         p.leftTeamId = p.teamId;
         const wasUser = p.teamId === state.userTeamId;
+        if (wasUser && p.league === 'NBA') GM.fans.left(state, p);
         const name = p.name;
         p.teamId = null;
         p.league = 'FA';

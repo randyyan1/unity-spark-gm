@@ -54,10 +54,17 @@ PlushOut PlushVert(PlushIn i)
     return o;
 }
 
+/// Like Seen, but a tuft is always a few pixels wide: single pixels of fur would sparkle when he moves.
+float Tuft(float3 world, float grain)
+{
+    float pixel = distance(_WorldSpaceCameraPos, world) * 2 / (abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y);
+    return grain * exp2(-max(0, ceil(log2(grain * pixel / 0.45))));
+}
+
 /// Hairs seen from above: 1 in the middle of a tuft, 0 between two. Never finer than a pixel.
 float Hairs(float3 rest, float3 world)
 {
-    float fine = Noise3(rest * Seen(world, 620)), tuft = Noise3(rest * Seen(world, 170) + 7);
+    float fine = Noise3(rest * Tuft(world, 620)), tuft = Noise3(rest * Tuft(world, 170) + 7);
     return saturate((fine * 0.62 + tuft * 0.38 - 0.5) * 1.35 + 0.5);
 }
 
@@ -66,6 +73,7 @@ float4 PlushFrag(PlushOut i) : SV_Target
     if (_Pass.x > 0.5) clip(-i.world.y);
     int what = (int)(i.what + 0.5);
     float3 n = normalize(i.nrm), way = normalize(i.way), eye = _WorldSpaceCameraPos;
+    i.col = max(i.col, 0);          // at an edge the smoothing may ask for a colour just outside the triangle
     if (_Pass.x > 0.5) { n.y = -n.y; way.y = -way.y; i.world.y = -i.world.y; eye.y = -eye.y; }
     float3 v = normalize(eye - i.world), c = i.col.rgb;
     bool inside = dot(n, v) < -0.4;
@@ -80,10 +88,12 @@ float4 PlushFrag(PlushOut i) : SV_Target
         float deep = lerp(0.48, 1.12, _Shell.y < 1.5 ? 0.75 : pow(max(layer, 0.02), 0.7)), patch = Noise3(i.rest * 21);
         // Short pile is felt: hardly any depth, so hardly any shade in it.
         deep = lerp(0.92, deep, saturate(i.fur / 0.012));
-        c *= deep * lerp(0.80, 1.16, hair) * lerp(0.93, 1.07, patch);
+        // From across the floor fur is one soft tone with a rough outline, not a pattern.
+        float blur = saturate(log2(max(1, 1400 * width)) * 0.4);
+        c *= lerp(deep * lerp(0.80, 1.16, hair), 0.82, blur * 0.75) * lerp(0.93, 1.07, patch);
         c /= 1 + 0.27 * dot(c, float3(0.3, 0.59, 0.11));
-        float3 lay = normalize(way + (float3(hair, Noise3(i.rest * Seen(i.world, 300) + 5), patch) - 0.5) * 0.9);
-        c = LitHair(c, n, lay, v, i.world, (0.30 + 0.70 * ao) * lerp(0.72, 1, layer), (hair - 0.5) * 0.5, 0.55);
+        float3 lay = normalize(way + (float3(hair, Noise3(i.rest * Seen(i.world, 300) + 5), patch) - 0.5) * 0.9 * (1 - 0.7 * blur));
+        c = LitHair(c, n, lay, v, i.world, (0.30 + 0.70 * ao) * lerp(0.72, 1, max(layer, blur * 0.8)), (hair - 0.5) * 0.5 * (1 - blur), 0.55);
         // Light from behind catches in the tips and draws a soft bright edge.
         c += i.col.rgb * pow(1 - saturate(dot(n, v)), 3) * (0.10 + 0.30 * layer) * ao * CourtLight(i.world);
         return float4(BM_OUT(Film(c)), 1);
@@ -91,10 +101,12 @@ float4 PlushFrag(PlushOut i) : SV_Target
     if (what == 1 || what == 8)
     {
         // The club's road uniform, big enough to go over the suit.
-        float seam = i.col.r, hem = i.col.g, px = max(fwidth(hem), 0.0004), ps = max(fwidth(seam), 0.0004);
+        float seam = i.col.r * 0.25, hem = i.col.g, px = max(fwidth(hem), 0.0004), ps = max(fwidth(seam), 0.0004);
         float4 kit = tex2D(_KitTex, i.uv);
         float stripe = 1 - smoothstep(0.030 - ps, 0.030 + ps, seam), line2 = 1 - smoothstep(0.0035 - ps, 0.0035 + ps, abs(seam - 0.042));
-        c = lerp(_Kit.rgb, _Trim.rgb, max(stripe, line2));
+        // Down the outside only: not between the legs, not over the shoulder.
+        float outside = what == 8 ? step(0.13, abs(i.rest.x)) : step(i.rest.y, 1.66);
+        c = lerp(_Kit.rgb, _Trim.rgb, max(stripe, line2) * outside);
         if (what == 1) c = lerp(c, kit.rgb, kit.a);
         c = lerp(c, _Trim.rgb, 1 - smoothstep(0.021 - px, 0.021 + px, hem));
         c = lerp(c, _Kit.rgb, (1 - smoothstep(0.0085 - px, 0.0085 + px, hem)) * smoothstep(0.004 - px, 0.004 + px, hem));

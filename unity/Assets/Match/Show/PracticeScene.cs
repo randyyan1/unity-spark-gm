@@ -32,9 +32,8 @@ namespace Bm.Match
         readonly Rng rng;
         Scene scene = Scene.Talk;
         DrillSpec drill;
-        int index = -1, run, shotsFrom, repsSaid, lastTotal;
+        int index = -1, run, shotsFrom, repsSaid;
         float clock, sent = -9, squeakAt;
-        BallState lastBall;
         bool framed;
 
         public PracticeScene(Show show, MatchSpec spec)
@@ -276,12 +275,7 @@ namespace Bm.Match
 
         void Listen(Frame f)
         {
-            if (show.Stage.Bounced) show.Sounds.Add(Sound.Bounce);
-            int total = f.HomeScore + f.AwayScore;
-            if (total > lastTotal) show.Sounds.Add(Sound.Swish);
-            else if (lastBall == BallState.Shot && f.Ball != BallState.Shot) show.Sounds.Add(Sound.Rim);
-            lastTotal = total;
-            lastBall = f.Ball;
+            show.Hear();
             if (show.Play < squeakAt || f.Phase != Phase.Live) return;
             squeakAt = show.Play + 0.35f + (show.Play * 7919 % 1) * 1.1f;
             show.Sounds.Add(Sound.Squeak);
@@ -322,7 +316,6 @@ namespace Bm.Match
                     foreach (var a in squad) before[a.Player] = Now(a.Player);
                     shotsFrom = show.Sim.Shots.Count;
                     repsSaid = 0;
-                    lastTotal = 0;
                     later.Clear();
                     show.Sim.BeginDrill(drill, Five(show.Sim.Sides[0]), Five(show.Sim.Sides[1]));
                     show.Tape.Clear();

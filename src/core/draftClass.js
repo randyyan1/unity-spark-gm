@@ -234,7 +234,7 @@
     const { spoken, weakest } = strengths(p);
     const body = `Stands out for ${spoken.join(' and ')}. Weakest at ${weakest}.`;
     const { cls, media, bloomer, level } = r.pot;
-    const sure = level === 4 ? 'This is' : 'This looks like';
+    const sure = r.known >= 1 ? 'This is' : 'This looks like';
     if (bloomer) return `${body} ${sure} a late bloomer with ${cls.label} potential. The media only see ${media.label}.`;
     if (r.verdict === 'gem') return `${body} We think the media are too low on this one.`;
     if (r.verdict === 'risk') return `${body} We don't see the potential others do.`;

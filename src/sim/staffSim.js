@@ -125,6 +125,7 @@
     team.finances.cash = Number((team.finances.cash - payoff).toFixed(2));
     const { label } = GM.data.STAFF_POSTS[c.post];
     setPost(team, c.post, [...without(GM.staff.people(team, c.post), replaces), c]);
+    if (replaces) GM.bonds.allStaff(-3, `You let ${replaces.name} go`, c);
     GM.core.logDecision('staff', 'hire', { role: c.post, change: c.rating - (replaces?.rating || GM.staff.EMPTY) });
     GM.core.pushInbox({
       category: 'board',
@@ -143,6 +144,7 @@
     if (team.finances.cash - payoff < 5) return { ok: false, message: `Paying off ${person.name} costs $${payoff}M, more than the club can spare.` };
     team.finances.cash = Number((team.finances.cash - payoff).toFixed(2));
     setPost(team, person.post, without(GM.staff.people(team, person.post), person));
+    GM.bonds.allStaff(-4, `You let ${person.name} go`);
     GM.core.logDecision('staff', 'release', { role: person.post });
     GM.core.saveState();
     return { ok: true, message: `${person.name} has left.` };
@@ -157,6 +159,7 @@
     if (team.finances.cash < 7) return { ok: false, message: 'The club cannot afford the course right now.' };
     team.finances.cash = Number((team.finances.cash - 1).toFixed(2));
     person.courseDays = 28;
+    GM.bonds.move('staff', person, 8, 'You paid for their course');
     GM.core.logDecision('staff', 'course', { role: person.post });
     GM.core.saveState();
     return { ok: true, message: `${person.name} starts a 28-day course for $1M.` };
@@ -270,6 +273,11 @@
         }
         person.years -= 1;
         if (person.years > 0) return;
+        if (mine && GM.bonds.of('staff', person) < 28) {
+          setPost(team, person.post, without(GM.staff.people(team, person.post), person));
+          tell(`${person.name} leaves`, `Your ${label.toLowerCase()} did not want to work with you any longer.`);
+          return;
+        }
         person.years = 2;
         person.wage = staffWage(person.rating, person.post);
         extended.push(`${person.name} ($${person.wage}M a year)`);

@@ -108,6 +108,34 @@
     tabloid: { label: 'Sensational', bite: 1.4, followUp: 0.45 }
   };
 
+  // What each kind of reporter likes to hear, in points of how they see you.
+  const TASTE = {
+    friendly: { confident: 2, calm: 2, accountable: 2, demanding: -1, evasive: -3 },
+    analyst: { confident: -1, calm: 2, accountable: 3, demanding: 0, evasive: -4 },
+    probing: { confident: 0, calm: -1, accountable: 3, demanding: 2, evasive: -6 },
+    tabloid: { confident: 3, calm: -2, accountable: 0, demanding: 4, evasive: -4 }
+  };
+
+  // Columns by reporters with an opinion of you: a friend or an enemy, with the club up or down. [headline, first line].
+  const COLUMNS = {
+    friendUp: [
+      ['{you} is getting this right', '{record}, and it is no accident.'],
+      ['Give {you} some credit', 'Straight answers, a clear plan, {record}. More of this, please.']
+    ],
+    friendDown: [
+      ['Give {you} time', '{record} looks bad. The work behind it does not.'],
+      ['Do not blame {you} for all of this', 'I have been in that press room. This club knows what is wrong at {record}.']
+    ],
+    enemyUp: [
+      ['{record}, and still no answers', '{you} wins games and treats questions as an insult.'],
+      ['Winning hides a lot at {club}', '{record} looks fine today. Ask {you} about tomorrow and see what you get.']
+    ],
+    enemyDown: [
+      ['How long does {you} get?', '{record}. The excuses are getting longer than the highlights.'],
+      ['{club} deserve better than this', '{you} had every chance to explain {record}. We are still waiting.']
+    ]
+  };
+
   const OUTLETS = [
     { outlet: '{city} Courier', style: 'friendly' },
     { outlet: 'Hardwood Analytics', style: 'analyst' },
@@ -116,6 +144,6 @@
   ];
 
   Object.assign(GM.data, {
-    PRESS: { ANSWERS, ANSWER_LABELS, NO_COMMENT, TOPICS, FOLLOW_UPS, JOURNALIST_STYLES, OUTLETS }
+    PRESS: { ANSWERS, ANSWER_LABELS, NO_COMMENT, TOPICS, FOLLOW_UPS, JOURNALIST_STYLES, TASTE, COLUMNS, OUTLETS }
   });
 })(window.GM = window.GM || {});
