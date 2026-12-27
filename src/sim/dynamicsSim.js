@@ -45,6 +45,8 @@
         const firstLook = p.clubId == null && !p.rookieSeason && state.season === 1 && state.dayOfYear === 1;
         const yearsBack = firstLook ? Math.floor(GM.core.hash01(`${p.id}:tenure`) * Math.min(6, Math.max(1, p.age - 19))) : 0;
         p.joinedSeason = state.season - yearsBack;
+        // The staff you take over already know their own players, the grown ones for certain.
+        if (firstLook && p.teamId === state.userTeamId) p.potKnown = GM.potential.settled(p) ? 100 : 60;
         p.clubId = p.teamId;
         p.wantsOut = false;
         p.avgMin = null;
@@ -190,7 +192,7 @@
       }
       if (now - c.openedAt < CONCERN_PATIENCE) return;
       c.status = 'ignored';
-      p.trust = clamp(p.trust - 12, 1, 100);
+      GM.bonds.move('player', p, -12, 'You ignored their complaint', { flat: true });
       p.morale = clamp(p.morale - 8, 1, 100);
       if (p.morale < 58 && GM.core.ensurePersonality(p).loyalty < 13 && !p.wantsOut) requestTrade(p);
     });
@@ -266,7 +268,7 @@
       if (pr.status === 'Active') return;
       pr.settled = true;
       const kept = pr.status === 'Fulfilled';
-      p.trust = clamp(p.trust + (kept ? 14 : -24), 1, 100);
+      GM.bonds.move('player', p, kept ? 14 : -24, kept ? 'You kept your promise' : 'You broke your promise', { flat: true });
       p.morale = clamp(p.morale + (kept ? 6 : -14), 1, 100);
       GM.core.logDecision('promise', kept ? 'kept' : 'broken', { kind: pr.kind });
       GM.core.pushInbox({
@@ -277,7 +279,7 @@
         entityId: p.id
       });
       if (!kept) {
-        nbaRoster(state, team.id).forEach(x => { x.trust = clamp(x.trust - 2, 1, 100); });
+        nbaRoster(state, team.id).filter(x => x !== p).forEach(x => GM.bonds.move('player', x, -2, `You broke a promise to ${p.name}`, { flat: true }));
         if (GM.core.ensurePersonality(p).loyalty < 14 && !p.wantsOut) requestTrade(p);
       }
     });
@@ -310,7 +312,7 @@
     if (topic.harsh) score += (q.professionalism + q.temperament - 20) * 0.25;
     score += (p.trust - 60) * 0.06 + peopleSkill() * 0.3 + (Math.random() - 0.5) * 3;
     const good = score > 0;
-    p.trust = clamp(p.trust + score * 0.8, 1, 100);
+    GM.bonds.move('player', p, score * 0.8, good ? 'Your talk helped' : 'Your talk went badly', { flat: true });
     p.morale = clamp(p.morale + score * (topic.harsh ? 0.4 : 0.8), 1, 100);
     if (good) p.form = clamp((p.form || 74) + (topic.harsh ? 4 : 2), 40, 99);
     GM.core.logDecision('talk', topicId, { tone, good });
@@ -338,7 +340,7 @@
     } else if (choice === 'explain') {
       const score = (q.temperament + q.professionalism - 20) * 0.5 + (p.trust - 55) * 0.15 + peopleSkill() * 0.5 + (viaAssistant ? -2 : 0) + (Math.random() - 0.5) * 8;
       p.morale = clamp(p.morale + (score > 0 ? 6 : -4), 1, 100);
-      p.trust = clamp(p.trust + (score > 0 ? 4 : -5), 1, 100);
+      GM.bonds.move('player', p, score > 0 ? 4 : -5, score > 0 ? 'You explained yourself' : 'Your explanation did not hold up', { flat: true });
       message = score > 0 ? `${p.name} accepts your explanation.` : `${p.name} isn't convinced.`;
     } else if (choice === 'list') {
       p.tradeListed = true;
@@ -346,7 +348,7 @@
       p.morale = clamp(p.morale + 2, 1, 100);
       message = `${p.name} is on the trade block.`;
     } else {
-      p.trust = clamp(p.trust - 14, 1, 100);
+      GM.bonds.move('player', p, -14, 'You dismissed their complaint', { flat: true });
       p.morale = clamp(p.morale - 7, 1, 100);
       message = `${p.name} storms out.`;
       if (q.temperament <= 8 && !p.wantsOut) requestTrade(p);
@@ -390,9 +392,10 @@
     if (!next || next === old) return { ok: false, message: 'Pick a different player.' };
     team.captainId = next.id;
     next.morale = GM.core.clamp(next.morale + 5, 1, 100);
+    GM.bonds.move('player', next, 6, 'You made them captain');
     if (old) {
       old.morale = GM.core.clamp(old.morale - 12, 1, 100);
-      old.trust = GM.core.clamp(old.trust - 12, 1, 100);
+      GM.bonds.move('player', old, -12, 'You took the captaincy away', { flat: true });
     }
     GM.core.logDecision('talk', 'captain', {});
     GM.core.saveState();
@@ -408,7 +411,7 @@
     if (!change) return { ok: true, message: 'No change.' };
     p.squadRole = roleId;
     p.morale = GM.core.clamp(p.morale + (change > 0 ? 2 : change * 5), 1, 100);
-    p.trust = GM.core.clamp(p.trust + (change > 0 ? 1 : change * 4), 1, 100);
+    GM.bonds.move('player', p, change > 0 ? 1 : change * 4, change > 0 ? 'You gave them a bigger role' : 'You cut their role', { flat: true });
     GM.core.logDecision('talk', 'squad_role', { change });
     GM.core.saveState();
     return { ok: true, message: `${p.name} now expects ${roles[roleId].label.toLowerCase()} minutes.` };
@@ -417,6 +420,7 @@
   function runDynamicsDay(state) {
     ensureSquadFields(state);
     updateMood(state);
+    GM.bonds.runDay(state);
     reviewPromises(state);
     reviewConcerns(state);
   }

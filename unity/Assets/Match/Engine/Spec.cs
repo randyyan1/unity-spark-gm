@@ -53,8 +53,10 @@ namespace Bm.Match
     [Serializable]
     public class PlanSpec
     {
+        // How much each part weighs: the squad's fit, set against set, and how well everybody knows it.
+        public float fit = 0.8f, misfit = 0.25f, fitScale = 4, counter = 0.4f, know = 0.35f;
         public SetSpec[] offense, defense;
-        public float[] counters;            // a row for each offence, a column for each defence
+        public float[] counters;            // a row for each offence, a column for each defence, already faded when one squad is far better
     }
 
     [Serializable]
@@ -64,6 +66,7 @@ namespace Bm.Match
         public string[] team, best;         // ratings that count for all five, and for the one who is best at them
         public float[] teamWeight, bestWeight;
         public float centre;                // what the league's average five scores
+        public float level;                 // evens out what the way it moves gives or costs in the match
     }
 
     /// <summary>What kind of night it is, so the crowd can behave like that night. The engine ignores it.</summary>
@@ -106,6 +109,7 @@ namespace Bm.Match
         public string secondary = "#ffffff";
         public float coach = 78;
         public float chemistry;
+        public float balance;               // whether the squad covers every job on the floor, as a part of the plan's worth
         public Tactics tactics = new Tactics();
         public string[] starters;
         public PlayerSpec[] players;

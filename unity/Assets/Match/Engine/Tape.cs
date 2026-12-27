@@ -10,6 +10,8 @@ namespace Bm.Match
         public Act Act;
         public bool Stance;
         public int How;
+        /// <summary>Place in the frame of the man he screens or holds off, -1 for nobody.</summary>
+        public int On;
     }
 
     /// <summary>One moment of the match, as a camera would see it. Nothing in it points back at the live simulation.</summary>
@@ -21,6 +23,8 @@ namespace Bm.Match
         public readonly AgentFrame[] Agents = new AgentFrame[10];
         public float BallX, BallY, BallZ;
         public BallState Ball;
+        /// <summary>The flight the ball is on, or null while it is not in the air.</summary>
+        public Ball.Flight Flight;
         /// <summary>The hand the ball is in: 1 the holder's shooting hand, -1 the other.</summary>
         public int Hand = 1;
         public int Holder = -1, Target = -1, Rejected = -1, Rejector = -1;
@@ -63,13 +67,20 @@ namespace Bm.Match
             for (int i = 0; i < 10; i++)
             {
                 var a = sim.Floor[i];
-                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance, How = a.How };
+                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance, How = a.How, On = a.On == null || !a.On.OnFloor ? -1 : a.On.Team.Index * 5 + a.On.Team.IndexOnFloor(a.On) };
                 if (a == sim.Ball.Holder) f.Holder = i;
                 if (stop != null && a == stop.Value.shooter) f.Rejected = i;
                 if (stop != null && a == stop.Value.by) f.Rejector = i;
+                if (sim.Ball.State == BallState.Loose && a == sim.Boarder) f.Target = i;
                 if (sim.Ball.State == BallState.Pass && a == (sim.Ball.Thief ?? sim.Ball.To)) f.Target = i;
             }
             f.Ball = sim.Ball.State;
+            f.Flight = null;
+            if (sim.Ball.State == BallState.Pass || sim.Ball.State == BallState.Shot || sim.Ball.State == BallState.Loose)
+            {
+                f.Flight = sim.Ball.Path;
+                f.Flight.Began = sim.Time - sim.Ball.Time;
+            }
             f.BallX = sim.Ball.X;
             f.BallY = sim.Ball.Y;
             f.BallZ = sim.Ball.Z;

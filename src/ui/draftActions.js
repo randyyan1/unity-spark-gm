@@ -81,7 +81,14 @@
   }
 
   const offerTwoWay = id => report(GM.sim.offerTwoWay(id));
-  const acceptPickOffer = id => report(GM.sim.acceptPickOffer(id));
+
+  function acceptPickOffer(id) {
+    const state = GM.core.getState();
+    const offer = state.draft.offers.find(o => o.id === id);
+    const slot = GM.sim.onClock(state);
+    const run = () => GM.sim.acceptPickOffer(id);
+    return offer && slot ? GM.ui.settleTrade({ partnerId: offer.teamId, out: [slot.pickId], in: offer.give }, run) : report(run());
+  }
 
   function askPickPrice(pickId) {
     const state = GM.core.getState();
@@ -109,7 +116,10 @@
 
   function tradeUp(pickId) {
     GM.ui.closeModal();
-    return report(GM.sim.tradeUp(pickId));
+    const state = GM.core.getState();
+    const give = GM.sim.quoteFor(state, pickId);
+    const run = () => GM.sim.tradeUp(pickId);
+    return give ? GM.ui.settleTrade({ partnerId: GM.sim.findPick(state, pickId).owner, out: give, in: [pickId] }, run) : report(run());
   }
 
   /** Every club's best offer for one of your picks, split into picks and players. */
@@ -148,7 +158,7 @@
     const state = GM.core.getState();
     state.trade = { partnerId: teamId, outIds: [pickId], inIds: give.split(',') };
     GM.ui.closeModal();
-    return report(GM.sim.executeTrade());
+    return GM.actions.executeTrade.now();
   }
 
   /** Opens the trade desk with the pick already in the deal. */

@@ -12,7 +12,7 @@
     const injured = roster.filter(p => p.injury);
     return `
       ${card('Weekly Training & Badges', table(['Rating', 'Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training', 'Gains'], roster.map(p => [
-        ovr(p.overall),
+        ovr(GM.ui.knownRating(p)),
         playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'G League'}`),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm).split(' (')[0]}</span>`,
         select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),

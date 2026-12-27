@@ -97,7 +97,7 @@ namespace Bm.Match
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));
             // Only as far as it is wrong: an elbow anywhere near is left as it was captured.
-            float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle) * Math.Min(1, (MathF.PI - MathF.Abs(angle)) / 0.4f);
+            float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle);
             // On an arm that is nearly straight there is no telling which way the elbow points.
             off *= Smooth(has.Length() / 0.08f);
             if (off != 0) Swing(arm, line, off * weight);
@@ -244,7 +244,7 @@ namespace Bm.Match
             g.Turned = Quaternion.Slerp(Quaternion.Identity, g.Turned, keep);
             if (g.Stays.LengthSquared() > 1e-6f)
             {
-                Pose.Reach(body, rest, hand - 2, g.Free + g.Stays, 1);
+                Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, g.Free + g.Stays), 1);
                 Pose.World[hand] = Quaternion.Normalize(g.Turned * g.FreeTurn);
                 Pose.Refresh(body, rest, hand);
             }
@@ -287,7 +287,7 @@ namespace Bm.Match
                 var turn = Quaternion.Normalize(Frame(dir, -u) * Quaternion.Conjugate(Frame(f.Along, f.Out)));
                 turn = Quaternion.Normalize(Quaternion.Slerp(Pose.World[hand], turn, w));
                 Vector3 wrist = centre + u * (r + 0.004f) - Vector3.Transform(f.Palm, turn);
-                Pose.Reach(body, rest, hand - 2, wrist, w);
+                Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, wrist), w);
                 Elbow(hand - 2, w);
                 Steer(hand - 2, ref g.Pole, 1, lastDt);
                 Pose.World[hand] = turn;

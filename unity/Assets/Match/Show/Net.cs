@@ -11,19 +11,23 @@ namespace Bm.Match
         readonly Vector3[] at = new Vector3[Cords * (Rows + 1)], was = new Vector3[Cords * (Rows + 1)];
         readonly float[] down = new float[Rows], round = new float[Rows + 1];
         readonly Vector3 centre;
+        readonly Vector3[] level = new Vector3[Cords];
+        readonly Hoop hoop;
         float owed, busy = 1;
         /// <summary>False once it hangs still, so nobody needs to redraw it.</summary>
         public bool Moving => busy > 0;
 
-        public Net(int end)
+        public Net(Hoop hoop)
         {
-            centre = new Vector3(end * Arena.RimX, Arena.RimY - 0.01f, 0);
+            this.hoop = hoop;
+            centre = new Vector3(hoop.End * Arena.RimX, Arena.RimY - 0.01f, 0);
             for (int r = 0; r <= Rows; r++)
                 for (int i = 0; i < Cords; i++)
                 {
                     float t = r / (float)Rows, a = (i + r * 0.5f) * 2 * MathF.PI / Cords, wide = (Arena.RimR + 0.005f) * (1 - 0.44f * MathF.Sqrt(t));
                     at[r * Cords + i] = was[r * Cords + i] = centre + new Vector3(MathF.Cos(a) * wide, -t * Drop, MathF.Sin(a) * wide);
                 }
+            for (int i = 0; i < Cords; i++) level[i] = at[i];
             for (int r = 0; r <= Rows; r++)
             {
                 round[r] = Vector3.Distance(at[r * Cords], at[r * Cords + 1]);
@@ -34,9 +38,10 @@ namespace Bm.Match
         public void Step(float dt, Vector3 ball)
         {
             Vector3 gap = ball - centre;
-            if (MathF.Abs(gap.X) < 0.5f && MathF.Abs(gap.Z) < 0.5f && gap.Y < 0.2f && gap.Y > -0.75f) busy = 1.6f;
+            if (MathF.Abs(gap.X) < 0.5f && MathF.Abs(gap.Z) < 0.5f && gap.Y < 0.2f && gap.Y > -0.75f || hoop.Moving) busy = 1.6f;
             if (busy <= 0) return;
             busy -= dt;
+            for (int i = 0; i < Cords; i++) at[i] = was[i] = hoop.Place(level[i]);
             owed = Math.Min(owed + dt, 0.05f);
             for (; owed >= Tick; owed -= Tick)
             {
@@ -75,6 +80,16 @@ namespace Bm.Match
             Vector3 fix = d * ((n - length) / n * stiff);
             if (a < Cords) at[b] -= fix;
             else { at[a] += fix * 0.5f; at[b] -= fix * 0.5f; }
+        }
+
+        /// <summary>The iron it hangs from, down to the plate on the glass.</summary>
+        public void DrawRim(Shape into)
+        {
+            Vector3 orange = new Vector3(0.9f, 0.13f, 0.02f);
+            int first = into.P.Count;
+            into.Ring(new Vector3(centre.X, Arena.RimY, 0), Arena.RimR + 0.01f, 0.011f, orange);
+            into.Box(new Vector3(centre.X + hoop.End * 0.305f, Arena.RimY - 0.02f, 0), new Vector3(0.15f, 0.05f, 0.14f), orange, 0.4f);
+            for (int i = first; i < into.P.Count; i++) into.P[i] = hoop.Place(into.P[i]);
         }
 
         public void Draw(Shape into)

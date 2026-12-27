@@ -39,9 +39,9 @@ test('a class has 84 ranked prospects, and only their scouted range is shown', (
     assert(seen.ovr[0] <= seen.ovr[1]);
   });
   const p = state.draftClass[20];
-  p.scoutKnowledge = 100;
+  Object.assign(p, { scoutKnowledge: 100, age: 26 });
   const { ceiling } = GM.draftClass.read(state, p);
-  assert.deepEqual([...ceiling], [p.arc.ceiling, p.arc.ceiling], 'a full report shows the real potential');
+  assert.deepEqual([...ceiling], [p.arc.ceiling, p.arc.ceiling], 'a full report shows the real potential of a grown player');
   assert(GM.sim.scoutingViewLabel(p).endsWith(`PA ${p.arc.ceiling}`));
 });
 

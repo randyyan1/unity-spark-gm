@@ -374,7 +374,7 @@ namespace Bm.Match
 
         void Hoop(int s)
         {
-            Vector3 white = new Vector3(0.85f), steel = new Vector3(0.06f, 0.065f, 0.075f), pad = a * 0.7f + new Vector3(0.01f), orange = new Vector3(0.9f, 0.13f, 0.02f);
+            Vector3 white = new Vector3(0.85f), steel = new Vector3(0.06f, 0.065f, 0.075f), pad = a * 0.7f + new Vector3(0.01f);
             float x = s * BoardX;
             // The stand: a padded base and mast on the apron, two arms reaching over the baseline, braces and a counterweight.
             Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
@@ -404,8 +404,6 @@ namespace Bm.Match
             float q0 = 3.05f, q1 = 3.51f, qz = 0.305f;
             Bar(q1 - t / 2, 0, t, qz * 2); Bar(q0 + t / 2, 0, t, qz * 2); Bar((q0 + q1) / 2, qz - t / 2, q1 - q0, t); Bar((q0 + q1) / 2, -qz + t / 2, q1 - q0, t);
             Set.Pad(new Vector3(x, y0 - 0.02f, 0), X * 0.045f, Y * 0.055f, Z * (hz + 0.03f), 0.03f, pad, 0.5f);
-            Set.Ring(new Vector3(s * RimX, RimY, 0), RimR + 0.01f, 0.011f, orange);
-            Set.Box(new Vector3(s * (RimX + 0.305f), RimY - 0.02f, 0), new Vector3(0.15f, 0.05f, 0.14f), orange, 0.4f);
             Set.Pad(new Vector3(x + s * 0.12f, 4.40f, 0), X * 0.09f, Y * 0.24f, Z * 0.36f, 0.03f, new Vector3(0.012f), 0.45f);
             Set.Tube(new Vector3(x + s * 0.12f, 3.9f, 0), new Vector3(x + s * 0.12f, 4.2f, 0), 0.03f, steel, 0.32f, 6);
         }

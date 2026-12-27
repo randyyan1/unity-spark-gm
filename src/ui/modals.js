@@ -70,6 +70,15 @@
     }
   }
 
+  // Escape closes a pop-up, unless a question or something bigger is open on top of it.
+  window.addEventListener('keydown', e => {
+    const backdrop = document.getElementById('generic-modal-backdrop');
+    if (e.key !== 'Escape' || e.defaultPrevented || !backdrop || backdrop.classList.contains('hidden')) return;
+    if (GM.ui.confirmOpen() || GM.ui.dayScreenOpen() || document.querySelector('#practice-view, #press-room, #office, #broadcast')) return;
+    e.preventDefault();
+    closeModal();
+  });
+
   function openTeamPage(teamId) {
     const { OWNER_ARCHETYPES } = GM.data;
     const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;
@@ -110,14 +119,12 @@
 
   function openQuickSimModal() {
     const { card, button } = GM.ui;
+    const gap = GM.sim.squadGap(GM.core.getState());
     showModal(`
-      ${modalHead('Continue to...', 'Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.')}
-      <div class="tools">
-        ${GM.sim.nextUserMatch(GM.core.getState()) ? button('Coach Next Match', 'GM.actions.closeModal(); GM.actions.openMatch()', 'primary btn-big') : ''}
-        ${button('Advance 1 Day', 'GM.actions.closeModal(); GM.actions.advanceDay()', 'plain btn-big')}
-      </div>
+      ${modalHead('Skip ahead', 'Your assistant coaches the games. It stops when something needs you, except on holiday, when your staff decide everything.')}
+      ${gap ? `<p class="note">Squad too small. Staff sign ${GM.core.plural(gap, 'fill-in')}.</p>` : ''}
       <div class="split">
-        ${[[false, 'Continue until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}
+        ${[[false, 'Play on until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}
       </div>
     `);
   }

@@ -335,13 +335,13 @@ def clip(name, file, first, last, moment=None):
     return finish(name, ACTION, hips[a:b], rot[a:b], down[a:b], moment and int(moment * FPS) - a)
 
 
-def finish(name, tags, hips, rot, down, event=None):
+def finish(name, tags, hips, rot, down, event=None, facing=None):
     """A clip the way the game keeps it: a path on the floor, a heading, and each bone against the one it hangs from."""
     pos = fk(hips, rot)
 
     ahead = rot[:, IX['Hips'], :, 2] * .6 + rot[:, IX['Chest'], :, 2] * .4
     ahead = smooth(unit(ahead[:, [0, 2]]), 3.5)
-    yaw = np.unwrap(np.arctan2(ahead[:, 0], ahead[:, 1]))
+    yaw = np.unwrap(np.arctan2(ahead[:, 0], ahead[:, 1])) if facing is None else facing
     root = smooth(hips[:, [0, 2]], 2.5)
     back = Rotation.from_rotvec(-yaw[:, None] * [0, 1, 0]).as_matrix()
     local_hips = np.einsum('nij,nj->ni', back, hips - np.stack([root[:, 0], np.zeros(len(root)), root[:, 1]], 1))

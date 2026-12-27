@@ -78,12 +78,7 @@
       total += impact.weight;
     });
     const avgRating = total ? weighted / total : 70;
-    const plan = team.tactics?.matchPlan || {};
-    let planBonus = 0;
-    if (plan.crashBoards === 'Crash') planBonus += 0.6;
-    if (plan.defIntensity === 'Aggressive') planBonus += 0.8;
-    if (plan.threeVolume === 'High') planBonus += 0.3;
-    return avgRating + chem.courtOvrBonus + planBonus;
+    return avgRating + chem.courtOvrBonus;
   }
 
   /** Playoff numbers are kept apart, so they never change a player's season averages. */
@@ -199,8 +194,6 @@
     const [hPlan, aPlan] = GM.core.planPoints(ht, at, hRot, aRot);
     let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + hPlan + GM.sim.gauss() * (9 + threes));
     let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + aPlan + GM.sim.gauss() * (9 + threes));
-    if (ht.tactics?.matchPlan?.defIntensity === 'Aggressive') aScore -= 2;
-    if (at.tactics?.matchPlan?.defIntensity === 'Aggressive') hScore -= 2;
     if (hScore === aScore) hScore += Math.random() > 0.5 ? 2 : -2;
     hScore = Math.max(80, hScore);
     aScore = Math.max(80, aScore);
@@ -289,6 +282,16 @@
       }
       if (GM.sim.reviewBoard) {
         const userHome = homeId === state.userTeamId;
+        GM.fans.game(state, {
+          won: userHome ? hScore > aScore : aScore > hScore,
+          us: userHome ? hScore : aScore,
+          them: userHome ? aScore : hScore,
+          home: userHome,
+          opp: userHome ? at : ht,
+          isPlayoff: isPlayoff && !playIn,
+          lines: userHome ? hLines : aLines,
+          oppLines: userHome ? aLines : hLines
+        });
         GM.sim.reviewBoard(state, {
           won: userHome ? hScore > aScore : aScore > hScore,
           hScore,

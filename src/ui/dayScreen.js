@@ -208,5 +208,5 @@
     next();
   }
 
-  Object.assign(GM.ui, { playDay, playDays, skipDay: close, dayScreenOpen: () => !!live });
+  Object.assign(GM.ui, { dayStrip: strip, dayDuel: duel, playDay, playDays, skipDay: close, dayScreenOpen: () => !!live });
 })(window.GM = window.GM || {});

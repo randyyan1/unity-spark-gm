@@ -52,11 +52,13 @@
   /** Whether you may see real ratings. Draft prospects stay a scouts' opinion until they are picked. */
   function isExact(p, enough = 92) {
     const state = GM.core.getState();
+    if (state.fogMode !== false && p.unseen) return false;
     return p.teamId === state.userTeamId || state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= enough);
   }
 
-  /** Overall as far as you know it: exact for your own players, a range or "??" for others. */
+  /** Overall as far as you know it: exact once your staff know the player, a range or "??" before that. */
   function knownRating(p) {
+    if (p.unseen && p.league !== 'DRAFT') return GM.potential.span(GM.potential.rating(GM.core.getState(), p));
     if (isExact(p)) return Math.round(p.overall);
     const label = GM.sim.scoutingViewLabel(p);
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
@@ -125,6 +127,7 @@
     const condition = [['Morale', Math.round(p.morale)], ['Form', Math.round(p.form)], ['Fitness', Math.round(p.fitness)], ['Training', (p.trainRating || 6.6).toFixed(1)]];
     return `
       ${prospect ? GM.ui.draftFile(p) : ''}
+      ${GM.ui.numbersCard(state, p)}
       ${storyCard(state, p)}
       ${seen ? `<div class="split web-row">
         ${card('Skills', GM.ui.skillWeb(p, exact))}
@@ -271,7 +274,7 @@
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
             ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
-            ${mine ? moodTag(p) : ''}
+            ${mine ? moodTag(p) + GM.ui.bondWord('player', p) : ''}
             ${mine && p.squadRole ? tag(SQUAD_ROLES[p.squadRole].label) : ''}
             ${team && team.captainId === p.id ? tag('Captain', 'warn') : ''}
             ${p.tradeListed ? tag('On the trade block', 'warn') : ''}

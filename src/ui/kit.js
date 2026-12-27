@@ -140,6 +140,12 @@
     return tag(label, { Delighted: 'good', Happy: 'good', Content: 'slate', Unsettled: 'warn', Unhappy: 'bad' }[label]);
   }
 
+  /** How somebody feels about you, in a word (GM.bonds). `kind` is reporter, player, staff or owner. */
+  function bondWord(kind, who) {
+    const { label, tone } = GM.bonds.word(kind, who);
+    return tag(label, tone);
+  }
+
   function empty(text) {
     return `<p class="empty">${text}</p>`;
   }
@@ -224,6 +230,6 @@
 
   Object.assign(GM.ui, {
     signed, margin, money, card, row, stat, statBand, button, tabBar, tabs, page, meter, select, input, field,
-    table, sortTable, restoreSorts, tag, moodTag, empty, gem, ovr, attr, face, playerCell, clubCell, playerCard
+    table, sortTable, restoreSorts, tag, moodTag, bondWord, empty, gem, ovr, attr, face, playerCell, clubCell, playerCard
   });
 })(window.GM = window.GM || {});

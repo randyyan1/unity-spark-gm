@@ -1,0 +1,45 @@
+/* Windows that fill the screen: today's schedule and the trade desk. */
+
+.full-window { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; overflow-y: auto; background: var(--bg); }
+.window-head { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 48px; padding: 24px 40px; }
+.window-head h2 { font: 600 28px/1.15 var(--copy); white-space: nowrap; }
+.window-head p { margin-top: 5px; color: var(--soft); }
+.window-close { grid-column: 3; }
+.window-foot { flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 18px 40px 26px; }
+
+/* ---- today ---------------------------------------------------------------- */
+
+.today-body { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-content: center; width: min(1240px, 100%); margin: 0 auto; padding: 8px 40px; }
+.today-steps { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; }
+.today-steps button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; padding: 15px 16px; border-left: 3px solid transparent; color: var(--soft); font-size: 17px; text-align: left; }
+.today-steps button:hover:enabled { background: var(--raised); }
+.today-steps button.on { border-color: var(--act); background: var(--raised); color: var(--text); }
+.today-steps button:disabled { cursor: default; color: var(--dim); }
+.today-steps b { font-weight: 500; }
+.today-steps .on b { font-weight: 600; }
+.today-steps span { font-weight: 600; font-size: 15px; }
+.today-stage { display: grid; align-content: start; gap: 16px; min-height: min(470px, 56vh); }
+.today-stage h3 { font: 600 26px/1.2 var(--copy); }
+.today-stage .duel h3 { font: italic 800 38px/0.95 var(--display); }
+.today-stage ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 17px; color: var(--soft); }
+.today-choice { display: flex; gap: 12px; margin-top: 10px; }
+.today-choice .btn { min-width: 170px; min-height: 46px; padding-inline: 18px; font-size: 16px; text-align: center; }
+
+/* ---- trades --------------------------------------------------------------- */
+
+#trade-desk .trade { padding: 0 40px 32px; }
+#trade-desk .picks { max-height: max(280px, calc(100vh - 420px)); }
+.swap.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 1240px), (max-height: 760px) {
+  .window-head { gap: 28px; padding: 16px 24px; }
+  .window-foot { padding: 12px 24px 16px; }
+  .today-body { grid-template-columns: 170px minmax(0, 1fr); gap: 28px; padding: 4px 24px; }
+  #trade-desk .trade { padding: 0 24px 24px; }
+}
+@media (max-width: 700px) {
+  .window-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .window-head .day-strip { display: none; }
+  .window-close { grid-column: 2; }
+  .today-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
+}

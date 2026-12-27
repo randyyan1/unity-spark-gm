@@ -239,6 +239,7 @@ namespace Bm.Match
                 bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
                 if (Time < a.StunUntil) top *= 0.28f;
                 if (a.Act == Act.Screen || rooted) top = 0;
+                if (a.Act == Act.Rebound && a.ActTime > a.Air * 0.85f) top *= 0.35f;
                 if (a.Act == Act.Pass || a.Act == Act.Catch || a.Act == Act.Contest) top *= 0.6f;
                 Vec2 to = a.Target - a.Pos;
                 float dist = to.Length;
@@ -250,13 +251,21 @@ namespace Bm.Match
                 Vec2 push = need <= max ? dv * (1 / dt) : dv * (max / (need * dt));
                 a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
                 a.Vel += a.Thrust * dt;
+                // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
+                bool up = a.Act == Act.Rebound && a.ActTime < a.Air * 0.85f;
+                if (up)
+                {
+                    a.Thrust = default;
+                    a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.Air * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
+                }
                 if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
                 float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
                 float turn = face - a.Heading;
                 while (turn > MathF.PI) turn -= 2 * MathF.PI;
                 while (turn < -MathF.PI) turn += 2 * MathF.PI;
-                a.Heading += M.Clamp(turn, -11 * dt, 11 * dt);
+                float quick = up ? 2.5f : 11;
+                a.Heading += M.Clamp(turn, -quick * dt, quick * dt);
             }
             // In play, the lines are a wall for everyone but the man throwing it in.
             foreach (var a in all)
@@ -273,8 +282,9 @@ namespace Bm.Match
                     Agent a = all[i], b = all[j];
                     Vec2 d = a.Pos - b.Pos;
                     float gap = d.Length;
-                    const float body = 2.5f;
-                    if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
+                    // In the air they brush past closer than on the floor, but never through each other.
+                    float body = a.Height > 0.8f || b.Height > 0.8f ? 2 : 2.5f;
+                    if (gap >= body) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
                     float sa = Mass(a), sb = Mass(b);
                     // They lean on each other and give way over a few steps, never in one jump.
@@ -306,7 +316,7 @@ namespace Bm.Match
                 default: return 0;
             }
             peak *= 0.75f + 0.5f * M.R(a.Rt.vertical);
-            float t = M.Clamp01((a.ActTime / a.ActLength - 0.25f) / 0.6f);
+            float t = M.Clamp01((a.ActTime / (a.Act == Act.Rebound ? a.Air : a.ActLength) - 0.25f) / 0.6f);
             return peak * 4 * t * (1 - t);
         }
 

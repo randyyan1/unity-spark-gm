@@ -32,8 +32,8 @@
       return `
         <section class="mu mu-idle">
           <div class="mu-copy"><h3>${state.phaseIndex === 6 ? 'The offseason is open' : 'No game for you today'}</h3>
-          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'Advance the day to keep the season moving.'}</p>
-          <div class="mu-actions"><button class="btn btn-big btn-primary" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Advance 1 Day'}</span></button></div></div>
+          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'The rest of the league plays on.'}</p>
+          ${state.phaseIndex === 6 ? '' : GM.ui.button('Skip ahead', 'GM.actions.openQuickSimModal()', 'plain btn-big')}</div>
         </section>`;
     }
     const home = next.homeId === ut.id;
@@ -56,10 +56,6 @@
         ${side(ut, 'left')}${side(opp, 'right')}
         <div class="mu-bar">
           <div><b>${next.label}${chance(state)}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
-          <div class="mu-actions">
-            <button class="btn btn-big btn-primary" onclick="GM.actions.openMatch()"><span>Coach Next Match</span></button>
-            <button class="btn btn-big btn-plain" onclick="GM.actions.advanceDay()"><span>Advance 1 Day</span></button>
-          </div>
         </div>
       </section>`;
   }
@@ -73,9 +69,9 @@
     const rest = !practice && GM.sim.practiceBar(state);
     const film = GM.sim.filmDone(state);
     const steps = [
-      ['10:30 AM', 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
-      ['12:30 PM', 'Film session', film ? `Grade ${film.grade}` : '<button class="link" onclick="GM.actions.leadFilm()">Lead</button> or <button class="link" onclick="GM.actions.simulateFilm()">simulate</button>', !!film],
-      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`, talked],
+      [day.practice, 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
+      [day.film, 'Film session', film ? `Grade ${film.grade}` : '<button class="link" onclick="GM.actions.leadFilm()">Lead</button> or <button class="link" onclick="GM.actions.simulateFilm()">simulate</button>', !!film],
+      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference({ pregame: true })">Take questions</button>`, talked],
       [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
       [day.tip, 'Tip-off', 'You coach it live'],
       [day.after, 'Press conference', 'And on air at the buzzer']
@@ -132,6 +128,9 @@
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
     const objectives = state.board?.objectives || [];
+    // A promise about the same number of wins as the board asks for would say it twice.
+    const asked = objectives.find(o => o.metric === 'wins')?.target;
+    const promises = state.promises.filter(pr => (pr.status === 'Active' || pr.season === state.season) && !(pr.kind === 'wins' && Math.abs(pr.target - asked) <= 1));
 
     return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
       <div class="split wide-left"><div class="stack">${matchup(state, ut)}${gameDay(state)}</div>${news(state)}</div>
@@ -152,9 +151,9 @@
         <div class="stack">
           ${card('Board and promises', `
             ${objectives.map(GM.ui.objectiveRow).join('')}
-            ${state.promises.filter(pr => pr.status === 'Active' || pr.season === state.season).slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
+            ${promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
-          ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span>${s.title ? `<div>${s.title}</div>` : ''}<div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}
+          ${card('Fans', GM.ui.fanGlimpse(state) || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Social</button>')}
         </div>
       </div>
     `);

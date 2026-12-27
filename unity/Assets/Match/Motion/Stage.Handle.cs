@@ -45,7 +45,7 @@ namespace Bm.Match
         /// The ball in one move, from a hand to a hand, by way of the floor: u runs from 0 to 1. Gives side (1 for the hand it
         /// starts in), height and distance ahead. `hold` is how much a hand is on it.
         /// </summary>
-        static Vector3 Path(Act act, float u, float top, float wide, float ahead, out float hold, out float ends)
+        static Vector3 Path(Act act, float u, float top, float wide, float ahead, float seconds, out float hold, out float ends, out Stroke s)
         {
             Vector3 a = new Vector3(wide, top, ahead), b, c, d;
             float push, floor, take;    // when it leaves the hand, hits the floor, and meets the next one
@@ -78,19 +78,24 @@ namespace Bm.Match
                     push = 0.26f; floor = 0.5f; take = 0.74f; break;
             }
             hold = u < push ? 1 : u < floor ? 1 - Smooth01((u - push) / ((floor - push) * 0.6f)) : Smooth01((u - floor) / ((take - floor) * 0.8f));
+            s = default;
             if (u < push) return Vector3.Lerp(a, b, Smooth01(u / push));
             if (u < floor)
             {
-                float t = (u - push) / (floor - push);
+                float t = (u - push) / (floor - push), takes = (floor - push) * seconds, high = b.Y - BallRadius;
                 var p = Vector3.Lerp(b, c, t);
-                p.Y = b.Y * (1 - MathF.Pow(t, 1.35f));
+                // Thrown down, and gravity adds its share.
+                float pull = Math.Min(high * 0.95f, G / 2 * takes * takes);
+                p.Y = BallRadius + high * (1 - t) + pull * t * (1 - t);
+                s.Way = -1; s.Part = t; s.Left = (1 - t) * takes; s.Floor = c; s.Hand = b;
                 return p;
             }
             if (u < take)
             {
-                float t = (u - floor) / (take - floor);
+                float t = (u - floor) / (take - floor), takes = (take - floor) * seconds, high = d.Y - BallRadius;
                 var p = Vector3.Lerp(c, d, t);
-                p.Y = d.Y * (1 - MathF.Pow(1 - t, 1.6f));
+                p.Y = BallRadius + high * t + Math.Min(high * 0.95f, G / 2 * takes * takes) * t * (1 - t);
+                s.Way = 1; s.Part = t; s.Left = (1 - t) * takes; s.Floor = c; s.Hand = d;
                 return p;
             }
             return Vector3.Lerp(d, new Vector3(ends > 0.5f ? wide : ends < 0 ? -wide : d.X, ends == 0.1f ? d.Y : top * 0.94f, ends == 0.1f ? d.Z : ahead), Smooth01((u - take) / (1 - take)));
@@ -99,7 +104,7 @@ namespace Bm.Match
         Vector3 Dribble(Performer h, Agent who, Cue c, float dt)
         {
             Habit(who.Style.handle, out float top, out float wide, out float ahead, out float beat);
-            if (h != dribbler) { dribbler = h; side = c.Hand; lastSpot = h.World; slack = Vector3.Zero; lastMove = Act.None; dribble = 0.9f; pace = 0; last = -1; }
+            if (h != dribbler) { dribbler = h; side = c.Hand; lastSpot = h.World; slack = Vector3.Zero; lastMove = Act.None; dribble = 0.9f; pace = 0; last = -1; air = 0; }
             Vector3 moved = (h.World - lastSpot) / Math.Max(dt, 1e-3f);
             lastSpot = h.World;
             pace += (Math.Min(8, moved.Length()) - pace) * Math.Min(1, dt * 5);
@@ -110,14 +115,17 @@ namespace Bm.Match
             bool moving = u >= 0 && u <= 1;
             Vector3 at;
             float hold;
+            Stroke stroke;
             bool floor = false;
             if (moving)
             {
                 // The engine has already named the hand it ends in.
                 float from = MatchSim.Switches(c.Act) ? -c.Hand : c.Hand;
                 bool fresh = lastMove != c.Act || MathF.Abs(lastMoveAt - c.ActStart) > 0.05f;
-                if (fresh) { slack = here - Flip(Path(c.Act, 0, top, wide, ahead, out _, out _), from); lastMove = c.Act; lastMoveAt = c.ActStart; last = 0; if (last < 0) slack = Vector3.Zero; }
-                at = Flip(Path(c.Act, u, top, wide, ahead, out hold, out float ends), from);
+                if (fresh) { slack = here - Flip(Path(c.Act, u, top, wide, ahead, c.ActLength, out _, out _, out _), from); lastMove = c.Act; lastMoveAt = c.ActStart; last = 0; }
+                at = Flip(Path(c.Act, u, top, wide, ahead, c.ActLength, out hold, out float ends, out stroke), from);
+                stroke.Floor = Flip(stroke.Floor, from);
+                stroke.Hand = Flip(stroke.Hand, from);
                 floor = last < FloorAt(c.Act) && u >= FloorAt(c.Act);
                 last = u;
                 side = ends > 0.5f ? from : ends < 0 ? (u > FloorAt(c.Act) ? -from : from) : from;
@@ -125,7 +133,7 @@ namespace Bm.Match
             }
             else
             {
-                if (lastMove != Act.None) { slack = here - Pound(0.9f, top, wide, ahead, c.Hand, out _); lastMove = Act.None; }
+                if (lastMove != Act.None) { slack = here - Pound(h.Scale, 0.9f, top, wide, ahead, c.Hand, beat + pace * 0.09f, out _, out _); lastMove = Act.None; }
                 side = c.Hand;
                 float speed = beat + pace * 0.09f, soon = (IsMove(c.Act) || c.Act >= Act.JumpShot && c.Act <= Act.FreeThrow) && into < 0 ? -into : 0;
                 if (soon > 0.05f)
@@ -141,19 +149,29 @@ namespace Bm.Match
                 dribble += dt * speed;
                 float t = dribble - MathF.Floor(dribble);
                 floor = before < 0.42f && t >= 0.42f;
-                at = Pound(t, top, wide, ahead, side, out hold);
+                at = Pound(h.Scale, t, top, wide, ahead, side, beat + pace * 0.09f, out hold, out stroke);
             }
             slack *= MathF.Exp(-dt * 16);
             at += slack;
-            here = at;
-            if (floor) Bounced = true;
             Vector3 world = Spot(h, at.X, 0, at.Z);
-            world.Y = BallRadius + Math.Max(0, at.Y * h.Scale - BallRadius);
-            // The hand rides the top of the ball, from the side it is on, and lets go smoothly as it drops away.
-            Vector3 palm = world + new Vector3(0, 0.12f, 0) - h.Forward * 0.03f;
-            bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(at.X) > 0.08f ? at.X > 0 : side > 0;
+            Vector3 across = Loosed(h, world, stroke, c.Speed);
+            world = new Vector3(across.X, Math.Max(BallRadius, at.Y * h.Scale), across.Z);
+            Vector3 fwd = h.Forward, right = new Vector3(fwd.Z, 0, -fwd.X) * (h.Lefty ? -1 : 1), rel = (world - h.World) / h.Scale;
+            here = new Vector3(Vector3.Dot(rel, right), world.Y / h.Scale, Vector3.Dot(rel, fwd));
+            if (stroke.Way != 0) spin = Vector3.Lerp(spin, Vector3.Cross(Vector3.UnitY, new Vector3(c.Speed.X, 0, c.Speed.Y)) / BallRadius * 0.4f, Math.Min(1, dt * 6));
+            else spin *= MathF.Exp(-dt * 14);
+            if (floor) Touch(Hit.Floor, new Vector3(c.Speed.X, -5, c.Speed.Y));
+            // The hand rides the ball down, lets it go, and waits for it a little lower than it left.
+            Vector3 palm = world + new Vector3(0, 0.12f, 0) - fwd * 0.03f;
+            if (stroke.Way != 0)
+            {
+                float down = MathF.Sin(MathF.PI / 2 * (stroke.Way < 0 ? stroke.Part : 1 - stroke.Part));
+                palm = Spot(h, stroke.Hand.X, stroke.Hand.Y, stroke.Hand.Z) + new Vector3(0, 0.12f - 0.1f * down, 0) - fwd * 0.03f;
+            }
+            float hands = stroke.Way != 0 ? stroke.Hand.X : here.X;
+            bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(hands) > 0.08f ? hands > 0 : side > 0;
             strongHand = strong;
-            h.Reach(strong, palm, 0.35f + 0.65f * hold);
+            h.Reach(strong, palm, 0.8f + 0.2f * hold);
             // The other arm guards it when somebody is close.
             if (guarded > 0) h.Reach(!strong, Spot(h, strong ? -0.34f : 0.34f, 1.12f, 0.42f), 0.6f * guarded);
             return world;
@@ -165,12 +183,16 @@ namespace Bm.Match
         static Vector3 Flip(Vector3 p, float side) { p.X *= side; return p; }
         static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;
 
-        /// <summary>One plain bounce: falls faster than it rises off the hand, since it is pushed and not dropped.</summary>
-        static Vector3 Pound(float t, float top, float wide, float ahead, float side, out float hold)
+        /// <summary>One plain bounce, by how far through the beat he is.</summary>
+        static Vector3 Pound(float scale, float t, float top, float wide, float ahead, float side, float beat, out float hold, out Stroke s)
         {
-            float y = t < 0.42f ? 1 - MathF.Pow(t / 0.42f, 1.7f) : t < 0.84f ? 1 - MathF.Pow((0.84f - t) / 0.42f, 1.9f) : 1;
-            hold = Smooth01((y - 0.25f) / 0.4f);
-            return new Vector3(wide * side, top * y, ahead);
+            float high = top * scale - BallRadius, y = Pounding(t, high, 1 / beat, out s);
+            hold = s.Way == 0 ? 1 : Smooth01(1 - 2.5f * (s.Way < 0 ? s.Part : 1 - s.Part));
+            s.Floor = new Vector3(wide * side, 0, ahead);
+            // While the ball is gone the hand comes back up from where it let go to where it will meet it.
+            float back = s.Way < 0 ? s.Part / 2 : s.Way > 0 ? 0.5f + s.Part / 2 : 0;
+            s.Hand = new Vector3(wide * side, (high * (Given + (Taken - Given) * back) + BallRadius) / scale, ahead);
+            return new Vector3(wide * side, (y + BallRadius) / scale, ahead);
         }
 
         // ---- the body that goes with it --------------------------------------------

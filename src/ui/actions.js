@@ -62,6 +62,7 @@
   function runDay(options) {
     const state = GM.core.getState();
     const phase = state.phaseIndex;
+    GM.ui.closeWindows();
     const before = GM.sim.dayBefore(state);
     const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
@@ -79,6 +80,7 @@
   /** Plays days until the date you picked, until something needs you, or until you stop it. */
   function advanceUntil(target, holiday) {
     GM.ui.closeModal();
+    GM.ui.closeWindows();
     const phase = GM.core.getState().phaseIndex;
     const run = GM.sim.startAdvance(target, holiday);
     if (run.done) return GM.ui.showToast(GM.sim.advanceNote(run));
@@ -98,6 +100,13 @@
     const state = GM.core.getState();
     state.ui.socialFilter = filter;
     GM.ui.renderAll();
+  }
+
+  /** Opens one of the fans' chats, from wherever you are. */
+  function openFanChat(id) {
+    const { ui } = GM.core.getState();
+    Object.assign(ui, { socialFilter: 'fans', fanChat: id });
+    GM.actions.setNav('socials');
   }
 
   function setSquadTab(tab) {
@@ -218,10 +227,8 @@
   }
 
   function executeTrade() {
-    const result = GM.sim.executeTrade();
-    if (result.ok) GM.ui.renderAll();
-    GM.ui.showToast(result.message);
-    return result;
+    const { partnerId, outIds, inIds } = GM.core.getState().trade;
+    return GM.ui.settleTrade({ partnerId, out: outIds, in: inIds }, () => GM.sim.executeTrade());
   }
 
   function exportLinkFile() {
@@ -273,6 +280,7 @@
   function openMatch(straight = false) {
     GM.ui.closeModal();
     const toArena = () => GM.ui.matchView.open();
+    GM.interviews.settle(GM.core.getState());
     const pre = straight === true ? null : GM.interviews.pregame(GM.core.getState());
     if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
     else toArena();
@@ -306,7 +314,10 @@
   }
 
   function respondToOffer(offerId, accept) {
-    const result = GM.sim.respondToOffer(offerId, accept === true || accept === 'true');
+    const yes = accept === true || accept === 'true';
+    const offer = GM.core.getState().tradeOffers?.find(o => o.id === offerId);
+    if (yes && offer) return GM.ui.settleTrade({ partnerId: offer.partnerId, out: offer.outIds, in: offer.inIds }, () => GM.sim.respondToOffer(offerId, true));
+    const result = GM.sim.respondToOffer(offerId, yes);
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
     return result;
@@ -367,6 +378,7 @@
     advanceUntil,
     startNextSeason,
     setSocialFilter,
+    openFanChat,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,
@@ -418,6 +430,7 @@
     leaveContractTalks: GM.ui.leaveContractTalks,
     leavePress: GM.ui.leavePress,
     answerPress: GM.ui.answerPress,
+    nextPress: GM.ui.nextPress,
     delegatePress: GM.ui.delegatePress,
     skipPress: GM.ui.skipPress,
     openProspectInterview: GM.ui.openProspectInterview,

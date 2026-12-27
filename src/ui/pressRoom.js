@@ -5,7 +5,7 @@
 
   /**
    * The press room, full screen: the sit-down about four hours before a game and the conference after it.
-   * `room` is what is on screen: { step: 'lobby' | 'question' | 'summary', conf, chosen, seat, then, set }.
+   * `room` is what is on screen: { step: 'lobby' | 'question' | 'answer' | 'summary', conf, chosen, seat, then, set }.
    */
   let room = null;
 
@@ -28,9 +28,14 @@
   window.addEventListener('keydown', e => {
     if (!room || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!document.getElementById('confirm-layer')?.classList.contains('hidden') && document.getElementById('confirm-layer')) return;
-    if (e.key === 'Escape' && room.step !== 'question') {
+    if (e.key === 'Escape' && !['question', 'answer'].includes(room.step)) {
       e.stopImmediatePropagation();
       return closePressRoom();
+    }
+    if (room.step === 'answer' && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return onward();
     }
     if (room.step !== 'question' || !/^[1-5]$/.test(e.key)) return undefined;
     const answer = room.conf.questions[room.conf.index].answers[Number(e.key) - 1];
@@ -51,30 +56,38 @@
     room.seated = key;
     const coach = GM.core.coachPerson();
     const people = [{ p: coach, id: 'coach', name: coach.name && coach.name !== 'You' ? coach.name : 'Head coach' }];
-    if (seat) people.push({ p: seat, id: seat.id, name: seat.name });
+    if (seat) {
+      const game = room.post ? GM.interviews.ensurePress(state()).lastGame : GM.interviews.nextGame(state());
+      people.push({ p: seat, id: seat.id, name: seat.name, home: !!(game && game.home) });
+    }
     if (room.set) return void room.set.ready.then(ok => { if (ok && room && room.seated === key) room.set.sit(people); });
     const row = GM.interviews.frontRow(state()).map(j => ({ id: j.id, p: { isCoach: true, id: j.id, name: j.name, look: j.look, age: j.age, teamId: null } }));
-    room.set = GM.figure.interviewSet(el().querySelector('.pr-stage canvas'), 'press', people, GM.data.TEAM_COLORS[state().userTeamId] || ['#1f5fae', '#ffffff'], row);
+    const team = GM.core.getUserTeam();
+    const [primary, secondary] = GM.data.TEAM_COLORS[team.id] || ['#1f5fae', '#ffffff'];
+    room.set = GM.figure.pressSet(el().querySelector('.pr-stage canvas'), people, { primary, secondary, short: team.short, nick: GM.core.nickname(team) }, row);
+    room.set.onCut = nameTalker;
   }
 
-  /** Runs the cameras: each step is [who speaks, whose close-up or 'two', for how long]. The last one stays. */
-  function cameras(steps) {
-    clearTimeout(room.cue);
-    const [[speaker, view, ms], ...rest] = steps;
-    const mine = room;
-    const j = GM.interviews.ensurePress(state()).journalists.find(x => x.id === view);
-    if (room.set) room.set.cut(speaker, view);
-    el().querySelector('.pr-names').innerHTML = j ? `<span>${esc(j.name)}<small>${esc(j.outlet)}</small></span>` : '';
-    if (rest.length) room.cue = setTimeout(() => { if (room === mine) cameras(rest); }, ms);
+  /** The strap in the picture: whoever is talking in it. */
+  function nameTalker({ speaker, who, idle }) {
+    if (!room) return;
+    const j = GM.interviews.ensurePress(state()).journalists.find(x => x.id === who);
+    const p = who === 'coach' ? GM.core.coachPerson() : j ? null : GM.core.findPlayerById(who);
+    const [name, line] = idle || speaker !== who ? [] : j ? [j.name, j.outlet] : [p.name && p.name !== 'You' ? p.name : 'Head coach', GM.core.getUserTeam().name];
+    el().querySelector('.pr-names').innerHTML = name ? `<span>${esc(name)}<small>${esc(line)}</small></span>` : '';
   }
+
+  const film = reel => { if (room.set) room.set.play(reel); };
+
+  // Somebody reading at an ordinary pace is done after this many milliseconds.
+  const saying = text => Math.min(6500, 1500 + text.length * 48);
 
   function frame() {
     const team = GM.core.getUserTeam();
     const box = host();
     box.style.cssText = GM.ui.clubVars(team.id);
-    const board = Array.from({ length: 40 }, (_, i) => (i % 2 ? `<i>${GM.data.INTERVIEWS.NETWORK}</i>` : `<b>${team.short}</b>`)).join('');
     box.innerHTML = `
-      <section class="pr-stage"><div class="pr-board" aria-hidden="true">${board}</div><canvas></canvas><div class="pr-names"></div></section>
+      <section class="pr-stage"><canvas></canvas><div class="pr-names"></div></section>
       <section class="pr-side"><div class="pr-body"></div><footer class="pr-foot"></footer></section>`;
     box.classList.remove('hidden');
     document.activeElement?.blur();
@@ -96,37 +109,27 @@
 
   function logHtml(entry) {
     const who = entry.player ? `<small>${esc(entry.player.name)}, ${esc(entry.player.label.toLowerCase())}</small>` : '';
+    const reporter = entry.reporter && entry.reporter.by ? `<small>${esc(entry.reporter.name)} ${entry.reporter.by > 0 ? 'liked that' : 'did not like that'}.</small>` : '';
     const reaction = entry.reaction ? `<small>${esc(entry.reaction.name)} ${entry.reaction.swing > 0 ? 'liked that' : 'did not like that'}.</small>` : '';
     const stale = entry.stale ? '<small>The room saw that answer coming, so it got little coverage.</small>' : '';
     const clash = entry.clash ? '<small>That did not match what you had just said.</small>' : '';
     const chips = effectChips(entry.effect);
-    return `<div class="quote"><p>${esc(entry.question)}</p><b>"${esc(entry.answer)}"</b>${who}${chips ? `<div class="tools">${chips}</div>` : ''}${reaction}${clash}${stale}</div>`;
+    return `<div class="quote"><p>${esc(entry.question)}</p><b>"${esc(entry.answer)}"</b>${who}${chips ? `<div class="tools">${chips}</div>` : ''}${reaction}${reporter}${clash}${stale}</div>`;
   }
 
-  const MOMENTS = { pressPre: 'Interview', tvPre: 'On air', pressPost: 'Press room', tvPost: 'On air' };
-
-  /** The interview matrix: what is going on at the club, against the moments you will be asked about it. */
-  function matrixHtml(post) {
-    const rows = GM.interviews.board(state());
-    const slots = post ? ['pressPost'] : ['pressPre', 'tvPre', 'tvPost', 'pressPost'];
-    const top = rows.filter(r => slots.some(s => r.cells[s])).slice(0, 8);
+  /** The two biggest stories in one line. The whole interview matrix stays behind the scenes. */
+  function storiesHtml(slot) {
+    const top = GM.interviews.board(state()).filter(r => r.cells[slot]).sort((a, b) => b.cells[slot] - a.cells[slot]).slice(0, 2);
     if (!top.length) return '';
-    const words = v => (v > 0.72 ? 'Certain' : v > 0.5 ? 'Likely' : v > 0.3 ? 'Maybe' : 'Unlikely');
-    const cell = v => (v ? `<td><span class="heat" style="--v:${v.toFixed(2)}">${words(v)}</span></td>` : '<td><span class="heat none">No</span></td>');
-    return `
-      <h3>What they want to ask about</h3>
-      <table class="matrix">
-        ${post ? '' : '<thead><tr><td></td><th colspan="2">Before the game</th><th colspan="2">After the game</th></tr></thead>'}
-        <thead><tr><td></td>${slots.map(s => `<th>${MOMENTS[s]}</th>`).join('')}</tr></thead>
-        <tbody>${top.map(r => `<tr><th>${esc(r.label)}${r.about ? `<small>${esc(r.about)}</small>` : ''}</th>${slots.map(s => cell(r.cells[s])).join('')}</tr>`).join('')}</tbody>
-      </table>`;
+    return `<p class="pr-stories">They will ask about: ${top.map(r => `<b>${esc(r.label.toLowerCase())}${r.about ? ` (${esc(r.about)})` : ''}</b>`).join(' and ')}.</p>`;
   }
 
   // ---- the lobby -----------------------------------------------------------------------------
 
   /** Opens the room. `then` is where you were going: it gets its own button, and runs when you are done here. */
-  function openPressConference({ then = null } = {}) {
+  function openPressConference({ then = null, pregame = false } = {}) {
     if (room) closePressRoom(true);
+    if (pregame) GM.interviews.settle(state());
     GM.ui.closeModal();
     room = { step: 'lobby', conf: null, chosen: null, seat: undefined, seated: null, then, set: null };
     frame();
@@ -142,6 +145,7 @@
     const day = GM.interviews.gameDay(s);
     const next = GM.interviews.nextGame(s);
     const post = inv && inv.slot === 'pressPost';
+    room.post = !!post;
     const last = press.lastGame;
     const against = id => `the ${GM.core.nickname(GM.core.getTeam(id))}`;
     const note = !inv ? 'You have spoken to the media today. They are back after the next game.'
@@ -157,19 +161,18 @@
     draw(`
       <h2>${inv ? inv.label : 'Press room'}</h2>
       <p class="pr-note">${esc(note)}</p>
-      ${inv ? matrixHtml(post) : ''}
+      ${inv ? storiesHtml(post ? 'pressPost' : 'pressPre') : ''}
       ${seats.length ? `<h3>${wants ? 'They asked for a player too' : 'Bring a player if you like'}</h3>
         <div class="pr-seats">
           <button class="${room.seat ? '' : 'on'}" aria-pressed="${!room.seat}" onclick="GM.actions.seatPress('')"><b>On your own</b><small>Nobody else at the table</small></button>
           ${seats.map(o => `<button class="${room.seat === o.id ? 'on' : ''}" aria-pressed="${room.seat === o.id}" onclick="GM.actions.seatPress('${o.id}')"><b>${esc(o.name)}</b><small>${esc(o.why)}</small></button>`).join('')}
         </div>` : ''}
       <h3>In the room</h3>
-      <ul class="pr-people">${press.journalists.map(j => `<li><b>${esc(j.name)}</b><small>${esc(j.outlet)}, ${GM.data.PRESS.JOURNALIST_STYLES[j.style].label.toLowerCase()}</small><span class="${j.relation >= 60 ? 'good' : j.relation < 40 ? 'bad' : ''}">${j.relation >= 60 ? 'Likes you' : j.relation < 40 ? 'Cold to you' : 'Neutral'}</span></li>`).join('')}</ul>`,
+      <ul class="pr-people">${press.journalists.map(j => `<li><b>${esc(j.name)}</b><small>${esc(j.outlet)}, ${GM.data.PRESS.JOURNALIST_STYLES[j.style].label.toLowerCase()}</small>${GM.ui.bondWord('reporter', j)}</li>`).join('')}</ul>`,
     `${room.then ? button('Go straight to the arena', 'GM.actions.leavePress()') : button('Close', 'GM.actions.closePressRoom()')}
       ${inv && inv.type !== 'general' ? `${room.then ? '' : button(post ? 'Turn them away' : 'Skip it', 'GM.actions.skipPress()')}${button('Send an assistant', 'GM.actions.delegatePress()')}` : ''}
       ${inv ? button('Take questions', 'GM.actions.startPress()', 'primary') : ''}`);
     seatPeople();
-    cameras([[null, 'two']]);
   }
 
   function seatPress(id) {
@@ -193,21 +196,26 @@
     const { button } = GM.ui;
     const q = conf.questions[conf.index];
     const j = GM.interviews.ensurePress(state()).journalists.find(x => x.id === q.journalistId);
-    const last = conf.log[conf.log.length - 1];
+    const last = conf.questions[conf.index - 1];
     room.step = 'question';
     room.chosen = null;
     draw(`
       <p class="pr-note">${conf.label}, question ${conf.index + 1} of ${conf.questions.length}</p>
-      ${last ? logHtml(last) : ''}
       <div class="question"><small>${esc(j.name)}, ${esc(j.outlet)}${q.followUp ? ', follow-up' : ''}</small><p>${esc(q.text)}</p></div>
       ${q.player ? `<p class="pr-note">This one is for ${esc(GM.core.findPlayerById(q.playerId).name)}. They answer for themselves.</p>` : `
       <div class="pr-answers" role="radiogroup" aria-label="Your answer">
         ${q.answers.map((a, i) => `<button role="radio" aria-checked="false" data-tone="${a.id}" onclick="GM.actions.choosePress('${a.id}')"><kbd>${i + 1}</kbd><b>${a.label}</b><span>${esc(a.text)}</span></button>`).join('')}
       </div>`}`,
     q.player ? button('Let them answer', "GM.actions.answerPress('')", 'primary') : button('Say it', 'GM.actions.answerPress()', 'primary', true));
-    // You see who asks, and then the table again. Whoever just spoke finishes the sentence first.
-    const spoke = last && conf.questions[conf.index - 1];
-    cameras([...(spoke ? [[spoke.player ? spoke.playerId : 'coach', 'two', 2600]] : []), [j.id, j.id, 4200], [null, 'two']]);
+    // The camera swings to whoever asks, looks them in the face, and then waits for the answer with everybody else.
+    const to = q.player ? q.playerId : 'coach';
+    const ms = saying(q.text);
+    film([
+      { shot: 'pan', from: last && last.player ? last.playerId : 'coach', speaker: j.id, who: j.id, ms: 1900 },
+      { shot: 'ask', speaker: j.id, who: j.id, ms: Math.max(1600, ms - 1200) },
+      { shot: conf.index % 2 ? 'shoulder' : 'close', speaker: j.id, who: conf.index % 2 ? j.id : to, ms: 2400 },
+      { shot: 'low', speaker: null, who: to, ms: 7000 }
+    ]);
   }
 
   /** Picking an answer is the first press, "Say it" the second, so a slip never makes the papers. */
@@ -224,34 +232,68 @@
   }
 
   function answerPress(id = room && room.chosen) {
-    if (!room || !room.conf || room.conf.done) return;
+    if (!room || !room.conf || room.conf.done || room.step !== 'question') return;
     const asked = room.conf.questions[room.conf.index];
     if (!asked.player && !id) return;
-    GM.interviews.answerQuestion(room.conf, id);
+    const entry = GM.interviews.answerQuestion(room.conf, id);
+    if (entry) answered(asked, entry);
+  }
+
+  /** The answer is on screen while it is said, and then how the room takes it. It moves on by itself. */
+  function answered(asked, entry) {
+    const { conf } = room;
+    room.step = 'answer';
+    draw(`
+      <p class="pr-note">${conf.label}</p>
+      ${logHtml(entry)}`,
+    GM.ui.button(conf.done ? 'Finish' : 'Next question', 'GM.actions.nextPress()', 'primary'));
+    const talks = asked.player ? asked.playerId : 'coach';
+    const beside = room.seat && !asked.player ? room.seat : null;
+    const ms = saying(entry.answer);
+    film([
+      { shot: 'pan', from: asked.journalistId, speaker: talks, who: talks, ms: 1500 },
+      { shot: 'close', speaker: talks, who: talks, ms: Math.max(1500, ms - 1500) },
+      { shot: beside && entry.reaction && entry.reaction.seated ? 'low' : 'ask', speaker: null, who: beside && entry.reaction && entry.reaction.seated ? beside : asked.journalistId, ms: 2200 }
+    ]);
+    const mine = room;
+    const taste = entry.reporter ? entry.reporter.by : 0;
+    clearTimeout(room.cue);
+    room.cue = setTimeout(() => {
+      if (room !== mine) return;
+      if (room.set) {
+        if (taste) room.set.react(asked.journalistId, Math.sign(taste));
+        if (beside && entry.reaction) room.set.react(beside, Math.sign(entry.reaction.swing));
+      }
+      room.cue = setTimeout(() => { if (room === mine) onward(); }, 2300);
+    }, ms);
+  }
+
+  /** On to the next question, or to the headlines. */
+  function onward() {
+    if (!room || room.step !== 'answer') return;
+    clearTimeout(room.cue);
     if (!room.conf.done) return void renderQuestion();
     GM.ui.renderAll();
     summary('Tomorrow’s headline');
-    cameras([[asked.player ? asked.playerId : 'coach', 'two', 2600], [null, 'two']]);
   }
 
   function summary(kicker) {
     const { button, empty } = GM.ui;
     const { conf } = room;
     room.step = 'summary';
-    const more = GM.interviews.invitation(state());
     draw(`
       <p class="pr-note">${kicker}</p>
       <h2 class="pr-headline">${esc(conf.headline)}</h2>
       <div class="tools">${effectChips(conf.totals) || empty('Nobody’s opinion moved much.')}</div>
       <div class="stack">${conf.log.map(logHtml).join('')}</div>`,
-    `${more && more.type !== 'general' ? button('Stay for the pregame interview', 'GM.actions.openPressLobby()') : ''}${room.then ? button('Go to the arena', 'GM.actions.leavePress()', 'primary') : button('Done', 'GM.actions.closePressRoom()', 'primary')}`);
+    `${room.then ? button('Go to the arena', 'GM.actions.leavePress()', 'primary') : button('Done', 'GM.actions.closePressRoom()', 'primary')}`);
   }
 
   function delegatePress() {
     if (!room) openPressConference();
     room.conf = GM.interviews.delegate();
     GM.ui.renderAll();
-    summary('Your head coach spoke for you');
+    summary('An assistant spoke for you');
   }
 
   function skipPress() {
@@ -319,6 +361,7 @@
     startPress,
     choosePress,
     answerPress,
+    nextPress: onward,
     closePressRoom,
     leavePress,
     delegatePress,

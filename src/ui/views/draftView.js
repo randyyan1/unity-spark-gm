@@ -301,13 +301,13 @@
     const { card, table, playerCell, button, tag, ovr } = GM.ui;
     const kids = GM.core.getTeamPlayers(state.userTeamId).filter(p => p.age <= 25 || (p.arc && p.age <= 28)).sort((a, b) => a.age - b.age || b.overall - a.overall);
     return card('Young players', `
-      ${note('Training adds a little every week. The big jumps come from playing. Reviews happen after games 28, 55 and 82, and a player who gets real minutes or a useful G League spell is far more likely to take a leap.')}
+      ${note('Training adds a little every week. The big jumps come from playing. Reviews come after games 28, 55 and 82. Potential moves until a player is 22 to 25, so trust the numbers more than the label.')}
       ${table(['Rating', 'Player', 'Drafted', 'Age', 'Potential', 'Playing', 'Status', 'Staff advice', ''], kids.map(p => {
         const o = GM.sim.outlook(state, p);
         const from = p.draft?.no ? `No. ${p.draft.no}, ${p.draft.year}` : `Undrafted${p.draft?.year ? `, ${p.draft.year}` : ''}`;
         return [
-          ovr(p.overall), playerCell(p), `<span class="nowrap">${from}</span>`, Math.floor(p.age), GM.ui.potential(p), `<span class="nowrap">${p.league !== 'NBA' ? 'G League' : p.gp ? `${Math.round(p.avgMin || 0)} min` : 'Main roster'}</span>`, tag(o.status, o.tone), muted(o.advice),
-          acts(`${button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.askRelease('${p.id}')`, 'danger') : ''}`)
+          ovr(GM.ui.knownRating(p)), playerCell(p), `<span class="nowrap">${from}</span>`, Math.floor(p.age), GM.ui.potential(p), `<span class="stacked nowrap">${p.league !== 'NBA' ? 'G League' : p.gp ? `${Math.round(p.avgMin || 0)} min` : 'Main roster'}${GM.ui.numbersLine(state, p)}</span>`, tag(o.status, o.tone), muted(o.advice),
+          acts(`${p.league === 'NBA' && p.overall >= 80 ? '' : button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.askRelease('${p.id}')`, 'danger') : ''}`)
         ];
       }), 'You have nobody aged 25 or younger. The draft is the way to fix that.')}
     `);

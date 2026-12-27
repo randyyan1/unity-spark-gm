@@ -32,6 +32,7 @@ namespace Bm.Match
         readonly Letters letters;
         readonly Random rng = new Random(31);
         readonly List<Seat> seats = new List<Seat>();
+        List<Agent> lockers;
         readonly List<Shot> shots = new List<Shot>();
         readonly Gesturer coachHands = new Gesturer(), aside = new Gesturer();
         readonly List<Helper> staff = new List<Helper>();
@@ -61,7 +62,9 @@ namespace Bm.Match
         {
             var side = show.Sim.Sides[Math.Max(0, show.Sim.UserSide)];
             var squad = side.Five.Concat(side.Roster.Where(a => !side.Five.Contains(a)).OrderByDescending(a => a.Spec.targetMin)).ToList();
-            if (Room == null) Room = new LockerRoom(side.Spec, show.Sim.Sides[0].Spec, squad, letters);
+            // Everyone keeps the locker with his name on it all night, whoever is on the floor by then.
+            if (Room == null) { Room = new LockerRoom(side.Spec, show.Sim.Sides[0].Spec, squad, letters); lockers = squad; }
+            else squad = lockers;
             coach = head = show.Sideline.Coaches[side.Index];
             Moment = moment;
             won = victory;
@@ -88,7 +91,7 @@ namespace Bm.Match
             tone = "calm";
             force = forceTo = 0.3f;
             toneAt = said = -99;
-            star = seats.Take(5).OrderByDescending(s => s.Who.Player.Spec.overall).First();
+            star = seats.Where(s => side.Five.Contains(s.Who.Player)).OrderByDescending(s => s.Who.Player.Spec.overall).First();
             speaker = holds = null;
             Place(coach, new Vector2(LockerRoom.Door.X, -4.3f), 0);
             shots.Clear();
@@ -123,14 +126,12 @@ namespace Bm.Match
             if (++shot < shots.Count) { shots[shot].Begin?.Invoke(); return; }
             beat = Beat.Enter;
             foreach (var s in seats) Settle(s);
-            // In through the door one after another: the coach first, the staff on their heels.
+            // The staff are in their places when the coach comes in, so nobody walks through the picture.
             for (int i = 0; i < staff.Count; i++)
             {
                 var h = staff[i];
-                Place(h.Who, new Vector2(LockerRoom.Door.X + (i % 2 == 0 ? 0.12f : -0.12f), -3.35f - 0.28f * i), 0);
-                h.Who.Walk.Via.Add(new Vector2(LockerRoom.Door.X - 0.1f, -2.6f));
+                Place(h.Who, h.Spot, MathF.Atan2(-h.Spot.X, 1.6f - h.Spot.Y));
                 h.Who.Walk.Goal = h.Spot;
-                h.Who.Walk.Top = 1.25f + 0.05f * (i % 3);
                 h.Next = all + 6;
             }
             Place(coach, new Vector2(LockerRoom.Door.X, -2.75f), -0.6f);
@@ -206,7 +207,7 @@ namespace Bm.Match
         void Wide(float length, float drift) => shots.Add(new Shot
         {
             Length = length,
-            Look = (t, eye) => eye.Set(new Vector3(-2.2f + drift * t, 1.95f - 0.05f * t, -2.9f + 0.05f * t), new Vector3(0.5f + 0.05f * t, 1.05f, 1.5f), 54)
+            Look = (t, eye) => eye.Set(new Vector3(-2.2f + drift * t, 1.95f - 0.05f * t, -3.0f + 0.03f * t), new Vector3(0.4f + 0.05f * t, 1.0f, 1.3f), 70)
         });
 
         void Close(Seat s, float length, float high, float fov = 34, float low = 0) => shots.Add(new Shot
@@ -217,7 +218,7 @@ namespace Bm.Match
             Look = (t, eye) =>
             {
                 Vector3 f = s.Who.Body.Forward, r = new Vector3(f.Z, 0, -f.X), head = s.Who.Body.Chest + new Vector3(0, 0.18f - low, 0);
-                eye.Ease(new Vector3(s.Stall.Seat.X, high, s.Stall.Seat.Y) + f * (1.9f - 0.07f * t) + r * (0.65f - 0.05f * t), head, fov, 6, 1 / 30f, t < 0.05f);
+                eye.Ease(new Vector3(s.Stall.Seat.X, high, s.Stall.Seat.Y) + f * (2.5f - 0.07f * t) + r * (0.8f - 0.05f * t), head, fov + 4, 6, 1 / 30f, t < 0.05f);
             }
         });
 
@@ -240,7 +241,7 @@ namespace Bm.Match
                     one.Who.Walk.Goal = new Vector2(-0.44f, 0.2f);
                     two.Who.Walk.Goal = new Vector2(0.44f, 0.2f);
                 },
-                Look = (t, eye) => eye.Set(new Vector3(-0.9f + 0.1f * t, 1.45f, -2.3f), new Vector3(0, 1.35f, 0.2f), 46)
+                Look = (t, eye) => eye.Set(new Vector3(-0.9f + 0.1f * t, 1.45f, -2.3f), new Vector3(0, 1.25f, 0.2f), 60)
             });
             pair = (one, two);
         }
@@ -266,7 +267,7 @@ namespace Bm.Match
                         s.Who.Walk.Top = 1.35f;
                     }
                 },
-                Look = (t, eye) => eye.Set(new Vector3(-2.3f, 1.75f, -2.8f + 0.06f * t), new Vector3(0.7f - 0.1f * t, 1.05f, 1.2f), 58)
+                Look = (t, eye) => eye.Set(new Vector3(-2.3f, 1.75f, -2.95f + 0.04f * t), new Vector3(0.6f - 0.1f * t, 1.0f, 1.1f), 71)
             });
             star.Lean = 0.95f;
             Close(star, 2.8f, 0.95f);
@@ -287,10 +288,10 @@ namespace Bm.Match
                         Place(seats[i].Who, at, r == 0 ? MathF.PI : MathF.Atan2(-at.X, 0.4f - at.Y));
                     }
                 },
-                Look = (t, eye) => eye.Set(new Vector3(-2.4f + 0.3f * t, 1.75f + 0.05f * MathF.Sin(t * 5), -2.6f), new Vector3(0.1f, 1.35f, 0.5f), 58)
+                Look = (t, eye) => eye.Set(new Vector3(-2.4f + 0.3f * t, 1.75f + 0.05f * MathF.Sin(t * 5), -2.9f), new Vector3(0.1f, 1.25f, 0.5f), 70)
             });
             Close(star, 2.4f, 1.5f, 40);
-            shots[1].Look = (t, eye) => eye.Set(new Vector3(0.75f - 0.1f * t, 2.55f, -1.15f), star.Who.Body.Chest + new Vector3(0, 0.12f, 0), 50);
+            shots[1].Look = (t, eye) => eye.Set(new Vector3(1.75f - 0.12f * t, 2.62f, -2.15f), star.Who.Body.Chest + new Vector3(0, 0.05f, 0), 50);
         }
 
         void Quiet()
@@ -753,7 +754,7 @@ namespace Bm.Match
         void Frame(float dt, Eye eye)
         {
             // The card along the bottom covers the foot of the picture, so everyone sits a little high in it.
-            eye.Ease(new Vector3(0, 1.86f, -3.08f), new Vector3(0, 0.90f, 1.5f), 59, 2.2f, dt, !framed);
+            eye.Ease(new Vector3(0, 2.12f, -3.12f), new Vector3(0, 0.86f, 1.3f), 73, 2.2f, dt, !framed);
             framed = true;
         }
     }
