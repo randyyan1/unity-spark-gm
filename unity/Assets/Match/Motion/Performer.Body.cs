@@ -267,7 +267,9 @@ namespace Bm.Match
         {
             Vector3 axis = Vector3.Cross(f.Along, f.Out);
             Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles);
-            Pose.Local[tips] = Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
+            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
+            // The little finger always curls a bit more than the rest.
+            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f);
             Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = s.Thumb < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -s.Thumb) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), s.Thumb);
             Pose.Local[tips + 1] = Bm.Match.Pose.Between(f.Thumb, Vector3.Normalize(f.Along * to.X + f.Across * to.Y + f.Out * to.Z));
             Pose.Refresh(body, rest, hand);

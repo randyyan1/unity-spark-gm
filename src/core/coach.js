@@ -115,7 +115,8 @@
     const code = JSON.stringify(look);
     const spot = clamp(look.build, 0, 1) * (BUILDS.length - 1);
     const build = Object.fromEntries(BUILDS.map((name, i) => [name, round(Math.max(0, 1 - Math.abs(spot - i)))]));
-    build.plain = 1; // the other builds are those of athletes
+    const frame = { frameBroad: 0.1, frameStrong: -0.3, frameWaist: 0.55, frameThick: 0.3, frameHips: -0.1 }; // an ordinary man's shoulders under the jacket
+    build.plain = 0.38; // takes away the training that is in the other builds
     const metres = look.heightCm / 100;
     // The years add grey and take hair on top of what he started with.
     const grey = round(clamp(look.grey + now.grey - then.grey, 0, 1));
@@ -135,7 +136,7 @@
       face: { ...now.face, ...look.genes },
       mood: { smile: look.smile || 0, focus: 0 },
       build,
-      frame: {},
+      frame,
       heightCm: look.heightCm,
       weightKg: Math.round(BUILDS.reduce((s, name) => s + BMI[name] * build[name], 0) * metres * metres),
       headband: false,

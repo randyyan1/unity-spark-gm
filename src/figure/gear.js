@@ -36,6 +36,7 @@
     const index = name => model.bones.findIndex(b => b.name === name);
     const chains = LIMBS.map(([root, side]) => CHAIN[root].map(n => index(n + side)));
     const out = new Float32Array((skin.rest.length / 3) * 2);
+    const ends = chains.map(chain => chain.slice(2)); // hand and fingers, foot and toes
     for (let i = 0; i < out.length / 2; i++) {
       let most = 0.3;
       const p = [skin.rest[i * 3], skin.rest[i * 3 + 1], skin.rest[i * 3 + 2]];
@@ -52,7 +53,12 @@
         const side = dot(minus(p, b), unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]])) / Math.hypot(...up);
         const past = ease(-0.15, 0.15, side);
         out[i * 2] = l + 1;
-        out[i * 2 + 1] = Math.min(2.4, Math.max(0, first + (1 + second - first) * past));
+        let far = first + (1 + second - first) * past;
+        // A thumb or a curled finger can lie beside the wrist: it is past the end of any sleeve all the same.
+        let end = 0;
+        for (let k = i * 4; k < i * 4 + 4; k++) if (ends[l].includes(skin.bones[k])) end += skin.weights[k] / 255;
+        far = Math.max(far, far + (2.2 - far) * ease(0.6, 0.95, end));
+        out[i * 2 + 1] = Math.min(2.4, Math.max(0, far));
       });
     }
     model.limbs = out;

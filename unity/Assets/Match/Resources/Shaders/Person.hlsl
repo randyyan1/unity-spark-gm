@@ -228,7 +228,19 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
     else if (part == 10)
     {
         // The pictures hold how each spot differs from the man's own tone, young and old.
-        float3 sheet = pow(max(lerp(skin, tex2D(_OldTex, i.uv).rgb, _Age.x) / 0.4, 0.001), _Age.w * (1 + 0.4 * _Age.x * step(1.7, i.rest.y)));
+        float3 paint = lerp(skin, tex2D(_OldTex, i.uv).rgb, _Age.x) / 0.4;
+        float wrist = 0;
+        if (i.part.y < -4.02 && i.part.z < 2.5)
+        {
+            // Forearm and hand have pictures of their own. They meet in one plain tone round the wrist, or a line shows there.
+            float2 spot = float2(0.9218, 0.8975);
+            wrist = smoothstep(0.17, 0.03, abs(-6.01 - i.part.y));
+            paint = lerp(paint, lerp(tex2Dlod(_SkinTex, float4(spot, 0, 4)).rgb, tex2Dlod(_OldTex, float4(spot, 0, 4)).rgb, _Age.x) / 0.4, wrist);
+            // The palms in the pictures are nearly white.
+            float bright = dot(paint, float3(0.3, 0.59, 0.11));
+            paint *= bright > 1.5 ? (1.5 + (bright - 1.5) * 0.35) / bright : 1;
+        }
+        float3 sheet = pow(max(paint, 0.001), _Age.w * (1 + 0.4 * _Age.x * step(1.7, i.rest.y)));
         float width = length(fwidth(i.rest)), close = saturate(1.4 - width * 900), arm = step(0.26, abs(i.rest.x));
         float hollow = lerp(1, max(ao, 0.55), 0.38), follicle = Noise3(i.rest * Seen(i.world, 1500));
         c = _SkinTint.rgb * sheet * float3(hollow, pow(hollow, 1.5), pow(hollow, 1.6));
@@ -253,6 +265,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
             // On dark skin the same hair hardly shows, as in life.
             float3 fuzz = HairAt(i.rest, i.part.z, -4 - i.part.y);
             float hairs = Hairs(fuzz.xy, width) * saturate(fuzz.z) * _Cut.w;
+            if (i.part.z < 2.5) hairs *= saturate((1.94 + 4 + i.part.y) * 3); // thins out before the wrist, where the hand's own skin begins
             c = lerp(c, c * 0.25 + _HairTint.rgb * 0.35, hairs * 0.8);
         }
         // Sleeves, pads and tights (Show/Gear.cs). Places run along the limb: 0 at the shoulder or hip, 1 at the joint, 2 at the end.
@@ -284,7 +297,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         }
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
-        if (i.uv.x > 0.6876) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * smoothstep(1.97, 1.90, i.rest.y));
+        if (i.uv.x > 0.6876) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * (1 - 0.8 * wrist) * smoothstep(1.97, 1.90, i.rest.y));
         float oily = 0;
         if (close > 0)
         {

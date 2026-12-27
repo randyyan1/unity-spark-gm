@@ -207,8 +207,10 @@ def aged(kind, a):
 
 # ---- everything that can be dialled -------------------------------------------
 shapes = {}
-for k, v in builds.items():
-    shapes['build:' + k] = v - builds['wing']
+# The body everything is cut on is broader than any player, so each build also takes him back to a real man's measurements.
+real, trained = GENES['real'], mix(GENES['athletic']['of'])
+for k in builds:
+    shapes['build:' + k] = mix(real['builds'][k], U) + trained * real['much'][k] + mix(real['all']) - builds['wing']
 shapes['build:plain'] = -mix(GENES['athletic']['of'])  # a man who does not train for a living: coaches, officials
 for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)

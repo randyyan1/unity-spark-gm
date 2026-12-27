@@ -42,7 +42,9 @@ namespace Bm.Match
             {
                 float w = 0;
                 int r = root[l];
-                for (int k = i * 4; k < i * 4 + 4; k++) if (p.Bones[k] >= r && p.Bones[k] <= r + 3) w += p.Weights[k] / 255f;
+                // The hands' own extra joints (Motion/Hands.cs) come after all others: two for each hand, then the little fingers.
+                int tips = l < 2 ? joints.Length - 6 + l * 2 : -9, little = l < 2 ? joints.Length - 2 + l : -9;
+                for (int k = i * 4; k < i * 4 + 4; k++) if (p.Bones[k] >= r && p.Bones[k] <= r + 3 || p.Bones[k] == tips || p.Bones[k] == tips + 1 || p.Bones[k] == little) w += p.Weights[k] / 255f;
                 if (w <= most) continue;
                 most = w;
                 best = l + 1;
@@ -53,6 +55,10 @@ namespace Bm.Match
                 float side = Vector3.Dot(at - b, Vector3.Normalize(Vector3.Normalize(up) + Vector3.Normalize(low))) / up.Length();
                 float past = Smooth(-0.15f, 0.15f, side);
                 far = first + (1 + second - first) * past;
+                // A thumb or a curled finger can lie beside the wrist: it is past the end of any sleeve all the same.
+                float end = 0;
+                for (int k = i * 4; k < i * 4 + 4; k++) if (p.Bones[k] == r + 2 || p.Bones[k] == r + 3 || p.Bones[k] == tips || p.Bones[k] == tips + 1 || p.Bones[k] == little) end += p.Weights[k] / 255f;
+                far = Math.Max(far, far + (2.2f - far) * Smooth(0.6f, 0.95f, end));
             }
             return (best, Math.Clamp(far, 0, 2.4f));
         }
