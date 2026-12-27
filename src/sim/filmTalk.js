@@ -19,6 +19,25 @@
   // ---- questions -------------------------------------------------------------------
 
   const LATER = ['later', 'Not now.'];
+  const surname = name => name.split(' ').slice(1).join(' ') || name;
+
+  // Whose side of the ball a clip or a question is on.
+  const SIDE = { attack: 'offense', edge: 'offense', last: 'offense', stop: 'defense', star: 'defense', shoot: 'offense', double: 'offense', run: 'offense', screen: 'defense', help: 'defense' };
+
+  /** The assistant who speaks up on it, with his place in the room, or null when there is none. */
+  function filmHelper(id) {
+    const who = GM.sim.helperFor(SIDE[id]);
+    const index = who ? GM.match.crewInRoom(GM.core.getUserTeam()).findIndex(c => c.id === who.id) : -1;
+    return who && { ...who, short: surname(who.name), index };
+  }
+
+  /** What that assistant takes from a clip: { name, index, pick }. Better ones are right more often. */
+  function filmTake(clip, rng = Math.random) {
+    const who = filmHelper(clip.id);
+    if (!who) return null;
+    const other = clip.options.filter(o => o[0] !== clip.right);
+    return { name: who.short, index: who.index, pick: rng() < who.sees ? clip.right : other[Math.floor(rng() * other.length)][0] };
+  }
 
   /** Each looks for somebody who would ask it, and returns what the answer hangs on. */
   const QUESTIONS = {
@@ -61,7 +80,8 @@
     for (let i = 0; i < ids.length && list.length < 2; i += 1) {
       const id = ids[(i * 2 + state.dayOfYear) % ids.length];
       const q = QUESTIONS[id]({ ...about, squad: squad.filter(p => !list.some(x => x.playerId === p.id)) });
-      if (q) list.push({ id, after: list.length, playerId: q.p.id, name: q.p.name, text: q.text, facts: q.facts, options: [...q.options, LATER], right: q.right });
+      const helper = q && filmHelper(id);
+      if (q) list.push({ id, helper, after: list.length, playerId: q.p.id, name: q.p.name, text: q.text, facts: q.facts, options: [...q.options, helper ? ['staff', `Let ${helper.short} answer.`] : LATER], right: q.right });
     }
     return list;
   }
@@ -71,6 +91,7 @@
 
   function answerQuestion(film, q, said) {
     const p = GM.core.findPlayerById(q.playerId);
+    if (said === 'staff') return helperAnswers(film, q, p);
     const right = said === q.right;
     q.said = said;
     film.lift = (film.lift || 0) + (right ? 4 : said === 'later' ? -1 : -3);
@@ -78,6 +99,15 @@
     if (right) move(p, 'morale', 1, 75);
     const better = q.options.find(o => o[0] === q.right)[1];
     return { right, text: right ? 'Got it, Coach.' : said === 'later' ? 'He wanted an answer.' : `Better: ${better}` };
+  }
+
+  /** An assistant takes the question. It spares the coach a guess, is worth less, and depends on how good he is. */
+  function helperAnswers(film, q, p, rng = Math.random) {
+    const right = rng() < q.helper.sees;
+    q.said = 'staff';
+    film.lift = (film.lift || 0) + (right ? 2 : -2);
+    move(p, 'trust', right ? 0.5 : -0.5, 60);
+    return { right, helper: q.helper.index, text: right ? `${q.helper.short} clears it up.` : `${q.helper.short} leaves him guessing.` };
   }
 
   // ---- praise and criticism ----------------------------------------------------------
@@ -157,5 +187,5 @@
     return { well, text, staff: who.staff, index: who.index, name: who.name };
   }
 
-  Object.assign(GM.sim, { filmQuestions, questionNow, answerQuestion, filmPeople, speakTo });
+  Object.assign(GM.sim, { filmQuestions, filmHelper, filmTake, questionNow, answerQuestion, filmPeople, speakTo });
 })(window.GM = window.GM || {});

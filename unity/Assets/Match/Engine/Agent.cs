@@ -112,11 +112,14 @@ namespace Bm.Match
         public bool Busy => Act != Act.None && ActTime < ActLength;
         public bool OnFloor => Team.IndexOnFloor(this) >= 0;
 
+        /// <summary>What the coach's word is worth to him in a drill, in rating points. Always nothing in a match.</summary>
+        public float Coached;
+
         /// <summary>Tired legs, form on the night and a takeover all move the rating the player performs at.</summary>
         public float Skill(float rating)
         {
             float tired = Energy >= 70 ? 0 : (70 - Energy) * 0.32f;
-            return M.R(rating - tired + (Confidence - 50) * 0.05f + Spec.takeover);
+            return M.R(rating - tired + (Confidence - 50) * 0.05f + Spec.takeover + Coached);
         }
 
         public float TopSpeed => (16.5f + 10.5f * M.R(Rt.speed)) * (0.8f + 0.2f * M.Clamp01(Energy / 75f));

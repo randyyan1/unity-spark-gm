@@ -101,7 +101,7 @@ namespace Bm.Match
                 }
                 if (d == onBall)
                 {
-                    float gap = 5.2f - man.Gravity * 2.1f + tight;
+                    float gap = 5.2f - man.Gravity * 2.1f + tight + ToldGap;
                     if (RimDistance(man) > 30) gap = press ? 4 : 7;
                     if (RimDistance(man) < 14) gap = 2.4f;
                     Vec2 to = (rim - d.Seen).Normal;
