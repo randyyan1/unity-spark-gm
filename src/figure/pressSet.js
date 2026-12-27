@@ -54,7 +54,8 @@
     return [[from, tall], [to, close]].map(([a, t]) => ({ eye: [x + Math.sin(a) * far, y + 0.02 + lift, z + Math.cos(a) * far], at: [x, y - t * 0.17, z], tall: t }));
   }
 
-  const REST = ['table', 'close', 'row', 'low', 'side', 'table', 'close', 'room'];
+  // Between questions the picture changes every few seconds, like a slide show, and mostly shows the coach's face.
+  const REST = ['close', 'table', 'low', 'room', 'close', 'side', 'low', 'row'];
 
   class PressSet extends GM.figure.InterviewSet {
     /** `row` is the reporters, `club` is { short, nick, primary, secondary }. */
@@ -160,7 +161,7 @@
       if (!cue) {
         let name = REST[this.rest++ % REST.length];
         if (name === 'row' && this.press.length < this.row.length) name = 'table';
-        cue = { speaker: this.speaker, shot: name, who: this.cast[this.rest % this.cast.length].id, ms: name === 'room' || name === 'side' ? 9000 : 7000, idle: true };
+        cue = { speaker: this.speaker, shot: name, who: this.cast[this.rest % REST.length === 7 ? this.cast.length - 1 : 0].id, ms: 4500, idle: true };
       }
       this.turnOf = -this.turnOf;
       this.cast.forEach(c => this.eyesOf(c));
