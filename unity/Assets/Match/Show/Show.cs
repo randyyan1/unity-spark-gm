@@ -87,7 +87,7 @@ namespace Bm.Match
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
             Intro = new Intro(this, library, body);
-            Speech = new Speech(this, letters, body);
+            Speech = new Speech(this, library, letters, body);
             Stands = new Stands(this, library, body, letters);
             Cutscenes = new Cutscenes(this);
             if (mascot != null && squad != null && !PracticeScene.Wanted(spec) && !FilmScene.Wanted(spec)) Spirit = new Spirit(this, library, body, letters, mascot, squad);

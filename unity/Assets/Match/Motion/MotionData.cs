@@ -14,6 +14,9 @@ namespace Bm.Match
         public int Loop;
         /// <summary>How far the hips rise around the event, once somebody has looked; minus before that.</summary>
         public float Top = -1;
+        /// <summary>The picture in which he lands from that, and what his knees should still give there; the picture is minus before somebody has looked.</summary>
+        public int Down = -1;
+        public float Stiff;
         public Vector2[] Root;
         public float[] Yaw;
         public Vector3[] Hips;

@@ -20,6 +20,14 @@ static class PracticeRun
         return new Show(spec, bodies, new MotionLibrary(File.ReadAllBytes(Res + "motion.bytes"), bodies.Skeleton), new Letters(File.ReadAllBytes(Res + "letters.bytes")));
     }
 
+    /// <summary>Whether a spot is between the left and right edges of a 16 by 10 picture.</summary>
+    static bool InPicture(Eye eye, Vector3 at)
+    {
+        Vector3 f = Vector3.Normalize(eye.Look - eye.At), r = Vector3.Normalize(new Vector3(f.Z, 0, -f.X)), to = at - eye.At;
+        float deep = Vector3.Dot(to, f);
+        return deep > 0 && MathF.Abs(Vector3.Dot(to, r)) < deep * MathF.Tan(eye.Fov * MathF.PI / 360) * 1.6f;
+    }
+
     static JsonElement? Said(Show show, string type)
     {
         JsonElement? found = null;
@@ -63,6 +71,22 @@ static class PracticeRun
             if (kinds[d] == "sprints") live = Best(end);
             if (kinds[d] == "ones") check(apart, "one on one: the others keep out of the way");
             if (kinds[d] == "offense" || kinds[d] == "defense") check(end.Value.GetProperty("reps").EnumerateArray().Count() == 4 && end.Value.GetProperty("reps").EnumerateArray().All(r => r.GetProperty("side").GetInt32() == (kinds[d] == "offense" ? 0 : 1)), $"{kinds[d]}: the same side has the ball every trip");
+        }
+        foreach (int d in new[] { 2, 4 })
+        {
+            show.Command("", "drill", d.ToString(), "", "");
+            int seen = 0, all = 0, close = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                show.Update(0.05f);
+                if (i < 20) continue;
+                all++;
+                if (InPicture(show.Eye, show.Sideline.Coaches[0].Body.World + new Vector3(0, 1.6f, 0))) seen++;
+                var men = show.Actors.Where(a => a.Player != null).Select(a => a.Body.World).ToList();
+                for (int p = 0; p < men.Count; p++) for (int q = p + 1; q < men.Count; q++) if (Vector3.Distance(men[p], men[q]) < 0.7f) close++;
+            }
+            check(seen == all, $"{kinds[d]}: behind the coach, the coach is in the picture ({seen} of {all})");
+            if (kinds[d] == "sprints") check(close < all / 5, $"sprints: they do not run on top of each other ({close} close pairs in {all} pictures)");
         }
         show.Command("", "drill", "2", "", "");
         for (int i = 0; i < 100; i++) show.Update(0.05f);

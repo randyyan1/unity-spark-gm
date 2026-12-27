@@ -50,6 +50,10 @@ static class FilmRun
         Wait("nothing", 2);
         check(show.Indoors != null && show.Actors.Count >= 11, $"everybody sits in the cinema ({show.Actors.Count} people)");
         check(show.Actors.Any(a => a.Body.World.Y > 0.5f), "the back rows are higher");
+        Say("clip", "0", "1");
+        Wait("nothing", 0.5f);
+        Say("skip");
+        check(Wait("\"on\":false", 0.5f) != null && Wait("\"on\":true", 4) == null, "the look at the room before a clip can be skipped");
         for (int i = 0; i < 3; i++)
         {
             Say("clip", i.ToString(), i == 0 ? "1" : "");

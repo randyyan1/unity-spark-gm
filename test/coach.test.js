@@ -23,6 +23,7 @@ function fakeShelf(GM) {
     }
   };
   GM.testWindow.indexedDB = { open: () => later({}, db) };
+  GM.testWindow.shelfOf = name => stores[name];
 }
 
 function game({ shelf = true } = {}) {
@@ -141,4 +142,33 @@ test('an older save gets a coach, a birthday every season, and his style at the 
   state.manager.style = { offense: 'Horns Flare', defense: 'Full-Court Press' };
   GM.sim.takeNewJob('OKC');
   assert.equal(GM.core.getUserTeam().tactics.offense, 'Horns Flare');
+});
+
+test('a career from an older version is kept as it was before it is changed, once, and goes when the career is deleted', async () => {
+  const GM = game();
+  const wait = () => new Promise(resolve => setTimeout(resolve, 60));
+  await GM.core.beginCareer({ coach: coach(GM), teamId: 'DEN' });
+  const state = GM.core.getState();
+  const id = state.careerId;
+  state.players[0].history = [{ season: 1, team: 'DEN', gp: 80, pts: 20, reb: 5, ast: 4, ovr: 85 }];
+  const { localStorage } = GM.testWindow;
+  const old = JSON.stringify(state);
+  const kept = () => GM.testWindow.shelfOf('careers').get(`before:${id}`);
+
+  GM.core.dropState();
+  localStorage.setItem('unity_spark_gm_state_v1', old);
+  assert.equal(GM.records.seasonsOf(GM.core.getState().players[0])[0].team, 'DEN');
+  await wait();
+  assert.equal(kept(), old);
+  assert.equal((await GM.core.listCareers()).length, 1, 'the untouched copy is not a career of its own');
+
+  // Changed again by an older copy: the first original stays.
+  GM.core.dropState();
+  localStorage.setItem('unity_spark_gm_state_v1', old.replace('"pts":20', '"pts":21'));
+  GM.core.getState();
+  await wait();
+  assert.equal(kept(), old);
+
+  await GM.core.deleteCareer(id);
+  assert.equal(kept(), undefined);
 });

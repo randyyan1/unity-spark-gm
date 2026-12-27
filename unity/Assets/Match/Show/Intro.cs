@@ -369,6 +369,9 @@ namespace Bm.Match
             Vector2 start = Walker.Before(library, him.Body, greet, true, meet, yaw, out _);
             float run = Off + Greetings.Usable(library, dash, him.Body.Scale, out float far), shaken = run + library.Seconds(library.Has(greet) ? greet : greet + "A") - 0.1f;
             Vector2 from = start - way * far;
+            // A long run starts in front of the chairs all the same, and ends further out on the floor.
+            float behind = Arena.SidelineZ - 0.35f - from.Y;
+            if (behind > 0) { Vector2 on = way * (behind / way.Y); meet += on; start += on; from += on; }
             scenes.Add(new Scene
             {
                 Step = "starter",
@@ -396,7 +399,7 @@ namespace Bm.Match
                         float s = i % 2 == 0 ? 1 : -1, along = 1.5f + i / 2 * 1.1f;
                         var m = show.ActorOf(a);
                         // Where the run is short the lane reaches the greeting, and there its near side would stand in the picture.
-                        bool close = s > 0 && along > Vector2.Dot(meet - from, way) - 2.6f;
+                        bool close = s > 0 && along > Vector2.Dot(meet - from, way) - 4.0f;
                         Vector2 spot = from + way * (close ? along + 0.55f : along) + side * (close ? -2 : s) * 1.2f, to = meet - spot;
                         Put(m, spot, close ? MathF.Atan2(to.X, to.Y) : yaw - s * MathF.PI / 2);
                         lane.Add(m);
@@ -473,8 +476,8 @@ namespace Bm.Match
         static Vector2 Clear(Vector2 from, Vector2 wanted, IEnumerable<Actor> others)
         {
             Vector2 best = wanted;
-            float most = -1;
-            for (int i = 0; i <= 12; i++)
+            float most = -99;
+            for (int i = 0; i <= 16; i++)
             {
                 float turn = (i + 1) / 2 * (i % 2 == 0 ? 0.2f : -0.2f), c = MathF.Cos(turn), s = MathF.Sin(turn), room = 9;
                 Vector2 d = new Vector2(wanted.X * c - wanted.Y * s, wanted.X * s + wanted.Y * c);
@@ -482,9 +485,10 @@ namespace Bm.Match
                 {
                     Vector2 to = new Vector2(o.Body.World.X, o.Body.World.Z) - from;
                     float along = Vector2.Dot(to, d);
-                    if (along > 0 && along < 3.6f) room = Math.Min(room, MathF.Abs(to.X * d.Y - to.Y * d.X));
+                    // The picture is taken from 3.1 m out and widens towards him, so near the camera less room will do.
+                    if (along > 0 && along < 3.6f) room = Math.Min(room, MathF.Abs(to.X * d.Y - to.Y * d.X) - 0.75f * Math.Max(0, 3.1f - along) * Smooth(along / 0.8f));
                 }
-                if (room > 0.8f) return d;
+                if (room > 0.35f) return d;
                 if (room > most) { most = room; best = d; }
             }
             return best;

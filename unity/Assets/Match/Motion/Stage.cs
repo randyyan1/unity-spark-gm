@@ -206,10 +206,13 @@ namespace Bm.Match
                 // Holding a man off the glass takes a wide, low seat.
                 if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
                 if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
+                // The ball is on its way to him: knees bent, ready to catch and shoot. He stays low for a moment after.
+                if (f.Ball == BallState.Pass && f.Target == i || c.Act == Act.Catch && now < c.ActStart + c.ActLength || f.Holder == i && !f.Dribbling && f.Phase == Phase.Live) readyAt[i] = now;
+                if (Now - readyAt[i] >= 0 && Now - readyAt[i] < 0.3f && speed < 2.5f) { c.Low = Math.Max(c.Low, 0.9f); p.Crouch += 0.05f; p.Bend += 0.08f; }
                 // The hand he ends a move in was settled when it began, and may have changed again since.
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
                 c.Form = who.Style.form;
-                p.LookAt = f.Holder == i ? (Vector3?)null : Ball;
+                p.LookAt = f.Holder == i ? (Vector3?)null : Watch(p, c, speed);
                 lifted[i] = p.Lift;
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
@@ -232,6 +235,21 @@ namespace Bm.Match
             Collide(f, dt);
             MoveBall(f, next, way, raw, dt);
             Grip(f);
+        }
+
+        /// <summary>
+        /// Everybody keeps an eye on the ball, but who runs looks where he is going and only turns part of the way to it, and nobody
+        /// runs with his head thrown back because the ball is up in the air.
+        /// </summary>
+        Vector3 Watch(Performer p, Cue c, float speed)
+        {
+            float runs = Smooth01((speed - 2) / 2.5f);
+            if (runs <= 0) return Ball;
+            Vector3 to = Ball - p.World, way = new Vector3(c.Speed.X, 0, c.Speed.Y) / speed;
+            float far = Math.Max(1, MathF.Sqrt(to.X * to.X + to.Z * to.Z)), eyes = 1.6f * p.Scale, turn = Near(0, MathF.Atan2(to.X, to.Z) - MathF.Atan2(way.X, way.Z));
+            turn = Math.Max(-1.1f, Math.Min(1.1f, turn)) * 0.6f;
+            var seen = p.World + Vector3.Transform(way, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)) * far + new Vector3(0, Math.Min(Ball.Y, eyes + 0.12f * far), 0);
+            return Vector3.Lerp(Ball, seen, runs);
         }
 
         /// <summary>Looks a little ahead on the tape, so a pass or a jump can wind up before it happens.</summary>
@@ -312,6 +330,8 @@ namespace Bm.Match
         }
 
         readonly float[] sealedAt = { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
+
+        readonly float[] readyAt = { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
 
         /// <summary>The match asks for a box out in short turns: he does not stand up in between.</summary>
         bool Sealing(int i) => Now >= sealedAt[i] && Now - sealedAt[i] < 0.35f;
@@ -548,9 +568,7 @@ namespace Bm.Match
                 if (shooting && shotAt is Vector3 aim) { want = h.From(aim); dribble = 0; }
                 else if (shooting)
                 {
-                    Vector3 r = h.Palm(true), l = h.Palm(false);
-                    float together = Math.Max(0, Math.Min(1, 1.6f - Vector3.Distance(r, l) / 0.35f));
-                    want = Vector3.Lerp(r + new Vector3(0, 0.1f, 0), (r + l) / 2, together * 0.6f);
+                    want = h.Cradle(BallRadius, Smooth01((h.Palm(true).Y - h.Chest.Y - 0.05f * h.Scale) / (0.35f * h.Scale)));
                     dribble = 0;
                 }
                 else if (carry is Vector3 wound) { want = h.From(wound); dribble = 0.9f; }

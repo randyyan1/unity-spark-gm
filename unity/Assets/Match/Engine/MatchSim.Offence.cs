@@ -354,7 +354,7 @@ namespace Bm.Match
             {
                 bool run = CountBack() <= 2;
                 h.Target = run ? rim : At(Offense, MathF.Max(h.Spot.x, 18), h.Spot.x > 30 ? 0 : h.Spot.z);
-                h.Effort = run ? 1 : M.Clamp(0.62f + (side.Tactics.pace - 100) * 0.02f, 0.45f, 0.95f);
+                h.Effort = run ? 1 : M.Clamp(0.7f + (side.Tactics.pace - 100) * 0.02f, 0.45f, 0.95f);
                 if (Milking(Offense)) h.Effort = 0.35f;
                 return;
             }

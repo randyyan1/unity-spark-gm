@@ -359,11 +359,17 @@ namespace Bm.Match
             float air = Math.Max(0, 1 - MathF.Pow(rel / 0.3f, 2));
             if (c.Act <= Act.Fade || c.Act == Act.FreeThrow)
             {
-                shotAt = Jumper(p, c.Form, rel) ?? shotAt;
-                if (c.Act == Act.FreeThrow) p.Lift = p.Kick = 0;
-                else if (c.Act != Act.JumpShot) { p.Bend = -0.24f * Bump(rel, -0.4f, 0, 0.5f); p.Kick = Math.Max(p.Kick, 0.32f * Bump(rel, -0.2f, 0.06f, 0.4f)); }
+                // Arms, legs and wrists are the recorded shot; the ball lies in his hands. What is added is how high this shooter goes and how he drifts.
+                if (rel > 0) p.Follow(true, Smooth01(rel / 0.11f) * (1 - Smooth01((rel - 0.3f) / 0.2f)));
+                if (c.Act == Act.FreeThrow) return;
+                float far = Vector3.Distance(p.World, new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 0, 0));
+                p.Leap = c.Form == "push" ? 0.16f : (c.Form == "high" ? 0.45f : c.Form == "compact" ? 0.31f : 0.38f) - 0.08f * Smooth01((far - 5) / 2);
+                if (c.Form == "drift") { p.Kick = 0.3f * Bump(rel, -0.18f, 0.08f, 0.36f); p.Bend = -0.08f * Bump(rel, -0.3f, 0, 0.45f); }
+                if (c.Act != Act.JumpShot) { p.Bend = -0.24f * Bump(rel, -0.4f, 0, 0.5f); p.Kick = Math.Max(p.Kick, 0.32f * Bump(rel, -0.2f, 0.06f, 0.4f)); }
                 return;
             }
+            // As high as a finish like that takes: the people who were recorded jumped for all they were worth.
+            p.Leap = c.Act == Act.Hook ? 0.34f : c.Act == Act.Floater || c.How == Moves.Floater ? 0.42f : c.Act == Act.Reverse ? 0.56f : c.How == Moves.Power ? 0.5f : 0.54f;
             float on = Bump(rel, -0.5f, -0.05f, 0.45f), alone = -0.24f;      // alone: when the other hand lets go
             Vector3 start = new Vector3(0.08f, -0.22f, 0.36f), spot, shield = new Vector3(-0.36f, 0.12f, 0.32f), last;
             bool under = false;
@@ -410,49 +416,6 @@ namespace Bm.Match
             p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * (1 - 0.6f * Smooth01(rel / 0.12f)), ready * stays);
             p.ReachFrom(false, Vector3.Lerp(spot + new Vector3(-0.13f, 0, -0.03f), shield, free), ready * stays * (1 - 0.35f * free));
             if (rel > 0 && !under) p.Follow(true, Smooth01(rel / 0.11f) * stays);
-        }
-
-        /// <summary>
-        /// A jumper by the seconds since the ball left, minus on the way up. Returns where the ball is from his chest, for as
-        /// long as he has it.
-        /// </summary>
-        public static Vector3? Jumper(Performer p, string form, float rel)
-        {
-            float air = Math.Max(0, 1 - MathF.Pow(rel / 0.3f, 2));
-            // Low hand, face, set and release, measured from the chest; every shooter has his own set point.
-            Vector3 set = new Vector3(0.1f, 0.47f, 0.2f), let = new Vector3(0.1f, 0.92f, 0.42f);
-            float quick = 1;
-            switch (form)
-            {
-                case "high":
-                    // Set above the forehead and let go at the top.
-                    p.Lift = 0.09f * air; set = new Vector3(0.1f, 0.57f, 0.14f); let = new Vector3(0.09f, 1f, 0.36f);
-                    break;
-                case "compact":
-                    // No dip: from the chest to the target in one motion.
-                    p.Lift = 0.02f * air; p.Crouch = 0.05f * Bump(rel, -0.6f, -0.35f, -0.1f); set = new Vector3(0.1f, 0.4f, 0.24f); let = new Vector3(0.1f, 0.86f, 0.46f); quick = 0.75f;
-                    break;
-                case "push":
-                    // Off the shoulder with both hands behind it, hardly leaving the floor.
-                    p.Crouch = 0.12f * Bump(rel, -0.7f, -0.32f, 0); set = new Vector3(0.05f, 0.2f, 0.27f); let = new Vector3(0.04f, 0.74f, 0.56f);
-                    break;
-                case "drift":
-                    p.Lift = 0.07f * air; p.Kick = 0.5f * Bump(rel, -0.18f, 0.08f, 0.36f); p.Bend = -0.12f * Bump(rel, -0.3f, 0, 0.45f); set = new Vector3(0.13f, 0.5f, 0.17f);
-                    break;
-                default:
-                    p.Lift = 0.04f * air; p.Kick = 0.12f * Bump(rel, -0.1f, 0.08f, 0.35f);
-                    break;
-            }
-            Vector3 low = new Vector3(0.06f, -0.22f, 0.36f), face = new Vector3(set.X, set.Y * 0.45f, 0.34f);
-            float rise = Smooth01((rel + 0.46f * quick) / (0.17f * quick)), raise = Smooth01((rel + 0.33f * quick) / (0.17f * quick)), go = Smooth01((rel + 0.14f) / 0.14f);
-            Vector3 at = Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(low, face, rise), set, raise), let, go);
-            float has = Smooth01((rel + 0.62f) / 0.12f);
-            // The shooting hand ends up over the front of the rim, wrist broken, and stays there; the other lets go and comes down.
-            float held = 1 - Smooth01((rel - 0.34f) / 0.22f), other = 1 - Smooth01((rel - 0.12f) / 0.25f);
-            p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + Vector3.Lerp(new Vector3(0.02f, -0.15f, -0.1f), new Vector3(0, -0.06f, -0.03f), Smooth01(rel / 0.12f)), has * held);
-            p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : Vector3.Lerp(let - new Vector3(0.15f, 0.1f, 0.08f), new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), Smooth01(rel / 0.25f)), has * other);
-            if (rel > 0) p.Follow(true, Smooth01(rel / 0.11f) * held);     // the wrist goes over as the ball leaves it
-            return rel < 0.02f ? at : (Vector3?)null;
         }
 
         /// <summary>The ball through a finish: gathered, brought up, carried to the rim and let go.</summary>

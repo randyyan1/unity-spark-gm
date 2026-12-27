@@ -156,7 +156,7 @@
       ['Passes', most('pass', MOVES.pass)],
       ['Shoes', GM.shoes.of(p).model.label]
     ].filter(([, text]) => text);
-    const log = (p.moves?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
+    const log = (GM.records.openMoves(p)?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
     return card('Playing style', `
       ${factList(rows)}
       ${log ? `<ul class="note">${log}</ul>` : ''}`);
@@ -203,7 +203,7 @@
     return [
       ...line(`${seasonName(season)} playoffs`, GM.sim.playoffAverages(p)),
       ...line(seasonName(season), GM.sim.perGame(p)),
-      ...(p.history || []).map(h => [seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])
+      ...GM.records.seasonsOf(p).map(h => [seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])
     ];
   }
 

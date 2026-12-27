@@ -47,5 +47,26 @@ static class RoomRun
             }
             check(wrong == "", $"{moment}: eight nights, skipping through the scenes {wrong}");
         }
+
+        // On the way out nobody walks through the coach or the staff.
+        float near = 9;
+        for (int club = 0; club < 6; club++)
+        {
+            var spec = JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(Res + "sample-match.json"), new JsonSerializerOptions { IncludeFields = true });
+            foreach (var t in spec.teams) t.name += new string('x', club);
+            var show = new Show(spec, bodies, moves, letters);
+            show.Command("", "room", "pre", "0", "");
+            for (int i = 0; i < 12; i++) { show.Command("", "roomnext", "", "", ""); for (int k = 0; k < 10; k++) show.Update(1 / 30f); }
+            show.Command("", "roomout", "", "", "");
+            for (int k = 0; k < 30 * 5 && show.Speech.Active; k++)
+            {
+                show.Update(1 / 30f);
+                if (!show.Speech.Active) break;
+                var staff = show.Actors.Where(a => a.Player == null).ToList();
+                foreach (var a in show.Actors.Where(a => a.Player != null && a.Walk.Speed.Length() > 0.3f))
+                    foreach (var s in staff) near = Math.Min(near, System.Numerics.Vector2.Distance(a.Walk.At, s.Walk.At));
+            }
+        }
+        check(near > 0.5f, $"leaving: nobody comes nearer to the staff than {near:0.00} m");
     }
 }
