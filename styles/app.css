@@ -662,21 +662,26 @@ button.person small { font-weight: 400; }
 
 /* ---- calendar ------------------------------------------------------------- */
 
-.season-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
-.game { position: relative; display: grid; align-content: space-between; min-height: 92px; padding: 10px 12px 11px; border-left: 3px solid var(--club); background: var(--raised); text-align: left; border-radius: var(--r-sm); }
-.game small { position: absolute; top: 7px; right: 9px; font-size: 13px; color: rgba(255, 255, 255, 0.78); }
-.game b { font: 600 15px/1.2 var(--copy); }
-.game span { font: 600 13px/1.2 var(--copy); white-space: nowrap; color: rgba(255, 255, 255, 0.82); }
-.game.won span { color: var(--good); }
-.game.lost span { color: var(--bad); }
-.game.next { background: var(--on); outline: 1px solid var(--act); }
-.game:hover { background: var(--on); }
-.fixture { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 0; color: var(--dim); font-weight: 600; }
-.crest.lg { min-width: 104px; height: 62px; border-radius: var(--r-sm); }
-.crest.lg { gap: 10px; padding: 0 14px; }
-.crest.lg b { font-size: 40px; }
-.crest.lg .mark { width: 42px; height: 42px; }
-@media (max-width: 760px) { .season-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
+/* Two lists side by side, each with its own scroll: what is coming and what has been played. */
+.dates { max-height: calc(100vh - 250px); margin: 0 -18px -18px; padding: 0 18px 12px; overflow-y: auto; }
+.date { display: grid; grid-template-columns: 96px 20px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 6px 10px 6px 12px; border-left: 3px solid var(--club); border-radius: var(--r-sm); text-align: left; font-size: 15px; }
+.dates li + li { margin-top: 4px; }
+.date b { font-weight: 500; color: var(--soft); white-space: nowrap; }
+.date .mark { width: 20px; height: 20px; opacity: 0.9; }
+.date span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date em { font-style: normal; font-size: 14px; color: var(--soft); }
+.date i { display: inline-block; width: 34px; font-style: normal; font-weight: 600; }
+.date.won i { color: var(--good); }
+.date.lost i { color: var(--bad); }
+.date.now { min-height: 56px; background: var(--on); font-size: 17px; }
+.date.now span { font-weight: 500; }
+.date.now b { font-weight: 600; color: var(--text); }
+.date:hover { background: var(--raised); }
+.date.now:hover { background: var(--on); }
+.date-mark { padding: 10px 0 8px; font-size: 14px; font-weight: 600; color: var(--act); }
+.dates li.date-mark:first-child { padding-top: 0; }
+@media (max-width: 1100px) { .date { grid-template-columns: 88px 18px minmax(0, 1fr) auto; gap: 7px; padding: 6px 2px 6px 7px; font-size: 14px; } .date b { letter-spacing: -0.01em; } .date.now { font-size: 16px; } }
+@media (max-width: 760px) { .dates { max-height: none; } }
 
 /* ---- competitions and promises -------------------------------------------- */
 

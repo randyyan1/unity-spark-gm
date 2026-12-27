@@ -48,7 +48,6 @@
   function setupPlayoffs() {
     const state = GM.core.getState();
     const seeds = seeding(state).map(t => t.id);
-    state.ui.calendarPage = '';
     if (!GM.core.hasConferences(state)) {
       state.phaseIndex = 5;
       state.playoffs = {
