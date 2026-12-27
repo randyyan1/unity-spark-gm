@@ -48,6 +48,7 @@ namespace Bm.Match
                 flight = way;
                 landed = false;
                 leg = way.LegAt(t, out _);
+                home = Vector3.Zero;
                 lift = t < 0.2f && dt > 0.001f ? Ball - Along(way, t) : Vector3.Zero;
                 if (lift.Length() > 3) lift = Vector3.Zero;
                 Release(way);
@@ -63,14 +64,19 @@ namespace Bm.Match
             Vector3 at = Along(way, t);
             float part = Math.Min(1, into / way.Legs[k].Seconds);
             if (k == 0) at += lift * (1 - part);
-            if (way.Kind == BallState.Pass && k == way.Legs.Length - 1 && f.Target >= 0 && OnFloor[f.Target] != null)
+            bool low = way.Kind == BallState.Loose && way.Legs[k].Y < 6;
+            if ((way.Kind == BallState.Pass || low) && k == way.Legs.Length - 1 && f.Target >= 0 && OnFloor[f.Target] != null)
             {
                 // Slowly, since he is moving and breathing while it comes.
                 Vector3 there = Meet(OnFloor[f.Target]) - Along(way, way.Length);
-                home = fresh ? there : home + (there - home) * (1 - MathF.Exp(-dt * 9));
+                home = fresh && !low ? there : home + (there - home) * (1 - MathF.Exp(-dt * 9));
                 float far = home.Length();
                 if (far < 1.8f) at += home * (part * Math.Min(1, (1.8f - far) / 0.4f));
             }
+            // Up in the crowd he has it from the moment it reaches his hands.
+            if (over && way.Kind == BallState.Loose && Now >= boardAt && boarder != null && Secured(boarder) != null)
+                for (int i = 0; i < 10; i++)
+                    if (f.Agents[i].Who == boarder && Vector3.Distance(Between(OnFloor[i]), at) < 0.6f) at = Vector3.Lerp(at, Between(OnFloor[i]), Smooth01((Now - boardAt) / 0.05f));
             // A shot that is over falls on at once, through the net or off the iron.
             if (over && way.Kind == BallState.Shot && (next.Flight == null || next.Flight == way) && dt > 0.001f) Drop(at, way);
             return at;
@@ -270,6 +276,8 @@ namespace Bm.Match
                 {
                     left = Vector3.Distance(Flat(Ball), Flat(inHand)) < 0.6f ? Ball : inHand;
                     leftAt = Math.Min(0.9f, s.Part);
+                    float fast = pace.Length();
+                    if (fast > 7) pace *= 7 / fast;
                     plant = Spot(h, s.Floor.X, 0, s.Floor.Z) + new Vector3(pace.X, 0, pace.Y) * s.Left;
                 }
                 air = -1;
