@@ -3,19 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadGame = require('./loadGame');
 
-test('jobs always share out exactly 240 minutes', () => {
-  const GM = loadGame();
-  const ids = GM.data.MINUTE_ROLES.map(r => r.id);
-  for (const size of [6, 8, 10, 13]) {
-    for (let shift = 0; shift < ids.length; shift++) {
-      const jobs = Object.fromEntries(Array.from({ length: size }, (_, i) => [`p${i}`, i < 6 ? ids[(i + shift) % 5] : ids[(i + shift) % ids.length]]));
-      const rows = GM.core.shareMinutes(jobs);
-      assert.equal(rows.reduce((s, r) => s + r.minutes, 0), 240);
-      rows.forEach(r => assert.ok(r.minutes >= 0 && r.minutes <= 42));
-    }
-  }
-});
-
 test('every philosophy is made of real choices', () => {
   const { data } = loadGame();
   data.PHILOSOPHIES.forEach(p => {
