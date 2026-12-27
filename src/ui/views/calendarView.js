@@ -3,69 +3,74 @@
 
   GM.views = GM.views || {};
 
-  const PAGE = 28;
+  const isMine = (state, g) => g.homeId === state.userTeamId || g.awayId === state.userTeamId;
 
-  const userGame = (state, games) => games.find(g => g.homeId === state.userTeamId || g.awayId === state.userTeamId);
+  /** When a game is, counted from today: every day has one game. */
+  const when = days => (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`);
 
-  /** One game of the user's club. `no` is its number, in the season or in the series. */
-  function tile(state, game, no, isNext) {
-    const { getTeam } = GM.core;
-    if (!game) return '';
+  /** One game on one line: when it is or how it ended, the other club, home or away. */
+  function line(state, game, lead, tone = '') {
     const home = game.homeId === state.userTeamId;
-    const opp = getTeam(home ? game.awayId : game.homeId);
-    const mine = home ? game.hScore : game.aScore;
-    const theirs = home ? game.aScore : game.hScore;
-    const won = mine > theirs;
+    const opp = GM.core.getTeam(home ? game.awayId : game.homeId);
     return `
-      <button class="game ${game.played ? (won ? 'won' : 'lost') : ''} ${isNext ? 'next' : ''}" style="${GM.ui.clubVars(opp.id)}" onclick="GM.actions.openTeamPage('${opp.id}')" aria-label="Game ${no} ${home ? 'against' : 'at'} ${opp.name}">
-        <small>${no}</small><b>${home ? 'vs' : 'at'} ${opp.short}</b>
-        <span>${game.played ? `${won ? 'W' : 'L'} ${mine}-${theirs}` : isNext ? 'Next' : home ? 'Home' : 'Away'}</span>
-      </button>`;
+      <li><button class="date ${tone}" style="${GM.ui.clubVars(opp.id)}" onclick="GM.actions.openTeamPage('${opp.id}')">
+        <b>${lead}</b>${GM.figure.markTag(opp.id)}<span>${opp.name}</span><em>${home ? 'Home' : 'Away'}</em>
+      </button></li>`;
   }
 
-  /** The user's playoff run, one block of tiles per series, with the next game at the end. */
-  function playoffRun(state, match) {
-    const played = GM.sim.userPlayoffGames(state);
-    const rounds = [...new Set(played.map(g => g.round))];
-    if (match?.series && !rounds.includes(state.playoffs.name)) rounds.push(state.playoffs.name);
-    return rounds.map(name => {
-      const games = played.filter(g => g.round === name);
-      const next = match?.series && name === state.playoffs.name ? tile(state, match, games.length + 1, true) : '';
-      return `<h4>${name}</h4><div class="season-grid">${games.map(g => tile(state, g, g.no)).join('')}${next}</div>`;
-    }).join('') || GM.ui.empty('Your club is not in these playoffs.');
+  function result(state, game) {
+    const home = game.homeId === state.userTeamId;
+    const [mine, theirs] = home ? [game.hScore, game.aScore] : [game.aScore, game.hScore];
+    const won = mine > theirs;
+    return line(state, game, `<i>${won ? 'Won' : 'Lost'}</i> ${mine}-${theirs}`, won ? 'won' : 'lost');
+  }
+
+  const mark = text => `<li class="date-mark">${text}</li>`;
+  const list = items => `<ol class="dates">${items.join('')}</ol>`;
+
+  /** Today's game first, then the rest of the regular season with its two big dates. */
+  function comingUp(state) {
+    const match = GM.sim.nextUserMatch(state);
+    if (!match) return '';
+    if (match.series) return list([mark(`${match.label}. ${GM.sim.seriesLine(match.series)}.`), line(state, match, when(0), 'now')]);
+    const played = state.gamesPlayed || 0;
+    return list([
+      ...state.schedule.filter(r => r.round > played).flatMap(r => {
+        const game = r.games.find(g => isMine(state, g));
+        const days = r.round - played - 1;
+        return [
+          game ? line(state, game, when(days), days ? '' : 'now') : '',
+          r.round === GM.sim.DEADLINE_GAME ? mark('Trade deadline') : ''
+        ];
+      }),
+      mark('Playoffs')
+    ]);
+  }
+
+  /** The latest game first. Playoff games sit under the name of their round. */
+  function results(state) {
+    const season = (state.schedule || []).map(r => r.games.find(g => isMine(state, g))).filter(g => g?.played).reverse();
+    const playoffs = state.phaseIndex >= 4 ? GM.sim.userPlayoffGames(state).reverse() : [];
+    const rounds = [...new Set(playoffs.map(g => g.round))];
+    const lines = [
+      ...rounds.flatMap(name => [mark(name), ...playoffs.filter(g => g.round === name).map(g => result(state, g))]),
+      rounds.length && season.length ? mark('Regular season') : '',
+      ...season.map(g => result(state, g))
+    ].filter(Boolean);
+    return lines.length ? list(lines) : '';
   }
 
   GM.views.calendar = function viewCalendar() {
-    const { PHASES, CBA } = GM.data;
-    const { getState, getTeam } = GM.core;
-    const { page, button, card, crest, row, empty, tabs, tag } = GM.ui;
-    const state = getState();
+    const { page, button, card, empty } = GM.ui;
+    const state = GM.core.getState();
     GM.sim.ensureSchedule(state);
-    const match = GM.sim.nextUserMatch(state);
-    const next = GM.sim.nextUserFixture(state);
-    const schedule = state.schedule || [];
-    const nextRound = match && !match.series && next ? next.round : 0;
-    const playoffs = state.phaseIndex >= 4 && state.playoffs;
-    const pages = Array.from({ length: Math.ceil(CBA.REG_GAMES / PAGE) }, (_, i) => [String(i), `Games ${i * PAGE + 1} to ${Math.min(CBA.REG_GAMES, (i + 1) * PAGE)}`]);
-    if (playoffs) pages.push(['playoffs', 'Playoffs']);
-    const auto = playoffs ? 'playoffs' : String(Math.min(pages.length - 1, Math.floor((state.gamesPlayed || 0) / PAGE)));
-    const chosen = pages.some(([id]) => id === state.ui.calendarPage) ? state.ui.calendarPage : auto;
-    const recent = [...schedule.map(r => userGame(state, r.games)).filter(g => g?.played), ...(playoffs ? GM.sim.userPlayoffGames(state) : [])].slice(-6).reverse();
-    const idle = [4, 5].includes(state.phaseIndex) ? 'Your club has no game right now. Advance the day to follow the playoffs.' : state.phaseIndex === 6 ? 'Offseason. The draft, contracts and board review are open.' : 'No upcoming regular-season game on the book.';
+    const summer = state.phaseIndex === 6;
+    const bracket = state.phaseIndex >= 4 && state.playoffs ? '<button class="link" onclick="GM.actions.openCompTab(\'playoffs\')">Full bracket</button>' : '';
 
-    return page('Season Calendar', `${PHASES[state.phaseIndex]}, day ${state.dayOfYear}. The regular season is ${CBA.REG_GAMES} games.`,
-      `<div class="tools">${state.phaseIndex === 6 ? '' : button('Skip ahead', 'GM.actions.openQuickSimModal()')}</div>${tabs('calendarPage', chosen, pages)}`, `
-      <div class="split wide-left top">
-        ${chosen === 'playoffs' ? card('Your playoff run', `<div class="stack">${playoffRun(state, match)}</div>`, '<button class="link" onclick="GM.actions.openCompTab(\'playoffs\')">Full bracket</button>') : card('Schedule', `<div class="season-grid">${schedule.slice(chosen * PAGE, (Number(chosen) + 1) * PAGE).map(r => tile(state, userGame(state, r.games), r.round, r.round === nextRound)).join('') || empty('No games on the book yet.')}</div>`)}
-        <div class="stack">
-          ${card('Next Fixture', match ? `
-            <div class="fixture">${crest(match.awayId, 'lg')}<span>at</span>${crest(match.homeId, 'lg')}</div>
-            <p class="text-slate-300">${getTeam(match.awayId).name} at ${getTeam(match.homeId).name}. ${match.homeId === state.userTeamId ? 'Home date' : 'Road date'}, ${match.series ? match.label : match.label.replace('Game', 'game')}.${match.series ? ` ${GM.sim.seriesLine(match.series)}.` : ''}</p>` : empty(idle))}
-          ${card('Recent Results', recent.map(g => {
-            const won = (g.homeId === state.userTeamId) === (g.hScore > g.aScore);
-            return row(`${getTeam(g.awayId).short} at ${getTeam(g.homeId).short}`, `<b>${g.aScore}-${g.hScore}</b>${tag(won ? 'Win' : 'Loss', won ? 'good' : 'bad')}`);
-          }).join('') || empty('No results logged yet. Advance a day to tip off.'))}
-        </div>
+    return page('Season Calendar', '', `<div class="tools">${summer ? '' : button('Skip ahead', 'GM.actions.openQuickSimModal()')}</div>`, `
+      <div class="split">
+        ${card('Coming up', comingUp(state) || empty(summer ? 'The season is over.' : 'No game for your club right now.'), bracket)}
+        ${card('Results', results(state) || empty('No games played yet.'))}
       </div>`);
   };
 })(window.GM = window.GM || {});
