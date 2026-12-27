@@ -86,6 +86,11 @@ button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset:
 .front-tip { max-width: 560px; }
 .front-tip p { margin: 4px 0 0; font-size: 16px; line-height: 1.5; color: rgba(255, 255, 255, 0.88); text-wrap: pretty; }
 .has-locker .front-load-foot .loadbar-track { background: rgba(255, 255, 255, 0.14); }
+/* A soft light keeps running along the bar, even in a moment when the page itself is busy. */
+.front-load-foot .loadbar-track { position: relative; }
+.front-load-foot .loadbar-track::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 22%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent); animation: load-run 1.8s linear infinite; will-change: transform; }
+@keyframes load-run { from { transform: translateX(-100%); } to { transform: translateX(455%); } }
+@media (prefers-reduced-motion: reduce) { .front-load-foot .loadbar-track::after { display: none; } }
 
 /* ---- main menu ------------------------------------------------------------ */
 

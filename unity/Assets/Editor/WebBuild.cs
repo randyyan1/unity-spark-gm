@@ -22,6 +22,8 @@ namespace Bm.Match.EditorTools
         {
             PlayerSettings.companyName = "Bm";
             PlayerSettings.productName = "Match";
+            PlayerSettings.SplashScreen.show = false; // Unity 6 leaves its logo at the start up to us
+            PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.runInBackground = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
