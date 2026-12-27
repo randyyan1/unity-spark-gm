@@ -8,7 +8,7 @@ static class Flow
 {
     sealed class Tally
     {
-        public double Off, Still, Ball, BallStill, Def, DefStill, Spells, SpellTime, Longest, Set, SetTime, Pass, Touch, Quick, Acts, Speed, Break, BreakPack, OneAndDone, Sharp, Steps, Room, Near, Looks, Crowd, OneHand, TwoHand, Lob;
+        public double Off, Still, Ball, BallStill, Def, DefStill, Spells, SpellTime, Longest, Set, SetTime, Pass, Touch, Quick, Acts, Speed, Break, BreakPack, OneAndDone, Sharp, Steps, Room, Near, Looks, Crowd, OneHand, TwoHand, Lob, Spread, Paint;
         public void Add(Tally t) { foreach (var f in typeof(Tally).GetFields()) f.SetValue(this, (double)f.GetValue(this) + (double)f.GetValue(t)); }
     }
 
@@ -33,13 +33,32 @@ static class Flow
         Console.WriteLine($"  without the ball: standing (under 2 ft/s) {all.Still / all.Off:P0} of the time, average speed {all.Speed / all.Off:0.0} ft/s, standing spells last {all.SpellTime / all.Spells:0.0} s, {all.Longest / all.Spells:P0} of them over 3 s");
         Console.WriteLine($"  with the ball: standing {all.BallStill / all.Ball:P0}; defenders standing {all.DefStill / all.Def:P0}");
         Console.WriteLine($"  a trip: {all.SetTime / all.Set:0.0} s in the half court, {all.Pass / all.Set:0.0} passes, {all.Acts / all.Set:0.0} dribble moves and screens; {all.OneAndDone / all.Set:P0} end without a pass; the ball is passed on after {all.Touch / all.Pass:0.0} s, within a second {all.Quick / all.Pass:P0} of the time");
-        Console.WriteLine($"  room: the nearest team-mate is {all.Room / all.Looks:0.0} ft away, within 8 ft {all.Near / all.Looks:P0} of the time; {all.Crowd / all.Looks:0.0} others within 10 ft of the ball");
+        Console.WriteLine($"  room: the nearest team-mate is {all.Room / all.Looks:0.0} ft away, within 8 ft {all.Near / all.Looks:P0} of the time; {all.Crowd / all.Looks:0.0} others within 10 ft of the ball; the five cover {all.Spread / all.Looks:0} sq ft, {all.Paint / all.Looks:0.0} of them in the paint");
         Console.WriteLine($"  bringing it up: {all.BreakPack / all.Break:0.0} of the other nine within 8 ft of the ball");
         Console.WriteLine($"  jerks: {1000 * all.Sharp / all.Steps:0.0} in a thousand steps change speed by more than 45 ft/s²");
         Console.WriteLine($"  dunks a game: one hand {all.OneHand / games:0.0}, two hands {all.TwoHand / games:0.0}, alley-oops {all.Lob / games:0.0}");
         for (int k = 0; k < 4; k++)
             Console.WriteLine($"  {Moves.Kinds[k]} a game (worked): " + string.Join(", ", Moves.Ids[k].Select((id, j) => $"{id} {(double)tried[k, j] / games:0.0} ({(double)worked[k, j] / Math.Max(1, tried[k, j]):P0})")));
         return 0;
+    }
+
+    /// <summary>The floor inside a string pulled round the five: the area of their convex hull.</summary>
+    static double Cover(System.Collections.Generic.List<Vec2> at)
+    {
+        at = at.OrderBy(p => p.x).ThenBy(p => p.z).ToList();
+        double Half(System.Collections.Generic.IEnumerable<Vec2> run)
+        {
+            var edge = new System.Collections.Generic.List<Vec2>();
+            foreach (var p in run)
+            {
+                while (edge.Count > 1 && (edge[^1].x - edge[^2].x) * (p.z - edge[^2].z) - (edge[^1].z - edge[^2].z) * (p.x - edge[^2].x) <= 0) edge.RemoveAt(edge.Count - 1);
+                edge.Add(p);
+            }
+            double sum = 0;
+            for (int i = 1; i < edge.Count; i++) sum += edge[i - 1].x * edge[i].z - edge[i].x * edge[i - 1].z;
+            return sum;
+        }
+        return (Half(at) + Half(Enumerable.Reverse(at))) / 2;
     }
 
     static Tally Watch(MatchSim m)
@@ -81,6 +100,9 @@ static class Flow
                     t.Room += d / 5;
                     if (d < 8) t.Near += 0.2;
                 }
+                var five = m.Floor.Where(p => p.Team.Index == m.Offense).ToList();
+                t.Spread += Cover(five.Select(p => p.Pos).ToList());
+                t.Paint += five.Count(p => p.Pos.x * dir > 28 && Math.Abs(p.Pos.z) < 8);
                 t.Crowd += m.Floor.Count(p => p != m.Ball.Holder && Vec2.Distance(p.Pos, m.Ball.Floor) < 10);
             }
             for (int i = 0; i < 10; i++)

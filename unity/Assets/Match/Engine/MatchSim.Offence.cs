@@ -85,12 +85,12 @@ namespace Bm.Match
             {
                 var spots = play == "iso" ? isoSpots : formations.TryGetValue(side.Tactics.offense, out var f) ? f : formations["Motion 2K"];
                 var free = side.Five.ToList();
-                // Mirror at random, so the same set does not always lean the same way.
-                float mirror = rng.Chance(0.5f) ? 1 : -1;
+                // Mirrored at random, so the same set does not always lean the same way, and nobody crosses the floor for his place without a reason.
+                float mirror = rng.Chance(0.5f) ? 1 : -1, dir = Dir(Offense);
                 for (int i = 0; i < 5; i++)
                 {
                     int slot = i;
-                    var a = i == 0 && play == "iso" && playMan != null ? playMan : Pick(free, p => SpotFit(p, spots[slot], slot));
+                    var a = i == 0 && play == "iso" && playMan != null ? playMan : Pick(free, p => SpotFit(p, spots[slot], slot) - 0.012f * MathF.Abs(p.Pos.z * dir - spots[slot].z * mirror));
                     free.Remove(a);
                     a.Spot = new Vec2(spots[i].x, spots[i].z * mirror);
                 }
@@ -109,6 +109,7 @@ namespace Bm.Match
                 if (Phase == Phase.Live && a.Pos.x * Dir(Offense) < 4 && a != inbounder) { RunLane(a, guard); continue; }
                 a.Target = At(Offense, a.Spot.x, a.Spot.z);
                 bool there = Vec2.Distance(a.Pos, a.Target) < 2;
+                if (!there && a != offScreener && a != offRunner && a != screener) a.Target = Round(a, a.Target);
                 if (there) a.Hustle = 0;
                 a.Effort = MathF.Max(MathF.Max(effort, a.Hustle), InFrontcourt(a.Pos, Offense) ? 0.5f : 0.55f + 0.3f * M.R(a.Rt.motor));
             }
@@ -290,6 +291,7 @@ namespace Bm.Match
         /// <summary>The four without the ball read it: cut behind a ball watcher, slide to space when a team-mate drives.</summary>
         void ThinkOffBall()
         {
+            EndCuts();
             PlaceOffence(0.5f);
             Flow(0.1f);
             foreach (var a in Sides[Offense].Five)
@@ -312,7 +314,7 @@ namespace Bm.Match
                 float want = 0.008f + 0.025f * M.R(a.Rt.offball) + (a.Archetype == "Rim Runner" ? 0.015f : 0) - a.Gravity * 0.012f;
                 if (play == "motion") want *= 1.5f;
                 float lane = Sides[1 - Offense].Five.Count(d => Vec2.Distance(d.Pos, Rim(Offense)) < 9);
-                if (RimDistance(a) > 12 && rng.Chance(want / (0.7f + lane * 0.5f))) StartCut(a, 0);
+                if (RimDistance(a) > 12 && !LaneTaken(a) && rng.Chance(want / (0.7f + lane * 0.5f))) StartCut(a, 0);
             }
         }
 
