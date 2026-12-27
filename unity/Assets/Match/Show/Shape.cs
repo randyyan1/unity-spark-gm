@@ -23,7 +23,7 @@ namespace Bm.Match
         }
         public static float Light(Vector3 c) => c.X * 0.2126f + c.Y * 0.7152f + c.Z * 0.0722f;
 
-        int Corner(Vector3 p, Vector3 n, Vector2 uv, Vector4 c) { P.Add(p); N.Add(n); Uv.Add(uv); Col.Add(c); return P.Count - 1; }
+        internal int Corner(Vector3 p, Vector3 n, Vector2 uv, Vector4 c) { P.Add(p); N.Add(n); Uv.Add(uv); Col.Add(c); return P.Count - 1; }
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector4 col, Vector2 uv) => Quad(a, b, c, d, col, col, uv);
         /// <summary>Corners in order round the edge; the first two take one colour and the last two another.</summary>

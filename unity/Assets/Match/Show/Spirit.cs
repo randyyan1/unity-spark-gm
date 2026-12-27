@@ -85,7 +85,10 @@ namespace Bm.Match
             second = trim;
             var costume = new Costume(mascot, kit, trim);
             var suit = Outfit.For(new PlayerSpec { last = costume.Name.ToUpperInvariant(), number = 0, look = new LookSpec() }, team, false, 0, letters);
-            Mascot = new Actor { Body = new Performer(library, body, Math.Max(0, Array.IndexOf(body.Builds, "wing")), 1.92f, false), Name = costume.Name, Costume = costume, Outfit = suit, Walk = new Walker() };
+            var him = new Performer(library, body, Math.Max(0, Array.IndexOf(body.Builds, "wing")), 1.92f, false);
+            costume.Fingers(body, him.AtRest);
+            him.Suit = Costume.Out;
+            Mascot = new Actor { Body = him, Name = costume.Name, Costume = costume, Outfit = suit, Walk = new Walker() };
             var women = new Squad(squad, body);
             // One uniform, so one picture, for all of them.
             var uniform = new Outfit { Kit = kit, Trim = trim, Print = Outfit.Chest(team, letters) };
@@ -130,6 +133,7 @@ namespace Bm.Match
             sceneAt = clock;
             shirts.Clear();
             hands.Clear();
+            banner.Restart();
             return true;
         }
 
@@ -263,7 +267,7 @@ namespace Bm.Match
         }
 
         /// <summary>Lights down: the squad makes a lane and he comes through it with the club's flag.</summary>
-        public const float RunOutLength = 7.2f;
+        public const float RunOutLength = 8.6f;
         public void RunOut(float t, float dt, List<Actor> into, Eye eye, out Vector2 spot)
         {
             clock += dt;
@@ -286,44 +290,50 @@ namespace Bm.Match
                 float up = Shake(b, t, i, 1);
                 Move(Dancers[i], dt, into, passed ? new Vector3(9, 1.7f, 0) : Mascot.Body.Chest + new Vector3(0, 0.5f, 0), passed ? up : 0);
             }
-            var p = Mascot.Body;
-            float stop = Smooth((t - 4.6f) / 0.6f), wave = MathF.Sin(t * (4 + 2 * stop));
-            Vector3 f = p.Forward, r = new Vector3(f.Z, 0, -f.X), grip = p.Chest + f * 0.40f * p.Scale + r * 0.30f + new Vector3(0, -0.12f, 0);
-            p.Shape(true, HandShape.Fist);
-            p.Shape(false, HandShape.Fist);
-            Vector3 lean = Vector3.Normalize(Vector3.UnitY - f * (0.12f - 0.30f * stop) + r * (0.34f + 0.26f * wave * stop));
-            p.Reach(true, grip + lean * 0.20f, 1);
-            p.Reach(false, grip - lean * 0.22f, 1);
-            Move(Mascot, dt, into, him + f * 6 + new Vector3(0, 2, 0));
-            Flag(show.Props, grip - lean * 0.5f, lean, -f * (1 - 0.8f * stop) - r * (0.15f + 0.9f * wave * stop), t);
+            Wave(t, dt, into, Smooth((t - 4.3f) / 0.9f), him + Mascot.Body.Forward * 6 + new Vector3(0, 2, 0));
             spot = new Vector2(him.X, him.Z);
-            if (t < 4.4f) eye.Set(new Vector3(him.X + 5.4f - t * 0.35f, 1.15f, -0.9f), new Vector3(him.X, 1.75f, 0), 50);
+            if (t < 4.4f) eye.Set(new Vector3(him.X + 5.4f - t * 0.35f, 1.1f, -0.9f), new Vector3(him.X, 1.95f, 0), 52);
             else eye.Set(new Vector3(8.0f - (t - 4.4f) * 0.3f, 1.35f + (t - 4.4f) * 0.25f, -2.6f), new Vector3(1.6f, 1.75f, 0), 44);
         }
 
-        /// <summary>A pole and a flag in the club's colours that streams away from it.</summary>
-        void Flag(Shape into, Vector3 foot, Vector3 up, Vector3 stream, float t)
+        /// <summary>
+        /// He carries the flag in both fists, the lower one at his belt and the upper one doing the work. On the run he leans it
+        /// back a little and it streams behind him; standing, he swings it from side to side in a flat eight.
+        /// </summary>
+        void Wave(float t, float dt, List<Actor> into, float swing, Vector3 look)
         {
-            Vector3 tip = foot + up * 3.0f;
-            into.Tube(foot, tip, 0.017f, new Vector3(0.55f), 0.3f, 8);
-            Cutscenes.Globe(into, tip, 0.04f, second);
-            stream = Vector3.Normalize(stream - up * Vector3.Dot(stream, up) + new Vector3(0, -0.12f, 0));
-            Vector3 side = Vector3.Normalize(Vector3.Cross(stream, up));
-            const int Along = 32;
-            const float Long = 1.85f, High = 1.2f;
-            Vector3 P(float u, float v) => tip - up * (High * v + 0.05f) + stream * (Long * u) + side * (0.17f * u * MathF.Sin(u * 7.5f - t * 9 + v * 1.2f)) - up * (0.10f * u * u);
-            float[] bands = { 0, 0.14f, 0.20f, 0.80f, 0.86f, 1 };
-            for (int i = 0; i < Along; i++)
-                for (int k = 0; k < bands.Length - 1; k++)
-                {
-                    float a = i / (float)Along, b = (i + 1f) / Along;
-                    // A bold disc in the middle, a band along both edges.
-                    float mid = (a + b) / 2 - 0.5f;
-                    var col = k == 0 || k == 4 ? second : k == 1 || k == 3 ? new Vector3(0.8f) : MathF.Abs(mid) < 0.20f ? second : first;
-                    float light = 0.75f + 0.35f * MathF.Cos((a + b) / 2 * 7.5f - t * 9);
-                    into.Quad(P(a, bands[k + 1]), P(b, bands[k + 1]), P(b, bands[k]), P(a, bands[k]), new Vector4(col * light, 1), new Vector2(0.75f, 0.12f));
-                }
+            var p = Mascot.Body;
+            Vector3 f = p.Forward, r = new Vector3(f.Z, 0, -f.X);
+            const float Pace = 2.5f;
+            float across = MathF.Sin(t * Pace), ahead = MathF.Sin(t * Pace * 2 + 0.5f), step = MathF.Sin(t * 9) * 0.03f * (1 - swing);
+            Vector3 lean = Vector3.Normalize(Vector3.UnitY + r * (0.24f * (1 - swing) + step + 0.95f * across * swing) + f * (-0.10f * (1 - swing) + (0.42f + 0.20f * ahead) * swing));
+            float s = p.Scale;
+            Vector3 low = p.Chest + f * (0.52f * s) + r * (0.04f * (1 - swing) + 0.06f * across * swing) + new Vector3(0, -0.34f * s, 0), high = low + lean * (0.44f * s);
+            // The pole lies in the crook of the fingers. The fists take it from both sides, thumbs up.
+            Vector3 beside = Vector3.Normalize(r - lean * Vector3.Dot(r, lean)), before = Vector3.Cross(beside, lean);
+            if (Vector3.Dot(before, f) < 0) before = -before;
+            foreach (bool hand in new[] { true, false })
+            {
+                float way = hand ? 1 : -1;
+                p.Shape(hand, HandShape.Pole);
+                p.Face(hand, -beside * way);
+                p.Reach(hand, (hand ? high : low) + (beside * (Crook.Z * way) - before * Crook.X) * s, 1);
+            }
+            p.Twist = -0.30f * across * swing;
+            p.Tip = 0.10f * across * swing;
+            p.Crouch = 0.05f * swing * (1 - across * across);
+            Move(Mascot, dt, into, look);
+            Vector3 grip = p.InHand(false, Crook), upper = p.InHand(true, Crook);
+            // The pole goes through both of his fists, wherever his arms got to; before they are there it goes where they are going.
+            Vector3 along = Vector3.Normalize(upper - grip);
+            if ((grip - low).Length() > 0.3f || (upper - high).Length() > 0.3f) { grip = low; along = lean; }
+            banner.Step(dt, grip - along * 0.18f, along, p.Chest + new Vector3(0, 0.55f * s, 0), 0.36f * s, p.Chest - new Vector3(0, 0.20f * s, 0), 0.36f * s);
+            banner.Draw(show.Props, show.Cloth, second);
         }
+        static readonly Vector3 Crook = new Vector3(0.066f, 0, 0.052f);
+        readonly Banner banner = new Banner();
+        /// <summary>For whoever checks how it behaves.</summary>
+        public Banner Banner => banner;
 
         // ---- while the ball is live ----------------------------------------------------
 
@@ -526,17 +536,8 @@ namespace Bm.Match
                 float up = t % 24 < 6 ? Shake(Dancers[i].Body, t, i, 1) : Dance(Dancers[i].Body, t - 6, i % 2, 1, out _);
                 Move(Dancers[i], dt, into, new Vector3(0, 1.6f, 0), up);
             }
-            var p = Mascot.Body;
-            float wave = MathF.Sin(t * 3.4f);
-            Vector3 f = p.Forward, r = new Vector3(f.Z, 0, -f.X), grip = p.Chest + f * 0.40f * p.Scale + r * 0.30f + new Vector3(0, -0.12f, 0);
-            Vector3 lean = Vector3.Normalize(Vector3.UnitY + r * 0.5f * wave);
-            p.Shape(true, HandShape.Fist);
-            p.Shape(false, HandShape.Fist);
-            p.Reach(true, grip + lean * 0.20f, 1);
-            p.Reach(false, grip - lean * 0.22f, 1);
             Mascot.Walk.Face = MathF.PI * 0.85f;
-            Move(Mascot, dt, into, new Vector3(0, 1.7f, 0));
-            Flag(show.Props, grip - lean * 0.5f, lean, -r * (0.2f + MathF.Cos(t * 3.4f)) - f * 0.3f, t);
+            Wave(t, dt, into, Smooth((t - 1.6f) / 1.2f), new Vector3(0, 1.7f, 0));
             Paper(t);
         }
 
