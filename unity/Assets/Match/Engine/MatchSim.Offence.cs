@@ -548,7 +548,7 @@ namespace Bm.Match
             if (play == "post" && h == playMan && dist < 15) { BackDown(h, near); return; }
             bool screenComing = play == "pnr" && playStage == 0 && h == playMan && Time - playSince < 3.5f;
             if (attack > waiting && !screenComing) { Attack(h, near); return; }
-            if (!screenComing && near != null && rng.Chance(0.06f + 0.12f * M.R(h.Rt.handle) + (play == "iso" && h == playMan ? 0.25f : 0))) DribbleMove(h, near, false);
+            if (!screenComing && near != null && Time > h.WorkedAt + 1.5f && rng.Chance(0.06f + 0.12f * M.R(h.Rt.handle) + (play == "iso" && h == playMan ? 0.25f : 0))) DribbleMove(h, near, false);
         }
 
         void Advance(Agent h)

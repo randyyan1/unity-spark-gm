@@ -44,6 +44,7 @@ namespace Bm.Match
             h.Do(act, (act == Act.Spin ? 0.62f : act == Act.Hesitation ? 0.56f : 0.46f) * quick);
             if (Switches(act)) h.Hand = -h.Hand;
             h.ShadedFor = 0;
+            h.WorkedAt = Time;
             Vec2 to = StrongSide(h) * h.Hand;
             Vec2 go = act == Act.Hesitation ? h.Vel * 0.35f : act == Act.InOut ? h.Vel * 0.8f + to * 3 : act == Act.BetweenLegs ? h.Vel * 0.5f + to * 3 : h.Vel * 0.75f + to * 5.5f;
             h.Push = go;
@@ -51,24 +52,24 @@ namespace Bm.Match
             h.FlickAt = Time + h.ActLength + Pause(h);
         }
 
-        /// <summary>How long his hands stay quiet between moves.</summary>
+        /// <summary>How long he just dribbles between moves: in a real game one or two moves are a lot for a trip.</summary>
         float Pause(Agent h)
         {
             switch (h.Style.handle)
             {
-                case "rhythm": return rng.Range(0.7f, 1.5f);
-                case "shifty": return rng.Range(0.9f, 1.9f);
-                case "strong": return rng.Range(2.2f, 4);
-                case "tall": return rng.Range(2, 3.6f);
-                default: return rng.Range(1.4f, 3);
+                case "rhythm": return rng.Range(1.8f, 3.4f);
+                case "shifty": return rng.Range(2.0f, 3.8f);
+                case "strong": return rng.Range(4.0f, 7);
+                case "tall": return rng.Range(3.6f, 6.5f);
+                default: return rng.Range(2.8f, 5.5f);
             }
         }
 
-        /// <summary>A good handler strings moves together until something gives.</summary>
+        /// <summary>A good handler now and then strings two or three moves together.</summary>
         void Chain(Agent h, Agent man)
         {
             float flair = M.R(h.Rt.handle);
-            for (int left = flair > 0.8f ? 2 : 1; left > 0 && rng.Chance((flair - 0.35f) * 0.9f); left--) h.Combo.Enqueue(PickMove(h, man, false));
+            for (int left = flair > 0.85f ? 2 : 1; left > 0 && rng.Chance((flair - 0.35f) * 0.55f); left--) h.Combo.Enqueue(PickMove(h, man, false));
         }
 
         void NextMove(Agent a)
@@ -90,11 +91,12 @@ namespace Bm.Match
             float gap = man == null ? 99 : Vec2.Distance(man.Pos, h.Pos);
             float shade = man == null || gap > 5 ? 0 : Vec2.Dot(man.Pos - h.Pos, StrongSide(h)) * h.Hand;
             h.ShadedFor = shade > 0.7f ? h.ShadedFor + dt : 0;
-            if (h.ShadedFor > 0.45f) { Work(h, h.Vel.Length < 9 && h.Style.handle == "rhythm" ? Act.BetweenLegs : gap < 3.2f && h.Rt.handle > 74 ? Act.BehindBack : Act.Crossover); return; }
+            // Off that hand when it is worth it, not at every step the defender takes.
+            if (h.ShadedFor > 0.7f && Time > h.WorkedAt + 1.4f) { Work(h, h.Vel.Length < 9 && h.Style.handle == "rhythm" ? Act.BetweenLegs : gap < 3.2f && h.Rt.handle > 74 ? Act.BehindBack : Act.Crossover); return; }
             if (drive != null || h.Rt.handle < 55 || Time < h.FlickAt) return;
             if (h.FlickAt < Time - 3) { h.FlickAt = Time + Pause(h); return; }
             // Nobody near: he just brings it up.
-            if (gap > 10 || h.Vel.Length > 12) { h.FlickAt = Time + Pause(h); return; }
+            if (gap > 7 || h.Vel.Length > 12) { h.FlickAt = Time + Pause(h); return; }
             Work(h, PickMove(h, man, false));
         }
 

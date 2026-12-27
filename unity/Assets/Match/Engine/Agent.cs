@@ -67,7 +67,7 @@ namespace Bm.Match
         public float DecideAt, StunUntil, Hunch, HunchUntil, LookUntil, HelpUntil, CutUntil, ScreenUntil;
         public Vec2 Seen;
         // Movement without the ball, and the handler's own.
-        public float Hustle, IdleFor, Patience = 0.8f, ProbeUntil, ProbeEffort, TouchUntil, ShoveUntil;
+        public float Hustle, IdleFor, Patience = 0.8f, ProbeUntil, ProbeEffort, TouchUntil, ShoveUntil, WorkedAt;
         public Vec2 Probe, Push;
         public Vec2 Spot;
         public Agent Man;
