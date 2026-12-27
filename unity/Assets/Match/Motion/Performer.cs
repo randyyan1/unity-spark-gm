@@ -357,9 +357,9 @@ namespace Bm.Match
         /// </summary>
         void Weigh(Cue c, float dt)
         {
-            Vector2 later = (c.Ahead2 - c.Ahead1) / 0.2f, pull = (later - c.Speed) / 0.2f / 9.81f * (1 - 0.7f * act) * 0.5f;
+            Vector2 later = (c.Ahead2 - c.Ahead1) / 0.2f, pull = (later - c.Speed) / 0.2f / 9.81f * (1 - 0.7f * act) * 0.65f;
             float n = pull.Length();
-            if (n > 0.3f) pull *= 0.3f / n;
+            if (n > 0.34f) pull *= 0.34f / n;
             weight += (pull - weight) * Math.Min(1, dt * 7);
             // A body has mass: even a hard bump takes a few pictures to throw it.
             float hit = shoved.Length(), most = 24 * dt;

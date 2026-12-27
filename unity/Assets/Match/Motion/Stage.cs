@@ -200,6 +200,7 @@ namespace Bm.Match
                 c.Low = f.Agents[i].Stance ? near : 0.25f * near;
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
+                Finish(i, who, now, ref c);
                 // Holding a man off the glass takes a wide, low seat.
                 if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
                 if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
@@ -257,6 +258,22 @@ namespace Bm.Match
         }
 
         static bool IsDunk(Act a) => a == Act.DunkOne || a == Act.DunkTwo || a == Act.AlleyOop;
+
+        readonly (Agent who, Act act, int how, int on, float start, float length)[] dunks = new (Agent, Act, int, int, float, float)[10];
+
+        /// <summary>The match lets a dunker go while he still has the rim in his hand: he comes down first, whatever is next.</summary>
+        void Finish(int i, Agent who, float now, ref Cue c)
+        {
+            ref var d = ref dunks[i];
+            if (IsDunk(c.Act)) { if (now >= c.ActStart) d = (who, c.Act, c.How, c.On, c.ActStart, c.ActLength); return; }
+            float since = now - d.start;
+            if (d.who != who || d.act == Act.AlleyOop || since < d.length - 0.2f || since > d.length + 0.24f || c.Act == Act.Fall && now >= c.ActStart) return;
+            c.Act = d.act;
+            c.How = d.how;
+            c.On = d.on;
+            c.ActStart = d.start;
+            c.ActLength = d.length;
+        }
 
         /// <summary>Whether that man is going up to dunk.</summary>
         static bool Dunked(Frame f, int man) => man >= 0 && IsDunk(f.Agents[man].Act);
@@ -388,7 +405,7 @@ namespace Bm.Match
         void Extras(Performer p, Cue c, Frame f, int i, float speed)
         {
             float into = c.Now - c.ActStart;
-            if (c.Act == Act.None || into < -0.3f || into > c.ActLength) return;
+            if (c.Act == Act.None || into < -0.3f || into > c.ActLength + (IsDunk(c.Act) ? 0.25f : 0)) return;
             float w = Math.Max(0, MathF.Sin(Math.Max(0, Math.Min(1, (into + 0.1f) / (c.ActLength + 0.1f))) * MathF.PI));
             Vector3 up = p.World + new Vector3(0, 2.45f * p.Scale * 1.05f, 0) + p.Forward * 0.35f;
             switch (c.Act)
@@ -423,7 +440,7 @@ namespace Bm.Match
                         float needs = Math.Max(0.5f, Math.Min(0.95f, 3.2f - 2.58f * p.Scale + (poster ? 0.06f : 0)));
                         p.Leap = needs;
                         float hangs = poster ? 0.45f : c.Act == Act.DunkTwo ? 0.25f : 0;
-                        p.Lift = hangs * needs * Smooth01((into - hit - 0.02f) / 0.25f) * Smooth01((hit + 0.7f - into) / 0.32f);
+                        p.Lift = hangs * needs * Smooth01((into - hit - 0.02f) / 0.25f) * Smooth01((hit + 0.58f - into) / 0.3f);
                         if (poster) close = Math.Max(close, Smooth01((into - hit + 0.02f) / 0.05f) * Smooth01((hit + 0.45f - into) / 0.15f));
                     }
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);

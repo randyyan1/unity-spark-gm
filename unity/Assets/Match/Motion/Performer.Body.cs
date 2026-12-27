@@ -142,7 +142,7 @@ namespace Bm.Match
         }
 
         /// <summary>One bone of an arm as it was asked for in the last two pictures, and what it still lacks of it.</summary>
-        struct Asked { public Quaternion Now, Before; public Vector3 Gap, Closing; }
+        struct Asked { public Quaternion Now, Before; public Vector3 Gap, Closing; public bool Jumped; }
         readonly Asked[] asked = new Asked[6];
         int steadied;
 
@@ -160,18 +160,22 @@ namespace Bm.Match
                 int bone = (k < 3 ? armL : armR) + k % 3;
                 ref var s = ref asked[k];
                 Quaternion now = Pose.Local[bone];
-                if (steadied < 3) { s.Before = steadied == 1 ? now : s.Now; s.Now = now; s.Gap = s.Closing = Vector3.Zero; continue; }
+                if (steadied < 3) { s.Before = steadied == 1 ? now : s.Now; s.Now = now; s.Gap = s.Closing = Vector3.Zero; s.Jumped = false; continue; }
                 Vector3 was = Turned(Quaternion.Conjugate(s.Before) * s.Now) * pace, turns = Turned(Quaternion.Conjugate(s.Now) * now);
                 Vector3 jump = turns - was;
-                float most = Math.Max(0.16f, 16 * dt);
+                float most = Math.Max(0.16f, Math.Min(0.32f, 16 * dt));
                 // A hand on the ball goes with the ball.
                 ref var g = ref (k < 3 ? ref grabL : ref grabR);
+                // Right after a jump there is no telling how fast the arm is meant to go: that shows in the next picture.
+                if (s.Jumped) { was = turns.Length() < 0.3f ? turns : Vector3.Zero; jump = turns - was; }
+                s.Jumped = false;
                 if (jump.Length() > most && g.Grip < 0.01f && g.Stays.LengthSquared() < 0.0004f)
                 {
                     // Seen from the new way, he still is where the old one would have taken him.
                     Quaternion had = Quaternion.Normalize(s.Now * Turning(Most(was, 0.35f)) * Turning(s.Gap));
                     s.Gap = Turned(Quaternion.Conjugate(now) * had);
                     s.Closing = Vector3.Zero;
+                    s.Jumped = true;
                 }
                 Fade(ref s.Gap, ref s.Closing, 22, dt);
                 s.Before = s.Now;
