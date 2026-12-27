@@ -16,8 +16,8 @@ import numpy as np
 
 # Share of the triangles kept: up close, then people in the wide view, then shadows and reflections.
 FULL = {'Jersey': 0.26, 'Shorts': 0.26, 'Shoes': 0.25}
-LIGHT = {'Jersey': 0.07, 'Shorts': 0.07, 'Suit': 0.22, 'Shoes': 0.08, 'DressShoes': 0.2, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
-FAINT = {'Jersey': 0.0185, 'Shorts': 0.019, 'Suit': 0.06, 'Shoes': 0.022, 'DressShoes': 0.05, 'Eyes': 0.02, 'FarSkin': 0.45, 'FarSkinHands': 0.45}
+LIGHT = {'Jersey': 0.07, 'Shorts': 0.07, 'Suit': 0.22, 'Shoes': 0.08, 'DressShoes': 0.2, 'Jacket': 0.25, 'Trousers': 0.4, 'Shirt': 0.22, 'ZipTop': 0.25, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
+FAINT = {'Jersey': 0.0185, 'Shorts': 0.019, 'Suit': 0.06, 'Shoes': 0.022, 'DressShoes': 0.05, 'Jacket': 0.07, 'Trousers': 0.12, 'Shirt': 0.06, 'ZipTop': 0.07, 'Eyes': 0.02, 'FarSkin': 0.45, 'FarSkinHands': 0.45}
 
 
 def pieces(d):

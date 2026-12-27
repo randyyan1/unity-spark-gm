@@ -72,7 +72,7 @@ namespace Bm.Match.EditorTools
             var t = (TextureImporter)assetImporter;
             string name = Path.GetFileNameWithoutExtension(assetPath);
             if (name == "people_relief") t.textureType = TextureImporterType.NormalMap;
-            t.sRGBTexture = name != "people_relief" && name != "wood" && name != "people_shoe";    // amounts, not colours
+            t.sRGBTexture = name != "people_relief" && name != "wood" && name != "people_shoe" && !name.StartsWith("people_wear", StringComparison.Ordinal);    // amounts, not colours
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.wrapMode = name == "wood" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;

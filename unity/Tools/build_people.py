@@ -6,6 +6,7 @@ Runs scripts/player-models/build_players.py for the body and its shapes, and tie
 body, so everything a person wears follows him. Writes people.bytes, which Assets/Match/Show/People.cs reads, and pictures.
 Metres, left-handed, Y up, facing +Z, feet on the floor.
 """
+import json
 import runpy
 import shutil
 import struct
@@ -166,10 +167,10 @@ def kit(name):
     return q
 
 
-def pressed(p):
+def pressed(p, legs=None):
     """Lets the suit's legs fall straight from the thigh to the shoe, as press() in src/figure/wardrobe.js does in the menus."""
     rest = p.at(REST) * DM
-    pos, low = rest.copy(), rest[:, 1] < .05
+    pos, low = rest.copy(), (rest[:, 1] < .05) & (True if legs is None else legs)
     step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
     for side in (-1, 1):
         leg = low & (rest[:, 0] * side > 0)
@@ -192,6 +193,26 @@ def pressed(p):
     p.off = p.off + (pos - rest) / DM
     print('suit legs moved by up to', round(float(np.abs(pos - rest).max()) * 1000), 'mm')
     return p
+
+
+def wardrobe():
+    """The coach's clothes from the menus (scripts/player-models/build_wardrobe.py): jacket, trousers, shirt with slacks, club top."""
+    d = (MODELS.parents[2] / 'data/players/wardrobe.bin').read_bytes()
+    size, = struct.unpack_from('<I', d, 8)
+    head, base = json.loads(d[12:12 + size]), 12 + size
+    assert head['bones'] == list(G['NAMES'])
+    out = {}
+    for p in head['parts']:
+        read = lambda key, kind, wide: np.frombuffer(d, kind, p[key][1], base + p[key][0]).reshape(-1, wide)
+        pos = read('pos', '<f4', 3) / DM
+        far, i = tree.query(pos, 4)
+        w = 1 / (far + .02) ** 2
+        w /= w.sum(1, keepdims=True)
+        ref = body_ids[i]
+        q = Part(p['name'], ref, w, pos - (PLAIN[ref] * w[..., None]).sum(1), read('uv', '<f4', 2), read('tris', '<u2', 3).astype(int), {'region': read('region', 'u1', 1)[:, 0].astype(float)})
+        q.packed = (read('bones', 'u1', 4), read('weights', 'u1', 4))
+        out[p['name']] = q
+    return out
 
 
 def eased(pos, tris, bones, free):
@@ -247,10 +268,13 @@ def coarse(name, select):
     return Part(name, ref, w, np.zeros((len(used), 3)), np.zeros((len(used), 2)), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), {k: FIELDS[k][used] for k in SKIN})
 
 
+clothes = wardrobe()
+for name in ('Trousers', 'Shirt'):
+    pressed(clothes[name], clothes[name].extra['region'] > 0)
 hair_edge, beard_edge, X, Y = G['hair_edge'], G['beard_edge'], G['X'], G['Y']
 parts = [skin('Skin', bare), skin('SkinHands', suited), far_skin('FarSkin', 'Skin'), far_skin('FarSkinHands', 'SkinHands'),
          coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.16) & (Y < .4)), menu['Eyes'],
-         kit('Jersey'), kit('Shorts'), menu['Shoes'], pressed(tie('Suit')), tie('DressShoes')]
+         kit('Jersey'), kit('Shorts'), menu['Shoes'], tie('DressShoes'), *clothes.values()]
 
 # ---- brows, lashes and longer hair, on one picture -----------------------------------
 TEX = Path(work) / 'textures'
@@ -378,5 +402,7 @@ for tone in ('dark', 'light'):
         page.paste(hand.resize((round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)), Image.LANCZOS, box=half), HAND_AT)
         zones(page, where, tone == 'light').save(PIC / f'people_{tone}_{age}.jpg', quality=90)
 shutil.copyfile(MODELS.parent / 'sculpt_relief.png', PIC / 'people_relief.png')
+for name in ('suit', 'shirt', 'zip'):  # amounts, not colours: shade, tie, shirt
+    Image.open(MODELS.parents[2] / f'data/players/textures/wear_{name}.webp').convert('RGB').save(PIC / f'people_wear_{name}.png')
 for iris in ('brown', 'brownlight', 'blue', 'green', 'grey'):
     Image.open(TEX / f'eye_{iris}.webp').convert('RGB').resize((256, 256), Image.LANCZOS).save(PIC / f'people_eye_{iris}.jpg', quality=92)

@@ -197,7 +197,7 @@ namespace Bm.Match.View
                 Mirror = new MaterialPropertyBlock(),
                 Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
             };
-            Texture print = Picture("suit");
+            Texture print = Picture(o.Suit && o.Who != null ? "people_wear_" + o.Wear : "suit");
             if (o.Print != null)
             {
                 var t = Keep(new Texture2D(Outfit.PrintSize, Outfit.PrintSize, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 });
@@ -221,7 +221,7 @@ namespace Bm.Match.View
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, o.Muscle));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
-                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : o.Who != null ? o.ShoeTex ?? "people_shoe" : "shoes"));
+                b.SetTexture(shoeTex, Picture(o.Suit && o.Wear != "zip" ? "dress_shoes" : o.Who != null ? o.ShoeTex ?? "people_shoe" : "shoes"));
                 if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
                 if (o.Who == null) continue;
                 b.SetTexture(oldTex, Picture(o.OldTex));
@@ -230,7 +230,7 @@ namespace Bm.Match.View
                 b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
                 for (int i = 0; i < 4; i++) worn[i] = new Vector4(o.Worn[i].X, o.Worn[i].Y, o.Worn[i].Z, o.Worn[i].W);
                 b.SetVectorArray(wornId, worn);
-                b.SetVector(gearTint, Convert.V4(o.GearTint));
+                b.SetVector(gearTint, new Vector4(o.GearTint.X, o.GearTint.Y, o.GearTint.Z, o.Suit && !o.Open ? 0 : 1));
                 b.SetVector(legTint, Convert.V4(o.LegTint));
             }
             wardrobe[a] = d;

@@ -92,7 +92,7 @@ struct PersonOut
 };
 
 /// Plaits and locks hang on the head alone. Their other three weights say which way the hairs run.
-bool OneBone(float part) { return (part > 11.5 && part < 12.5) || part > 17.5; }
+bool OneBone(float part) { return (part > 11.5 && part < 12.5) || (part > 17.5 && part < 18.5); }
 
 void Skin(PersonIn i, out float3 world, out float3 nrm)
 {
@@ -133,7 +133,7 @@ PersonOut PersonVert(PersonIn i)
     if (_Pass.x > 0.5) { o.world.y = -o.world.y; o.nrm.y = -o.nrm.y; o.way.y = -o.way.y; }
     o.pos = mul(UNITY_MATRIX_VP, float4(o.world, 1));
     // A person's own long hair and kit win from the skin just under them, whatever the shape of the body.
-    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || i.part.x > 17.5 || (i.part.x > 13.5 && i.part.x < 15.5))
+    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || (i.part.x > 17.5 && i.part.x < 18.5) || (i.part.x > 13.5 && i.part.x < 15.5))
     {
         float4 nearer = mul(UNITY_MATRIX_VP, float4(o.world + normalize(_WorldSpaceCameraPos * float3(1, _Pass.x > 0.5 ? -1 : 1, 1) - o.world) * 0.007, 1));
         o.pos.z = nearer.z / nearer.w * o.pos.w;
@@ -409,6 +409,27 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         // Wool, not leather: no gloss, and even black wool gives a little light back.
         c += 0.007 * (0.6 + 0.8 * falls);
         rough = 0.95; spec = 0.02;
+    }
+    else if (part == 20)
+    {
+        // A coach's clothes, as tailored() in src/figure/figureMaterials.js draws them. The picture holds shade, tie and shirt; the corner whether it is below the belt, and wool or cotton.
+        float lower = step(0.5, i.part.y), wool = i.part.z, leg = lower * smoothstep(0.98, 0.83, i.rest.y);
+        float3 cut = kit.rgb;
+        cut.gb = smoothstep(0.1, 0.62, cut.gb);
+        cut.r = lerp(min(cut.r, 0.53), cut.r, max(1 - wool, min(1, 2 * max(cut.g, cut.b))));
+        cut = lerp(cut, float3(0.5, 0, 0), max(leg, lower * wool));
+        // Without a tie the shirt buttons up where the tie would be.
+        float placket = 1 - 0.22 * (1 - smoothstep(0.0006, 0.0018, abs(i.rest.x + 0.013)));
+        cut = lerp(cut, float3(0.5 * placket, 0, 1), step(0.5, cut.g * _GearTint.w));
+        c = lerp(lerp(lerp(_Kit.rgb, _LegTint.rgb, lower), _GearTint.rgb, cut.b), _Trim.rgb, cut.g);
+        float width = length(fwidth(i.rest));
+        float falls = Noise3(float3(i.rest.x * 34, i.rest.y * 3, i.rest.z * 34)), gathers = Noise3(float3(i.rest.x * 9, i.rest.y * 52 + i.rest.z * 14, i.rest.z * 9)) * smoothstep(0.36, 0.2, i.rest.y);
+        float folds = Noise3(i.rest * float3(26, 11, 26) + 5) * 0.7 + Noise3(i.rest * float3(60, 26, 60)) * 0.3, weave = Grain(i.rest * float3(900, 260, 900), width * 900) * 0.5 + Grain(i.rest * float3(260, 900, 260), width * 900) * 0.5;
+        c *= pow(max(cut.r * 2, 0.02), 1.5) * (1 + (weave - 0.5) * 0.3 * wool) * (1 + leg * ((falls - 0.5) * 0.3 + (gathers - 0.3) * 0.16 * smoothstep(0.36, 0.26, i.rest.y)));
+        if (inside) c *= 0.4;
+        c = min(c, 0.78) + 0.004 * wool;
+        n = normalize(lerp(n, Bumped(n, i.world, folds * 0.0022 + cut.r * 0.006 * (1 - wool) + leg * (falls * 0.005 + gathers * 0.003)), saturate(1.5 - width * 160)));
+        rough = lerp(0.92, 0.55, cut.g); spec = lerp(0.03, 0.12, cut.g);
     }
     else if (part == 8) { c = min(shoe * 0.4, 0.035); rough = 0.44; spec = 0.14; }
     else

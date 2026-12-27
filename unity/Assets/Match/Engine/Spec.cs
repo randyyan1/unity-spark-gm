@@ -241,5 +241,10 @@ namespace Bm.Match
         public int brows;
         public string[] shapes = new string[0];
         public float[] amounts = new float[0];
+
+        // What a coach has on, the same as in the menus. Players leave it empty.
+        public string outfit = "";          // suit, shirt, zip
+        public string cloth = "", shirt = "", tie = "", trousers = "", shoes = "";
+        public bool open;                   // a suit without a tie
     }
 }
