@@ -293,7 +293,7 @@ namespace Bm.Match
                 Look = (t, eye) => eye.Set(new Vector3(-2.4f + 0.3f * t, 1.75f + 0.05f * MathF.Sin(t * 5), -2.6f), new Vector3(0.1f, 1.35f, 0.5f), 58)
             });
             Close(star, 2.4f, 1.5f, 40);
-            shots[1].Look = (t, eye) => eye.Set(new Vector3(0.75f - 0.1f * t, 2.55f, -1.15f), star.Who.Body.Chest + new Vector3(0, 0.12f, 0), 50);
+            shots[1].Look = (t, eye) => eye.Set(new Vector3(1.75f - 0.12f * t, 2.62f, -2.15f), star.Who.Body.Chest + new Vector3(0, 0.16f, 0), 36);
         }
 
         void Quiet()
