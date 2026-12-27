@@ -9,7 +9,7 @@
   function loadBar(text, percent = 0, side = '') {
     return `<div class="loadbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(percent)}">
       <div class="loadbar-text"><span>${text}</span>${side}</div>
-      <div class="loadbar-track"><i style="width:${percent}%"></i></div>
+      <div class="loadbar-track"><i style="transform:scaleX(${percent / 100})"></i></div>
     </div>`;
   }
 
@@ -18,7 +18,7 @@
     const bar = root.querySelector('.loadbar');
     if (!bar) return;
     bar.setAttribute('aria-valuenow', Math.round(percent));
-    bar.querySelector('.loadbar-track i').style.width = `${percent}%`;
+    bar.querySelector('.loadbar-track i').style.transform = `scaleX(${percent / 100})`;
     if (text) bar.querySelector('.loadbar-text span').textContent = text;
   }
 

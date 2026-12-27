@@ -53,8 +53,11 @@
       const old = this.figure;
       const look = GM.core.appearanceOf(this.p, this.age);
       if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
-      const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
-      await GM.figure.ready(figure);
+      let figure = early(this.p, look);
+      if (!figure) {
+        figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
+        await GM.figure.ready(figure);
+      }
       this.dressing = false;
       if (this.gone) return figure.dispose();
       this.figure = figure;
@@ -239,6 +242,37 @@
     live.add(new Live(box, p, model));
   }
 
+  let waiting = null; // a coach made ahead of time: { key, figure }
+  const keyOf = (p, look) => JSON.stringify([p.id, p.teamId, look]);
+
+  /** The coach made ahead of time, if this is him. He is handed over once. */
+  function early(p, look) {
+    if (!waiting) return null;
+    const { key, figure } = waiting;
+    waiting = null;
+    if (key === keyOf(p, look)) return figure;
+    figure.dispose();
+    return null;
+  }
+
+  /** Makes a coach before he is shown, down to his first picture, so that the page he stands on opens with him there. */
+  async function prepare(p) {
+    const model = await GM.figure.load();
+    if (!model || !(await GM.figure.openWardrobe(model))) return;
+    const pause = () => new Promise(next => setTimeout(next, 0));
+    const look = GM.core.appearanceOf(p, Math.floor(p.age));
+    const kit = GM.figure.kitFor(p, look);
+    await GM.figure.fitOutfit(model, kit.outfit.type, pause);
+    const figure = GM.figure.create(model, look, kit, { full: true });
+    await pause();
+    await GM.figure.ready(figure);
+    GM.figure.stand(figure, null);
+    // The first picture sends his clothes and hair to the graphics card, which takes a moment.
+    GM.figure.shoot(figure, 64, 64, GM.figure.framing(figure, 'full'));
+    if (waiting) waiting.figure.dispose();
+    waiting = { key: keyOf(p, look), figure };
+  }
+
   /** The coach in the menus. `box` holds a canvas. Resolves to the model, or null on a computer without 3D. */
   async function stand(box, p, view) {
     const model = await GM.figure.load();
@@ -260,5 +294,5 @@
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, live });
+  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, prepare, live });
 })(window.GM = window.GM || {});

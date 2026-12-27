@@ -65,14 +65,14 @@
     const CELL = 0.035;
     const rest = model.plain;
     const crown = jointOf(model, 'Head')[1];
-    const cells = new Map();
-    const code = (a, b, c) => (a + 60) * 40000 + (b + 60) * 200 + c + 60;
-    const at = v => Math.floor(v / CELL);
+    const SPAN = 128; // cells along each side: 4.5 metres, far more than a man takes up
+    const cells = new Array(SPAN ** 3);
+    const code = (a, b, c) => (a * SPAN + b) * SPAN + c;
+    const at = v => Math.max(12, Math.min(SPAN - 13, Math.floor(v / CELL) + SPAN / 2));
     new Set(model.parts.Skin.point).forEach(v => {
       if (rest[v * 3 + 1] > crown) return;
       const key = code(at(rest[v * 3]), at(rest[v * 3 + 1]), at(rest[v * 3 + 2]));
-      if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(v);
+      (cells[key] || (cells[key] = [])).push(v);
     });
     return cloth => {
       const n = cloth.length / 3;
@@ -86,9 +86,9 @@
         far.fill(9);
         // Shell by shell, until nothing further out can be closer than what is already found.
         for (let r = 0; r < 12 && (far[NEAR - 1] === 9 || ((r - 1) * CELL) ** 2 < far[NEAR - 1]); r++) {
-          for (let p = -r; p <= r; p++) for (let q = -r; q <= r; q++) for (let s = -r; s <= r; s++) {
-            if (Math.max(Math.abs(p), Math.abs(q), Math.abs(s)) !== r) continue;
-            const inside = cells.get(code(a + p, b + q, c + s));
+          // Only the outside of the cube: between its two faces a row has just its first and last cell.
+          for (let p = -r; p <= r; p++) for (let q = -r; q <= r; q++) for (let s = -r, jump = r && Math.abs(p) < r && Math.abs(q) < r ? 2 * r : 1; s <= r; s += jump) {
+            const inside = cells[code(a + p, b + q, c + s)];
             if (!inside) continue;
             for (const v of inside) {
               const d = (rest[v * 3] - x) ** 2 + (rest[v * 3 + 1] - y) ** 2 + (rest[v * 3 + 2] - z) ** 2;
@@ -219,6 +219,15 @@
     const part = model.wardrobe.parts[name];
     if (!part.weld) Object.assign(part, model.wardrobe.near(part.rest), { weld: GM.figure.weld(part.rest) });
     return part;
+  }
+
+  /** Measures one outfit ahead of time, a garment at a time, so that the page can draw in between. */
+  async function fitOutfit(model, type, pause) {
+    const { top, legs } = OUTFITS[type];
+    for (const name of [top[0], ...(legs ? [legs[0]] : []), ...(type === 'zip' ? [] : ['DressShoes'])]) {
+      ready(model, name);
+      await pause();
+    }
   }
 
   /** Whatever of his neck is lower than the collar goes a little way in, so it cannot come through the cloth. As Tuck in Likeness.cs. */
@@ -379,5 +388,5 @@
     return parts;
   }
 
-  Object.assign(GM.figure, { openWardrobe, dressCoach, tuck, bareSkin, underTrousers, glasses });
+  Object.assign(GM.figure, { openWardrobe, fitOutfit, dressCoach, tuck, bareSkin, underTrousers, glasses });
 })(window.GM = window.GM || {});
