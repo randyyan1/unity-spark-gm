@@ -2,7 +2,7 @@
 
     python3 build_people.py <MakeHuman 1.2.0 data folder> <Assets/Match/Resources>
 
-Runs scripts/player-models/build_players.py for the body and its shapes, and ties the kit and suit in bodies.bytes to that
+Runs scripts/player-models/build_players.py for the body and its shapes, and ties the kit and the coach's wardrobe to that
 body, so everything a person wears follows him. Writes people.bytes, which Assets/Match/Show/People.cs reads, and pictures.
 Metres, left-handed, Y up, facing +Z, feet on the floor.
 """
@@ -82,19 +82,6 @@ print('kit lines up to', round(np.abs(back(worn['Shoes']['pos']) - plain).max() 
 
 body_ids = np.unique(BODY)
 tree = cKDTree(PLAIN[body_ids])  # the kit in bodies.bytes was made round open hands and an untrained body
-
-
-def tie(name):
-    """Kit made elsewhere, bound to the four nearest points of the body so it moves with every shape."""
-    p = worn[name]
-    pos = back(p['pos'])
-    far, i = tree.query(pos, 4)
-    w = 1 / (far + .02) ** 2
-    w /= w.sum(1, keepdims=True)
-    ref = body_ids[i]
-    q = Part(name, ref, w, pos - (PLAIN[ref] * w[..., None]).sum(1), p['uv'], p['tris'][:, [0, 2, 1]])
-    q.packed = (p['bones'], p['weights'])
-    return q
 
 
 # ---- skin: fine up close, and the light mesh from far away -----------------------------
@@ -251,15 +238,6 @@ def opened(pos, tris, free):
     return out[same]
 
 
-def far_skin(name, source):
-    p = tie(source)
-    src, uv, tris = sheet(p.uv, p.tris, p.ref[:, 0])
-    q = Part(name, p.ref[src], p.w[src], p.off[src], uv, tris)
-    q.extra = {k: (FIELDS[k][q.ref] * q.w).sum(1) for k in SKIN}
-    q.packed = tuple(x[src] for x in p.packed)
-    return q
-
-
 def coarse(name, select):
     """The body's own points under the hair or the beard. Many layers are grown from them, so they stay few."""
     used, inv = np.unique(BODY[select[BODY].all(1)], return_inverse=True)
@@ -272,9 +250,9 @@ clothes = wardrobe()
 for name in ('Trousers', 'Shirt'):
     pressed(clothes[name], clothes[name].extra['region'] > 0)
 hair_edge, beard_edge, X, Y = G['hair_edge'], G['beard_edge'], G['X'], G['Y']
-parts = [skin('Skin', bare), skin('SkinHands', suited), far_skin('FarSkin', 'Skin'), far_skin('FarSkinHands', 'SkinHands'),
+parts = [skin('Skin', bare), skin('SkinHands', suited),
          coarse('Scalp', (hair_edge > -.28) & (Y > -1.2)), coarse('Chin', (beard_edge > -.16) & (Y < .4)), menu['Eyes'],
-         kit('Jersey'), kit('Shorts'), menu['Shoes'], tie('DressShoes'), *clothes.values()]
+         kit('Jersey'), kit('Shorts'), menu['Shoes'], *clothes.values()]
 
 # ---- brows, lashes and longer hair, on one picture -----------------------------------
 TEX = Path(work) / 'textures'

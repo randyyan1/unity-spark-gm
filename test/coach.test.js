@@ -125,7 +125,8 @@ test('his clothes follow the club, and he walks into the match', async () => {
   const spec = GM.match.createSpec({ homeId: 'BOS', awayId: 'LAL', userTeamId: 'BOS' });
   assert.equal(spec.teams[0].coachLook.skin, GM.core.coachLook(manager.look, manager.age).skin);
   assert.equal(spec.teams[0].coachLook.outfit, 'zip');
-  assert.equal(spec.teams[1].coachLook.outfit, undefined);
+  assert.equal(spec.teams[0].coachLook.cloth, GM.data.TEAM_COLORS.BOS[0]);
+  assert.ok(['suit', 'shirt', 'zip'].includes(spec.teams[1].coachLook.outfit), 'the other coach is dressed too');
 });
 
 test('an older save gets a coach, a birthday every season, and his style at the next club', () => {

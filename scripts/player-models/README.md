@@ -21,6 +21,21 @@ Then raise `EDITION` in `src/figure/photos.js`, or the game keeps showing the pi
 - `players.bin`: `BMPLAY1`, the length of a JSON header, the header, then the numbers it points to.
 - `textures/`: skins stored as the difference from the man's own tone, so one set fits every tone.
 
+## The sculpt
+
+The MakeHuman body is smooth and soft, so its shape, muscles and hands come from a detailed sculpt: the realistic male body of
+Blender Studio's Human Base Meshes v1.4.1 (CC0, https://www.blender.org/download/demo-files/). Only two results are kept here:
+
+- `sculpt.npz`: how far each of the 19,158 body points moves. `build_players.py` adds it. Big joints never move, so recordings fit as before.
+- `sculpt_relief.png`: slopes (red, green) and hollows (blue) of the sculpt, plus skin creases and veins, on the skin sheet. One hand stands
+  for both, larger, at (1351, 600). The menus read it as `relief.webp`, the match as `people_relief.png`.
+
+The scripts in `sculpt/` made them, in this order: `dump_mh.py` (our body out of its files; the sculpt was exported from Blender by hand), `fit.py` (poses our body
+onto the sculpt, settles it and takes the pose out again; needs PyTorch), `uvs.py`, `bake.py`, `compose.py` and `pack.py`. They read and write
+folders next to their own, `data/` and `out/`, and are kept as a record of how it was done; you need them only to change the sculpt.
+
+Body types (lanky, normal, buff, stocky) are `PHYSIQUES` in `src/core/appearance.js`; `look.cut` is how clearly muscles show.
+
 ## The coach's clothes
 
 `build_wardrobe.py` cuts the suit, the shirt with slacks, the zip-neck top and the dress shoes on the same body, and writes
@@ -30,6 +45,7 @@ Then raise `EDITION` in `src/figure/photos.js`, or the game keeps showing the pi
 
 The pictures hold amounts, not colours: light and shade in red, the tie or zip in green, the shirt or collar strip in blue.
 `src/figure/wardrobe.js` hangs the clothes on a shaped body and dyes them.
+`unity/Tools/build_people.py` takes the same clothes into the match, so a coach wears one outfit all night.
 
 ## Source and licence
 
@@ -37,3 +53,5 @@ Body, face shapes, skins, eyes, brows, lashes, hair cards, socks and the coach's
 Every asset used here was released as CC0 in September 2020 (the notice is at the top of each `.mhclo` and `.mhmat` file).
 The jersey, shorts, shoes, short hair, beards, braids, locs and headband are made by this script and by `src/figure/`.
 https://static.makehumancommunity.org/about/license.html
+
+The sculpted body and hands come from Blender Studio's Human Base Meshes, released as CC0.

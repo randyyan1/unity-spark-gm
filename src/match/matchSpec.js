@@ -37,7 +37,6 @@
     };
   }
 
-  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
   /** What a coach has on, by the names Unity reads: the same clothes he wears in the menus. */
   function dressed(clothes, teamId) {
     const { outfit } = GM.core.coachKit({ clothes }, teamId);
@@ -47,6 +46,7 @@
   // Most coaches wear a club top these days, some still a suit.
   const RIVALS = [['zip', '#1e1f24'], ['zip', '#33353b'], ['suit', '#24304a'], ['suit', '#1e1f24'], ['shirt', '#33353b']];
 
+  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
   function coachLook(teamId, coach) {
     const state = GM.core.getState();
     if (teamId === state.userTeamId && state.manager?.look) {

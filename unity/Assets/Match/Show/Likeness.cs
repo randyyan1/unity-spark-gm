@@ -115,7 +115,7 @@ namespace Bm.Match
         {
             var m = new PersonMesh();
             var look = who.Look;
-            var skin = all.Get((detail == Detail.Full ? "Skin" : "FarSkin") + (suit ? "Hands" : ""));
+            var skin = all.Get(suit ? "SkinHands" : "Skin");
             Vector3[] at = all.Place(skin, who), n = People.Normals(skin, at);
             int armR = skeleton.Find("ArmR");
             var e = skin.Extra;
@@ -162,7 +162,6 @@ namespace Bm.Match
             string band = BandOf(look);
             if (band != "none") Gear.Band(m, who.Joints[skeleton.Find("Head")], skeleton.Find("Head"), bare, band, detail == Detail.Full);
             bool left = look.gear?.wristL == "band", right = look.gear?.wristR == "band";
-            if (detail != Detail.Full && (left || right)) { skin = all.Get("Skin"); at = all.Place(skin, who); }
             if (left) Gear.Cuff(m, skin, at, who.Joints, limbs, 1, detail == Detail.Full);
             if (right) Gear.Cuff(m, skin, at, who.Joints, limbs, 2, detail == Detail.Full);
             return m;
