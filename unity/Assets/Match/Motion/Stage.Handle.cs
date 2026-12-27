@@ -133,8 +133,7 @@ namespace Bm.Match
             }
             else
             {
-                if (lastMove != Act.None) { slack = here - Pound(h.Scale, 0.9f, top, wide, ahead, c.Hand, beat + pace * 0.09f, out _, out _); lastMove = Act.None; }
-                side = c.Hand;
+                if (lastMove != Act.None) { slack = here - Pound(h.Scale, 0.9f, top, wide, ahead, side, beat + pace * 0.09f, out _, out _); lastMove = Act.None; }
                 float speed = beat + pace * 0.09f, soon = (IsMove(c.Act) || c.Act >= Act.JumpShot && c.Act <= Act.FreeThrow) && into < 0 ? -into : 0;
                 if (soon > 0.05f)
                 {
@@ -149,6 +148,8 @@ namespace Bm.Match
                 dribble += dt * speed;
                 float t = dribble - MathF.Floor(dribble);
                 floor = before < 0.42f && t >= 0.42f;
+                // It changes hands off the floor, never through the air.
+                if (floor) side = c.Hand;
                 at = Pound(h.Scale, t, top, wide, ahead, side, beat + pace * 0.09f, out hold, out stroke);
             }
             slack *= MathF.Exp(-dt * 16);
@@ -168,6 +169,7 @@ namespace Bm.Match
                 float down = MathF.Sin(MathF.PI / 2 * (stroke.Way < 0 ? stroke.Part : 1 - stroke.Part));
                 palm = Spot(h, stroke.Hand.X, stroke.Hand.Y, stroke.Hand.Z) + new Vector3(0, 0.12f - 0.1f * down, 0) - fwd * 0.03f;
             }
+            bouncing = stroke.Way != 0;
             float hands = stroke.Way != 0 ? stroke.Hand.X : here.X;
             bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(hands) > 0.08f ? hands > 0 : side > 0;
             strongHand = strong;

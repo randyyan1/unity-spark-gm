@@ -66,6 +66,7 @@ namespace Bm.Match
             Vector3 at = Along(way, t);
             float part = Math.Min(1, into / way.Legs[k].Seconds);
             if (k == 0) at += lift * (1 - part);
+            if (k == 0 && way.Kind == BallState.Shot) at = Stuffed(f, at, part);
             bool low = way.Kind == BallState.Loose && way.Legs[k].Y < 6;
             if ((way.Kind == BallState.Pass || low) && k == way.Legs.Length - 1 && f.Target >= 0 && OnFloor[f.Target] != null)
             {
@@ -81,6 +82,21 @@ namespace Bm.Match
                     if (f.Agents[i].Who == boarder && Vector3.Distance(Between(OnFloor[i]), at) < 0.6f) at = Vector3.Lerp(at, Between(OnFloor[i]), Smooth01((Now - boardAt) / 0.05f));
             // A shot that is over falls on at once, through the net or off the iron.
             if (over && way.Kind == BallState.Shot && (next.Flight == null || next.Flight == way) && dt > 0.001f) Drop(at, way);
+            return at;
+        }
+
+        /// <summary>A dunk does not leave the hand before it is through: until then the ball rides under his palm.</summary>
+        Vector3 Stuffed(Frame f, Vector3 at, float part)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                if (!IsDunk(cues[i].Act) || i == f.Rejected || Now < cues[i].ActStart) continue;
+                var p = OnFloor[i];
+                Vector3 palm = p.Palm(true), rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.1f, 0), down = rim - palm;
+                if (cues[i].Act == Act.DunkTwo) palm = (palm + p.Palm(false)) / 2;
+                if (down.Length() > 1.2f || down.LengthSquared() < 1e-4f) continue;
+                return Vector3.Lerp(palm + Vector3.Normalize(down) * 0.13f, at, Smooth01((part - 0.7f) / 0.3f));
+            }
             return at;
         }
 

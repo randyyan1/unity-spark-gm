@@ -500,9 +500,11 @@ namespace Bm.Match
             Vector3 want = raw;
             Bounced = false;
             Touched.Clear();
+            bounces = false;
             foreach (var hoop in Hoops) hoop.Step(dt);
             var h = f.Holder >= 0 ? OnFloor[f.Holder] : null;
-            bool ripped = false;
+            bool ripped = false, had = bouncing;
+            bouncing = false;
             bool held = f.Ball == BallState.Held && h != null && way == null;      // the throw can come between two pictures
             if (held)
             {
@@ -518,18 +520,23 @@ namespace Bm.Match
                     dribble = 0;
                 }
                 else if (carry is Vector3 wound) { want = h.From(wound); dribble = 0.9f; }
-                else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
+                else if (f.Dribbling || had && lastGrip == 2 && f.Holder == lastHolder && f.Ball == lastState)
+                {
+                    // Nobody picks it up off the floor: the last bounce comes back up into the hands first.
+                    bounces = true;
+                    want = Dribble(h, who, cues[f.Holder], dt);
+                }
                 else
                 {
                     ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
                     want = ripped ? Between(h) : h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
                     dribble = 0;
                 }
-                if (!shooting && !f.Dribbling && carry == null && Secured(who) == null)
+                if (!shooting && !bounces && carry == null && Secured(who) == null)
                 {
                     // The hands go where the ball really is, which is still on its way in for a moment after a
                     // catch, so the ball does not float into empty hands.
-                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset : Vector3.Zero);
+                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset + closing * 0.03f : Vector3.Zero);
                     h.Reach(!h.Lefty, there + side, 0.95f);
                     h.Reach(h.Lefty, there - side, 0.95f);
                 }
@@ -558,7 +565,7 @@ namespace Bm.Match
                     }
                 }
             }
-            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : ripped ? 6 : 1;
+            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : bounces ? 2 : ripped ? 6 : 1;
             // A hold that changes takes the ball over with the speed it has, so neither it nor the hands on it step.
             bool taken = held && (grip != lastGrip || f.Ball != lastState || f.Holder != lastHolder);
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
@@ -620,7 +627,7 @@ namespace Bm.Match
             if (Ball.Y < BallRadius) Ball.Y = BallRadius;
             carrier = h;
             if (h != null) holderWas = h.World;
-            Turn(held ? h : null, held && f.Dribbling && carry == null, dt);
+            Turn(held ? h : null, held && bounces, dt);
         }
 
         /// <summary>Hands on the ball, now that both are where they will be drawn.</summary>
@@ -630,7 +637,7 @@ namespace Bm.Match
             var h = OnFloor[f.Holder];
             Act act = f.Agents[f.Holder].Act;
             bool one = act == Act.DunkOne || oneHand;
-            if (f.Dribbling && carry == null) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
+            if (bounces) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
             else
             {
                 // Up at the face the ball sits on the shooting hand.
@@ -643,6 +650,8 @@ namespace Bm.Match
         const float Pull = 15, Give = 4;
         Vector3 closing, holderWas;
         Performer carrier;
+        /// <summary>He is dribbling it, and the ball is off his hand right now.</summary>
+        bool bounces, bouncing;
         Vector3? shotAt;
         int lastGrip;
         bool loose;
