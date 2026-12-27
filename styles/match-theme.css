@@ -31,6 +31,9 @@
 #match-view #mv-left .mv-scroll { padding: 0 0 6px; }
 #match-view #mv-right .mv-scroll { padding: 12px 14px 14px; }
 #match-view #mv-right .mv-man { padding-left: 0; padding-right: 0; }
+#match-view button.mv-sub { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
+#match-view button.mv-sub:disabled { cursor: default; }
+#match-view .mv-sub .mv-go { color: var(--act); font-weight: 600; }
 #match-view .mv-man > b, #match-view .mv-man strong { font-weight: 600; }
 #match-view .mv-man em.good { color: var(--good); }
 #match-view .mv-man em.warn { color: var(--warn); }
