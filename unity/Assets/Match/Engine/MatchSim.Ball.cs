@@ -507,7 +507,7 @@ namespace Bm.Match
                         a.Air = (left + 0.12f + 0.05f * i) / 0.55f;
                         // The landing takes about a third of a second before he can run again.
                         a.Do(Act.Rebound, a.Air + 0.3f);
-                        a.Leap = ((i == 0 ? landing : Beside(a, landing, 1.6f)) - a.Pos) * (1 / MathF.Max(0.15f, left));
+                        a.Leap = ((i == 0 ? landing : Beside(a, landing, 2.1f)) - a.Pos) * (1 / MathF.Max(0.15f, left));
                         if (a.Leap.Length > 11) a.Leap = a.Leap.Normal * 11;
                     }
                 }

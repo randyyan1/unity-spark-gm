@@ -541,6 +541,8 @@ namespace Bm.Match
                 }
             }
             int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : 1;
+            // A hold that changes takes the ball over with the speed it has, so neither it nor the hands on it step.
+            bool taken = held && (grip != lastGrip || f.Ball != lastState || f.Holder != lastHolder);
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
             lastGrip = grip;
             if (f.Ball != lastState || f.Holder != lastHolder)
@@ -575,12 +577,31 @@ namespace Bm.Match
             else
             {
                 // Never quicker than somebody could throw it.
-                float gap = offset.Length(), shut = Math.Min(gap * (1 - MathF.Exp(-dt * (held ? 13 : 5))), 11 * dt);
-                if (gap > 1e-4f) offset *= 1 - shut / gap;
+                if (held && dt > 0.001f)
+                {
+                    if (taken)
+                    {
+                        closing = speed - (h.World - holderWas) / dt * (carrier == h ? 1 : 0);
+                        if (closing.Length() > Give) closing *= Give / closing.Length();
+                    }
+                    Vector3 before = offset, pull = closing + offset * Pull;
+                    float fades = MathF.Exp(-Pull * dt);
+                    offset = (offset + pull * dt) * fades;
+                    closing = (closing - pull * (Pull * dt)) * fades;
+                    Vector3 step = offset - before;
+                    if (step.Length() > 11 * dt) offset = before + step * (11 * dt / step.Length());
+                }
+                else if (!held)
+                {
+                    float gap = offset.Length(), shut = Math.Min(gap * (1 - MathF.Exp(-dt * 5)), 11 * dt);
+                    if (gap > 1e-4f) offset *= 1 - shut / gap;
+                }
                 Ball = want + offset;
                 if (dt > 0.001f) speed = (Ball - was) / dt;
             }
             if (Ball.Y < BallRadius) Ball.Y = BallRadius;
+            carrier = h;
+            if (h != null) holderWas = h.World;
             Turn(held ? h : null, held && f.Dribbling && carry == null, dt);
         }
 
@@ -600,6 +621,10 @@ namespace Bm.Match
             }
         }
 
+        /// <summary>How hard a held ball is drawn to where it belongs, and the most speed the arms take over with it.</summary>
+        const float Pull = 15, Give = 4;
+        Vector3 closing, holderWas;
+        Performer carrier;
         Vector3? shotAt;
         int lastGrip;
         bool loose;
