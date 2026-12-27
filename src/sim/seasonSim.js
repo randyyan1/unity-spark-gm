@@ -139,7 +139,7 @@
 
   function advanceDay({ liveMatch = null } = {}) {
     const { CBA } = GM.data;
-    const { getState, getUserTeam, pushSocial, pushInbox, saveState } = GM.core;
+    const { getState, getUserTeam, pushInbox, saveState } = GM.core;
     const state = getState();
 
     if (state.job?.status === 'fired') {
@@ -173,7 +173,7 @@
       if (GM.sim.reviewBoard) GM.sim.reviewBoard(state, null);
 
       if (state.gamesPlayed % 5 === 0) {
-        pushSocial({ type: 'fan', tag: 'FAN BUZZ', ...GM.neural.composeSocial(state) });
+        GM.fans.buzz(state);
       }
       if (state.gamesPlayed % 20 === 0 && ut.finances) {
         pushInbox({

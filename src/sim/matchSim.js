@@ -289,6 +289,16 @@
       }
       if (GM.sim.reviewBoard) {
         const userHome = homeId === state.userTeamId;
+        GM.fans.game(state, {
+          won: userHome ? hScore > aScore : aScore > hScore,
+          us: userHome ? hScore : aScore,
+          them: userHome ? aScore : hScore,
+          home: userHome,
+          opp: userHome ? at : ht,
+          isPlayoff: isPlayoff && !playIn,
+          lines: userHome ? hLines : aLines,
+          oppLines: userHome ? aLines : hLines
+        });
         GM.sim.reviewBoard(state, {
           won: userHome ? hScore > aScore : aScore > hScore,
           hScore,

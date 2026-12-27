@@ -77,15 +77,6 @@
           unread: true,
           entityType: 'team',
           entityId: ut.id
-        },
-        {
-          id: nextId(),
-          type: 'fan',
-          author: `${ut.city || ut.name.split(' ').slice(0, -1).join(' ')} Hoops Pod`,
-          handle: `@${ut.short.toLowerCase()}hoopspod`,
-          tag: 'BUZZ',
-          body: 'Opening night is here. New front office, same seats. Show us something.',
-          unread: true
         }
       ],
       gmCarouselLog: [{ year: GM.data.FIRST_YEAR, text: `${ut.name} hired you as General Manager (${OWNER_ARCHETYPES[ut.ownerType].label}).` }],
@@ -97,7 +88,7 @@
         view: 'home',
         compTab: 'nba',
         squadTab: 'nba',
-        socialFilter: 'all',
+        socialFilter: 'fans',
         foTab: 'trade',
         fibaZone: 'All',
         selectedTeamId: ut.id,

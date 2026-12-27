@@ -45,6 +45,8 @@
         const firstLook = p.clubId == null && !p.rookieSeason && state.season === 1 && state.dayOfYear === 1;
         const yearsBack = firstLook ? Math.floor(GM.core.hash01(`${p.id}:tenure`) * Math.min(6, Math.max(1, p.age - 19))) : 0;
         p.joinedSeason = state.season - yearsBack;
+        // The staff you take over already know their own players, the grown ones for certain.
+        if (firstLook && p.teamId === state.userTeamId) p.potKnown = GM.potential.settled(p) ? 100 : 60;
         p.clubId = p.teamId;
         p.wantsOut = false;
         p.avgMin = null;

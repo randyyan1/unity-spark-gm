@@ -32,8 +32,8 @@
       return `
         <section class="mu mu-idle">
           <div class="mu-copy"><h3>${state.phaseIndex === 6 ? 'The offseason is open' : 'No game for you today'}</h3>
-          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'Advance the day to keep the season moving.'}</p>
-          <div class="mu-actions"><button class="btn btn-big btn-primary" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Advance 1 Day'}</span></button></div></div>
+          <p>${state.phaseIndex === 6 ? 'Run the draft, then sign, trade and extend before the next season starts.' : 'The rest of the league plays on.'}</p>
+          ${state.phaseIndex === 6 ? '' : GM.ui.button('Skip ahead', 'GM.actions.openQuickSimModal()', 'plain btn-big')}</div>
         </section>`;
     }
     const home = next.homeId === ut.id;
@@ -56,10 +56,6 @@
         ${side(ut, 'left')}${side(opp, 'right')}
         <div class="mu-bar">
           <div><b>${next.label}${chance(state)}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
-          <div class="mu-actions">
-            <button class="btn btn-big btn-primary" onclick="GM.actions.openMatch()"><span>Coach Next Match</span></button>
-            <button class="btn btn-big btn-plain" onclick="GM.actions.advanceDay()"><span>Advance 1 Day</span></button>
-          </div>
         </div>
       </section>`;
   }
@@ -154,7 +150,7 @@
             ${objectives.map(GM.ui.objectiveRow).join('')}
             ${state.promises.filter(pr => pr.status === 'Active' || pr.season === state.season).slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
-          ${card('Fan buzz and mail', state.socials.slice(0, 3).map(s => row(`<b>${s.author}</b> <span class="text-slate-400">${s.handle || s.tag || ''}</span>${s.title ? `<div>${s.title}</div>` : ''}<div class="text-slate-300">${s.body}</div>`)).join('') || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Socials</button>')}
+          ${card('Fans', GM.ui.fanGlimpse(state) || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Social</button>')}
         </div>
       </div>
     `);

@@ -457,6 +457,7 @@
     if (offer.bonus) ut.finances.cash = Number((ut.finances.cash - offer.bonus).toFixed(2));
     state.promises.filter(pr => pr.playerId === p.id && pr.kind === 'contract' && pr.status === 'Active').forEach(pr => { pr.current = 1; });
     if (!terms.delegated) GM.core.logDecision('contract', 'signed', { ratio: Number((offer.salary / ask.salary).toFixed(2)), years: offer.years, squadRole: offer.squadRole });
+    GM.fans.signed(state, p, own);
     const extras = [offer.option !== 'none' ? `${offer.option} option` : '', offer.noTrade ? 'no-trade clause' : '', offer.bonus ? `$${offer.bonus}M bonus` : ''].filter(Boolean);
     pushInbox({
       category: 'contract',

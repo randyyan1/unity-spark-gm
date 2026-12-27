@@ -31,9 +31,39 @@ static class Program
         var bone = watched.Select(bodies.Skeleton.Find).ToArray();
         var was = new Vector3[10, bone.Length]; var speedWas = new Vector3[10, bone.Length]; var pushWas = new Vector3[10, bone.Length];
         var whoWas = new Agent[10]; var known = new int[10]; int jumps = 0; float worst = 0;
+        // The ball: never faster than it can be thrown, never bent in the air except by gravity, floor and iron.
+        Vector3 ballWas = default, ballSpeed = default; int leaps = 0, bends = 0, airborne = 0, throughOnMiss = 0, floorHits = 0, rimHits = 0; float fastest = 0; int lastTotal = 0, netAt = -99, sinceNet = 0; double catchGap = 0; int catches = 0; var stateWas = BallState.Dead;
         while (play < tape.End - 0.5f)
         {
             stage.Update(tape, play, dt);
+            if (args.Length > 2 && Math.Abs(play - float.Parse(args[2])) < 0.45f) { var q = tape[tape.IndexAt(play)]; int z = args.Length > 3 ? int.Parse(args[3]) : q.Holder; if (z >= 0) { var h = stage.OnFloor[z]; Console.WriteLine($"   # {play:0.00} {q.Ball} h{q.Holder} z{z} act {q.Agents[z].ActTime:0.00}/{q.Agents[z].ActLength:0.00} ball {stage.Ball.Y:0.00} palms {h.Palm(true).Y:0.00} {h.Palm(false).Y:0.00} chest {h.Chest.Y:0.00} foot {h.Foot(true).Y:0.00} lift {h.Lift:0.00} at {stage.Ball - h.World} dr {q.Dribbling} {q.Agents[z].Act}"); } }
+            {
+                Vector3 v = (stage.Ball - ballWas) / dt; var g = tape[tape.IndexAt(play)];
+                if (frames > 2)
+                {
+                    if (g.Ball == BallState.Held && stateWas == BallState.Loose && args.Length > 1)
+                    {
+                        var h = stage.OnFloor[g.Holder];
+                        Console.WriteLine($"  t={play:0.00} board: ball {ballWas.Y:0.00}, palms {h.Palm(true).Y:0.00} {h.Palm(false).Y:0.00}, off {Vector3.Distance(ballWas, h.Palm(true)):0.00} {Vector3.Distance(ballWas, h.Palm(false)):0.00}, chest {h.Chest.Y:0.00} lift {h.Lift:0.00} scale {h.Scale:0.00} feet {h.Foot(true).Y:0.00} body off {new Vector2(ballWas.X - h.World.X, ballWas.Z - h.World.Z).Length():0.00}");
+                    }
+                    fastest = Math.Max(fastest, v.Length());
+                    if (v.Length() > 22) { leaps++; if (args.Length > 1) Console.WriteLine($"  t={play:0.00} ball at {v.Length():0} m/s, {g.Ball} {g.Phase} holder {g.Holder} act {(g.Holder >= 0 ? g.Agents[g.Holder].Act : Act.None)}"); }
+                    if (g.Flight != null && stateWas == g.Ball && stage.Touched.Count == 0 && play - dt - g.Flight.Began > 0.04f && play - dt - g.Flight.Began < g.Flight.Length - 0.02f)
+                    {
+                        airborne++;
+                        var a = (v - ballSpeed) / dt + new Vector3(0, 9.81f, 0);
+                        if (a.Length() > 30) { bends++; if (args.Length > 1 && bends % 8 == 0) Console.WriteLine($"  t={play:0.00} bent {a.Length():0} m/s2, {g.Ball} {g.Phase} leg {play - dt - g.Flight.Began:0.00} of {g.Flight.Length:0.00}"); }
+                    }
+                    if (g.Ball == BallState.Held && stateWas == BallState.Pass) { catches++; catchGap += Math.Min(Vector3.Distance(stage.Ball, stage.OnFloor[g.Holder].Palm(true)), Vector3.Distance(stage.Ball, stage.OnFloor[g.Holder].Palm(false))); }
+                    foreach (var on in stage.Touched) { if (on == Hit.Floor) floorHits++; if (on == Hit.Rim) rimHits++; if (on == Hit.Net) netAt = frames; }
+                    int total = g.HomeScore + g.AwayScore;
+                    bool inNet = Math.Abs(Math.Abs(stage.Ball.X) - MatchSim.RimX * 0.3048f) < 0.12f && Math.Abs(stage.Ball.Z) < 0.12f && stage.Ball.Y < 2.95f && stage.Ball.Y > 2.7f;
+                    if (total != lastTotal) { lastTotal = total; sinceNet = 60; }
+                    if (sinceNet > 0) sinceNet--;
+                    if (inNet && sinceNet == 0 && netAt < frames - 30 && v.Y < 0) { throughOnMiss++; netAt = frames; if (args.Length > 1) Console.WriteLine($"  t={play:0.00} through the net without a score, {g.Phase} {g.Ball}"); }
+                }
+                ballWas = stage.Ball; ballSpeed = v; stateWas = g.Ball;
+            }
             play += dt; frames++;
             var fr = tape[tape.IndexAt(play - dt)];
             if (fr.Holder >= 0 && fr.Dribbling) {
@@ -100,6 +130,7 @@ static class Program
         Console.WriteLine($"planted foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm, slips over 12 mm: {slips} of {slideN}");
         Console.WriteLine($"jumps of a joint, over 3 m/s there and back in three pictures: {jumps} ({jumps / (frames / 60f):0.0} a second for all ten), worst {worst:0.0} m/s");
         Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
+        Console.WriteLine($"ball: fastest {fastest:0.0} m/s, leaps {leaps}; in the air {airborne / 60f:0}s, bent {bends} times; floor {floorHits}, rim {rimHits}; through the net without a score {throughOnMiss}; palm to ball at the catch {catchGap / Math.Max(1, catches) * 100:0} cm over {catches}");
         return nan > 0 | !Greetings(lib, bodies.Skeleton) ? 1 : 0;
     }
 

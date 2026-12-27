@@ -21,11 +21,13 @@
   }
 
   function setTab(key, tab, view) {
+    // Trades have a window of their own, over the screen you are on.
+    if (key === 'foTab' && tab === 'trade') return GM.actions.openTradeDesk();
     const state = GM.core.getState();
     state.ui[key] = tab;
     if (view) state.ui.view = view;
     GM.core.saveState();
-    GM.ui.renderAll();
+    return GM.ui.renderAll();
   }
 
   // Dynamics

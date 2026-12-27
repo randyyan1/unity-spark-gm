@@ -12,14 +12,14 @@
     const s = GM.sim.perGame(p);
     return `
       <aside class="spotlight">
-        ${playerCard(p, { rating: Math.round(p.overall), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : GM.ui.gem(p.overall).label })}
+        ${playerCard(p, { rating: GM.ui.knownRating(p), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : GM.ui.gem(p.overall).label })}
         <div class="spot-actions">
           ${button('Player page', `GM.actions.openPlayerModal('${p.id}')`, 'primary')}
           ${button(p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA', `GM.actions.toggleLeagueAssign('${p.id}')`)}
           ${button('New contract', `GM.actions.openContractTalks('${p.id}')`)}
         </div>
         <div class="spot-groups">
-          ${Object.entries(ATTRIBUTE_GROUPS).map(([id, label]) => `<div><span>${label}</span>${attr(groups[id])}${meter(groups[id])}</div>`).join('')}
+          ${Object.entries(ATTRIBUTE_GROUPS).map(([id, label]) => `<div><span>${label}</span>${attr(p.unseen ? GM.core.letterGrade(groups[id]) : groups[id])}${p.unseen ? '' : meter(groups[id])}</div>`).join('')}
         </div>
         ${heat.active ? tag(`Takeover: ${heat.name}`, 'info') : ''}
       </aside>`;
@@ -35,7 +35,7 @@
           : '';
       const heat = GM.core.takeoverOf(p);
       return [
-        ovr(p.overall),
+        ovr(GM.ui.knownRating(p)),
         `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${heat.active ? `<svg class="flame" viewBox="0 0 20 24" role="img" aria-label="Takeover"><title>Takeover: ${heat.name}</title><path d="M11 1 C18 8 20 12 18 17 C16 22.500 5 23 2 17 C.4 13 3 10 5 8 C5.500 11 8 11.500 8.500 9 C9 6 8 4 11 1 Z"/></svg>` : ''}<small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
         `<span class="stacked nowrap" data-sort="${GM.draftClass.POSITIONS.indexOf(p.pos) * 1000 + p.heightCm}">${p.pos}<small>${GM.core.formatHeight(p.heightCm).split(' (')[0]}</small></span>`,
         Math.floor(p.age),

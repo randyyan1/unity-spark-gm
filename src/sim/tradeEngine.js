@@ -61,6 +61,7 @@
       GM.core.logDecision('trade', 'rejected', { interest: verdict.interest });
       return { ok: false, message: `${partner.short} turned it down: ${verdict.interest.toLowerCase()}.` };
     }
+    const deal = GM.fans.weigh(state, partner, state.trade.outIds, state.trade.inIds);
     GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
     ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
 
@@ -95,6 +96,7 @@
       });
     }
 
+    GM.fans.trade(state, deal);
     state.trade.outIds = [];
     state.trade.inIds = [];
     saveState();

@@ -21,6 +21,8 @@ namespace Bm.Match
         public readonly AgentFrame[] Agents = new AgentFrame[10];
         public float BallX, BallY, BallZ;
         public BallState Ball;
+        /// <summary>The flight the ball is on, or null while it is not in the air.</summary>
+        public Ball.Flight Flight;
         /// <summary>The hand the ball is in: 1 the holder's shooting hand, -1 the other.</summary>
         public int Hand = 1;
         public int Holder = -1, Target = -1, Rejected = -1, Rejector = -1;
@@ -67,9 +69,16 @@ namespace Bm.Match
                 if (a == sim.Ball.Holder) f.Holder = i;
                 if (stop != null && a == stop.Value.shooter) f.Rejected = i;
                 if (stop != null && a == stop.Value.by) f.Rejector = i;
+                if (sim.Ball.State == BallState.Loose && a == sim.Boarder) f.Target = i;
                 if (sim.Ball.State == BallState.Pass && a == (sim.Ball.Thief ?? sim.Ball.To)) f.Target = i;
             }
             f.Ball = sim.Ball.State;
+            f.Flight = null;
+            if (sim.Ball.State == BallState.Pass || sim.Ball.State == BallState.Shot || sim.Ball.State == BallState.Loose)
+            {
+                f.Flight = sim.Ball.Path;
+                f.Flight.Began = sim.Time - sim.Ball.Time;
+            }
             f.BallX = sim.Ball.X;
             f.BallY = sim.Ball.Y;
             f.BallZ = sim.Ball.Z;

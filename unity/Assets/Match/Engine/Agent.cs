@@ -31,7 +31,7 @@ namespace Bm.Match
         public readonly float HeightFt;
         readonly Dictionary<string, int> badges = new Dictionary<string, int>();
 
-        public Vec2 Pos, Vel, Target, Look;
+        public Vec2 Pos, Vel, Target, Look, Leap;
         /// <summary>The push of the legs right now, in feet per second squared.</summary>
         public Vec2 Thrust;
         public float Heading, Effort = 0.6f, Height;

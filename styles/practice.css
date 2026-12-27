@@ -73,15 +73,15 @@
 .pick-open[data-load='rest'] { border-left-color: var(--good); }
 .table .pick-open { min-width: 150px; }
 .plan p { font-size: 13px; }
-.picks { display: grid; margin: 0 -18px; }
+.said { display: grid; margin: 0 -18px; }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .pick-grid .on { background: var(--on); }
-.pick { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 2px 16px; align-items: baseline; padding: 9px 18px; border-top: 1px solid var(--line); text-align: left; }
-.picks .pick:first-child { border-top: 0; }
-.pick:hover, .pick:focus-visible, .pick.on { background: var(--on); }
-.pick b { font-weight: 600; text-align: left; }
-.pick span { color: var(--soft); }
-.pick small { font-size: 13px; color: var(--dim); text-align: right; }
+.said .pick { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 2px 16px; align-items: baseline; padding: 9px 18px; border-top: 1px solid var(--line); text-align: left; }
+.said .pick:first-child { border-top: 0; }
+.said .pick:hover, .said .pick:focus-visible, .said .pick.on { background: var(--on); }
+.said .pick b { font-weight: 600; text-align: left; }
+.said .pick span { color: var(--soft); }
+.said .pick small { font-size: 13px; color: var(--dim); text-align: right; }
 .film-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; }
 .film-row > p { flex: 1 1 320px; max-width: 70ch; color: var(--soft); }
 .film-row .tools { align-items: center; }
@@ -129,4 +129,4 @@
 .film-marks li { grid-template-columns: 60px minmax(0, 1fr); }
 .practice-marks .good, .film-talk .good { color: var(--good); }
 .practice-marks .warn, .film-talk .warn { color: var(--warn); }
-@media (max-width: 1100px) { #film-room { gap: 24px; } .pick { grid-template-columns: 150px minmax(0, 1fr); } .pick small { grid-column: 2; text-align: left; } }
+@media (max-width: 1100px) { #film-room { gap: 24px; } .said .pick { grid-template-columns: 150px minmax(0, 1fr); } .said .pick small { grid-column: 2; text-align: left; } }
