@@ -233,7 +233,7 @@ namespace Bm.Match
             Look = (t, eye) =>
             {
                 Vector3 f = s.Who.Body.Forward, r = new Vector3(f.Z, 0, -f.X), head = s.Who.Body.Chest + new Vector3(0, 0.18f - low, 0);
-                eye.Ease(new Vector3(s.Stall.Seat.X, high, s.Stall.Seat.Y) + f * (2.5f - 0.07f * t) + r * (0.8f - 0.05f * t), head, fov + 4, 6, 1 / 30f, t < 0.05f);
+                eye.Ease(new Vector3(s.Stall.Seat.X, high, s.Stall.Seat.Y) + f * (2.5f - 0.07f * t) + r * (0.8f - 0.05f * t), head, fov + 4, 6, 1 / 30f, t <= 0.1f);
             }
         });
 

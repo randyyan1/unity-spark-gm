@@ -381,13 +381,14 @@ namespace Bm.Match
 
         void Replay(float real)
         {
+            bool fresh = replayT <= replayFrom;
             replayT += real * (replayT > replayAt2 - 0.7f ? 0.32f : 0.6f);
             if (replayT >= replayTo) { StopReplay(); return; }
             Stage.Update(Tape, replayT, real * 0.45f);
             var f = Tape[Tape.IndexAt(replayT)];
             Everyone(f, real * 0.45f);
             Performer hero = replayHero != null ? Stage.For(replayHero) : null;
-            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, replayEnd);
+            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, replayEnd, real, fresh);
         }
         float replayAt2 => replayFrom + 2.0f;
         public void StopReplay()

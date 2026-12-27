@@ -51,7 +51,7 @@ namespace Bm.Match
                 return new View(head + d * far + new Vector3(0, high, 0), head - new Vector3(0, low, 0), fov);
             }
             void Add(string name, float hold, params Func<int, View?>[] ways) => angles[name] = new Angle { Name = name, Hold = hold, Ways = ways, Wide = name == "wide", Goes = name == "face" || name == "single" };
-            Func<int, View?> Face(float turned, float far) => n => Front(lead(), n % 2 == 0 ? turned : -turned, far, -0.02f, 36, 0.10f);
+            Func<int, View?> Face(float turned, float far) => n => Front(lead(), n % 2 == 0 ? turned : -turned, far + 0.15f, -0.02f, 36, 0.05f);
             Add("wide", 5.5f, n => wide());
             Add("face", 4.6f, Face(0.35f, 1.75f), Face(-0.35f, 1.75f), Face(0.7f, 1.6f), Face(-0.7f, 1.6f), Face(0.15f, 1.35f), Face(1.0f, 1.5f), Face(-1.0f, 1.5f));
             // A listener with the ones beside them, seen from where the coach is.
@@ -101,7 +101,7 @@ namespace Bm.Match
             {
                 // A close picture goes along with whoever is in it. Any other stand stays put, and only the head on it turns.
                 // Once they have walked or turned out of the picture it is time for another.
-                if (now.Goes && since > 0 && inside(v.Look + apart)) at += (v.Look + apart - at) * (1 - MathF.Exp(-dt * 5));
+                if (now.Goes && since > 0 && inside(v.Look + apart)) at += (v.Look + apart - at) * (1 - MathF.Exp(-dt * 9));
                 Vector3 to = v.Look - at, was = first - at;
                 hidden = Room(at, v.Look) < Clear * 0.5f ? hidden + dt : 0;
                 float off = MathF.Acos(Math.Max(-1, Math.Min(1, Vector3.Dot(Vector3.Normalize(to), Vector3.Normalize(was))))), nearer = to.Length() / was.Length();
@@ -112,7 +112,7 @@ namespace Bm.Match
             var on = seen ?? new View(at, aim, eye.Fov);
             bool cut = since == 0;
             if (cut) { at = on.At; aim = first = on.Look; apart = at - aim; }
-            else aim += (on.Look - aim) * (1 - MathF.Exp(-dt * 4));
+            else aim += (on.Look - aim) * (1 - MathF.Exp(-dt * (now.Goes ? 9 : 4)));
             // A breath of a push in, so it does not look frozen.
             eye.Set(at + (aim - at) * (0.008f * Math.Min(6, since)), aim, on.Fov);
             if (cut) since = 1e-4f;
