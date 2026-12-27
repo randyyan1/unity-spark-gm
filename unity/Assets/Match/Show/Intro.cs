@@ -156,15 +156,21 @@ namespace Bm.Match
                 {
                     show.Cutscenes.WarmUp(dt, into, eye);
                     show.Spirit?.WarmUp(dt, into);
-                    if (t < 6)
-                    {
-                        float k = Smooth(t / 5.6f);
-                        eye.Set(Vector3.Lerp(new Vector3(-13.5f, 9.2f, -9.2f), new Vector3(-3.0f, 2.6f, -9.0f), k), Vector3.Lerp(new Vector3(13, 6, 14), new Vector3(8.0f, 1.6f, 0.5f), k), 60 - 12 * k);
-                    }
-                    else if (t < 10.5f) { float k = (t - 6) / 4.5f; eye.Set(new Vector3(3.4f + 0.8f * k, 1.35f, 5.6f - 0.9f * k), new Vector3(9.6f, 1.75f, -0.8f), 44); }
-                    else { float k = (t - 10.5f) / 4.5f; eye.Set(new Vector3(-13.4f, 1.5f, -4.6f + 0.9f * k), new Vector3(-7.0f, 1.55f, 0.6f), 46); }
+                    Still(eye, t,
+                        (0, new Vector3(-13.5f, 9.2f, -9.2f), new Vector3(6, 0.5f, 5), 60),
+                        (3.8f, new Vector3(4.2f, 1.35f, 5.0f), new Vector3(9.6f, 1.75f, -0.8f), 44),
+                        (7.6f, new Vector3(-13.4f, 1.5f, -4.0f), new Vector3(-7.0f, 1.55f, 0.6f), 46),
+                        (11.3f, new Vector3(-2.0f, 2.6f, -9.0f), new Vector3(8.0f, 1.4f, 0.5f), 46));
                 }
             });
+        }
+
+        /// <summary>One still picture after another, each from its own second on, with a breath of a push in.</summary>
+        static void Still(Eye eye, float t, params (float From, Vector3 At, Vector3 Look, float Fov)[] pictures)
+        {
+            var now = pictures[0];
+            foreach (var p in pictures) if (t >= p.From) now = p;
+            eye.Set(now.At + (now.Look - now.At) * (0.008f * (t - now.From)), now.Look, now.Fov);
         }
 
         void Anthem()
@@ -221,10 +227,12 @@ namespace Bm.Match
                     show.Props.Tube(grip - new Vector3(0, 0.08f, 0) + sf * 0.02f, grip + new Vector3(0, 0.08f, 0) - sf * 0.02f, 0.014f, new Vector3(0.02f));
                     show.Props.Box(grip + new Vector3(0, 0.1f, 0) - sf * 0.025f, new Vector3(0.05f, 0.06f, 0.05f), new Vector3(0.12f), 0.3f);
                     Flag(show.Props, flag, 5.4f, 2.9f, t, canada);
-                    if (t < 4.6f) eye.Set(new Vector3(1.5f - t * 0.12f, 1.25f, -2.0f - t * 0.05f), new Vector3(0.1f, 2.05f, 1.2f), 50);
-                    else if (t < 9) eye.Set(new Vector3(-8.6f + (t - 4.6f) * 1.05f, 1.72f, -0.15f), new Vector3(-7.7f + (t - 4.6f) * 1.05f, 1.62f, -2.6f), 42);
-                    else if (t < 12.6f) eye.Set(new Vector3(8.4f - (t - 9) * 1.0f, 1.72f, -0.15f), new Vector3(7.5f - (t - 9) * 1.0f, 1.62f, -2.6f), 42);
-                    else eye.Set(new Vector3(0, 4.2f + (t - 12.6f) * 0.35f, -9.2f), new Vector3(0, 4.9f, 6), 58);
+                    Still(eye, t,
+                        (0, new Vector3(1.5f, 1.25f, -2.0f), new Vector3(0.1f, 2.05f, 1.2f), 50),
+                        (3.6f, new Vector3(-2.6f, 1.72f, -0.2f), new Vector3(-5.2f, 1.55f, -2.6f), 46),
+                        (6.8f, new Vector3(-4.0f, 1.80f, -1.15f), new Vector3(-3.4f, 1.72f, -2.6f), 40),
+                        (9.4f, new Vector3(2.6f, 1.72f, -0.2f), new Vector3(5.2f, 1.55f, -2.6f), 46),
+                        (12.6f, new Vector3(0, 4.2f, -9.2f), new Vector3(0, 4.9f, 6), 58));
                     if (t > 15) Mood = 0.85f;
                 }
             });
@@ -440,7 +448,7 @@ namespace Bm.Match
                         if (t > shaken + 0.6f) Clap(q, 0.05f + 0.10f * MathF.Abs(MathF.Sin(t * 9)));
                     }
                     Move(pal, dt, into, p.Chest + new Vector3(0, 0.32f, 0));
-                    Move(him, dt, into, t > run - 0.8f && t < shaken ? q.Chest + new Vector3(0, 0.32f, 0) : (Vector3?)null);
+                    Move(him, dt, into, t > run - 0.8f && t < shaken ? q.Chest + new Vector3(0, 0.32f, 0) : Ahead(p, t < shaken ? 6 : 3.1f));
                     Spot = here;
                     Beam = 1.15f;
                     Vector3 V(Vector2 at, float y) => new Vector3(at.X, y, at.Y);
@@ -452,11 +460,14 @@ namespace Bm.Match
                         if (left < 3.6f) { var m = Vector2.Lerp(here, meet, 0.5f); eye.Set(V(m + side * 4.1f + way * 0.5f, 1.3f), V(m, 1.25f), 50); }
                         else eye.Set(V(here + way * ahead + side * (turn % 2 == 0 ? 0.25f : -0.2f), turn % 2 == 0 ? 1.25f : 2.1f), w + new Vector3(0, turn % 2 == 0 ? 1.25f : 1.05f, 0), 48);
                     }
-                    else if (t < shaken) eye.Set(V(meet + side * (3.3f - 0.1f * (t - run)) + way * 0.35f, 1.35f), V(meet, 1.25f), 48);
+                    else if (t < shaken) eye.Set(V(meet + side * 3.9f + way * 0.35f, 1.4f), V(meet, 1.22f), 44);
                     else eye.Set(V(here + front * 3.1f, 1.1f), V(here, 1.12f), 50);
                 }
             });
         }
+
+        /// <summary>Level, ahead of him: people who are recorded being happy look at the ceiling.</summary>
+        static Vector3 Ahead(Performer p, float far) => p.World + p.Forward * far + new Vector3(0, 1.62f * p.Scale, 0);
 
         /// <summary>The way out from here with nobody in it, as near to the wanted one as there is.</summary>
         static Vector2 Clear(Vector2 from, Vector2 wanted, IEnumerable<Actor> others)
@@ -594,8 +605,9 @@ namespace Bm.Match
                         LeftHand(p, (turned ? o : l).Chest + back);
                         Move(ring[i], dt, into, new Vector3(0, 0.9f, 0), 0.11f * MathF.Abs(MathF.Sin(t * 6.4f)));
                     }
-                    float a = 0.5f + t * 0.2f;
-                    eye.Set(new Vector3(5.4f * MathF.Sin(a), 1.0f + t * 0.45f, -5.4f * MathF.Cos(a)), new Vector3(0, 1.5f - t * 0.05f, 0), 50);
+                    Still(eye, t,
+                        (0, new Vector3(2.6f, 1.0f, -4.7f), new Vector3(0, 1.4f, 0), 50),
+                        (2.5f, new Vector3(-4.2f, 2.9f, -3.6f), new Vector3(0, 1.2f, 0), 48));
                 }
             });
         }

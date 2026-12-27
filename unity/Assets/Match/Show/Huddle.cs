@@ -7,7 +7,7 @@ namespace Bm.Match
 {
     /// <summary>
     /// The timeout. Five on stools facing the coach, everyone else in a ring behind them, the whole building beyond.
-    /// The view stays behind the coach's back throughout, with the players looking up at them.
+    /// The picture cuts between a few still cameras: over the coach's shoulder, the coach's face, the players'.
     /// </summary>
     public sealed class Huddle
     {
@@ -23,6 +23,7 @@ namespace Bm.Match
         Beat beat = Beat.Done;
         float clock, coachMove;
         Place speaker;
+        readonly List<Actor> crowd = new List<Actor>();
 
         public Vector2 Centre;
         public bool Active => beat != Beat.Done;
@@ -30,7 +31,16 @@ namespace Bm.Match
         public Vector3 BoardAt, BoardUp = Vector3.UnitZ, BoardFace = Vector3.UnitY;
         public readonly Shape Stools = new Shape();
 
-        public Huddle(MatchSim sim, Actor coach, Func<Agent, Actor> actorOf) { this.sim = sim; this.coach = coach; this.actorOf = actorOf; }
+        readonly Cuts cuts;
+        public Huddle(MatchSim sim, Actor coach, Func<Agent, Actor> actorOf)
+        {
+            this.sim = sim;
+            this.coach = coach;
+            this.actorOf = actorOf;
+            cuts = new Cuts(() => coach.Body, () => speaker?.Who.Body, n => places[n * 2 % Math.Min(5, places.Count)].Who.Body, Shoulder, at => at.Z > -8.2f);
+        }
+        /// <summary>Which picture is on.</summary>
+        public string Picture => cuts.On;
 
         public void Begin(Skeleton body)
         {
@@ -38,7 +48,7 @@ namespace Bm.Match
             Centre = new Vector2(side.Index == 0 ? -7.6f : 7.6f, -4.7f);
             beat = Beat.Gather;
             clock = 0;
-            framed = false;
+            cuts.Begin();
             coachMove = 1.5f;
             speaker = null;
             places.Clear();
@@ -128,6 +138,7 @@ namespace Bm.Match
         {
             if (beat != Beat.Talk) return;
             speaker = places.FirstOrDefault(x => x.Who.Player.Spec.id == playerId);
+            cuts.To("face", 3.6f);
             coachHands.Do(g, clock, 1.8f, speaker != null ? speaker.Who.Body.Chest : new Vector3(Centre.X, 1, Centre.Y + 2));
             coachMove = clock + 3;
         }
@@ -140,6 +151,7 @@ namespace Bm.Match
             asking.Hands.Do(Gesture.Hands, clock + 0.3f, 1.7f);
             speaker = asking;
             coachMove = clock + 9;
+            if (beat == Beat.Talk) cuts.To("single", 4);
         }
 
         /// <summary>The coach answers, over the shoulder, and the player takes it in.</summary>
@@ -159,7 +171,7 @@ namespace Bm.Match
         public void Update(float dt, List<Actor> into, Eye eye)
         {
             clock += dt;
-            if (beat == Beat.Gather && clock > 3.4f) beat = Beat.Talk;
+            if (beat == Beat.Gather && clock > 3.4f) { beat = Beat.Talk; cuts.To(speaker != null ? "single" : "face", 4); }
             if (beat == Beat.Break && clock > 4.4f) beat = Beat.Done;
             Vector3 middle = new Vector3(Centre.X, 1.15f, Centre.Y);
             Vector3 coachHead = coach.Body.Chest + new Vector3(0, 0.3f, 0);
@@ -231,7 +243,10 @@ namespace Bm.Match
             BoardUp = Vector3.Normalize(Vector3.Cross(Vector3.Cross(BoardFace, f), BoardFace));
             BoardAt = coach.Body.Left + f * 0.12f + r * 0.06f + new Vector3(0, 0.05f, 0);
             into.Add(coach);
-            Frame(dt, eye, middle);
+            crowd.Clear();
+            foreach (var p in places) crowd.Add(p.Who);
+            crowd.Add(coach);
+            Frame(dt, eye);
         }
 
         /// <summary>How people really stand round a huddle: hands on hips or behind the back, a hand on the next man's shoulder.</summary>
@@ -267,20 +282,24 @@ namespace Bm.Match
             }
         }
 
-        /// <summary>One view from start to finish: third person, just behind the coach's shoulder. It turns with whoever is being spoken to and never cuts away.</summary>
-        void Frame(float dt, Eye eye, Vector3 mid)
+        /// <summary>
+        /// Third person over the coach's shoulder while they come together and break up. In between, one still picture after
+        /// another, and always the one who talks.
+        /// </summary>
+        void Frame(float dt, Eye eye)
+        {
+            if (beat != Beat.Talk && cuts.On != "wide") cuts.To("wide", 9);
+            cuts.Update(dt, eye, crowd);
+        }
+
+        Cuts.View Shoulder()
         {
             float s = Centre.X < 0 ? 1 : -1;
             Vector3 him = coach.Body.World;
-            float lean = 0;
-            if (beat != Beat.Break && speaker != null) lean = Math.Max(-1, Math.Min(1, (speaker.At.X - Centre.X) / 1.6f));
             // Level with the bench at the furthest, so no chair or head comes between.
-            Vector3 stand = new Vector3(him.X + s * 0.5f - lean * 0.22f, 1.98f, Math.Max(-7.9f, him.Z - 1.85f));
+            Vector3 stand = new Vector3(him.X + s * 0.5f, 1.98f, Math.Max(-7.9f, him.Z - 1.85f));
             // The talk card covers the foot of the picture, so everyone sits a little high in it.
-            Vector3 look = mid + new Vector3(lean * 0.55f - s * 0.05f, beat == Beat.Break ? 0.02f : -0.12f, 1.3f);
-            eye.Ease(stand, look, 54, 2.2f, dt, !framed);
-            framed = true;
+            return new Cuts.View(stand, new Vector3(Centre.X - s * 0.05f, beat == Beat.Break ? 1.17f : 1.03f, Centre.Y + 1.3f), 54);
         }
-        bool framed;
     }
 }

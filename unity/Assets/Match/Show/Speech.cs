@@ -7,8 +7,7 @@ namespace Bm.Match
 {
     /// <summary>
     /// The coach and the team behind closed doors: before the game, at the half and after the horn. A few short shots of the
-    /// room first, then the coach comes in. From there the camera stands still at the near wall and the coach has the floor:
-    /// how they walk, where they stop and what their hands do follows from what they say. Their staff stand to the sides and
+    /// room first, then the coach comes in and has the floor, seen by one still camera after another: how they walk, where they stop and what their hands do follows from what they say. Their staff stand to the sides and
     /// can be given the floor instead.
     /// </summary>
     public sealed class Speech
@@ -45,7 +44,7 @@ namespace Bm.Match
         Seat speaker, star, holds;
         float clock, all, coachMove, ballAt = -9;
         int shot;
-        bool framed, won;
+        bool won;
 
         public LockerRoom Room { get; private set; }
         /// <summary>pre, half or post.</summary>
@@ -54,7 +53,20 @@ namespace Bm.Match
         public bool Loud => Active && (beat == Beat.Scenes && (Moment == "pre" || Moment == "post" && won));
         public float Light => Moment == "post" && !won ? 0.62f : 0.92f;
 
-        public Speech(Show show, Letters letters) { this.show = show; this.letters = letters; }
+        readonly Cuts cuts;
+        readonly int skull;
+        public Speech(Show show, Letters letters, Skeleton body)
+        {
+            this.show = show;
+            this.letters = letters;
+            skull = body.Find("Head");
+            // The card along the bottom covers the foot of the picture, so everyone sits a little high in it.
+            cuts = new Cuts(() => coach.Body, () => speaker?.Who.Body, n => seats[n * 5 % seats.Count].Who.Body,
+                () => new Cuts.View(new Vector3(0, 2.12f, -3.12f), new Vector3(0, 0.86f, 1.3f), 73),
+                at => at.Z > LockerRoom.Near + 0.15f && new Vector2(at.X, at.Z).Length() < 3.35f);
+        }
+        /// <summary>Which picture is on.</summary>
+        public string Picture => beat == Beat.Scenes ? "scene " + shot : cuts.On;
 
         // ---- on and off -----------------------------------------------------------
 
@@ -138,7 +150,7 @@ namespace Bm.Match
             coach.Walk.Goal = Stand;
             coach.Walk.Face = 0;
             coach.Walk.Top = 1.45f;
-            framed = false;
+            cuts.Begin();
             Say("talk");
         }
         /// <summary>Where the coach begins, a little to one side so nobody in the middle is hidden.</summary>
@@ -228,27 +240,127 @@ namespace Bm.Match
         void Before()
         {
             Wide(3.6f, 0.13f);
-            // The star does the laces and shuts the world out.
+            // Everybody gets himself ready his own way, and nobody says much.
             star.Lean = 1.5f;
-            Close(star, 3.0f, 1.02f, 44, 0.42f);
-            // Two of the bench meet in the middle of the carpet: the same handshake every night.
-            Seat one = seats[Math.Min(6, seats.Count - 1)], two = seats[Math.Min(7, seats.Count - 1)];
-            shots.Add(new Shot
+            Close(star, 2.8f, 1.02f, 44, 0.42f);
+            foreach (var how in new[] { Prep.Tape, Prep.Music, Prep.Loose })
             {
-                Length = 3.4f,
-                Begin = () =>
-                {
-                    one.Up = two.Up = all;
-                    Place(one.Who, new Vector2(-1.3f, 0.2f), MathF.PI / 2);
-                    Place(two.Who, new Vector2(1.3f, 0.2f), -MathF.PI / 2);
-                    one.Who.Walk.Goal = new Vector2(-0.44f, 0.2f);
-                    two.Who.Walk.Goal = new Vector2(0.44f, 0.2f);
-                },
-                Look = (t, eye) => eye.Set(new Vector3(-0.9f + 0.1f * t, 1.45f, -2.3f), new Vector3(0, 1.25f, 0.2f), 60)
-            });
-            pair = (one, two);
+                var s = seats.FirstOrDefault(x => Ready(x) == how);
+                if (s == null) continue;
+                if (how == Prep.Loose) Upright(s, 2.6f);
+                else Close(s, 2.8f, how == Prep.Tape ? 1.18f : 1.0f, 38, how == Prep.Tape ? 0.26f : 0.12f);
+            }
         }
-        (Seat a, Seat b) pair;
+
+        /// <summary>One of them on his feet by his locker, head to knee.</summary>
+        void Upright(Seat s, float length) => shots.Add(new Shot
+        {
+            Length = length,
+            Begin = () => Settle(s),
+            Look = (t, eye) =>
+            {
+                Vector3 f = s.Who.Body.Forward, r = new Vector3(f.Z, 0, -f.X), c = new Vector3(s.Spot.X, 1.28f, s.Spot.Y);
+                eye.Set(c + f * (2.2f - 0.03f * t) + r * 0.8f + new Vector3(0, 0.1f, 0), c, 42);
+            }
+        });
+
+        // ---- getting ready ----------------------------------------------------------
+
+        enum Prep { Laces, Tape, Music, Ball, Socks, Quiet, Loose }
+
+        /// <summary>What each of them does before a game: the same thing every night.</summary>
+        Prep Ready(Seat s) => s == star && !s.Stands ? Prep.Laces : s.Stands ? Prep.Loose : (Prep)(1 + (s.Job + s.Who.Player.Spec.number) % 5);
+
+        /// <summary>The hands and eyes of someone getting ready. Returns how far he leans over it.</summary>
+        float Prepare(Seat s, Performer b)
+        {
+            Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X);
+            float t = all + s.Job * 0.77f;
+            switch (Ready(s))
+            {
+                case Prep.Laces:
+                {
+                    // Folded right down over one shoe, eyes on it, pulling them tight.
+                    float pull = 0.045f * MathF.Max(0, MathF.Sin(all * 5));
+                    Vector3 foot = b.Foot(!b.Lefty) + f * 0.09f + new Vector3(0, 0.07f + pull, 0);
+                    b.Reach(!b.Lefty, foot + r * (0.05f + pull), 1);
+                    b.Reach(b.Lefty, foot - r * (0.05f + pull), 1);
+                    b.LookAt = foot;
+                    return 1.5f;
+                }
+                case Prep.Tape:
+                {
+                    // Round and round the wrist of the other hand.
+                    Vector3 wrist = b.Chest + f * 0.33f * b.Scale - r * 0.05f - new Vector3(0, 0.11f, 0);
+                    float turn = t * 4.2f;
+                    b.Shape(false, HandShape.Fist);
+                    b.Reach(b.Lefty, wrist, 1);
+                    b.Reach(!b.Lefty, wrist + r * 0.10f + new Vector3(0, 0.055f * MathF.Sin(turn), 0) + f * (0.02f + 0.055f * MathF.Cos(turn)), 1);
+                    b.LookAt = wrist;
+                    return 0.35f;
+                }
+                case Prep.Ball:
+                {
+                    // Turns it over in his hands and feels for the seams.
+                    Vector3 at = b.Chest + f * 0.35f * b.Scale - new Vector3(0, 0.24f, 0);
+                    b.Grasp(at, 0.121f, true, true, 0.25f * MathF.Sin(t * 1.3f));
+                    b.LookAt = at;
+                    Cutscenes.Globe(show.Props, at, 0.121f, new Vector3(0.62f, 0.2f, 0.05f));
+                    return 0.4f;
+                }
+                case Prep.Socks:
+                {
+                    // Up one shin with both hands, then the other.
+                    bool right = (int)(t / 2.4f) % 2 == 0;
+                    float up = 0.16f + 0.20f * Smooth(t % 2.4f / 1.5f);
+                    Vector3 shin = b.Foot(right) + new Vector3(0, up, 0) + f * 0.02f;
+                    b.Reach(!b.Lefty, shin + r * 0.07f, 1);
+                    b.Reach(b.Lefty, shin - r * 0.07f, 1);
+                    b.LookAt = shin;
+                    return 1.35f;
+                }
+                default:
+                {
+                    // Elbows on the knees, hands together, eyes on one spot on the floor.
+                    Vector3 mid = b.Chest + f * 0.34f * b.Scale - new Vector3(0, 0.25f, 0);
+                    b.Reach(!b.Lefty, mid + r * 0.035f, 1);
+                    b.Reach(b.Lefty, mid - r * 0.035f + new Vector3(0, 0.02f, 0), 1);
+                    b.LookAt = b.World + f * 1.5f + new Vector3(0, 0.25f, 0);
+                    return 0.85f;
+                }
+            }
+        }
+
+        /// <summary>On his feet: one arm pulled across the chest by the other, then the other one.</summary>
+        void Loosen(Seat s, Performer b)
+        {
+            float t = (all + s.Job * 1.3f) % 7;
+            bool right = t < 3.5f;
+            float k = Smooth(t % 3.5f / 0.7f) * (1 - Smooth((t % 3.5f - 2.8f) / 0.6f));
+            float x = right ? 1 : -1;
+            // Measured towards the side of the arm that is stretched.
+            void Arm(bool rightOne, float across, float up, float ahead) => b.ReachFrom(rightOne != b.Lefty, new Vector3((b.Lefty ? -1 : 1) * across, up, ahead), k);
+            Arm(right, -0.34f * x, 0.02f, 0.30f);
+            Arm(!right, 0.06f * x, 0.0f, 0.34f);
+            b.LookAt = b.Chest + b.Forward * 2 + new Vector3(0, 0.1f, 0);
+        }
+
+        /// <summary>Headphones on: two cups and a band over the top.</summary>
+        void Headphones(Performer b)
+        {
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw) * b.Pose.World[skull];
+            Vector3 c = b.Joint(skull), black = new Vector3(0.018f);
+            Vector3 P(float x, float y) => c + Vector3.Transform(new Vector3(x, y, 0.018f), turn) * b.Scale;
+            for (int side = -1; side <= 1; side += 2) show.Props.Tube(P(side * 0.070f, 0.045f), P(side * 0.105f, 0.045f), 0.036f, black, 0.5f, 12);
+            Vector3 last = P(-0.095f, 0.06f);
+            for (int i = 1; i <= 8; i++)
+            {
+                float a = MathF.PI * i / 8;
+                Vector3 p = P(-0.095f * MathF.Cos(a), 0.06f + 0.125f * MathF.Sin(a));
+                show.Props.Tube(last, p, 0.010f, black, 0.4f, 6);
+                last = p;
+            }
+        }
 
         void AtHalf()
         {
@@ -329,6 +441,7 @@ namespace Bm.Match
             if (playerId == null && all - toneAt < 0.4f) return;
             speaker = Find(playerId);
             coachHands.Do(g, all, 1.8f, speaker != null ? speaker.Who.Body.Chest : new Vector3(0, 1, 2));
+            cuts.To("face", 3.6f);
             coachMove = all + 3.2f;
         }
 
@@ -344,6 +457,8 @@ namespace Bm.Match
             toneAt = said = coachMove = all;
             step = 0;
             speaker = null;
+            // The words are on their face first.
+            cuts.To("face", 3.8f);
             forceTo = how == "fire" ? 1 : how == "challenge" ? 0.85f : how == "demand" ? 0.65f : how == "praise" ? 0.6f : 0.3f;
         }
 
@@ -372,6 +487,7 @@ namespace Bm.Match
             if (s == null) return;
             Tone(how == "challenge" ? "challenge" : how == "ball" ? "ball" : "back");
             speaker = s;
+            cuts.To("single", 2.6f);
             if (how != "ball") return;
             coachMove = all + 4;
             ballAt = all + 0.7f;
@@ -386,6 +502,7 @@ namespace Bm.Match
             s.Hands.Do(Gesture.Hands, all + 0.3f, 1.7f);
             speaker = s;
             coachMove = all + 9;
+            cuts.To("single", 4);
         }
 
         public void Answer(string playerId, bool suits)
@@ -407,12 +524,13 @@ namespace Bm.Match
             clock += dt;
             all += dt;
             if (beat == Beat.Scenes && clock > shots[shot].Length) NextShot();
-            if (beat == Beat.Enter && clock > 2.4f) { beat = Beat.Talk; clock = 0; if (tone == "calm" && said < 0) coachMove = all + 0.4f; }
+            if (beat == Beat.Enter && clock > 2.4f) { beat = Beat.Talk; clock = 0; cuts.To("face", 4.2f); if (tone == "calm" && said < 0) coachMove = all + 0.4f; }
             if (beat == Beat.Break && clock > 6.2f || beat == Beat.Leave && clock > (Moment == "post" ? 2.8f : 4.6f)) { beat = Beat.Done; return; }
             Vector3 face = coach.Body.Chest + new Vector3(0, 0.3f, 0);
             bool scenes = beat == Beat.Scenes;
             foreach (var s in seats) One(s, dt, into, scenes ? (Vector3?)null : face);
-            Staff(dt, into, scenes);
+            // Before a game the players have the room to themselves until the coach comes in.
+            if (!scenes || Moment != "pre") Staff(dt, into, scenes);
             if (!scenes) Coach(dt, into);
             Ball();
             show.Ink.P.AddRange(Room.Words.P);
@@ -440,12 +558,6 @@ namespace Bm.Match
                 if (nod > 0 && nod < 1.4f && s.NodSize != 0) look = h + new Vector3(0, s.NodSize < 0 ? -1.3f : 0.4f * MathF.Sin(nod * 11) * s.NodSize, 0);
                 else if (s.Lean > 0.8f && MathF.Sin(all * 0.5f + s.Job * 2.1f) > -0.1f) look = floor;
             }
-            else if (Moment == "pre")
-            {
-                // Heads go to the music, or turn to the next stall.
-                look = s.Job % 3 == 1 ? b.Chest + b.Forward * 1.2f + new Vector3(b.Forward.Z, 0, -b.Forward.X) * (s.Job % 2 == 0 ? 1.1f : -1.1f) + new Vector3(0, 0.2f, 0)
-                    : b.Chest + b.Forward * 1.5f + new Vector3(0, -0.35f + 0.16f * MathF.Sin(all * 9.8f + s.Job), 0);
-            }
             b.LookAt = look;
             if (s == holds && beat != Beat.Break) Hold(b, Rest(b), Smooth((all - ballAt - 0.1f) / 0.4f));
 
@@ -453,19 +565,12 @@ namespace Bm.Match
             if (beat == Beat.Leave && Moment != "post" && all >= s.Up) { Out(s, b, w, dt); return; }
             if (s.Up < 0 || s.Up > all && !s.Stands)
             {
-                float lean = s.Lean;
-                if (beat == Beat.Scenes && Moment == "pre" && s == star && !s.Hands.Busy(all))
-                {
-                    // Laces: folded right down over one shoe, eyes on it, pulling them tight.
-                    float pull = 0.045f * MathF.Max(0, MathF.Sin(all * 5));
-                    Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X), foot = b.Foot(!b.Lefty) + f * 0.09f + new Vector3(0, 0.07f + pull, 0);
-                    b.Reach(!b.Lefty, foot + r * (0.05f + pull), 1);
-                    b.Reach(b.Lefty, foot - r * (0.05f + pull), 1);
-                    b.LookAt = foot;
-                }
+                bool getting = beat == Beat.Scenes && Moment == "pre";
+                float lean = getting ? Prepare(s, b) : s.Lean;
                 // Hard breathing at the half.
                 if (Moment == "half") lean += 0.035f * MathF.Sin(all * 2.6f + s.Job);
                 b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, lean, all, dt);
+                if (getting && Ready(s) == Prep.Music) Headphones(b);
                 return;
             }
             float lift = 0;
@@ -479,24 +584,10 @@ namespace Bm.Match
                 b.LookAt = new Vector3(0, 1.8f, 0.4f);
                 if (s.Job % 4 == 1) Spray(b, s.Job);
             }
-            else if (beat == Beat.Scenes && Moment == "pre" && (s == pair.a || s == pair.b)) Dap(s, b);
+            else if (beat == Beat.Scenes && Moment == "pre") Loosen(s, b);
             else if (beat == Beat.Scenes && Moment == "half" && w.There) { s.Up = -1; b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, s.Lean, all, dt); return; }
             else if (w.There && !s.Hands.Busy(all) && (s != holds || all < ballAt)) Gesturer.Rest(b, all, s.Job);
             w.Update(b, all, dt, lift: lift);
-        }
-
-        /// <summary>Slap, back of the hand, up top, and a shoulder.</summary>
-        void Dap(Seat s, Performer b)
-        {
-            var o = (s == pair.a ? pair.b : pair.a).Who.Body;
-            float t = clock - 0.9f;
-            if (t < 0) { b.LookAt = o.Chest + new Vector3(0, 0.3f, 0); return; }
-            Vector3 mid = (b.Chest + o.Chest) / 2, at = mid + new Vector3(0, t < 0.5f ? -0.12f : t < 1.0f ? 0.02f : 0.62f * Smooth((t - 1.0f) / 0.35f), 0);
-            float apart = t < 1.0f ? 0.16f * MathF.Abs(MathF.Cos(t * MathF.PI * 2)) : 0.1f * (1 - Smooth((t - 1.1f) / 0.25f));
-            bool right = t < 0.5f || t > 1.0f;
-            b.Shape(right != b.Lefty, HandShape.Flat);
-            b.Reach(right != b.Lefty, at - b.Forward * (apart + 0.03f), Math.Min(1, t / 0.2f) * (1 - Smooth((t - 1.9f) / 0.4f)));
-            b.LookAt = o.Chest + new Vector3(0, 0.25f, 0);
         }
 
         /// <summary>A water bottle squeezed over the pile.</summary>
@@ -757,12 +848,16 @@ namespace Bm.Match
             Cutscenes.Globe(show.Props, at, 0.121f, new Vector3(0.62f, 0.2f, 0.05f));
         }
 
-        /// <summary>One camera on its stand at the near wall. The coach moves; it does not.</summary>
+        readonly List<Actor> crowd = new List<Actor>();
+        /// <summary>The whole room while people come and go; the talk itself in one still picture after another.</summary>
         void Frame(float dt, Eye eye)
         {
-            // The card along the bottom covers the foot of the picture, so everyone sits a little high in it.
-            eye.Ease(new Vector3(0, 2.12f, -3.12f), new Vector3(0, 0.86f, 1.3f), 73, 2.2f, dt, !framed);
-            framed = true;
+            crowd.Clear();
+            foreach (var q in seats) crowd.Add(q.Who);
+            foreach (var h in staff) crowd.Add(h.Who);
+            if (!crowd.Contains(head)) crowd.Add(head);
+            if (beat != Beat.Talk && cuts.On != "wide") cuts.To("wide", 9);
+            cuts.Update(dt, eye, crowd);
         }
     }
 }
