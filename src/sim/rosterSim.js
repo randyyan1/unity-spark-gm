@@ -159,6 +159,7 @@
       p.league = 'NBA';
       p.squadRole = null;
       taken[best.t.id] = (taken[best.t.id] || 0) + 1;
+      GM.fans.leagueMove(state, p, best.t);
       if (p.overall >= 84) GM.sim.leagueNews(state, `${best.t.name} signed free agent ${p.name} (${p.pos}, ${p.overall}).`);
     });
     GM.sim.trimAiRosters(state);

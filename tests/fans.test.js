@@ -7,11 +7,12 @@ const loadGame = require('../test/loadGame');
 const squadOf = (GM, id) => GM.core.getTeamPlayers(id, 'NBA').sort((a, b) => b.overall - a.overall);
 const chats = (GM, kind) => GM.core.getState().fanTalk.chats.filter(c => !kind || c.k === kind);
 
-/** Nothing half-filled and nobody speaking twice. */
+/** Nothing half-filled, no line twice, and nobody answering themselves. */
 function readsWell(GM, chat) {
   const list = GM.fans.messages(chat);
   assert.ok(list.length >= 3, `${chat.k}: ${list.length} messages`);
-  assert.equal(new Set(list.map(m => m.name)).size, list.length, 'each fan speaks once');
+  assert.equal(new Set(chat.say.map(code => code.replace(/^\d+/, ''))).size, chat.say.length, 'each line once');
+  list.forEach((m, i) => assert.notEqual(m.name, list[i - 1]?.name));
   list.forEach(m => assert.doesNotMatch(m.text, /[{}|]|undefined|NaN|null/, m.text));
   assert.doesNotMatch(chat.title, /undefined|NaN|null/);
 }
@@ -55,6 +56,7 @@ test('every game you play has a chat with the real score, and old ones make way'
     const [us, them] = home ? [m.hScore, m.aScore] : [m.aScore, m.hScore];
     const chat = chats(GM).find(c => c.k === (us > them ? 'win' : 'loss'));
     assert.equal(chat.day, state.dayOfYear);
+    assert.equal(chats(GM)[0].day, state.dayOfYear, 'the newest day is on top');
     assert.ok(chat.title.endsWith(`${us}-${them}`));
     readsWell(GM, chat);
   }
@@ -93,7 +95,8 @@ test('an older save gets a chat without losing its mail, and a new club brings n
   assert.equal(chats(GM)[0].k, 'buzz');
   state.userTeamId = state.teams.find(t => t.id !== state.userTeamId).id;
   GM.fans.ensure(state);
-  assert.deepEqual(chats(GM).map(c => c.k).join(), 'start');
+  assert.equal(chats(GM)[0].k, 'start');
+  assert.equal(chats(GM, 'buzz').length, 0);
 });
 
 test('a whole season reads well and stays small in the save', () => {
@@ -109,5 +112,28 @@ test('a whole season reads well and stays small in the save', () => {
   seen.forEach(c => readsWell(GM, c));
   const last = [...seen.values()].filter(c => ['title', 'out'].includes(c.k));
   assert.equal(last.length, 1, 'the season ends once');
-  assert.ok(JSON.stringify(state.fanTalk).length < 20000);
+  assert.ok(JSON.stringify(state.fanTalk).length < 30000);
+  assert.ok(seen.size >= 180, `${seen.size} chats in a season`);
+});
+
+test('rumours, trade demands, honours and moves elsewhere get people talking', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const [star, second] = squadOf(GM, state.userTeamId);
+  const other = state.teams.find(t => t.id !== state.userTeamId);
+  const [theirs] = squadOf(GM, other.id);
+  GM.fans.rumor(state, other, star, theirs);
+  GM.fans.wantsOut(state, second);
+  GM.fans.award(state, star, 'All-Star (East)');
+  GM.fans.award(state, second, 'All-Star (East)');
+  GM.fans.leagueMove(state, { ...theirs, overall: 92 }, other);
+  ['rumor', 'wants', 'award', 'league'].forEach(kind => {
+    assert.equal(chats(GM, kind).length, 1, kind);
+    readsWell(GM, chats(GM, kind)[0]);
+  });
+});
+
+test('every topic has something to say on each side', () => {
+  const { FAN_TOPICS, FAN_LINES } = loadGame().data;
+  FAN_TOPICS.forEach(t => ['up', 'mid', 'down'].forEach(side => assert.ok(FAN_LINES[t.k][side].length >= 2, `${t.k} ${side}`)));
 });

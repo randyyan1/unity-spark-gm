@@ -216,6 +216,7 @@
   function requestTrade(p) {
     p.wantsOut = true;
     p.tradeListed = true;
+    GM.fans.wantsOut(GM.core.getState(), p);
     GM.core.pushInbox({
       category: 'squad',
       title: `${p.name} asks for a trade`,
