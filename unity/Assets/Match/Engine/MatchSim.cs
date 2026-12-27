@@ -282,8 +282,9 @@ namespace Bm.Match
                     Agent a = all[i], b = all[j];
                     Vec2 d = a.Pos - b.Pos;
                     float gap = d.Length;
-                    const float body = 2.5f;
-                    if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
+                    // In the air they brush past closer than on the floor, but never through each other.
+                    float body = a.Height > 0.8f || b.Height > 0.8f ? 2 : 2.5f;
+                    if (gap >= body) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
                     float sa = Mass(a), sb = Mass(b);
                     // They lean on each other and give way over a few steps, never in one jump.

@@ -297,7 +297,10 @@ namespace Bm.Match
             {
                 if (air != -1)
                 {
-                    left = Vector3.Distance(Flat(Ball), Flat(inHand)) < 0.6f ? Ball : inHand;
+                    // It starts from where it really is, so what was still being made up sideways is made up.
+                    bool real = Vector3.Distance(Flat(Ball), Flat(inHand)) < 0.6f;
+                    left = real ? Ball : inHand;
+                    if (real) { offset = new Vector3(0, offset.Y, 0); closing = new Vector3(0, closing.Y, 0); }
                     leftAt = Math.Min(0.9f, s.Part);
                     float fast = pace.Length();
                     if (fast > 7) pace *= 7 / fast;

@@ -126,14 +126,12 @@ namespace Bm.Match
             if (++shot < shots.Count) { shots[shot].Begin?.Invoke(); return; }
             beat = Beat.Enter;
             foreach (var s in seats) Settle(s);
-            // In through the door one after another: the coach first, the staff on their heels.
+            // The staff are in their places when the coach comes in, so nobody walks through the picture.
             for (int i = 0; i < staff.Count; i++)
             {
                 var h = staff[i];
-                Place(h.Who, new Vector2(LockerRoom.Door.X + (i % 2 == 0 ? 0.12f : -0.12f), -3.35f - 0.28f * i), 0);
-                h.Who.Walk.Via.Add(new Vector2(LockerRoom.Door.X - 0.1f, -2.6f));
+                Place(h.Who, h.Spot, MathF.Atan2(-h.Spot.X, 1.6f - h.Spot.Y));
                 h.Who.Walk.Goal = h.Spot;
-                h.Who.Walk.Top = 1.25f + 0.05f * (i % 3);
                 h.Next = all + 6;
             }
             Place(coach, new Vector2(LockerRoom.Door.X, -2.75f), -0.6f);
