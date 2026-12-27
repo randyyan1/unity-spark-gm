@@ -27,9 +27,12 @@ static class RoomRun
                 var show = new Show(spec, bodies, moves, letters);
                 var random = new Random(night);
                 float dt = night % 2 == 0 ? 0.25f : 1 / 30f;
-                show.Command("", "room", moment, night % 4 < 2 ? "1" : "0", "");
                 try
                 {
+                    // They have been out on the floor before, and in here before.
+                    for (int i = 0; i < 20; i++) show.Update(dt);
+                    if (night % 3 > 0) { show.Command("", "room", "pre", "", ""); for (int i = 0; i < 40; i++) show.Update(dt); show.Command("", "roomskip", "", "", ""); for (int i = 0; i < 20; i++) show.Update(dt); }
+                    show.Command("", "room", moment, night % 4 < 2 ? "1" : "0", "");
                     for (int shot = 0; shot < 9 && wrong == ""; shot++)
                     {
                         for (double left = random.NextDouble() * 4; left > 0; left -= dt)
