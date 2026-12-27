@@ -289,9 +289,14 @@
     s.scene = s.overlay = null;
     const mine = s;
     // The announcers get to say how it stands before the cameras move on.
-    setTimeout(() => {
-      if (s === mine) interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
-    }, !s.left && s.air.speaking() ? LAST_WORD : 0);
+    const go = () => {
+      if (s !== mine) return;
+      if (s.overlay === 'leave') return setTimeout(go, 300); // asked whether to leave: the answer comes first
+      s.lastWord = false;
+      interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
+    };
+    s.lastWord = true;
+    setTimeout(go, !s.left && s.air.speaking() ? LAST_WORD : 0);
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -888,7 +893,7 @@
     leave() {
       if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();
-      s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' ? 'break' : null)) : 'leave';
+      s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' && !s.lastWord ? 'break' : null)) : 'leave';
       if (s.overlay === 'leave') s.air.hush();
       if (s.unity && s.stage === 'live') s.unity.send('pause', s.overlay || s.paused ? 1 : 0);
     },
