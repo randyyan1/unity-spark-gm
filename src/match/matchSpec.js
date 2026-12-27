@@ -8,7 +8,6 @@
    * Field names match unity/Assets/Match/Engine/Spec.cs.
    */
 
-  const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   /** A player's look for Unity: the same one the menus draw, with the shapes of his face and body as names and amounts. */
@@ -134,11 +133,7 @@
     const called = GM.match.shortNames(available);
     const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
-    const starters = [...rotation]
-      .sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall)
-      .slice(0, 5)
-      .sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos) || a.heightCm - b.heightCm)
-      .map(p => p.id);
+    const starters = GM.core.startingFive(team, { players: rotation, minutesById }).map(p => p.id);
     return {
       id: teamId,
       name: team.name,
