@@ -134,6 +134,7 @@
       [pool[0], pool[1]].forEach(t => { t.dynamics.cohesion = Math.max(5, t.dynamics.cohesion - 3); });
       const text = `${pool[0].short} trade ${swap.x.name} (${swap.x.overall}) to ${pool[1].short} for ${swap.y.name} (${swap.y.overall}).`;
       leagueNews(state, text);
+      GM.fans.leagueMove(state, ...(swap.x.overall >= swap.y.overall ? [swap.x, pool[1]] : [swap.y, pool[0]]));
       GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'TRADE', title: 'Trade completed', body: text, entityType: 'player', entityId: swap.x.id });
     }
     if (left === 3) {
@@ -152,6 +153,7 @@
     };
     state.tradeOffers = state.tradeOffers || [];
     state.tradeOffers.unshift(offer);
+    GM.fans.rumor(state, partner, mine, theirs);
     GM.core.pushInbox({ category: 'offer', title, body, status: 'open', offerId: offer.id, entityType: 'player', entityId: theirs.id });
   }
 
