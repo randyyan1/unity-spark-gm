@@ -24,7 +24,6 @@
     GM.sim.healOverSummer(state);
 
     state.season += 1;
-    state.ui.calendarPage = '';
     state.year += 1;
     state.dayOfYear = 1;
     state.phaseIndex = 0;
