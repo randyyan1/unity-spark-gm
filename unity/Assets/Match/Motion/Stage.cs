@@ -310,7 +310,7 @@ namespace Bm.Match
             for (int d = i < 5 ? 5 : 0, n = 0; n < 5; n++, d++)
             {
                 var act = f.Agents[d].Act;
-                if (act != Act.BoxOut && act != Act.Screen || OnFloor[d] == null) continue;
+                if (act != Act.BoxOut && act != Act.Screen || OnFloor[d] == null || f.Agents[d].On >= 0 && f.Agents[d].On != i) continue;
                 float far = Vector3.Distance(OnFloor[d].World, OnFloor[i].World);
                 if (far >= near) continue;
                 near = far;

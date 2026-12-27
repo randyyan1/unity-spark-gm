@@ -216,7 +216,7 @@ namespace Bm.Match
                     {
                         playStage = 1;
                         playSince = Time;
-                        screener.Do(Act.Screen, 0.95f);
+                        screener.Do(Act.Screen, 0.95f, Guarding(playMan));
                         screener.ScreenUntil = Time + 0.95f;
                         ScreenContact(d, screener, true);
                         StartDrive(h, screener.Pos + new Vec2(Dir(Offense) * 1.5f, screenSide * 3.2f));
@@ -243,7 +243,7 @@ namespace Bm.Match
                 else if (playStage == 1 && Vec2.Distance(playMan.Pos, screener.Pos) < 7)
                 {
                     playStage = 2;
-                    screener.Do(Act.Screen, 0.9f);
+                    screener.Do(Act.Screen, 0.9f, Guarding(playMan));
                     screener.ScreenUntil = Time + 0.9f;
                     var d = Guarding(playMan);
                     if (d != null) ScreenContact(d, screener, false);
@@ -654,8 +654,8 @@ namespace Bm.Match
             if (edge > 0.5f)
             {
                 bool drop = edge > 0.72f && rng.Chance(0.3f + h.Perk("ankle_breaker") * 0.15f);
-                man.Do(drop ? Act.Fall : Act.Stumble, drop ? 1.5f : 0.8f);
-                man.StunUntil = Time + (drop ? 1.5f : 0.85f);
+                man.Do(drop ? Act.Fall : Act.Stumble, drop ? 2.2f : 0.8f);
+                man.StunUntil = Time + (drop ? 2.2f : 0.85f);
                 Show(h, "ankle_breaker");
                 if (drop) { Mark("Ankle breaker"); Log("move", $"{h.Spec.name} puts {man.Last} on the floor.", h.Team, h); }
             }

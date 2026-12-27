@@ -334,7 +334,9 @@ namespace Bm.Match
                 if (p.Fouled) Mark("And one");
                 if (p.Three && (side.Run >= 6 || p.Chance < 0.3f)) Mark("Big three");
                 if (calledPlay) Mark("Called play");
-                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance(0.3f + a.Rt.swagger * 0.005f)) a.Do(Act.Celebrate, 1.3f);
+                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance(0.4f + a.Rt.swagger * 0.005f)) a.Do(Act.Celebrate, 1.3f);
+                if (assisted && a.Act != Act.Celebrate && rng.Chance(0.35f)) a.Do(Act.Point, 1.2f);
+                if (p.Fouled && rng.Chance(0.5f)) Gripe(p.Fouler);
             }
             else if (counts)
             {
@@ -465,11 +467,13 @@ namespace Bm.Match
                 if (d.Busy && d.Act != Act.BoxOut) continue;
                 Agent man = d.Man ?? Nearest(d.Pos, off);
                 bool box = Vec2.Distance(man.Pos, to) < 16 && Vec2.Distance(d.Pos, to) < 14 && (Ball.State == BallState.Shot || !nearest.Contains(d) && d != boarder);
+                if (!box && d.Act == Act.BoxOut) d.Do(Act.None, 0);
                 if (box)
                 {
                     Vec2 seal = man.Pos + (to - man.Pos).Normal * 2.4f;
                     d.Target = seal;
-                    if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 0.4f);
+                    // Held until the ball is in somebody's hands, or he has to go for it himself.
+                    if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 3, man);
                 }
                 else if (Ball.State == BallState.Loose && !nearest.Contains(d) && d != boarder) d.Target = Beside(d, to, 4.5f);
                 else if (d != boarder) d.Target = Beside(d, to, 3.2f);
@@ -497,7 +501,9 @@ namespace Bm.Match
                     {
                         // So that he is at the top of it when the ball gets there, going through the spot and not up beside it.
                         float left = Ball.Length - Ball.Time;
-                        a.Do(Act.Rebound, (left + 0.12f + 0.05f * i) / 0.55f);
+                        a.Air = (left + 0.12f + 0.05f * i) / 0.55f;
+                        // The landing takes about a third of a second before he can run again.
+                        a.Do(Act.Rebound, a.Air + 0.3f);
                         a.Leap = ((i == 0 ? landing : Beside(a, landing, 1.6f)) - a.Pos) * (1 / MathF.Max(0.15f, left));
                         if (a.Leap.Length > 11) a.Leap = a.Leap.Normal * 11;
                     }
