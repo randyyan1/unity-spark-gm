@@ -348,7 +348,7 @@
     huddle_words: {
       family: 'chemistry_low',
       q: {
-        soft: ['{player} had a long word with you in a timeout about {about}. Can you share it?'],
+        soft: ['{player} had a long word with you during the game about {about}. Can you share it?'],
         sharp: ['The cameras caught {player} talking to you about {about}. Do your players doubt the plan?']
       },
       a: {

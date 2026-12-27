@@ -399,7 +399,7 @@
         facts: [['Your offense', GM.core.getUserTeam().tactics.offense]],
         options: shown.map(([name]) => [name, name]),
         right: ranked[0][0],
-        why: `${ranked[0][0]} hurts ${shell} the most.`
+        why: `Nothing hurts ${shell} more.`
       };
     },
     defense(result) {

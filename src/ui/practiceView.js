@@ -345,7 +345,7 @@
     const right = s.point?.options.find(o => o[0] === s.point.right);
     const more = s.index + 1 < s.practice.drills.length;
     return `
-      <div class="pv-mark"><b>${m.grade}</b><p>${!s.point ? m.line : m.right ? `<b class="good">Right.</b> ${s.point.why}` : `<b class="warn">Better: ${right[1]}</b> ${s.point.why}`}${m.calls ? `<br>${m.calls}` : ''}</p></div>
+      <div class="pv-mark"><b>${m.grade}</b><p>${!s.point ? m.line : m.right ? `<b class="good">Right.</b> ${s.point.why}` : `<b class="warn">Better: ${right[1].replace(/\.$/, '')}.</b> ${s.point.why}`}${m.calls ? `<br>${m.calls}` : ''}</p></div>
       <footer>${button('next', more ? 'Next drill' : 'Done', '', 'go')}</footer>`;
   }
 
