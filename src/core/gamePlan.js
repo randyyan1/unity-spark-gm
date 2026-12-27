@@ -155,7 +155,7 @@
 
   const tempoOf = pace => GM.data.TEMPOS.reduce((best, t) => (Math.abs(t.pace - pace) < Math.abs(best.pace - pace) ? t : best));
 
-  const word = v => (v >= 0.55 ? 'Perfect fit' : v >= 0.2 ? 'Good fit' : v > -0.2 ? 'Okay fit' : v > -0.55 ? 'Poor fit' : 'Wrong squad for it');
+  const word = v => (v >= 0.45 ? 'Perfect fit' : v >= 0.15 ? 'Good fit' : v > -0.15 ? 'Okay fit' : v > -0.45 ? 'Poor fit' : 'Wrong squad for it');
 
   // ---- minutes as jobs -------------------------------------------------------
 

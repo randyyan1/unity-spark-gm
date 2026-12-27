@@ -8,7 +8,7 @@
    * makes a button work where it is drawn.
    */
 
-  const tone = v => (v >= 0.2 ? 'good' : v > -0.2 ? '' : 'bad');
+  const tone = v => (v >= 0.15 ? 'good' : v > -0.15 ? '' : 'bad');
 
   /** Philosophies: every choice below at one press. */
   function philosophies(tactics, press) {
