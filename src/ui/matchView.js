@@ -585,12 +585,15 @@
       s.talked = true;
     } else if (moment === 'half') {
       resume();
-    } else if (s.unity && s.loaded === 1) {
-      s.scene = null;
-      s.stage = s.overlay = 'intro';
-      s.unity.send('intro');
     } else {
-      resume();
+      // Out on the floor the reporter has a word first, while they warm up.
+      s.scene = s.overlay = null;
+      interview('tvPre', () => {
+        if (!s.unity || s.loaded < 1) return resume();
+        s.stage = s.overlay = 'intro';
+        s.unity.send('intro');
+        refresh();
+      });
     }
     refresh();
   }
@@ -664,9 +667,9 @@
   // ---- commands -------------------------------------------------------------
 
   const commands = {
-    tip() { interview('tvPre', () => resume()); },
-    /** The night before the tip, as it is on television: the reporter, the locker room, then the show. */
-    intro() { interview('tvPre', () => toRoom('pre')); },
+    tip() { resume(); },
+    /** The night before the tip: the locker room, the reporter by the court, then the show. */
+    intro() { toRoom('pre'); },
     room() { toRoom('post'); },
     say(id) {
       const talk = s.speech;
