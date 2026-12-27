@@ -429,6 +429,7 @@
     leaveContractTalks: GM.ui.leaveContractTalks,
     leavePress: GM.ui.leavePress,
     answerPress: GM.ui.answerPress,
+    nextPress: GM.ui.nextPress,
     delegatePress: GM.ui.delegatePress,
     skipPress: GM.ui.skipPress,
     openProspectInterview: GM.ui.openProspectInterview,

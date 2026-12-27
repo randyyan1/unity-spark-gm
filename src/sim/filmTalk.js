@@ -131,6 +131,7 @@
       const by = fair > 0 ? 3 : fair < 0 ? -3 : hard ? -2 : 1;
       c.wordAt = today(state);
       c.word = { until: today(state) + LASTS, by };
+      GM.bonds.move('staff', c, by * 1.5, by > 0 ? 'You praised their work' : hard ? 'You were hard on them' : 'You praised work that was not good');
       text = by > 0 ? `Works harder for ${LASTS} days.` : fair < 0 && !hard ? 'Takes it easy for a few days.' : 'Did not deserve that.';
     } else {
       const p = GM.core.findPlayerById(id);

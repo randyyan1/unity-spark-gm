@@ -39,6 +39,14 @@
     return Math.abs(worst) >= 9 && (won ? worst < 0 : worst > 0) ? { size: Math.abs(worst), when: WHEN[margins.indexOf(worst)] } : null;
   }
 
+  /** The quarter you lost by the most, if you lost one. */
+  function sag(quarters, mine) {
+    if (!quarters) return null;
+    const margins = [0, 1, 2, 3].map(i => (quarters[mine][i] || 0) - (quarters[1 - mine][i] || 0));
+    const worst = Math.min(...margins);
+    return worst < 0 ? ['first', 'second', 'third', 'fourth'][margins.indexOf(worst)] : null;
+  }
+
   function shooting(lines) {
     const sum = key => lines.reduce((s, l) => s + (l[key] || 0), 0);
     return lines.some(l => l.tpa != null) ? { made: sum('tpm'), tries: sum('tpa') } : null;
@@ -97,6 +105,7 @@
       cold: small(cold),
       oppBest: small(top(oppLines, l => l.pts)),
       swing: swing(quarters, mineIdx, won),
+      sag: sag(quarters, mineIdx),
       threes: shooting(lines),
       boards: [boards(lines), boards(oppLines)],
       huddle: huddleMoment(taught),
@@ -253,7 +262,7 @@
     if (!c.after || !g || g.won !== won || !test(g.margin)) return null;
     const opp = team(g.oppId);
     const weak = opp.w + opp.l >= 8 && opp.w / (opp.w + opp.l) < 0.42;
-    return signal(strength, { opp: theClub(opp), score: score(g), margin: g.margin, oppPts: g.them, player: g.best && nameOf(g.best.id), weakRecord: weak ? record(opp) : null });
+    return signal(strength, { opp: theClub(opp), score: score(g), margin: g.margin, oppPts: g.them, player: g.best && nameOf(g.best.id), weakRecord: weak ? record(opp) : null, wish: g.sag ? `a better ${g.sag} quarter` : 'this effort every night' });
   };
 
   const half = test => c => (c.half && c.game && test(c.game.us - c.game.them) ? signal(clamp(0.6 + Math.abs(c.game.us - c.game.them) / 40), {

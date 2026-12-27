@@ -199,7 +199,7 @@
     },
     half_up: {
       q: ['Up {margin} at the half. What has worked?', 'You lead {opp} by {margin}. How do you keep it going?'],
-      a: { calm: 'Stick to it. They will make a run.', confident: 'We are the better team tonight and it shows.', demanding: 'It should be more. We let them hang around.' }
+      a: { calm: 'Stick to it. They will make a run.', confident: 'We are the better team tonight and it shows.', demanding: 'It means nothing yet. I want a better second half than the first.' }
     },
     half_close: {
       q: ['It is {gap} at the half. What decides it?', 'Tight at the break. Who needs to step up?'],
@@ -328,6 +328,7 @@
   // How the person holding the microphone opens and closes.
   const TV_LINES = {
     tvPre: {
+      openStar: ['We are courtside in {city}, and {star} has a minute for us.', '{star} just came out of the layup line. Thanks for stopping.'],
       open: ['We are courtside in {city} with {coach}, just before the tip.', '{coach} is with me down on the floor. Coach, thanks for the time.'],
       close: ['Good luck tonight, coach. Back to the booth.', 'Thanks, coach. We are moments away.']
     },
