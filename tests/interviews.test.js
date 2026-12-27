@@ -124,3 +124,13 @@ test('the matrix board fills the moments still to come', () => {
   assert.ok(after.some(r => r.cells.pressPost) && !after.some(r => r.cells.pressPre));
   after.forEach(r => Object.values(r.cells).forEach(v => assert.ok(v > 0 && v <= 1)));
 });
+
+test('a conference nobody held makes way for the next pregame interview', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  while (!state.press.pending) GM.sim.advanceDay();
+  assert.equal(GM.interviews.invitation(state).slot, 'pressPost');
+  GM.interviews.settle(state);
+  assert.equal(GM.interviews.invitation(state).slot, 'pressPre');
+  assert.equal(GM.interviews.pregame(state).status, 'open');
+});

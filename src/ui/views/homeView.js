@@ -71,7 +71,7 @@
     const steps = [
       [day.practice, 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
       [day.film, 'Film session', film ? `Grade ${film.grade}` : '<button class="link" onclick="GM.actions.leadFilm()">Lead</button> or <button class="link" onclick="GM.actions.simulateFilm()">simulate</button>', !!film],
-      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference()">Take questions</button>`, talked],
+      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference({ pregame: true })">Take questions</button>`, talked],
       [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
       [day.tip, 'Tip-off', 'You coach it live'],
       [day.after, 'Press conference', 'And on air at the buzzer']
