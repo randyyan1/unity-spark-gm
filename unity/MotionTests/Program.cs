@@ -24,6 +24,7 @@ static class Program
         float dt = 1f / 60, play = tape.Start + 0.05f;
         // Plays the sample match through the bodies with no Unity and counts what would look wrong on screen.
         // Usage: dotnet run -c Release --project unity/MotionTests -- [seconds of tape]
+        var apartBy = new Dictionary<string, int>();
         int slips = 0; double palmGap = 0; int palmN = 0, palmFar = 0; int crosses = 0, lastSide = 0, lastHolderP = -1, dribFrames = 0; int frames = 0, close = 0, overlap = 0, nan = 0;
         double minGap = 9, slide = 0; int slideN = 0;
         var lastFoot = new Vector3[10, 2]; var wasDown = new bool[10, 2]; var lastWorld = new Vector3[10]; var bSlide = new double[6]; var bN = new int[6];
@@ -80,7 +81,11 @@ static class Program
                 var h = stage.OnFloor[fr.Holder];
                 float g = Math.Min(Vector3.Distance(stage.Ball, h.Palm(true)), Vector3.Distance(stage.Ball, h.Palm(false)));
                 palmGap += g; palmN++;
-                if (g > 0.25f) palmFar++;
+                if (g > 0.25f)
+                {
+                    palmFar++;
+                    if (args.Length > 1) { var q = fr.Agents[fr.Holder]; string what = $"{q.Act} {fr.Phase} {(q.Act == Act.None ? "" : q.ActTime.ToString("0.0"))}"; apartBy[what] = apartBy.GetValueOrDefault(what) + 1; }
+                }
             }
             for (int i = 0; i < 10; i++)
             {
@@ -139,6 +144,7 @@ static class Program
         Console.WriteLine($"planted foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm, slips over 12 mm: {slips} of {slideN}");
         Console.WriteLine($"jumps of a joint, over 3 m/s there and back in three pictures: {jumps} ({jumps / (frames / 60f):0.0} a second for all ten), worst {worst:0.0} m/s");
         if (args.Length > 1) foreach (var t in thrown.OrderByDescending(t => t.Value).Take(25)) Console.WriteLine($"  {t.Value,4} {t.Key}");
+        foreach (var q in apartBy.OrderByDescending(q => q.Value).Take(12)) Console.WriteLine($"  ball apart from the hands {q.Value,4} frames: {q.Key}");
         Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
         Console.WriteLine($"ball: fastest {fastest:0.0} m/s, leaps {leaps}; in the air {airborne / 60f:0}s, bent {bends} times; floor {floorHits}, rim {rimHits}; through the net without a score {throughOnMiss}; palm to ball at the catch {catchGap / Math.Max(1, catches) * 100:0} cm over {catches}");
         return nan > 0 | !Greetings(lib, bodies.Skeleton) ? 1 : 0;

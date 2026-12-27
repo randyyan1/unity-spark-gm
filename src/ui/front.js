@@ -126,17 +126,18 @@
         <article class="front-tile front-tip"><small>Tip from your staff</small><p>${tip}</p></article>
         ${GM.ui.loadBar(steps[0][0], 4)}
       </div>`, { teamId });
+    // The room behind stands still while the page is busy, and the walk into it starts once everything is ready.
     const began = performance.now();
     for (let i = 0; i < steps.length; i++) {
       const [text, work] = steps[i];
       GM.ui.setLoadBar(root(), text, Math.max(4, (i / steps.length) * 100));
-      if (GM.locker) GM.locker.progress(i / steps.length);
       await wait(30); // lets the text show before the work holds up the page
       await work();
     }
     GM.ui.setLoadBar(root(), '', 100);
-    if (GM.locker) GM.locker.progress(1);
-    await wait(Math.max(260, (GM.locker && GM.locker.isOpen() ? 2600 : 1100) - (performance.now() - began)));
+    const room = GM.locker && GM.locker.isOpen();
+    if (room) GM.locker.walkIn();
+    await wait(room && !calm() ? GM.locker.WALK_IN : Math.max(260, 1100 - (performance.now() - began)));
   }
 
   /** The 3D bodies and the coach's clothes, so the menu opens with him standing there. */
@@ -151,11 +152,20 @@
   async function start() {
     const quick = GM.core.currentCareer();
     if (quick) GM.ui.applyTheme();
+    const teamId = quick ? quick.teamId : colours();
+    // Once the studio's name stands still, the room is built and the bodies are read under it, where a pause does not show.
+    const early = setTimeout(() => {
+      if (GM.locker) GM.locker.open(teamId, 'load');
+      setTimeout(() => GM.figure.load(), 60);
+    }, calm() ? 100 : 2000);
+    if (GM.locker) GM.locker.fonts();
     await playIdent();
+    clearTimeout(early);
     await load('Basketball Manager', [
       ['Turning on the lights', () => Promise.race([document.fonts.ready, wait(1500)])],
-      ...figures()
-    ], quick ? quick.teamId : colours());
+      ...figures(),
+      ['Calling your coach', () => GM.figure.prepare(menuCoach()).catch(err => console.warn('Coach model failed:', err))]
+    ], teamId);
     openMenu();
   }
 
@@ -170,6 +180,12 @@
     const clock = then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(time).setHours(0, 0, 0, 0)) / 864e5);
     return days === 0 ? `today at ${clock}` : days === 1 ? `yesterday at ${clock}` : then.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** When this copy of the game was made, so that two copies can be told apart. scripts/build-assets.js writes it down. */
+  function made() {
+    const time = window.GM_MADE && new Date(window.GM_MADE);
+    return time ? `, ${time.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
   }
 
   /** The coach to show: the one in the present career, the last one made, or a new face. */
@@ -246,7 +262,7 @@
           ${tile('GM.front.openCoach()', ICON.coach, 'Your coach', 'Face, hair, clothes and coaching')}
           ${tile('GM.front.openSettings()', ICON.gear, 'Settings', 'Text, screen and confirmations')}
         </nav>
-        <footer class="front-foot"><b>D Studios</b><span>Version ${GM.data.VERSION}</span></footer>
+        <footer class="front-foot"><b>D Studios</b><span>Version ${GM.data.VERSION}${made()}</span></footer>
       </section>
       <section class="front-coach">
         ${stage(p)}

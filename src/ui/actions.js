@@ -279,9 +279,9 @@
   /** The way to the arena goes past the reporters, unless you have already talked to them or `straight` is true. */
   function openMatch(straight = false) {
     GM.ui.closeModal();
-    const toArena = () => GM.ui.matchView.open();
-    GM.interviews.settle(GM.core.getState());
-    const pre = straight === true ? null : GM.interviews.pregame(GM.core.getState());
+    const toArena = () => { if (GM.ui.matchView.open()) GM.interviews.enterArena(GM.core.getState()); };
+    const night = GM.interviews.beginNight(GM.core.getState());
+    const pre = straight === true ? null : night;
     if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
     else toArena();
   }
@@ -327,19 +327,6 @@
     const ut = GM.core.getUserTeam();
     ut.tactics.matchPlan = ut.tactics.matchPlan || GM.core.defaultMatchPlan();
     ut.tactics.matchPlan[field] = field === 'restStars' ? (value === true || value === 'true') : value;
-    GM.core.saveState();
-    GM.ui.renderAll();
-  }
-
-  /** Gives a player a job. Everyone else keeps theirs, and the minutes are shared out to 240 again. */
-  function setMinuteRole(playerId, roleId) {
-    const team = GM.core.getUserTeam();
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
-    const jobs = Object.fromEntries(GM.core.rotationOf(team, roster).map(r => [r.playerId, GM.core.jobOf(r.minutes).id]));
-    jobs[playerId] = roleId;
-    team.tactics.rotation = GM.core.shareMinutes(jobs);
-    team.tactics.rotation.forEach(r => { const p = roster.find(x => x.id === r.playerId); if (p) p.targetMpg = r.minutes; });
-    GM.actions.takeOverDuty('rotation');
     GM.core.saveState();
     GM.ui.renderAll();
   }
@@ -410,7 +397,6 @@
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,
-    setMinuteRole,
     assignScout,
     setFoTab,
     openContractTalks,

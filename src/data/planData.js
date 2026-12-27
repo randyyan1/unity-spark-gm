@@ -81,15 +81,5 @@
     { id: 'elbow', label: 'Old School', hint: 'Elbows, mid-range and a zone that dares them to shoot.', offense: 'Horns Flare', defense: '2-3 Zone', pace: 96, threeVolume: 'Low', defIntensity: 'Conservative', crashBoards: 'Balanced' }
   ];
 
-  // Playing time by job. The minutes add up to 240 on their own.
-  const MINUTE_ROLES = [
-    { id: 'star', label: 'Star', minutes: 37 },
-    { id: 'starter', label: 'Starter', minutes: 31 },
-    { id: 'sixth', label: 'Sixth man', minutes: 25 },
-    { id: 'bench', label: 'Rotation', minutes: 16 },
-    { id: 'spot', label: 'Spot', minutes: 8 },
-    { id: 'out', label: 'Out', minutes: 0 }
-  ];
-
-  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL, SQUAD_JOBS, CHOICE_NEEDS, TEMPOS, PHILOSOPHIES, MINUTE_ROLES });
+  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL, SQUAD_JOBS, CHOICE_NEEDS, TEMPOS, PHILOSOPHIES });
 })(window.GM = window.GM || {});

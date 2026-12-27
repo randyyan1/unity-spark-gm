@@ -35,7 +35,7 @@ namespace Bm.Match
         public Shape Indoors => Speech.Active ? Speech.Room.Set : Film != null && Film.Inside ? Film.Room.Set : null;
         /// <summary>How far the club's logo reaches over that room's carpet.</summary>
         public float RoomLogo => Speech.Active && !Speech.Room.Visitors ? LockerRoom.Logo : 0;
-        public float RoomLight => Film != null ? FilmScene.Light : Speech.Light;
+        public float RoomLight => Film != null ? Film.Light : Speech.Light;
         public readonly Net[] Nets;
         public readonly Arena Arena;
         public readonly Crowd Crowd;
@@ -47,6 +47,8 @@ namespace Bm.Match
         public readonly List<Pop> Pops = new List<Pop>();
         /// <summary>Things made fresh for this frame: solid ones, lettering on them, and smoke or light in the air.</summary>
         public readonly Shape Props = new Shape(), Ink = new Shape();
+        /// <summary>The mascot's flag, when he has it out.</summary>
+        public readonly Shape Cloth = new Shape();
         public readonly List<(Vector3 at, float size, Vector4 col)> Haze = new List<(Vector3, float, Vector4)>();
 
         readonly Letters letters;
@@ -85,7 +87,7 @@ namespace Bm.Match
             Huddle = new Huddle(Sim, Sideline.Coaches[Math.Max(0, Sim.UserSide)], ActorOf);
             Officials = new Officials(library, body, spec.teams[0].shortName.Length + spec.teams[1].shortName.Length * 3);
             Intro = new Intro(this, library, body);
-            Speech = new Speech(this, letters);
+            Speech = new Speech(this, letters, body);
             Stands = new Stands(this, library, body, letters);
             Cutscenes = new Cutscenes(this);
             if (mascot != null && squad != null && !PracticeScene.Wanted(spec) && !FilmScene.Wanted(spec)) Spirit = new Spirit(this, library, body, letters, mascot, squad);
@@ -95,8 +97,8 @@ namespace Bm.Match
             Post(true);
             Pump(3);
             Play = Tape.Start + 0.05f;
-            if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec);
-            else if (FilmScene.Wanted(spec)) Film = new FilmScene(this, spec, letters);
+            if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec, body);
+            else if (FilmScene.Wanted(spec)) Film = new FilmScene(this, spec, letters, library, body);
         }
 
         public Actor ActorOf(Agent a)
@@ -169,6 +171,7 @@ namespace Bm.Match
             Actors.Clear();
             Props.Clear();
             Ink.Clear();
+            Cloth.Clear();
             Haze.Clear();
             Clock += real;
             lastReal = real;
@@ -258,6 +261,7 @@ namespace Bm.Match
             Actors.Clear();
             Props.Clear();
             Ink.Clear();
+            Cloth.Clear();
             Haze.Clear();
             Sideline.Place();
             Cut();
@@ -377,13 +381,14 @@ namespace Bm.Match
 
         void Replay(float real)
         {
+            bool fresh = replayT <= replayFrom;
             replayT += real * (replayT > replayAt2 - 0.7f ? 0.32f : 0.6f);
             if (replayT >= replayTo) { StopReplay(); return; }
             Stage.Update(Tape, replayT, real * 0.45f);
             var f = Tape[Tape.IndexAt(replayT)];
             Everyone(f, real * 0.45f);
             Performer hero = replayHero != null ? Stage.For(replayHero) : null;
-            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, replayEnd);
+            Camera.Replay(Eye, Stage, hero, replayAngle, replayT - replayFrom, replayEnd, real, fresh);
         }
         float replayAt2 => replayFrom + 2.0f;
         public void StopReplay()
@@ -480,7 +485,7 @@ namespace Bm.Match
         /// <summary>One order from the coach's screen. Returns a JSON reply when it asked for one with an id.</summary>
         public void Command(string id, string name, string a, string b, string c)
         {
-            if (Practice != null) { var said = Practice.Command(name, a, b); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
+            if (Practice != null) { var said = Practice.Command(name, a, b, c); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
             if (Film != null) { Film.Command(name, a, b); return; }
             Reply r = new Reply { ok = true };
             int me = Math.Max(0, Sim.UserSide);

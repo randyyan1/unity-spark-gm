@@ -5,17 +5,18 @@ namespace Bm.Match
 {
     /// <summary>
     /// How players come off the bench, greet each other and show off before the tip. All of it is recorded from real people;
-    /// this picks who does what and says where each recording is any use.
+    /// this picks who does what and says where each recording is any use. Only what a professional would do in front of
+    /// a full house is on the list: the recordings also hold skips and party dances, and those looked silly.
     /// </summary>
     public static class Greetings
     {
-        static readonly string[] runs = { "RunSprint", "RunElated", "RunSkip", "RunJoy", "RunElated2", "RunHappy", "RunJoy2", "RunProud", "RunLeap", "RunCool" };
+        static readonly string[] runs = { "RunSprint", "RunProud", "RunCool", "RunJoy2", "RunHappy", "RunLeap" };
         static readonly string[] greets = { "HighFive", "FiveRunning", "Shake", "LowFive", "FiveAround", "ShakeWalkUp", "SlapBack" };
-        static readonly string[] dances = { "DanceTwist", "Flex", "DanceMacarena", "Archer", "DanceCharleston", "ArmsWide", "DanceChicken", "Shadowbox", "JumpTwist" };
+        static readonly string[] dances = { "Flex", "ArmsWide", "Archer", "Shadowbox", "DanceTwist", "JumpTwist" };
 
         /// <summary>What the man called up as number `turn` does. A club has its own order, so nobody repeats the one before him.</summary>
         public static (string run, string greet, string dance) Of(int club, int turn) =>
-            (runs[(club % runs.Length + turn * 3) % runs.Length], greets[(club / 7 % greets.Length + turn * 2) % greets.Length], dances[(club / 3 % dances.Length + turn * 2) % dances.Length]);
+            (runs[(club % runs.Length + turn) % runs.Length], greets[(club / 7 % greets.Length + turn * 2) % greets.Length], dances[(club / 3 % dances.Length + turn) % dances.Length]);
 
         /// <summary>
         /// Everybody who was recorded running stops at the end of the room and turns round. This is how long he runs before that,

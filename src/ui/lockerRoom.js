@@ -5,7 +5,7 @@
   // A ring of wooden stalls, one per player, each with his shirt on a hanger, his name lit above it,
   // a padded seat with a folded towel and his shoes under it. The club's logo is in the carpet,
   // a ring light hangs over it, and a screen over the middle stall says what is next.
-  // While the game loads, the camera walks in from the door and the lights come up. On the menu it drifts.
+  // While the game loads, the room stands still in low light. Then the camera walks in from the door and the lights come up. On the menu it drifts.
   // It lives in #locker, under #front. Without 3D it is simply not there, and the old gradient shows.
 
   const R = 5.4; // radius of the ring of stalls
@@ -20,6 +20,7 @@
   const DRIFT = 45;
   const SLOW = 68; // a drift this slow means the chip cannot keep up
   const REST = 15000; // without a key, a click or a mouse move for this long, the room stands still
+  const WALK_IN = 2300; // how long the walk from the door takes
   const SAMPLE = 40; // frames before judging
 
   let room = null;
@@ -486,11 +487,9 @@
   const DOOR = { pos: [-1.4, 1.25, 4.7], look: [0.8, 1.05, -5] };
   const MENU = { pos: [0.45, 1.6, 2.3], look: [-0.7, 1.3, -5] };
 
-  function pose(r, now) {
-    const T = window.THREE;
+  function pose(r) {
     const cam = r.camera;
-    // Loading follows the bar, and keeps creeping so it never stands still.
-    const walk = r.phase === 'load' ? ease(Math.min(1, r.shown * 0.85 + Math.min(1, (now - r.began) / 9000) * 0.15)) : ease(r.shown);
+    const walk = ease(r.shown);
     const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * walk);
     const p = mix(DOOR.pos, MENU.pos);
     const l = mix(DOOR.look, MENU.look);
@@ -500,11 +499,10 @@
     cam.position.set(p[0] + Math.sin(t * 0.13) * 0.25 * sway, p[1] + Math.sin(t * 0.21) * 0.03 * sway, p[2]);
     r.target.set(l[0] + Math.sin(t * 0.09) * 0.4 * sway, l[1], l[2]);
     cam.lookAt(r.target);
-    // The lights come up as the room loads.
-    const up = r.phase === 'load' ? 0.12 + 0.88 * ease(Math.min(1, r.shown * 1.6 + (now - r.began) / 6000)) : 1;
+    // The lights come up on the way in.
+    const up = 0.3 + 0.7 * ease(Math.min(1, r.shown * 1.6));
     r.lights.forEach(([light, full]) => { light.intensity = full * up; });
     r.renderer.toneMappingExposure = 0.45 + 0.5 * up;
-    void T;
   }
 
   let touched = 0; // when the user last did something
@@ -539,16 +537,17 @@
     const dt = Math.min(0.5, (now - (r.tick || now)) / 1000);
     r.tick = now;
     r.clock += dt; // stands still while the room does, so the camera never jumps
-    r.shown += (r.progress - r.shown) * Math.min(1, dt * 2.2);
-    pose(r, now);
+    // A slow frame holds the walk up instead of making it jump. Without a graphics card every frame is slow.
+    if (r.walking) r.shown = r.calm ? 1 : Math.min(1, r.shown + (Math.min(dt, r.still ? 0.5 : 0.1) * 1000) / WALK_IN);
+    pose(r);
     r.renderer.render(r.scene, r.camera);
     // A computer with no graphics card draws every frame on the processor, so it gets a still picture.
-    const walking = Math.abs(r.progress - r.shown) > 0.002;
-    const moving = walking || (r.phase === 'load' ? now - r.began < 6000 : r.phase === 'menu' && !r.calm && watched(now));
+    const walking = r.walking && r.shown < 1;
+    const moving = walking || (r.phase === 'menu' && !r.calm && watched(now));
     // Behind a page it is blurred, and blurring a moving picture is heavy, so there it stands still.
-    if (!moving && (r.still || r.phase !== 'load')) return;
+    if (!moving) return;
     // Without a graphics card, a few pictures a second are enough and leave the processor for the game.
-    const pause = r.still ? 250 : (walking || r.phase === 'load' ? WALK : DRIFT) - 12;
+    const pause = r.still ? 250 : (walking ? WALK : DRIFT) - 12;
     r.timer = true;
     r.raf = setTimeout(() => {
       r.timer = false;
@@ -591,6 +590,11 @@
     r.built.owned.forEach(x => x.dispose && x.dispose());
   }
 
+  const FACES = ['italic 800 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'];
+
+  /** Fetches the letters for the shirts. Asked for early, so that the room is not painted twice. */
+  const fonts = () => Promise.all(FACES.map(f => document.fonts.load(f)));
+
   // ---- what the menu calls ----------------------------------------------------
 
   /** Puts the room up in a club's colours, or changes club. `phase` is 'load', 'menu' or 'page'. Returns false without 3D. */
@@ -609,7 +613,7 @@
         const about = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
         const card = about ? renderer.getContext().getParameter(about.UNMASKED_RENDERER_WEBGL) : '';
         const still = /swiftshader|llvmpipe|basic render|software/i.test(card);
-        room = { renderer, camera, target: new T.Vector3(), teamId: null, phase, progress: phase === 'load' ? 0 : 1, shown: 0, began: performance.now(), clock: 0, raf: 0, still, sharp: 0, gaps: [], calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
+        room = { renderer, camera, target: new T.Vector3(), teamId: null, phase, walking: phase !== 'load', shown: 0, clock: 0, raf: 0, still, sharp: 0, gaps: [], calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
         setSharp(room);
         window.addEventListener('resize', resize);
         SIGNS.forEach(sign => window.addEventListener(sign, touch, { passive: true }));
@@ -627,19 +631,15 @@
         touched = performance.now();
         room.gaps = [];
         room.phase = phase;
-        if (phase === 'load') {
-          room.progress = 0;
-          room.shown = 0;
-          room.began = performance.now();
-        } else room.progress = 1;
+        room.walking = phase !== 'load';
+        if (phase === 'load') room.shown = 0;
       }
       // The names on the shirts need the game's fonts. If they were not in yet, paint the room again once they are.
       if (!room.fonts) {
         room.fonts = 'waiting';
-        const faces = ['italic 800 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'];
-        const loaded = faces.every(f => document.fonts.check(f));
+        const loaded = FACES.every(f => document.fonts.check(f));
         if (loaded) room.fonts = 'in';
-        else Promise.all(faces.map(f => document.fonts.load(f))).then(() => { if (room) { room.fonts = 'in'; refresh(); } }).catch(() => null);
+        else fonts().then(() => { if (room) { room.fonts = 'in'; refresh(); } }).catch(() => null);
       }
       host.dataset.phase = phase;
       document.body.classList.add('has-locker');
@@ -652,10 +652,10 @@
     }
   }
 
-  /** Moves the walk-in along with the loading bar, from 0 to 1. */
-  function progress(p) {
+  /** Loading is over: the camera walks in from the door and the lights come up. */
+  function walkIn() {
     if (!room) return;
-    room.progress = Math.max(room.progress, Math.min(1, p));
+    room.walking = true;
     wake();
   }
 
@@ -680,5 +680,5 @@
     open(id, room.phase);
   }
 
-  GM.locker = { open, progress, close, refresh, isOpen: () => !!room, sharpness: () => (room ? { step: room.sharp, still: room.still, calm: room.calm, drawing: !!room.raf, frames: room.renderer.info.render.frame } : null) };
+  GM.locker = { open, walkIn, WALK_IN, fonts, close, refresh, isOpen: () => !!room, sharpness: () => (room ? { step: room.sharp, still: room.still, calm: room.calm, drawing: !!room.raf, frames: room.renderer.info.render.frame } : null) };
 })(window.GM = window.GM || {});

@@ -42,7 +42,7 @@ static class PracticeRun
         check(Said(show, "practice") != null, "it says it knows how to run a practice");
         for (int i = 0; i < 60; i++) show.Update(1 / 20f);
         check(show.Crowd.Now.Empty >= 1 && show.Crowd.Now.Noise <= 0 && !show.Huddle.Active, "the building is empty and quiet");
-        check(Sound(show) && show.Actors.Count == show.Sim.Sides.Sum(s => s.Roster.Count) + 1, $"everybody is round the coach ({show.Actors.Count} people)");
+        check(Sound(show) && show.Actors.Count == show.Sim.Sides.Sum(s => s.Roster.Count) + 1 + show.Sideline.Staff(0).Take(3).Count(), $"everybody is round the coach ({show.Actors.Count} people)");
         float live = 0;
         for (int d = 0; d < kinds.Length; d++)
         {
@@ -79,6 +79,102 @@ static class PracticeRun
             show.Update(0.05f);
             check(Sound(show), $"{kinds[d]}: and the talk after it looks right");
         }
+    }
+
+    /// <summary>What the coach does during a drill has to change the drill, there and then.</summary>
+    public static void Calls(Action<bool, string> check)
+    {
+        Console.WriteLine("Coaching a drill");
+        var spec = JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(Res + "sample-match.json"), fields);
+        spec.practice = new PracticeSpec { drills = kinds.Select(k => new DrillSpec { id = k, kind = k, reps = k == "sprints" ? 3 : k == "ones" ? 10 : 6, seconds = 60 }).ToArray() };
+        spec.occasion = new OccasionSpec { kind = "practice" };
+        var show = Stage(spec);
+        check(Said(show, "practice")?.TryGetProperty("calls", out _) == true, "it says the coach can step in");
+        bool whole = true;
+        JsonElement? Go(float t, Func<JsonElement, bool> until = null)
+        {
+            JsonElement? last = null;
+            for (float x = 0; x < t; x += 0.05f)
+            {
+                show.Update(0.05f);
+                whole &= Sound(show);
+                var said = Said(show, "drill");
+                if (said == null) continue;
+                last = said;
+                if (until != null && until(said.Value)) break;
+            }
+            return last;
+        }
+        void Say(string name, string a = "", string b = "", string c = "") => show.Command("", name, a, b, c);
+        var look = show.Eye.At;
+        int angles = 0;
+        for (int i = 0; i < 9; i++) { Go(1); if (show.Eye.At != look) { angles++; look = show.Eye.At; } }
+        check(angles == 2 || angles == 3, $"the talk is still pictures, one after another ({angles} cuts in 9 s)");
+
+        Say("drill", "0");
+        Go(6);
+        var man = show.Sim.Sides[1].Roster[2];
+        Say("work", man.Spec.id);
+        var now = Go(4);
+        check(now.Value.GetProperty("helped").EnumerateObject().Any(), "the assistants work with somebody too");
+        check(Vector3.Distance(show.Sideline.Coaches[0].Body.World, show.ActorOf(man).Body.World) < 2.2f, "the coach goes over to the shooter");
+        var end = Go(80, j => j.GetProperty("done").GetBoolean());
+        check(end.Value.GetProperty("worked").TryGetProperty(man.Spec.id, out _), "and the shots he took there are counted");
+
+        Say("drill", "2");
+        Say("tell", "post");
+        Go(1);
+        check(show.Sim.Told == "post", "a play is called");
+        for (int i = 0; i < 400 && show.Sim.Reps.Count < 2; i++) Go(0.5f);
+        Say("tell", "three");
+        end = Go(200, j => j.GetProperty("done").GetBoolean());
+        var calls = end.Value.GetProperty("reps").EnumerateArray().Select(r => r.GetProperty("call").GetString()).ToList();
+        check(calls[0] == "post" && calls[calls.Count - 1] == "three", $"every trip knows what was called ({string.Join(", ", calls)})");
+
+        Say("drill", "3");
+        Go(4);
+        Say("tell", "2-3 Zone");
+        check(show.Sim.Sides[0].Tactics.defense == "2-3 Zone", "a coverage changes at once");
+        var one = show.Sim.Sides[0].Five[0];
+        Say("teach", one.Spec.id, "1");
+        look = show.Eye.At;
+        Go(0.5f);
+        check(one.Coached > 0 && Vector3.Distance(show.Eye.Look, show.Sideline.Coaches[0].Body.World) < 2.5f, "a word to one player lifts him, and the coach's face is on screen");
+        Go(4);
+        Say("whistle");
+        check(show.Sim.Sides.All(s => s.Roster.All(a => a.Coached == 0)), "nothing of it stays when the drill is over");
+        Go(1);
+        Say("drill", "4");
+        Go(2.5f);
+        Say("push", "push");
+        end = Go(200, j => j.GetProperty("done").GetBoolean());
+        check(end != null && whole, "pushed runs come to their end, everybody in one piece");
+
+        // What the calls are worth, over many trips.
+        var sim = show.Sim;
+        float Each(string kind, Func<MatchSim, string> call, Func<Rep, float> worth)
+        {
+            float all = 0;
+            int n = 0;
+            for (int k = 0; k < 40; k++)
+            {
+                sim.BeginDrill(new DrillSpec { id = kind, kind = kind, reps = 10 }, sim.Sides[0].Five.ToArray(), sim.Sides[1].Five.ToArray());
+                int seen = -1;
+                for (int guard = 0; guard < 9000 && sim.Phase != Phase.Break; guard++)
+                {
+                    if (seen != sim.Reps.Count) { seen = sim.Reps.Count; sim.Tell(call(sim)); }
+                    sim.Step(0.1f);
+                }
+                foreach (var r in sim.Reps) { all += worth(r); n++; }
+            }
+            return all / n;
+        }
+        float Won(Rep r) => r.Points > 0 || r.Fouled ? 1 : 0;
+        float right = Each("ones", s => MatchSim.Weapon(s.One), Won), none = Each("ones", s => "auto", Won), wrong = Each("ones", s => MatchSim.Weapon(s.One) == "gap" ? "crowd" : "gap", Won);
+        check(right < none - 0.05f && wrong > right + 0.1f, $"one on one: the right word stops more of them (scored {right:P0}, {none:P0} without a word, {wrong:P0} with the wrong one)");
+        var plays = new[] { "pnr", "iso", "three", "post" };
+        float mixed = Each("offense", s => plays[s.Reps.Count / 2 % 4], r => r.Points), same = Each("offense", s => "iso", r => r.Points), alone = Each("offense", s => "auto", r => r.Points);
+        check(mixed > same, $"offense: mixing the calls beats calling one all day ({mixed:0.00} a trip, {same:0.00} the same, {alone:0.00} on their own)");
     }
 
     /// <summary>practice specs.json [rounds]: what these squads manage in each drill, to set the marks by.</summary>

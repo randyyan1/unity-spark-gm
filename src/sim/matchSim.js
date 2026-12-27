@@ -41,17 +41,12 @@
       Object.assign(minutesById, defaultMinutes(pool));
     }
 
-    if (plan.restStars) {
-      pool.slice(0, 2).forEach(p => {
-        minutesById[p.id] = Math.min(minutesById[p.id] || 28, 26);
-      });
-    }
+    const rested = plan.restStars ? pool.slice(0, 2).map(p => p.id) : [];
+    rested.forEach(id => { minutesById[id] = Math.min(minutesById[id], 26); });
 
-    const used = pool.slice(0, 9);
-    used.forEach(p => {
-      if (!minutesById[p.id]) minutesById[p.id] = 12;
-    });
-    return { players: used, minutesById };
+    // Those who are fit share the minutes of those who are not.
+    const played = Object.fromEntries(pool.map(p => [p.id, minutesById[p.id]]));
+    return { players: pool, minutesById: GM.core.shareOut(played, rested) };
   }
 
   function playerImpact(p, minutes) {

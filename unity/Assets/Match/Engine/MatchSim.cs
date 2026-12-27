@@ -80,6 +80,8 @@ namespace Bm.Match
                     float d = -Dir(s.Index);
                     s.Five[i].Pos = i == 4 ? new Vec2(d * 1.6f, 0) : new Vec2(d * (7 + i % 2 * 3), (i - 1.5f) * 7);
                     s.Five[i].Target = s.Five[i].Pos;
+                    // Whoever starts was chosen to: the assistant leaves both fives alone for the first four minutes.
+                    s.Five[i].HoldUntil = 240;
                 }
             Ball.X = Ball.Z = 0;
             Log("tip", $"{Sides[0].Spec.name} and {Sides[1].Spec.name} are ready to tip off.");

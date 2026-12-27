@@ -47,20 +47,23 @@
     const open = chats.find(c => c.id === state.ui.fanChat) || chats[0];
     open.unread = false;
     return `<div class="inbox">
-      <div class="mail-list no-links">${chats.map(c => {
+      <div class="mail-list no-links">${chats.map((c, i) => {
         const [first] = GM.fans.messages(c);
-        return `<button class="mail ${c.unread ? 'unread' : ''} ${c === open ? 'on' : ''}" onclick="GM.actions.openFanChat('${c.id}')">
-          <b>${c.title}</b><span>${first ? `${first.name}: ${first.text}` : ''}</span><small>${when(state, c)}</small>
+        const day = i && when(state, chats[i - 1]) === when(state, c) ? '' : `<h4>${when(state, c)}</h4>`;
+        return `${day}<button class="mail ${c.unread ? 'unread' : ''} ${c === open ? 'on' : ''}" onclick="GM.actions.openFanChat('${c.id}')">
+          <b>${c.title}</b><span>${first ? `${first.name}: ${first.text}` : ''}</span>
         </button>`;
       }).join('')}</div>
       ${reader(state, open)}
     </div>`;
   }
 
-  /** The latest chat in short, for the Home screen. */
+  /** The top chat in short and the next few by name, for the Home screen. */
   GM.ui.fanGlimpse = function fanGlimpse(state) {
-    const [chat] = GM.fans.ensure(state).chats;
-    return chat ? `<button class="glimpse" onclick="GM.actions.openFanChat('${chat.id}')"><b>${chat.title}</b>${texts(GM.fans.messages(chat).slice(0, 3))}</button>` : '';
+    const [chat, ...rest] = GM.fans.ensure(state).chats;
+    if (!chat) return '';
+    const more = rest.slice(0, 3).map(c => `<button class="link" onclick="GM.actions.openFanChat('${c.id}')">${c.title}</button>`).join('');
+    return `<button class="glimpse" onclick="GM.actions.openFanChat('${chat.id}')"><b>${chat.title}</b>${texts(GM.fans.messages(chat).slice(0, 3))}</button><div class="glimpse-more no-links">${more}</div>`;
   };
 
   GM.views.socials = function viewSocials() {

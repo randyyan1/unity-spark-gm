@@ -63,6 +63,8 @@ namespace Bm.Match
             float length = (s.Faded + (s.Long - s.Faded) * top) * (0.8f + 0.4f * size) * (0.5f + 0.5f * edge);
             float lift = (0.0022f + (s.Lift - 0.0022f) * top) * (0.55f + 0.75f * luck()) * edge;
             float side = root.X > parting ? 1 : -1, front = Clamp((root.Z - middle.Z) / 0.08f, 0, 1), number = MathF.Floor(luck() * 64);
+            // Combed forward it ends at the hairline. Longer, its tip ran under the skin of the forehead and came out again as dark specks.
+            if (s.Back < 0 && front > 0.3f) length = Math.Min(length, Math.Max(0.006f, deep + 0.004f));
             var dir = Vector3.Normalize(n * (0.35f + (s.Rise ? 1.1f * front * top : 0) + (s.Turns > 0 ? 1.6f : 0)) + own * (s.Stray * 2));
             float bend = s.Turns > 0 ? 0.12f : 0.4f;
             bend = 1 - MathF.Pow(1 - bend, 9f / steps);

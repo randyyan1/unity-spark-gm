@@ -106,13 +106,13 @@ namespace Bm.Match
             if (Shake > 0.01f) eye.Look += new Vector3(MathF.Sin(Shake * 91), MathF.Sin(Shake * 77), 0) * 0.05f * Shake;
         }
 
-        public void Replay(Eye eye, Stage stage, Performer hero, int angle, float t, float end)
+        public void Replay(Eye eye, Stage stage, Performer hero, int angle, float t, float end, float real, bool fresh)
         {
             Vector3 rim = new Vector3(end * Arena.RimX, 2.6f, 0), him = hero != null ? hero.World + new Vector3(0, 1.4f, 0) : stage.Ball;
             Vector3 look = Vector3.Lerp(him, stage.Ball, 0.35f);
-            if (angle == 0) eye.Ease(new Vector3(end * (Arena.HalfX + 1.4f), 1.1f, -4.2f + t * 0.5f), Vector3.Lerp(look, rim, 0.25f), 42, 6, 1 / 60f, t < 0.05f);
-            else if (angle == 1) eye.Ease(new Vector3(him.X - end * 4.2f, 1.0f, him.Z - 4.6f + t * 0.4f), look, 40, 5, 1 / 60f, t < 0.05f);
-            else eye.Ease(new Vector3(end * (Arena.BoardX - 0.4f), 4.6f, -1.7f), look, 50, 7, 1 / 60f, t < 0.05f);
+            if (angle == 0) eye.Ease(new Vector3(end * (Arena.HalfX + 1.4f), 1.1f, -4.2f + t * 0.5f), Vector3.Lerp(look, rim, 0.25f), 42, 6, real, fresh);
+            else if (angle == 1) eye.Ease(new Vector3(him.X - end * 4.2f, 1.0f, him.Z - 4.6f + t * 0.4f), look, 40, 5, real, fresh);
+            else eye.Ease(new Vector3(end * (Arena.BoardX - 0.4f), 4.6f, -1.7f), look, 50, 7, real, fresh);
         }
     }
 }

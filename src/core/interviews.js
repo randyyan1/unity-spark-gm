@@ -111,6 +111,30 @@
     return press.pre;
   }
 
+  /**
+   * Called on the way into a match. A night that was started and given up begins again from the top: the reporters are
+   * back in the press room, and the camera is at the court. Returns the sit-down before the game, like pregame().
+   */
+  function beginNight(state) {
+    settle(state);
+    const press = ensurePress(state);
+    const key = GM.interviews.gameKey(state);
+    const pre = pregame(state);
+    if (key && (press.aired.key === key || (pre && pre.started))) {
+      press.aired = { key: null };
+      press.asked = press.asked.filter(a => a.key !== key);
+      if (pre) Object.assign(pre, { status: 'open', started: false });
+    }
+    return pre;
+  }
+
+  /** You are in the arena. Coming here a second time for the same game means the night starts over. */
+  function enterArena(state) {
+    const pre = pregame(state);
+    if (pre) pre.started = true;
+    GM.core.saveState();
+  }
+
   /** What the press room is waiting for: last night's conference first, then today's interview. Null when neither. */
   function invitation(state) {
     const press = ensurePress(state);
@@ -804,6 +828,8 @@
     frontRow,
     tvReporter,
     pregame,
+    beginNight,
+    enterArena,
     settle,
     invitation,
     gameDay,

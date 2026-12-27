@@ -41,5 +41,12 @@
   // What people without a contract are called when they step in to make up two fives.
   const FILL_INS = ['Coach Reed', 'Coach Diaz', 'Coach Okoro', 'Coach Hall', 'Coach Novak', 'Coach Pierre', 'Coach Lund', 'Coach Bell'];
 
-  Object.assign(GM.data, { DRILLS, SESSION_DRILLS, MORE_DRILLS, PRACTICE_PACE, FILL_INS });
+  // What the coach can call while a drill runs, in the words MatchSim.Practice.cs knows. Coverages are the names in DEFENSE_NEEDS.
+  const DRILL_CALLS = {
+    offense: [['pnr', 'Pick and roll'], ['iso', 'Isolate'], ['three', 'Set up a three'], ['post', 'Post up']],
+    ones: [['crowd', 'Crowd him'], ['gap', 'Give him space'], ['low', 'Front the post']],
+    sprints: [['push', 'Push them'], ['', 'Hold the pace'], ['ease', 'Ease off']]
+  };
+
+  Object.assign(GM.data, { DRILL_CALLS, DRILLS, SESSION_DRILLS, MORE_DRILLS, PRACTICE_PACE, FILL_INS });
 })(window.GM = window.GM || {});

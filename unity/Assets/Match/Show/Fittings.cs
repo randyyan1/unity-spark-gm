@@ -9,7 +9,7 @@ namespace Bm.Match
     /// </summary>
     static class Fittings
     {
-        public const float Paint = 0, Wood = 1, Leather = 2, Carpet = 3, Cloth = 4, Metal = 5;
+        public const float Paint = 0, Wood = 1, Leather = 2, Carpet = 3, Cloth = 4, Metal = 5, Mark = 6, Mural = 7;
         public static Vector2 Of(float what, float rough) => new Vector2(what + Math.Min(rough, 0.98f), 0);
         public static Vector2 Lamp(float glow) => new Vector2(0.5f, glow);
 
@@ -58,6 +58,30 @@ namespace Bm.Match
             s.Tube(at + up * 0.06f, at + up * 0.33f, 0.034f, steel, Metal + 0.22f, 12);
             // A domed round foot.
             s.Skin(24, 4, (u, v) => { float a = u * 2 * MathF.PI, q = Mix(0.03f, 0.25f, v); return at + (r * MathF.Cos(a) + f * MathF.Sin(a)) * q + up * (0.012f + 0.055f * MathF.Pow(1 - v, 2.2f)); }, (u, v) => steel, Of(Metal, 0.2f), at - up);
+        }
+
+        /// <summary>
+        /// A wide armchair as film rooms have them: a deep seat, a tall back with a headrest, padded arms, and the club's mark
+        /// stitched on both sides of the headrest. Mark takes its place on the logo from the colour.
+        /// </summary>
+        public static void Armchair(Shape s, Vector3 at, Vector3 f, Vector3 r)
+        {
+            Vector3 up = Vector3.UnitY, hide = new Vector3(0.022f, 0.021f, 0.022f), under = new Vector3(0.010f, 0.010f, 0.011f);
+            Vector3 lean = Vector3.Normalize(up - f * 0.22f), front = Vector3.Normalize(f + up * 0.22f);
+            Cushion(s, at + up * 0.375f + f * 0.03f, r, f, up, 0.300f, 0.30f, 0.095f, 0.016f, hide, 0.40f);
+            Cushion(s, at + up * 0.18f - f * 0.02f, r, f, up, 0.40f, 0.29f, 0.17f, 0, under, 0.6f, 6);
+            Vector3 back = at + up * 0.70f - f * 0.325f, head = at + up * 1.09f - f * 0.405f;
+            Cushion(s, back, r, lean, front, 0.300f, 0.300f, 0.075f, 0.05f, hide, 0.40f);
+            Cushion(s, back - front * 0.075f, r, lean, front, 0.335f, 0.36f, 0.05f, 0.05f, under, 0.45f, 7);
+            Cushion(s, head, r, lean, front, 0.255f, 0.115f, 0.065f, 0.035f, hide, 0.40f, 8);
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Cushion(s, at + r * (e * 0.385f) + up * 0.565f + f * 0.02f, f, r, up, 0.32f, 0.082f, 0.045f, 0, hide, 0.38f, 7);
+                Cushion(s, at + r * (e * 0.385f) + up * 0.30f, f, up, r, 0.30f, 0.25f, 0.055f, 0, under, 0.5f, 6);
+                float side = -e;            // read the right way round from either side
+                Vector3 on = head + front * (e * 0.0675f);
+                s.Skin(4, 4, (u, v) => on + r * ((u - 0.5f) * 0.17f) + lean * ((v - 0.5f) * 0.17f), (u, v) => new Vector3(side > 0 ? u : 1 - u, v, 0), Of(Mark, 0.6f), head);
+            }
         }
 
         /// <summary>One basketball shoe, toe along f.</summary>

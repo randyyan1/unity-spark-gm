@@ -68,9 +68,11 @@
   function practiceGroups(state) {
     const team = GM.core.getUserTeam();
     const { getTeamPlayers } = GM.core;
-    const { minutesById } = GM.sim.selectRotation(team);
+    const rotation = GM.sim.selectRotation(team);
+    const { minutesById } = rotation;
+    const starts = Object.fromEntries(GM.core.startingFive(team, rotation).map(p => [p.id, 1]));
     const fit = league => getTeamPlayers(team.id, league).filter(p => !p.injury);
-    const squad = fit('NBA').sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall);
+    const squad = fit('NBA').sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0) || (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall);
     if (squad.length < 10) squad.push(...fit('GLEAGUE').sort((a, b) => b.overall - a.overall).slice(0, 10 - squad.length));
     const weakest = squad[squad.length - 1];
     for (let i = 0; squad.length < 10; i += 1) {
@@ -106,10 +108,10 @@
     return sum(five.map(p => { const r = GM.core.attributesFor(p); return sum(keys.map(k => r[k])) / keys.length; })) / five.length;
   }
 
-  function simTrip(att, def, one, rng) {
-    const edge = one
+  function simTrip(att, def, one, rng, told = 0) {
+    const edge = (one
       ? (strength([att], ['handle', 'layup', 'three']) - strength([def], ['perimD', 'interiorD'])) * 0.004
-      : (strength(att, ['shotIq', 'three', 'layup', 'pass']) - strength(def, ['perimD', 'interiorD', 'help'])) * 0.004;
+      : (strength(att, ['shotIq', 'three', 'layup', 'pass']) - strength(def, ['perimD', 'interiorD', 'help'])) * 0.004) + told;
     const by = one ? att : att[Math.floor(rng() * att.length)];
     const on = one ? def : def[Math.floor(rng() * def.length)];
     const luck = rng();
@@ -121,9 +123,97 @@
     return { by, on, points: made ? (zone === 'three' ? 3 : 2) : 0, lost: false, zone, made };
   }
 
-  /** Plays a drill on paper and hands back what the court would have reported. */
-  function simulateDrill(id, groups, rng = Math.random) {
+  // ---- calls: what the coach can say while a drill runs -----------------------------------
+
+  const highest = (five, value) => Math.max(...five.map(p => value(GM.core.attributesFor(p))));
+  const RATED = {
+    pnr: five => (highest(five, r => (r.speedBall + r.pass) / 2) + highest(five, r => (r.dunk + r.layup) / 2)) / 2,
+    iso: five => highest(five, r => (r.handle + r.layup) / 2),
+    three: five => sum(five.map(p => GM.core.attributesFor(p).three).sort((a, b) => b - a).slice(0, 3)) / 3,
+    post: five => highest(five, r => r.post)
+  };
+  const AGAINST = { pnr: ['interiorD', 'help'], iso: ['perimD'], three: ['perimD', 'help'], post: ['interiorD'] };
+
+  /** The calls for a drill, best first: [[id, label, worth], ...]. */
+  function drillCalls(id, groups, state = GM.core.getState()) {
+    const { kind } = GM.data.DRILLS[id];
+    if (kind === 'defense') {
+      const set = nextRival(state)?.tactics.offense;
+      return Object.keys(GM.data.DEFENSE_NEEDS).map(name => [name, name, set ? -GM.core.counterOf(set, name) : 0]).sort((a, b) => b[2] - a[2]);
+    }
+    if (kind !== 'offense' && kind !== 'scrimmage') return [];
+    const [us, them] = groups.map(g => g.slice(0, 5));
+    return GM.data.DRILL_CALLS.offense.map(([call, label]) => [call, label, (RATED[call](us) - strength(them, AGAINST[call])) / 40]).sort((a, b) => b[2] - a[2]);
+  }
+
+  /** Who on the staff speaks up in a drill, and how often they are right. */
+  function helperFor(side) {
+    const team = GM.core.getUserTeam();
+    const post = side === 'offense' ? 'assistantOffense' : 'assistantDefense';
+    const who = GM.staff.lead(team, post);
+    return who && { id: who.id, name: who.name, sees: GM.core.clamp(0.4 + (GM.staff.rating(team, post) - 60) * 0.015, 0.35, 0.92) };
+  }
+
+  /** What an assistant would call next: { name, call }. Whatever they have been running for three trips is being read by now. */
+  function drillAdvice(id, groups, worn = '', rng = Math.random) {
+    const list = drillCalls(id, groups).filter(c => c[0] !== worn);
+    const who = list.length && helperFor(GM.data.DRILLS[id].kind === 'defense' ? 'defense' : 'offense');
+    return who ? { name: last(who), call: list[rng() < who.sees ? 0 : 1][0] } : null;
+  }
+
+  /** Somebody who just made a mistake, for the coach to take aside: { playerId, text, facts, right }, or null. */
+  function drillSlip(id, reps, groups) {
+    const { kind } = GM.data.DRILLS[id];
+    const rep = reps[reps.length - 1];
+    if (!rep) return null;
+    const scored = rep.points > 0;
+    const pid = rep.lost && kind !== 'defense' ? rep.by : scored && kind !== 'offense' ? rep.on : null;
+    const p = pid && groups.flat().find(x => x.id === pid && !x.staff);
+    if (!p) return null;
+    const q = GM.core.ensurePersonality(p);
+    const morale = Math.round(p.morale ?? 75);
+    // Those who are driven and level take a hard word well, as long as they are not down already.
+    const tough = (q.determination - 10) * 0.4 + (q.professionalism - 10) * 0.3 + (q.temperament - 10) * 0.3;
+    return {
+      playerId: p.id,
+      text: `${last(p)} ${rep.lost ? 'lost the ball' : 'got beat'}.`,
+      facts: [['Character', GM.core.personalityLabel(p)], ['Morale', morale]],
+      right: tough > 0.5 && morale >= 65 ? 'hard' : 'teach'
+    };
+  }
+
+  /** The coach takes him aside during the drill. */
+  function answerSlip(practice, slip, how) {
+    const right = how === slip.right;
+    practice.touch = (practice.touch || 0) + (right ? 4 : -3);
+    practice.learn[slip.playerId] = (practice.learn[slip.playerId] || 0) + (right ? 0.5 : 0);
+    if (!right) practice.bonus[slip.playerId] = (practice.bonus[slip.playerId] || 0) - 0.03;
+    return right;
+  }
+
+  const CALL_NAMES = () => Object.fromEntries([...GM.data.DRILL_CALLS.offense, ...Object.keys(GM.data.DEFENSE_NEEDS).map(n => [n, n])]);
+
+  /** What came of the coach's own part in a drill, in one line, or ''. */
+  function callsLine(result) {
+    const { plural } = GM.core;
+    if (result.kind === 'shooting') {
+      const own = Object.values(result.worked || {});
+      const n = sum(own.map(r => r[1]));
+      return n ? `With you beside them: ${sum(own.map(r => r[0]))} of ${n}.` : '';
+    }
+    const called = (result.reps || []).filter(r => r.call && r.call !== 'auto');
+    if (!called.length) return '';
+    if (result.kind === 'ones') return `${called.filter(r => !r.points && !r.fouled).length} stops in the ${called.length} you coached.`;
+    const by = Object.entries(called.reduce((all, r) => ({ ...all, [r.call]: [...(all[r.call] || []), r.points] }), {}));
+    const [call, points] = by.sort((a, b) => (sum(b[1]) / b[1].length - sum(a[1]) / a[1].length) * (result.kind === 'defense' ? -1 : 1))[0];
+    return `${CALL_NAMES()[call]}: ${plural(sum(points), 'point')} in ${plural(points.length, 'trip')}.`;
+  }
+
+  /** Plays a drill on paper and hands back what the court would have reported. `call` is what the coach chose for it. */
+  function simulateDrill(id, groups, rng = Math.random, call = '') {
     const drill = GM.data.DRILLS[id];
+    const rank = call ? drillCalls(id, groups).findIndex(c => c[0] === call) : -1;
+    const told = rank < 0 ? 0 : [0.12, 0.07, 0.02][rank] ?? -0.05;
     const all = groups.flat();
     if (drill.kind === 'shooting') {
       const players = {};
@@ -152,7 +242,7 @@
       const side = drill.kind === 'offense' ? 0 : drill.kind === 'defense' ? 1 : i % 2;
       const one = drill.kind === 'ones';
       const pair = Math.floor(i / 2) % 5;
-      const t = one ? simTrip(fives[side][pair], fives[1 - side][pair], true, rng) : simTrip(fives[side], fives[1 - side], false, rng);
+      const t = one ? simTrip(fives[side][pair], fives[1 - side][pair], true, rng) : simTrip(fives[side], fives[1 - side], false, rng, drill.kind === 'defense' ? -told : drill.kind === 'offense' ? told : 0);
       const mine = line(t.by);
       score[side] += t.points;
       mine[0] += t.points;
@@ -163,7 +253,7 @@
         if (t.made && !one && rng() < 0.6) { sides[side].ast += 1; line(fives[side][(fives[side].indexOf(t.by) + 1) % 5])[4] += 1; }
         if (!t.made && rng() < 0.22) sides[side].oreb += 1;
       }
-      reps.push({ side, points: t.points, by: t.by.id, on: t.on.id, lost: t.lost, fouled: !!t.fouled });
+      reps.push({ side, points: t.points, by: t.by.id, on: t.on.id, lost: t.lost, fouled: !!t.fouled, call: call || 'auto' });
     }
     return { kind: drill.kind, box, sides, score, reps: drill.kind === 'scrimmage' ? [] : reps, trips };
   }
@@ -198,7 +288,9 @@
     } else if (result.kind === 'ones') {
       const n = result.reps.length;
       const good = result.reps.filter(r => r.points || r.fouled).length;
-      mark += n ? (good / n - 0.6) * 60 : -PLAIN;
+      // Where the coach told the defender how to guard, a stop is what counts.
+      const worth = r => ((r.points || r.fouled ? 1 : 0) - 0.6) * (r.call && r.call !== 'auto' ? -1 : 1);
+      mark += n ? (sum(result.reps.map(worth)) / n) * 60 : -PLAIN;
       line = `The man with the ball won ${good} of ${n}.`;
     } else if (result.kind === 'scrimmage') {
       const [a, b] = result.sides;
@@ -270,7 +362,7 @@
       return {
         playerId: d.id,
         text: `${last(p)} scored on ${last(d)}.`,
-        facts: [['Three-point', r.three], ['Speed with ball', r.speedBall], ['Post game', r.post]],
+        facts: [['Three-point', r.three], ['Speed with ball', r.speedBall], ...(big ? [['Post game', r.post]] : [])],
         options: [
           ['crowd', 'Take away his shot.'],
           ['gap', 'Stay in front of him.'],
@@ -377,7 +469,12 @@
 
   /** Adds a finished drill. `said` is the option the coach chose, or null. */
   function closeDrill(practice, id, result, point, said) {
-    const { mark, line } = judge(id, result, practice.groups);
+    const judged = judge(id, result, practice.groups);
+    const { line } = judged;
+    const mark = GM.core.clamp(judged.mark + (practice.touch || 0), 5, 95);
+    practice.touch = 0;
+    // Whoever had the coach beside him for a while takes something from it.
+    Object.entries(result.worked || {}).filter(([, r]) => r[1] >= 3).slice(0, 4).forEach(([pid]) => { practice.learn[pid] = (practice.learn[pid] || 0) + 0.5; });
     const right = point && said ? said === point.right : null;
     const score = GM.core.clamp(mark + (right == null ? 0 : right ? RIGHT : WRONG), 0, 100);
     const top = standouts(result, practice.groups);
@@ -385,7 +482,7 @@
     const heard = point?.playerId ? [point.playerId] : practice.groups.flat().filter(p => !p.staff).map(p => p.id);
     if (right) heard.forEach(pid => { practice.learn[pid] = (practice.learn[pid] || 0) + (point.playerId ? 1 : 0.25); });
     if (right != null && point.playerId) practice.bonus[point.playerId] = (practice.bonus[point.playerId] || 0) + (right ? 0.1 : -0.05);
-    const entry = { id, score, grade: practiceGrade(score), line, right, top };
+    const entry = { id, score, grade: practiceGrade(score), line, calls: callsLine(result), right, top };
     practice.marks.push(entry);
     return entry;
   }
@@ -442,6 +539,7 @@
 
   Object.assign(GM.sim, {
     practicePlan, setPracticePlan, practiceDone, practiceToday, practiceBar, practiceGroups, nextRival, simulateDrill,
+    drillCalls, drillAdvice, drillSlip, answerSlip, helperFor,
     judgeDrill: judge, practiceGrade, coachingPoint, openPractice, closeDrill, staffDrill, finishPractice, simulatePractice, effectText,
     PRACTICE_BOX: BOX
   });

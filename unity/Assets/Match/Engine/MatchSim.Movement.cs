@@ -54,10 +54,10 @@ namespace Bm.Match
                     Shake(a, h);
                 }
             if (Time < flowAt || drive != null) return;
-            flowAt = Time + rng.Range(0.8f, 1.7f) * (clearOut ? 2 : 1) * (1 - (side.Tactics.pace - 100) * 0.015f);
+            flowAt = Time + rng.Range(1.5f, 2.8f) * (clearOut ? 2 : 1) * (1 - (side.Tactics.pace - 100) * 0.015f);
             var free = side.Five.Where(Free).ToList();
             if (free.Count < 2 || MathF.Min(ShotClock, Clock) < 4) return;
-            float cut = 1, pin = 1, swap = 0.8f, hand = 0.55f;
+            float cut = 1, pin = 0.8f, swap = 0.3f, hand = 0.55f;
             switch (side.Tactics.offense)
             {
                 case "Motion 2K": cut = 1.6f; pin = 1.5f; break;
@@ -67,8 +67,10 @@ namespace Bm.Match
                 case "Pick & Roll Spread": cut = 0.6f; pin = 0.6f; swap = 1; break;
             }
             if (clearOut) hand = pin = 0;
+            if (LaneTaken(null)) cut = 0;
             if (offScreener != null || play == "three" && playStage < 3) pin = 0;
             if (handTo != null || play == "pnr" && playStage < 2 || Time - caughtAt < 0.6f || Ball.State != BallState.Held || h.Rt.handle < 45) hand = 0;
+            if (cut + pin + swap + hand <= 0) return;
             float roll = rng.Next() * (cut + pin + swap + hand);
             if ((roll -= cut) < 0)
             {
@@ -106,7 +108,7 @@ namespace Bm.Match
             }
         }
 
-        static readonly Vec2[] openSpots = Spots(40.5f, 22.6f, 40.5f, -22.6f, 25, 18.5f, 25, -18.5f, 17.5f, 9.5f, 17.5f, -9.5f, 33, 21.5f, 33, -21.5f, 37.5f, 9, 37.5f, -9, 28, 0);
+        static readonly Vec2[] openSpots = Spots(40.5f, 22.6f, 40.5f, -22.6f, 25, 18.5f, 25, -18.5f, 17.5f, 9.5f, 17.5f, -9.5f, 33, 21.5f, 33, -21.5f, 40.5f, 12, 40.5f, -12, 31, 0);
         const int Inside = 8;
         float roomAt;
 
@@ -114,12 +116,12 @@ namespace Bm.Match
         void KeepRoom(Side side, Agent h)
         {
             if (Time < roomAt) return;
-            roomAt = Time + 0.3f;
+            roomAt = Time + 0.2f;
             float dir = Dir(Offense);
             Vec2 ball = new Vec2(h.Pos.x * dir, h.Pos.z * dir);
             float Room(Agent a, Vec2 at) => side.Five.Where(m => m != a).Min(m => Vec2.Distance(m == h ? ball : m.Spot, at));
             Agent tight = null;
-            float least = 13;
+            float least = 15;
             foreach (var a in side.Five)
             {
                 if (!Free(a) || drive != null && RimDistance(a) < 15) continue;
@@ -132,10 +134,43 @@ namespace Bm.Match
             for (int i = 0; i < openSpots.Length; i++)
             {
                 Vec2 at = openSpots[i];
-                float score = MathF.Min(Room(tight, at), 18) - 0.22f * Vec2.Distance(at, tight.Spot) + (i >= Inside ? 3 - 8 * tight.Gravity : 3 * tight.Gravity) + rng.Next();
+                float score = MathF.Min(Room(tight, at), 19) - 0.12f * Vec2.Distance(at, tight.Pos * dir) + (i < 2 ? 2.5f : 0) + (i >= Inside ? 3 - 8 * tight.Gravity : 3 * tight.Gravity) + rng.Next();
                 if (score > best) { best = score; to = at; }
             }
             Go(tight, to, 0.72f);
+        }
+
+        /// <summary>On his way somewhere he goes round a team-mate rather than past his shoulder.</summary>
+        Vec2 Round(Agent a, Vec2 to)
+        {
+            Vec2 way = to - a.Pos, push = default;
+            float far = way.Length;
+            if (far < 3) return to;
+            way = way.Normal;
+            foreach (var m in a.Team.Five)
+            {
+                if (m == a) continue;
+                Vec2 off = a.Pos - (m.Pos + m.Vel * 0.3f);
+                float d = off.Length;
+                if (d > 13 || d < 0.1f || Vec2.Dot(off, way) > 2) continue;
+                // To whichever side of him the way already leads.
+                Vec2 side = way.Side;
+                float lean = Vec2.Dot(off, side) >= 0 ? 1 : -1;
+                push += side * lean * ((13 - d) / 13);
+            }
+            if (push.Length < 0.05f) return to;
+            Vec2 at = a.Pos + (way + push * 1.3f).Normal * MathF.Min(far, 9);
+            return new Vec2(M.Clamp(at.x, -45.5f, 45.5f), M.Clamp(at.z, -23.5f, 23.5f));
+        }
+
+        /// <summary>One at a time under the basket: is a team-mate already cutting, driving or standing there?</summary>
+        bool LaneTaken(Agent but) => drive != null || Sides[Offense].Five.Any(m => m != but && (Time < m.CutUntil || RimDistance(m) < 11));
+
+        /// <summary>A cut is over once he has got to the rim and no pass is coming: he clears out along the baseline.</summary>
+        void EndCuts()
+        {
+            foreach (var a in Sides[Offense].Five)
+                if (Time < a.CutUntil && a != Ball.Holder && Ball.To != a && RimDistance(a) < 4.5f) { a.CutUntil = Time; a.Hustle = 0.85f; }
         }
 
         /// <summary>A small move to stay alive: along the arc, or from one block to the other, to where the passer can see him.</summary>
@@ -147,10 +182,10 @@ namespace Bm.Match
             {
                 float z = h.Pos.z * dir;
                 bool flash = rng.Chance(0.3f);
-                Go(a, flash ? new Vec2(30, (at.z >= 0 ? 1 : -1) * 8) : new Vec2(37, (z >= 0 ? -1 : 1) * rng.Range(6.5f, 9.5f)), 0.7f);
+                Go(a, flash ? new Vec2(30, (at.z >= 0 ? 1 : -1) * 8) : new Vec2(39.5f, (z >= 0 ? -1 : 1) * rng.Range(10, 13)), 0.7f);
                 return;
             }
-            float angle = MathF.Atan2(from.z, -from.x), turn = rng.Range(0.16f, 0.32f) * (rng.Chance(0.5f) ? 1 : -1);
+            float angle = MathF.Atan2(from.z, -from.x), turn = rng.Range(0.08f, 0.2f) * (rng.Chance(0.5f) ? 1 : -1);
             // Away from the nearest team-mate, so the floor stays spread.
             var close = Sides[Offense].Five.Where(m => m != a).OrderBy(m => Vec2.Distance(m.Spot, a.Spot)).First();
             float his = MathF.Atan2(close.Spot.z, RimX - close.Spot.x);
@@ -234,8 +269,15 @@ namespace Bm.Match
             if (Time > h.ProbeUntil || Vec2.Distance(h.Pos, h.Probe) < 1.5f)
             {
                 float dir = Dir(Offense), z = h.Pos.z * dir, x = h.Pos.x * dir;
-                float slide = rng.Range(4, 9) * (z > 14 ? -1 : z < -14 ? 1 : rng.Chance(0.5f + 0.5f * (h.Vel.z * dir > 1 ? 0.3f : h.Vel.z * dir < -1 ? -0.3f : 0)) ? 1 : -1);
-                float nx = M.Clamp(x + rng.Range(-2.5f, 3), 15, MathF.Max(24, MathF.Min(x, 36))), nz = M.Clamp(z + slide, -21, 21);
+                // Both ways are looked at; the one with fewer team-mates in it wins, and he would rather keep going than turn back.
+                float nx = 0, nz = 0, best = -1e9f;
+                for (int way = -1; way <= 1; way += 2)
+                {
+                    float tx = M.Clamp(x + rng.Range(-2.5f, 3), 15, MathF.Max(24, MathF.Min(x, 36))), tz = M.Clamp(z + way * rng.Range(4, 9), -21, 21);
+                    float room = MathF.Min(16, h.Team.Five.Where(m => m != h && m != screener).Min(m => MathF.Min(Vec2.Distance(m.Spot, new Vec2(tx, tz)), Vec2.Distance(m.Pos * dir, new Vec2(tx, tz)))));
+                    float score = room + 0.3f * way * h.Vel.z * dir + rng.Range(0, 4) - (way * z > 14 ? 8 : 0);
+                    if (score > best) { best = score; nx = tx; nz = tz; }
+                }
                 h.Probe = At(Offense, nx, nz);
                 h.ProbeUntil = Time + rng.Range(0.8f, 1.5f);
                 h.ProbeEffort = rng.Range(0.38f, 0.62f);
