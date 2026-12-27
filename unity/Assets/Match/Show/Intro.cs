@@ -369,6 +369,9 @@ namespace Bm.Match
             Vector2 start = Walker.Before(library, him.Body, greet, true, meet, yaw, out _);
             float run = Off + Greetings.Usable(library, dash, him.Body.Scale, out float far), shaken = run + library.Seconds(library.Has(greet) ? greet : greet + "A") - 0.1f;
             Vector2 from = start - way * far;
+            // A long run starts in front of the chairs all the same, and ends further out on the floor.
+            float behind = Arena.SidelineZ - 0.35f - from.Y;
+            if (behind > 0) { Vector2 on = way * (behind / way.Y); meet += on; start += on; from += on; }
             scenes.Add(new Scene
             {
                 Step = "starter",

@@ -206,7 +206,9 @@ namespace Bm.Match
             if (Moment == "post" && !won) { beat = Beat.Leave; c.Goal = new Vector2(LockerRoom.Door.X, -2.9f); c.Top = 1.25f; return; }
             if (Moment == "post") { beat = Beat.Break; foreach (var s in seats) if (s.Up < 0) s.Up = all; return; }
             beat = Beat.Leave;
-            c.Goal = new Vector2(0.95f, -1.35f);
+            // Beside the door, not in front of it.
+            c.Goal = new Vector2(0.65f, -2.15f);
+            foreach (var h in staff) if (h.Who != coach) { h.Who.Walk.Via.Clear(); h.Who.Walk.Goal = h.Who.Walk.At; }
             c.Top = 1.5f;
             coachHands.Do(Gesture.Clap, all + 0.2f, 3.4f);
             // Not as one: some are up before the last word, some take a breath first.
@@ -661,6 +663,7 @@ namespace Bm.Match
                 w.Via.Clear();
                 w.Via.Add(w.At * 0.78f);
                 w.Via.Add(new Vector2(LockerRoom.Door.X + 0.05f, -1.9f));
+                Round(w);
                 w.Goal = door;
                 s.Pace = 1.40f + 0.25f * (float)rng.NextDouble();
             }
@@ -671,6 +674,36 @@ namespace Bm.Match
             if (since < 1.2f && s.Job % 3 == 0 && !s.Hands.Busy(all)) s.Hands.Do(Gesture.Clap, all, 1.1f);
             b.LookAt = Vector2.Distance(w.At, coach.Walk.At) < 1.5f ? coach.Body.Chest + new Vector3(0, 0.3f, 0) : (Vector3?)null;
             w.Update(b, all, dt);
+        }
+
+        /// <summary>Whoever stands between him and the door is walked round, on the side that is nearer.</summary>
+        void Round(Walker w)
+        {
+            const float Clear = 0.85f;
+            var standing = staff.Select(h => h.Who).Append(head).Append(coach).Distinct().Select(a => a.Walk.Goal).ToList();
+            for (int turn = 0; turn < 6; turn++)
+            {
+                bool free = true;
+                Vector2 from = w.At;
+                for (int i = 0; i < w.Via.Count && free; from = w.Via[i++])
+                {
+                    Vector2 way = w.Via[i] - from;
+                    float length = way.Length();
+                    if (length < 0.1f) continue;
+                    way /= length;
+                    foreach (var man in standing)
+                    {
+                        float along = Vector2.Dot(man - from, way);
+                        Vector2 off = from + way * Math.Max(0, Math.Min(length, along)) - man;
+                        if (along < 0.2f || along > length - 0.05f || off.Length() > Clear - 0.12f) continue;
+                        Vector2 aside = new Vector2(way.Y, -way.X);
+                        w.Via.Insert(i, man + aside * (Vector2.Dot(off, aside) < 0 ? -Clear : Clear));
+                        free = false;
+                        break;
+                    }
+                }
+                if (free) return;
+            }
         }
 
         /// <summary>The staff listen, arms folded or on their hips, and give way to whoever has the floor.</summary>
