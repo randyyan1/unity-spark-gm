@@ -144,7 +144,7 @@
     };
 
     // Knuckles sit on a gentle arc. In between, the skin follows its neighbours.
-    const KNUCKLE = [0.137, 0.14, 0.133, 0.12];
+    const KNUCKLE = [0.13, 0.14, 0.123, 0.114];
     const roots = hand.fingers.map((list, f) => {
       const low = list.reduce((m, i) => Math.min(m, flat[i][1]), 9);
       const base = list.filter(i => flat[i][1] < low + 0.012 * long).map(i => flat[i]);

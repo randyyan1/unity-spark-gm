@@ -18,18 +18,18 @@ namespace Bm.Match
     /// <summary>
     /// Gives each hand the joints the files leave out. They have one bone for the four fingers and none for the thumb, which
     /// makes every hand a stiff paddle. This adds the middle joint of the fingers, one of its own for the little finger, which is much shorter, and the thumb, and shares out the skin between them.
-    /// Distances are for a hand 9.64 cm from wrist to middle knuckle, along it, across it towards the thumb, and out of the palm.
+    /// The numbers come from scripts/player-models/scan/joints.py. Distances are for a hand 9.64 cm from wrist to middle knuckle, along it, across it towards the thumb, and out of the palm.
     /// </summary>
     public static class Hands
     {
         const float Size = 0.0964f;
-        static readonly Vector3 middle = new Vector3(0.1189f, -0.0020f, 0.0142f), little = new Vector3(0.0997f, -0.0414f, 0.0162f), littleTip = new Vector3(0.1051f, -0.0422f, 0.0559f), ringTip = new Vector3(0.1310f, -0.0261f, 0.0591f), thumbRoot = new Vector3(0.0542f, 0.0400f, 0.0278f), thumbTip = new Vector3(0.1081f, 0.0393f, 0.0533f);
+        static readonly Vector3 middle = new Vector3(0.1083f, -0.0017f, 0.0111f), little = new Vector3(0.0931f, -0.0422f, 0.0152f), littleTip = new Vector3(0.0978f, -0.0427f, 0.0508f), ringTip = new Vector3(0.1162f, -0.0259f, 0.0611f), thumbRoot = new Vector3(0.0468f, 0.0397f, 0.0254f), thumbTip = new Vector3(0.1001f, 0.0391f, 0.0513f);
         /// <summary>The middle of the palm, on the skin.</summary>
         static readonly Vector3 palm = new Vector3(0.082f, 0.002f, 0.017f);
         // The middle joint of each finger, from the little finger to the first, and which way the finger runs through it. The hand
         // hangs a little curled at rest, so the skin has to be shared out along the finger. Cut straight across, fingertips tore.
-        static readonly Vector3[] joint = { new Vector3(0.0997f, -0.0414f, 0.0162f), new Vector3(0.1162f, -0.0244f, 0.0137f), new Vector3(0.1222f, -0.0039f, 0.0153f), new Vector3(0.1183f, 0.0223f, 0.0135f) };
-        static readonly Vector2[] runs = { new Vector2(0.541f, 0.841f), new Vector2(0.676f, 0.737f), new Vector2(0.717f, 0.697f), new Vector2(0.785f, 0.620f) };
+        static readonly Vector3[] joint = { new Vector3(0.0931f, -0.0422f, 0.0152f), new Vector3(0.1004f, -0.0242f, 0.0091f), new Vector3(0.1160f, -0.0028f, 0.0117f), new Vector3(0.1085f, 0.0218f, 0.0125f) };
+        static readonly Vector2[] runs = { new Vector2(0.538f, 0.843f), new Vector2(0.673f, 0.740f), new Vector2(0.713f, 0.701f), new Vector2(0.783f, 0.622f) };
 
         /// <summary>A hand's own directions with the body at rest: along the fingers, towards the thumb, and out of the palm.</summary>
         public readonly struct Frame
