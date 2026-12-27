@@ -200,6 +200,7 @@ namespace Bm.Match
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
                 Finish(i, who, now, ref c);
+                Meet(f, i, ref c);
                 // Holding a man off the glass takes a wide, low seat.
                 if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
                 if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
@@ -273,6 +274,21 @@ namespace Bm.Match
             c.On = d.on;
             c.ActStart = d.start;
             c.ActLength = d.length;
+        }
+
+        readonly (float start, float top)[] meets = new (float, float)[10];
+
+        /// <summary>A man who goes up against a dunk is at his highest just before the ball goes through, and not on his way down by then.</summary>
+        void Meet(Frame f, int i, ref Cue c)
+        {
+            if (c.Act != Act.Block && c.Act != Act.Contest) return;
+            ref var m = ref meets[i];
+            if (c.On >= 0 && Now >= c.ActStart)
+            {
+                ref var d = ref f.Agents[c.On];
+                if (m.start != c.ActStart && IsDunk(d.Act) && d.Act != Act.AlleyOop) m = (c.ActStart, f.Time - d.ActTime + d.ActLength - 0.5f + 0.14f - 0.05f);
+            }
+            if (m.start == c.ActStart) c.Meet = m.top;
         }
 
         /// <summary>Whether that man is going up to dunk.</summary>
