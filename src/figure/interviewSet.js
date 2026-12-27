@@ -185,6 +185,13 @@
     return g;
   }
 
+  /** The home uniform, white like in the match, with print in the club's darker shade. */
+  function inWhite(kit) {
+    const bright = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
+    const print = [kit.main, kit.second, kit.ink].find(c => bright(c) < 0.6) || '#14161c';
+    return { ...kit, main: '#f4f4f2', ink: print, trim: print, outline: null, second: kit.main };
+  }
+
   class InterviewSet {
     /** people: [{ p, id, name }], the reporter first. */
     constructor(canvas, people, colours) {
@@ -208,7 +215,7 @@
     async person(who, shapes = {}, full = false) {
       const F = GM.figure;
       const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
-      const figure = F.create(await F.load(), look, who.kit || F.kitFor(who.p, look), { full });
+      const figure = F.create(await F.load(), look, who.kit || (who.home && !who.p.isCoach ? inWhite(F.kitFor(who.p, look)) : F.kitFor(who.p, look)), { full });
       const place = new (T3().Group)();
       const holds = {};
       Object.keys(shapes).forEach(side => { holds[side] = F.shapeHand(figure, side, shapes[side]); });
@@ -221,7 +228,7 @@
 
     async sit(people) {
       for (const who of people) {
-        const seat = await this.person(who, who === people[0] ? { L: 'grip', R: 'card' } : { L: 'rest', R: 'rest' });
+        const seat = await this.person(who, who === people[0] ? { L: 'grip', R: 'card' } : { L: 'rest', R: 'rest' }, true);
         if (!seat) return false;
         const guest = this.cast.length > 0;
         seat.place.position.x = guest ? FLOOR.right : FLOOR.left;

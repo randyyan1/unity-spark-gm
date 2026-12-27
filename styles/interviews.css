@@ -42,13 +42,6 @@
 .pr-seats button:hover { background: var(--on); }
 .pr-seats button.on { background: var(--on); box-shadow: inset 3px 0 0 var(--act); }
 
-.matrix { width: 100%; border-collapse: separate; border-spacing: 4px; margin: -4px; font-size: 13px; }
-.matrix thead th { padding: 2px 4px; font-weight: 500; color: var(--dim); text-align: center; }
-.matrix tbody th { padding-right: 8px; font-weight: 500; font-size: 14px; text-align: left; line-height: 1.25; }
-.matrix tbody th small { display: block; font-weight: 400; font-size: 13px; color: var(--dim); }
-.matrix td { width: 88px; padding: 0; }
-.heat { display: grid; place-content: center; height: 34px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--act) calc(var(--v) * 42%), var(--raised)); color: var(--text); }
-.heat.none { background: var(--raised); opacity: 0.5; color: transparent; }
 
 .pr-answers { display: grid; gap: 6px; }
 .pr-answers button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 1px 10px; padding: 11px 16px; border-radius: var(--r-md); background: var(--raised); text-align: left; transition: background-color 0.15s var(--ease); }
@@ -62,7 +55,6 @@
   #press-room { grid-template-columns: minmax(0, 1fr) minmax(500px, 54%); }
   .pr-body { padding: 24px 24px 16px; }
   .pr-foot { padding: 12px 24px 16px; }
-  .matrix td { width: 74px; }
 }
 
 /* ---- on air ---- */
@@ -122,3 +114,8 @@ body:has(#broadcast:not(.hidden)) #match-view > :not(:has(canvas, iframe)):not(c
 .bond { display: grid; justify-items: end; gap: 1px; text-align: right; }
 .bond small { font-size: 13px; color: var(--dim); }
 .bond small.down { color: var(--warn); }
+
+.pr-stories { margin: 0; font-size: 15px; }
+.pr-stories b { font-weight: 600; }
+/* Messages go over the picture, never over the buttons. */
+body:has(#press-room:not(.hidden)) #toast-container { right: auto; bottom: auto; left: 22px; top: 22px; }

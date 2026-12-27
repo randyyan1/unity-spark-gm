@@ -191,6 +191,7 @@
         const since = (press.turn[kind] || 0) - (press.lastTurn[`${kind}:${row.id}`] ?? -99);
         if (since < rest) score -= TIRED * (1 - since / rest);
         if (today.some(a => a.theme === row.theme)) score -= row.theme === 'result' ? 10 : 45;
+        if (today.some(a => a.row === row.id)) score *= 0.3;
         return { row: row.id, theme: row.theme, label: row.label, topic, weight: Math.max(1, score), vars: hit.vars, playerId: hit.playerId, away: hit.away, words: hit.words };
       });
   }
@@ -509,7 +510,9 @@
     const pick = GM.playerVoice.chooseTone(state, p, ctx, rand);
     const lines = bank[pick.tone];
     const text = question.topic === 'p_story' ? GM.story.quote(p) : lines[(p.voice.n + (state.dayOfYear || 0)) % lines.length];
-    const { effect: raw, clash } = GM.playerVoice.answerEffect(state, p, pick.tone, ctx);
+    const { effect: raw, clash: against } = GM.playerVoice.answerEffect(state, p, pick.tone, ctx);
+    // Somebody telling their own life story does not contradict anybody.
+    const clash = against && question.topic !== 'p_story';
     GM.playerVoice.learnFromAnswer(state, p, pick.tone, ctx, raw);
     const effect = apply(state, raw, weightOf(conf), { except: p.id });
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
@@ -625,7 +628,7 @@
     const printed = state.socials.filter(s => s.author === 'Press Pool').map(s => s.title);
     const clash = conf.log.find(l => l.clash);
     const quote = [last.text, ...conf.log.filter(l => !l.player).map(l => l.answer)].find(text => text !== GM.data.PRESS.NO_COMMENT && !printed.some(t => t.includes(text)));
-    conf.headline = clash ? `${team.short} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${team.short} ${delegated ? 'assistant' : 'GM'}: "${quote || last.text}"`;
+    conf.headline = clash ? `${GM.core.nickname(team)} mixed messages: ${clash.player.name} says "${clash.answer}"` : `${GM.core.nickname(team)} ${delegated ? 'assistant' : 'coach'}: "${quote || last.text}"`;
     conf.coverage = total > 2 ? 'The coverage was warm.' : total < -2 ? 'The coverage was harsh.' : 'The coverage was even-handed.';
     if (quote) GM.core.pushSocial({ type: 'mail', author: 'Press Pool', tag: 'QUOTED', title: conf.headline, body: conf.coverage });
     if (save) GM.core.saveState();

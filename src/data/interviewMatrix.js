@@ -199,7 +199,7 @@
     },
     half_up: {
       q: ['Up {margin} at the half. What has worked?', 'You lead {opp} by {margin}. How do you keep it going?'],
-      a: { calm: 'Stick to it. They will make a run.', confident: 'We are the better team tonight and it shows.', demanding: 'It should be more. We let them hang around.' }
+      a: { calm: 'Stick to it. They will make a run.', confident: 'We are the better team tonight and it shows.', demanding: 'It means nothing yet. I want a better second half than the first.' }
     },
     half_close: {
       q: ['It is {gap} at the half. What decides it?', 'Tight at the break. Who needs to step up?'],
