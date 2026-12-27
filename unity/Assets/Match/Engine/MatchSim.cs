@@ -141,6 +141,9 @@ namespace Bm.Match
 
         // ---- main loop -------------------------------------------------------
 
+        /// <summary>The length of one turn of the match.</summary>
+        const float Turn = 0.1f;
+
         public void Step(float dt)
         {
             if (Phase == Phase.Over || Phase == Phase.Break) return;

@@ -148,6 +148,7 @@ namespace Bm.Match
             p.Three = d > 14 && IsThree(a.Pos, a.Team.Index);
             p.Zone = p.Three ? "three" : d < 9 ? "rim" : "mid";
             a.Do(act, quick + 0.5f);
+            a.FromNow(Turn);
             if (d < 14 && !Jumper(act) && act != Act.Hook) a.How = p.How = PickFinish(a, act, Contest(a, a.Pos, true, out _) < 0.2f);
             a.Look = Rim(a.Team.Index);
             a.Stance = false;
@@ -219,17 +220,17 @@ namespace Bm.Match
             flying = p;
             lastShooter = a;
             Vec2 rim = Rim(a.Team.Index);
-            float dist = RimDistance(a);
+            float dist = RimDistance(a), late = M.Clamp(Time - p.ReleaseAt, 0, Turn);     // it left between two turns, at the top of the jump
             if (p.Blocker != null)
             {
                 Ball.Y = a.HeightFt + 2;
-                Ball.Fly(BallState.Shot, M.Lerp(a.Pos.x, rim.x, 0.2f), a.HeightFt + 3, M.Lerp(a.Pos.z, rim.z, 0.2f), 0.14f);
+                Ball.Fly(BallState.Shot, late, new Ball.Leg(M.Lerp(a.Pos.x, rim.x, 0.2f), a.HeightFt + 3, M.Lerp(a.Pos.z, rim.z, 0.2f), 0.14f));
                 return;
             }
             Ball.Y = a.HeightFt * 1.2f + a.Height;
-            if (dunk && p.Made) { Ball.Fly(BallState.Shot, new Ball.Leg(rim.x, 10.1f, rim.z, 0.16f, Hit.Net)); return; }
+            if (dunk && p.Made) { Ball.Fly(BallState.Shot, late, new Ball.Leg(rim.x, 10.1f, rim.z, 0.16f, Hit.Net)); return; }
             bool bank = dist < 9 && !dunk && p.Act != Act.Floater && MathF.Abs(a.Pos.z) > 0.8f && rng.Chance(0.6f);
-            Ball.Fly(BallState.Shot, ToRim(rim, dist, dunk ? 0.16f : dist < 9 ? Ball.Hang(1.5f) : Ball.Hang(2.6f + dist * 0.17f), p.Made, bank));
+            Ball.Fly(BallState.Shot, late, ToRim(rim, dist, dunk ? 0.16f : dist < 9 ? Ball.Hang(1.5f) : Ball.Hang(2.6f + dist * 0.17f), p.Made, bank));
         }
 
         /// <summary>
@@ -635,6 +636,7 @@ namespace Bm.Match
             from.Combo.Clear();
             from.PullUp = false;
             from.Do(lob ? Act.LobPass : Act.Pass, 0.45f);
+            from.FromNow(Turn);
             from.How = lob ? Moves.Over : PickPass(from, lead, safe);
             from.Look = lead;
             if (Ball.Thief != null)

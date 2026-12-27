@@ -124,6 +124,8 @@ namespace Bm.Match
         public float Playmaking => (Rt.handle * 0.45f + Rt.pass * 0.3f + Rt.vision * 0.25f)
             + (Archetype == "Floor General" ? 9 : Archetype == "Shot Creator" ? 4 : Archetype == "Rim Runner" ? -8 : 0);
 
+        /// <summary>Takes back the step that this same turn still adds, for an act that has to match the ball to the instant.</summary>
+        public void FromNow(float step) => ActTime = -step;
         public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; How = 0; On = null; }
         public void Do(Act act, float length, Agent on) { Do(act, length); On = on; }
     }

@@ -407,7 +407,8 @@ namespace Bm.Match
             Touched.Clear();
             foreach (var hoop in Hoops) hoop.Step(dt);
             var h = f.Holder >= 0 ? OnFloor[f.Holder] : null;
-            bool held = f.Ball == BallState.Held && h != null;
+            bool ripped = false;
+            bool held = f.Ball == BallState.Held && h != null && way == null;      // the throw can come between two pictures
             if (held)
             {
                 Agent who = f.Agents[f.Holder].Who;
@@ -425,7 +426,7 @@ namespace Bm.Match
                 else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
                 else
                 {
-                    bool ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
+                    ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
                     want = ripped ? Between(h) : h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
                     dribble = 0;
                 }
@@ -462,7 +463,7 @@ namespace Bm.Match
                     }
                 }
             }
-            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : 1;
+            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : ripped ? 6 : 1;
             // A hold that changes takes the ball over with the speed it has, so neither it nor the hands on it step.
             bool taken = held && (grip != lastGrip || f.Ball != lastState || f.Holder != lastHolder);
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
@@ -488,7 +489,7 @@ namespace Bm.Match
             passed = false;
             Vector3 was = Ball;
             if (way != flight && way != null) loose = false;
-            if (f.Ball == BallState.Held) { loose = false; flight = null; }
+            if (f.Ball == BallState.Held && way == null) { loose = false; flight = null; }
             if (loose) Fall(want, dt);
             else if (way != null && !held)
             {
@@ -530,7 +531,7 @@ namespace Bm.Match
         /// <summary>Hands on the ball, now that both are where they will be drawn.</summary>
         void Grip(Frame f)
         {
-            if (f.Holder < 0 || f.Ball != BallState.Held) return;
+            if (f.Holder < 0 || f.Ball != BallState.Held || flight != null) return;
             var h = OnFloor[f.Holder];
             Act act = f.Agents[f.Holder].Act;
             bool one = act == Act.DunkOne || oneHand;

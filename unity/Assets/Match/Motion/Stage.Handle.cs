@@ -395,9 +395,9 @@ namespace Bm.Match
             oneHand = rel > alone;
             float ready = Smooth01((rel + 0.62f) / 0.12f), stays = 1 - Smooth01((rel - 0.2f) / 0.22f), free = Smooth01((rel - alone) / 0.14f);
             Vector3 below = under ? new Vector3(0, -0.13f, -0.08f) : new Vector3(0.02f, -0.1f, -0.12f);
-            p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * 0.4f, ready * stays);
+            p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * (1 - 0.6f * Smooth01(rel / 0.12f)), ready * stays);
             p.ReachFrom(false, Vector3.Lerp(spot + new Vector3(-0.13f, 0, -0.03f), shield, free), ready * stays * (1 - 0.35f * free));
-            if (rel > -0.02f && !under) p.Follow(true, stays);
+            if (rel > 0 && !under) p.Follow(true, Smooth01(rel / 0.11f) * stays);
         }
 
         /// <summary>
@@ -437,9 +437,9 @@ namespace Bm.Match
             float has = Smooth01((rel + 0.62f) / 0.12f);
             // The shooting hand ends up over the front of the rim, wrist broken, and stays there; the other lets go and comes down.
             float held = 1 - Smooth01((rel - 0.34f) / 0.22f), other = 1 - Smooth01((rel - 0.12f) / 0.25f);
-            p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + new Vector3(0, -0.06f, -0.03f), has * held);
-            p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), has * other);
-            if (rel > -0.02f) p.Follow(true, held);
+            p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + Vector3.Lerp(new Vector3(0.02f, -0.15f, -0.1f), new Vector3(0, -0.06f, -0.03f), Smooth01(rel / 0.12f)), has * held);
+            p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : Vector3.Lerp(let - new Vector3(0.15f, 0.1f, 0.08f), new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), Smooth01(rel / 0.25f)), has * other);
+            if (rel > 0) p.Follow(true, Smooth01(rel / 0.11f) * held);     // the wrist goes over as the ball leaves it
             return rel < 0.02f ? at : (Vector3?)null;
         }
 
