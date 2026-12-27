@@ -19,12 +19,12 @@
 
   /**
    * The sets for one side of the ball, best first: how each suits these five, how it does against what the other
-   * bench runs, and how well the squad knows it.
+   * bench runs, and how well the squad knows it. `even` is how level the two squads are.
    */
-  function setCards({ side, current, five, theirs, known, press }) {
+  function setCards({ side, current, five, theirs, known, press, even = 1 }) {
     const needs = side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS;
-    return `<div class="plan-sets">${GM.core.bestSet(side, five, theirs).map(o => {
-      const meets = !theirs || Math.abs(o.counter) < 0.25 ? '' : `<em class="${o.counter > 0 ? 'good' : 'bad'}">${o.counter > 0 ? 'Beats' : 'Struggles against'} their ${theirs}</em>`;
+    return `<div class="plan-sets">${GM.core.bestSet(side, five, theirs, even).map(o => {
+      const meets = !theirs || Math.abs(o.counter) < 0.25 ? '' : `<em class="${o.counter > 0 ? 'good' : 'bad'}">${o.counter > 0 ? 'Good against' : 'Harder against'} their ${theirs}</em>`;
       return `<button ${press(o.name)} class="${o.name === current ? 'on' : ''}" aria-pressed="${o.name === current}" title="${needs[o.name].about} Wants ${needs[o.name].wants}.">
         <b>${o.name}</b><em class="${tone(o.fit)}">${GM.core.fitWord(o.fit)}</em>
         <small>${needs[o.name].about}</small>

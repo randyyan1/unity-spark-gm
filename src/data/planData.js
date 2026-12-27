@@ -32,6 +32,36 @@
     'Pick & Roll Spread': { 'Drop Coverage': -0.2, 'Switch Everything': -0.1, 'Ice Side P&R': -0.6, '2-3 Zone': 0.3, 'Full-Court Press': 0.6 }
   };
 
+  /**
+   * How much each part of a plan weighs, for the season and both match engines. The squad comes first: how well the set
+   * suits it. A set that suits nobody costs `misfit` of what the right one gives, so any of them can win a night. Set
+   * against set counts in full between equal squads, by half when `evenGap` rating points separate them.
+   */
+  const PLAN_WEIGHTS = { fit: 0.8, misfit: 0.25, fitScale: 4, counter: 0.4, know: 0.35, balance: 0.35, evenGap: 4 };
+
+  // Points a game that even the sets out in the 3D match, where the way they move gives some of them more than others.
+  // Measured there on twin squads: dotnet run -- <spec.json> sets 600 raw, in unity/EngineTests.
+  const MATCH_LEVEL = {
+    '5-Out Pace': 0.6, 'Motion 2K': 0, 'Horns Flare': 0.7, 'Triangle Split': 0, 'Pick & Roll Spread': -1.2,
+    'Drop Coverage': -1.5, 'Switch Everything': 0.3, 'Ice Side P&R': -0.9, '2-3 Zone': 2.9, 'Full-Court Press': -0.8
+  };
+
+  // The jobs every five has to cover, whatever it runs: the ratings that show it and how many players it takes.
+  const SQUAD_JOBS = [
+    { id: 'creator', label: 'a playmaker', keys: ['handle', 'vision'], count: 1 },
+    { id: 'spacing', label: 'shooting', keys: ['three'], count: 3 },
+    { id: 'rim', label: 'a rim protector', keys: ['block', 'interiorD'], count: 1 },
+    { id: 'glass', label: 'rebounding', keys: ['drb', 'orb'], count: 2 },
+    { id: 'stopper', label: 'a perimeter stopper', keys: ['perimD'], count: 2 }
+  ];
+
+  // The smaller choices are worth something only to a squad made for them. Each pulls between two groups of ratings.
+  const CHOICE_NEEDS = {
+    crashBoards: { more: 'Crash', less: 'Get Back', up: ['orb', 'strength'], down: ['speed', 'agility'] },
+    threeVolume: { more: 'High', less: 'Low', up: ['three'], down: ['close', 'mid', 'post'] },
+    defIntensity: { more: 'Aggressive', less: 'Conservative', up: ['steal', 'stamina', 'perimD'], down: ['help', 'interiorD', 'drb'] }
+  };
+
   // Tempo is five words instead of a number. The number is what the engines use.
   const TEMPOS = [
     { label: 'Walk it up', pace: 92, hint: 'Long possessions. Shortens the game against a better team and saves legs.' },
@@ -61,5 +91,5 @@
     { id: 'out', label: 'Out', minutes: 0 }
   ];
 
-  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, TEMPOS, PHILOSOPHIES, MINUTE_ROLES });
+  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL, SQUAD_JOBS, CHOICE_NEEDS, TEMPOS, PHILOSOPHIES, MINUTE_ROLES });
 })(window.GM = window.GM || {});

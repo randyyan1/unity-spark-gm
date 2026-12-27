@@ -68,16 +68,18 @@
       },
       suggestion: true,
       make(m, p, e) {
-        const ranked = GM.core.bestSet('offense', e.five.map(x => x.ratings), e.them.tactics.defense).filter(o => o.name !== e.us.tactics.offense);
+        const sets = GM.core.bestSet('offense', e.five.map(x => x.ratings), e.them.tactics.defense, m.even);
+        const ranked = sets.filter(o => o.name !== e.us.tactics.offense);
         // A player with a high basketball IQ sees the right set. Others sometimes just want their favourite.
         const sees = rollOf(m, p.id, 'set') < (e.iq + e.vision - 70) / 100;
         const idea = sees ? ranked[0] : ranked[Math.min(ranked.length - 1, 2)];
-        const now = GM.core.counterOf(e.us.tactics.offense, e.them.tactics.defense);
+        const now = sets.find(o => o.name === e.us.tactics.offense);
+        const better = !now || idea.worth > now.worth;
         return {
           text: `They're sitting in ${e.them.tactics.defense}. Can I call ${idea.name} instead?`,
           options: [
-            { id: 'switch', label: `Good eye. Run ${idea.name}.`, hint: 'Changes the offense', brief: 'feed', orders: [['setTactic', 'offense', idea.name]], right: idea.worth > now * 0.4 },
-            { id: 'patience', label: 'Same set, more patience', hint: 'Slower, one more pass', brief: 'feed', orders: [['setTactic', 'pace', '96']], right: idea.worth <= now * 0.4 },
+            { id: 'switch', label: `Good eye. Run ${idea.name}.`, hint: 'Changes the offense', brief: 'feed', orders: [['setTactic', 'offense', idea.name]], right: better },
+            { id: 'patience', label: 'Same set, more patience', hint: 'Slower, one more pass', brief: 'feed', orders: [['setTactic', 'pace', '96']], right: !better },
             { id: 'run', label: 'Beat them down the floor instead', hint: 'Push the tempo', brief: 'push', orders: [['setTactic', 'pace', '105']], right: e.five.reduce((s, x) => s + x.energy, 0) / 5 > 78 }
           ]
         };

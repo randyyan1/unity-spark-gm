@@ -87,9 +87,9 @@
 
   const known = (team, side) => Object.keys(side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS).map(name => team.tactics.familiarity?.[side]?.[name] ?? 25);
 
-  /** The tables behind every set, so the match weighs tactics exactly as the season does. */
-  function planSpec() {
-    const { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS } = GM.data;
+  /** The tables behind every set, so the match weighs tactics exactly as the season does. `even` fades set against set between unequal squads. */
+  function planSpec(even = 1) {
+    const { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL } = GM.data;
     const centres = GM.core.planCentres();
     const sets = (table, side) => Object.entries(table).map(([name, needs]) => ({
       name,
@@ -97,12 +97,18 @@
       teamWeight: Object.values(needs.team),
       best: Object.keys(needs.best),
       bestWeight: Object.values(needs.best),
-      centre: centres[side][name]
+      centre: centres[side][name],
+      level: MATCH_LEVEL[name] / GM.core.POINTS_PER_EDGE
     }));
     return {
+      fit: PLAN_WEIGHTS.fit,
+      misfit: PLAN_WEIGHTS.misfit,
+      fitScale: PLAN_WEIGHTS.fitScale,
+      counter: PLAN_WEIGHTS.counter,
+      know: PLAN_WEIGHTS.know,
       offense: sets(OFFENSE_NEEDS, 'offense'),
       defense: sets(DEFENSE_NEEDS, 'defense'),
-      counters: Object.keys(OFFENSE_NEEDS).flatMap(o => Object.keys(DEFENSE_NEEDS).map(d => COUNTERS[o][d]))
+      counters: Object.keys(OFFENSE_NEEDS).flatMap(o => Object.keys(DEFENSE_NEEDS).map(d => COUNTERS[o][d] * even))
     };
   }
 
@@ -138,6 +144,7 @@
         defIntensity: plan.defIntensity,
         crashBoards: plan.crashBoards
       },
+      balance: GM.core.squadBalance(GM.core.planOf(team, { players: rotation, minutesById }).ratings).worth * GM.data.PLAN_WEIGHTS.balance,
       knownOffense: known(team, 'offense'),
       knownDefense: known(team, 'defense'),
       starters,
@@ -178,7 +185,7 @@
       userSide: homeId === userTeamId ? 0 : awayId === userTeamId ? 1 : -1,
       autoSubs: true,
       label,
-      plan: planSpec(),
+      plan: planSpec(GM.core.evenness(...[homeId, awayId].map(id => GM.core.levelOf(GM.core.getTeam(id))))),
       teams: [teamSpec(homeId), teamSpec(awayId)]
     };
   }
