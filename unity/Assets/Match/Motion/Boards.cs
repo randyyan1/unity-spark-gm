@@ -39,9 +39,11 @@ namespace Bm.Match
             flat.Y = 0;
             bool his = who == boarder;
             float near = 1 - Smooth01((flat.Length() - 1.1f) / 0.6f);
-            // Up as far as it takes to have the hands on it, and no longer in the air than such a jump lasts.
-            float rise = Math.Max(0, Math.Min(0.4f, boardSpot.Y - Stretch * p.Scale - 0.58f)) * (his ? 1 : 0.7f), hang = 0.2f + MathF.Sqrt(2 * rise / G), late = his ? 0 : 0.05f;
-            p.Lift = rise * Math.Max(0, 1 - MathF.Pow((rel - late) / hang, 2));
+            // Up as far as it takes to have the hands on it, and no longer in the air than such a jump lasts. NBA players
+            // jump 0.69 m from a stand, give or take 0.07.
+            float rise = Math.Max(0.12f, Math.Min(0.85f, boardSpot.Y - Stretch * p.Scale)) * (his ? 1 : 0.8f), late = his ? 0 : 0.05f;
+            p.Leap = rise;
+            float air = rise * Math.Max(0, 1 - MathF.Pow((rel - late) / MathF.Sqrt(2 * rise / G), 2));
             float up = Smooth01((rel + 0.36f) / 0.2f);
             Vector3 fwd = p.Forward, right = new Vector3(fwd.Z, 0, -fwd.X) * (p.Lefty ? -1 : 1);
             p.Shape(true, HandShape.Ready);
@@ -50,7 +52,7 @@ namespace Bm.Match
             {
                 // One hand up through the crowd, a moment late and short of it; the other arm holds a man off.
                 float down = up * (1 - Smooth01((rel - 0.12f) / 0.25f));
-                Vector3 top = p.World + new Vector3(0, 2.5f * p.Scale + p.Lift, 0) + fwd * 0.25f * p.Scale + right * 0.12f, over = boardSpot - top;
+                Vector3 top = p.World + new Vector3(0, 2.36f * p.Scale + air, 0) + fwd * 0.25f * p.Scale + right * 0.12f, over = boardSpot - top;
                 if (over.Length() > 0.16f) top += over * (Math.Min(over.Length() - 0.16f, 0.22f) / over.Length());
                 p.Reach(true, top, down);
                 p.Reach(false, p.Chest - right * 0.42f * p.Scale + fwd * 0.22f - new Vector3(0, 0.08f, 0), down * 0.8f);
@@ -66,7 +68,7 @@ namespace Bm.Match
                 return;
             }
             // Both hands open on the way up, and they close on the ball where it is going to be.
-            Vector3 wait = p.World + new Vector3(0, Math.Min(boardSpot.Y, 2.4f * p.Scale + p.Lift), 0) + fwd * 0.3f * p.Scale, meet = Vector3.Lerp(wait, boardSpot, near * Smooth01((rel + 0.24f) / 0.16f));
+            Vector3 wait = p.World + new Vector3(0, Math.Min(boardSpot.Y, 2.36f * p.Scale + air), 0) + fwd * 0.3f * p.Scale, meet = Vector3.Lerp(wait, boardSpot, near * Smooth01((rel + 0.24f) / 0.16f));
             float open = 0.12f + 0.10f * Smooth01(-rel / 0.2f);
             p.Reach(true, meet + right * open, up);
             p.Reach(false, meet - right * open, up);

@@ -36,7 +36,7 @@ namespace Bm.Match
         /// <summary>How far the club's logo reaches over that room's carpet.</summary>
         public float RoomLogo => Speech.Active && !Speech.Room.Visitors ? LockerRoom.Logo : 0;
         public float RoomLight => Film != null ? FilmScene.Light : Speech.Light;
-        public readonly Net[] Nets = { new Net(1), new Net(-1) };
+        public readonly Net[] Nets;
         public readonly Arena Arena;
         public readonly Crowd Crowd;
         public readonly Eye Eye = new Eye();
@@ -78,6 +78,7 @@ namespace Bm.Match
             body.People?.Reset();
             Sim = new MatchSim(spec);
             Stage = new Stage(library, body);
+            Nets = Array.ConvertAll(Stage.Hoops, h => new Net(h));
             Arena = new Arena(spec, letters);
             Crowd = new Crowd(spec);
             Sideline = new Sideline(Sim, library, body, ActorOf);

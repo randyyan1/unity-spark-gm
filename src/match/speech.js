@@ -122,14 +122,14 @@
     const [mine, theirs] = [fiveOf(us), fiveOf(them)];
     const star = [...theirs].sort((a, b) => b.overall - a.overall);
     const stopper = [...mine].filter(p => Math.abs(p.heightCm - star[0].heightCm) < 14).sort((a, b) => b.ratings.perimD - a.ratings.perimD)[0] || mine[0];
-    const sets = GM.core.bestSet('offense', mine.map(p => p.ratings), them.tactics.defense);
+    const sets = GM.core.bestSet('offense', mine.map(p => p.ratings), them.tactics.defense, f.m.even);
     const now = sets.find(x => x.name === us.tactics.offense) || sets[0];
     const better = sets[0].worth - now.worth > 0.12;
     const [boards, theirBoards] = [mine, theirs].map(five => rating(five, 'orb', 'drb'));
     const [legs, theirLegs] = [mine, theirs].map(five => avg(five.map(p => p.physical)));
     return [
       { id: 'star', label: `Make ${star[0].last} work for everything. ${stopper.last}, he is yours.`, hint: `${Math.round(star[0].overall)} overall, their best player`, tone: 'demand', right: star[0].overall - star[1].overall >= 3 ? 1 : 0.2, orders: [['setMatchup', star[0].id, stopper.id]] },
-      better ? { id: 'set', label: `They sit in ${them.tactics.defense}. We run ${sets[0].name}.`, hint: `Hurts them more than ${us.tactics.offense}`, tone: 'calm', right: 1, orders: order(us, 'offense', sets[0].name) }
+      better ? { id: 'set', label: `They sit in ${them.tactics.defense}. We run ${sets[0].name}.`, hint: `Suits this squad and this night better than ${us.tactics.offense}`, tone: 'calm', right: 1, orders: order(us, 'offense', sets[0].name) }
         : { id: 'set', label: `${us.tactics.offense}, run clean. Make the extra pass.`, hint: 'Your set already suits this one', tone: 'calm', right: 0.6, orders: [] },
       boards - theirBoards >= theirLegs - legs + 1 || boards >= theirBoards
         ? { id: 'glass', label: 'Own the glass. Everybody goes.', hint: `Your five rebound ${Math.round(boards)}, theirs ${Math.round(theirBoards)}`, tone: 'fire', right: boards - theirBoards >= 3 ? 1 : boards >= theirBoards ? 0.2 : -0.4, orders: order(us, 'crashBoards', 'Crash') }

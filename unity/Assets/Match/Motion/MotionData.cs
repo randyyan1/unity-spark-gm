@@ -10,6 +10,8 @@ namespace Bm.Match
     {
         public string Name;
         public int Tags, Event, Length;
+        /// <summary>How far the hips rise around the event, once somebody has looked; minus before that.</summary>
+        public float Top = -1;
         public Vector2[] Root;
         public float[] Yaw;
         public Vector3[] Hips;
@@ -113,6 +115,28 @@ namespace Bm.Match
         }
 
         public Clip Named(string name) => Clips[named[name]];
+        public bool Has(string name) => named.ContainsKey(name);
+
+        /// <summary>How long a recording lasts, in seconds at its own pace.</summary>
+        public float Seconds(string name) => (Named(name).Length - 1f) / Fps;
+        /// <summary>When in a recording the thing it is about happens, such as two hands that meet. Takes the name that Performer.Meet takes, too.</summary>
+        public float Moment(string name) => (float)Named(Has(name) ? name : name + "A").Event / Fps;
+
+        /// <summary>Where a recording has the body after so many seconds, for a cue at `at` that faces `yaw`, and which way it faces there.</summary>
+        public Vector2 Where(string name, float seconds, Vector2 at, float yaw, float scale, bool mirrored, out float turned)
+        {
+            Vector2 p = Along(Named(mirrored ? name + "~" : name), seconds * Fps, out float turn);
+            turned = yaw + turn;
+            return at + Turn(p, -yaw) * scale;
+        }
+
+        internal static Vector2 Along(Clip c, float frame, out float yaw)
+        {
+            float f = Math.Max(0, Math.Min(c.Length - 1, frame));
+            int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
+            yaw = c.Yaw[a] + (c.Yaw[b] - c.Yaw[a]) * (f - a);
+            return Vector2.Lerp(c.Root[a], c.Root[b], f - a);
+        }
 
         /// <summary>A place to start standing about, different for every seed. Skips crouches and wide stances.</summary>
         public int Stand(int seed, out int frame)
@@ -352,7 +376,7 @@ namespace Bm.Match
             if ((c - a).LengthSquared() > 1e-4f) pole = Vector3.Transform(pole, Between(c - a, dir));
             pole -= dir * Vector3.Dot(pole, dir);
             // A knee that is all but straight has hardly any way to bend, and it is always forwards.
-            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.04f), World[root]);
+            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.07f), World[root]);
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);

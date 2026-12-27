@@ -37,6 +37,54 @@ namespace Bm.Match
             return d;
         }
 
+        // ---- a recording that carries him ---------------------------------------
+
+        MotionLibrary library;
+        string clip;
+
+        /// <summary>A whole recording from where he stands, the way he faces. It takes him along; he goes on by himself where it leaves him.</summary>
+        public void Play(MotionLibrary lib, Performer p, string name, float now)
+        {
+            library = lib;
+            clip = name;
+            p.Play(name, now);
+        }
+
+        /// <summary>Two men greet: their hands meet over the spot, the first one facing `yaw` and the other one him.</summary>
+        public static void Meet(MotionLibrary lib, Actor a, Actor b, string name, Vector2 spot, float yaw, float now)
+        {
+            bool two = lib.Has(name + "A");
+            Performer.Meet(a.Body, b.Body, name, now);
+            for (int i = 0; i < 2; i++)
+            {
+                var w = (i == 0 ? a : b).Walk;
+                w.library = lib;
+                w.clip = two ? name + (i == 0 ? "A" : "B") : name;
+                w.At = spot;
+                w.Yaw = i == 0 ? yaw : yaw + MathF.PI;
+                w.Speed = Vector2.Zero;
+                w.Via.Clear();
+            }
+        }
+
+        /// <summary>Where a man has to stand to begin a greeting over that spot.</summary>
+        public static Vector2 Before(MotionLibrary lib, Performer p, string name, bool first, Vector2 spot, float yaw, out float face) =>
+            lib.Where(lib.Has(name + "A") ? name + (first ? "A" : "B") : name, 0, spot, first ? yaw : yaw + MathF.PI, p.Scale, false, out face);
+
+        /// <summary>Lets go of the recording and stands where it has him now.</summary>
+        public void Leave(Performer p)
+        {
+            if (clip == null) return;
+            p.Stop();
+            clip = null;
+            At = Goal = new Vector2(p.World.X, p.World.Z);
+            Yaw = Face = MathF.Atan2(p.Forward.X, p.Forward.Z);
+            Speed = Vector2.Zero;
+        }
+
+        /// <summary>Forgets it, for somebody who is put somewhere else.</summary>
+        public void Clear() => clip = null;
+
         void Step(ref Vector2 at, ref Vector2 speed, ref float yaw, ref int next, float dt)
         {
             while (next < Via.Count && Vector2.Distance(at, Via[next]) < 0.3f) next++;
@@ -55,6 +103,20 @@ namespace Bm.Match
 
         public void Update(Performer p, float now, float dt, Act act = Act.None, float actStart = 0, float actLength = 0, float lift = 0)
         {
+            if (clip != null && p.Busy(now))
+            {
+                // Something the scene still asks of him, such as a hand on his heart, goes on top.
+                p.Lift = 0;
+                p.Update(new Cue { At = At, Yaw = Yaw, Yaw1 = Yaw, Yaw2 = Yaw, Yaw3 = Yaw, Ahead1 = At, Ahead2 = At, Ahead3 = At, Now = now, Tags = MotionLibrary.Idle, Calm = true }, dt);
+                return;
+            }
+            if (clip != null)
+            {
+                At = Goal = library.Where(clip, 99, At, Yaw, p.Scale, false, out Yaw);
+                Face = Yaw;
+                Speed = Vector2.Zero;
+                clip = null;
+            }
             int next = 0;
             Step(ref At, ref Speed, ref Yaw, ref next, dt);
             Via.RemoveRange(0, next);

@@ -8,7 +8,7 @@ namespace Bm.Match
     // everybody knows it. The same sum as src/core/gamePlan.js, from the tables the front office sends.
     public sealed partial class MatchSim
     {
-        const float ChancePerEdge = 0.034f, FitScale = 3;
+        const float ChancePerEdge = 0.034f;
         readonly float[] attack = new float[2], guard = new float[2];
         float planAt = -1;
 
@@ -54,7 +54,7 @@ namespace Bm.Match
         }
 
         /// <summary>How well a set suits the five on the floor compared with the other sets, -1 to 1.</summary>
-        static float Fit(SetSpec[] sets, string name, Agent[] five)
+        float Fit(SetSpec[] sets, string name, Agent[] five)
         {
             if (sets == null || sets.Length == 0) return 0;
             float mean = 0, mine = 0;
@@ -64,7 +64,20 @@ namespace Bm.Match
                 mean += v / sets.Length;
                 if (s.name == name) mine = v;
             }
-            return M.Clamp((mine - mean) / FitScale, -1, 1);
+            return M.Clamp((mine - mean) / spec.plan.fitScale, -1, 1);
+        }
+
+        /// <summary>What that fit is worth. The wrong set costs less than the right one gives, so any of them can win a night.</summary>
+        float Suit(SetSpec[] sets, string name, Agent[] five)
+        {
+            float fit = Fit(sets, name, five);
+            return spec.plan.fit * (fit < 0 ? fit * spec.plan.misfit : fit);
+        }
+
+        static float Level(SetSpec[] sets, string name)
+        {
+            int i = Array.FindIndex(sets, s => s.name == name);
+            return i < 0 ? 0 : sets[i].level;
         }
 
         float Counter(string offense, string defense)
@@ -81,7 +94,7 @@ namespace Bm.Match
         }
 
         float Edge(Side s, SetSpec[] sets, float[] known, string name, float counter) =>
-            0.45f * Fit(sets, name, s.Five) + 0.4f * counter + 0.45f * ((Known(sets, known, name) + s.Five.Average(a => a.Vision)) / 2 - 55) / 45 + (s.Spec.coach - 78) * 0.012f;
+            Suit(sets, name, s.Five) + Level(sets, name) + s.Spec.balance + spec.plan.counter * counter + spec.plan.know * ((Known(sets, known, name) + s.Five.Average(a => a.Vision)) / 2 - 55) / 45 + (s.Spec.coach - 78) * 0.012f;
 
         /// <summary>What the plans add to the chance of every shot this side takes.</summary>
         float PlanShot(Side off, Side def)
@@ -102,10 +115,10 @@ namespace Bm.Match
 
         /// <summary>The best answer to what the other side runs, for the five on the floor now.</summary>
         string BestDefence(Side s, string against) => spec.plan == null ? s.Tactics.defense
-            : spec.plan.defense.OrderByDescending(d => 0.45f * Fit(spec.plan.defense, d.name, s.Five) - 0.4f * Counter(against, d.name) + 0.0025f * Known(spec.plan.defense, s.Spec.knownDefense, d.name)).First().name;
+            : spec.plan.defense.OrderByDescending(d => Suit(spec.plan.defense, d.name, s.Five) - spec.plan.counter * Counter(against, d.name) + 0.0025f * Known(spec.plan.defense, s.Spec.knownDefense, d.name)).First().name;
 
         string BestOffence(Side s, string against) => spec.plan == null ? s.Tactics.offense
-            : spec.plan.offense.OrderByDescending(o => 0.45f * Fit(spec.plan.offense, o.name, s.Five) + 0.4f * Counter(o.name, against) + 0.0025f * Known(spec.plan.offense, s.Spec.knownOffense, o.name)).First().name;
+            : spec.plan.offense.OrderByDescending(o => Suit(spec.plan.offense, o.name, s.Five) + spec.plan.counter * Counter(o.name, against) + 0.0025f * Known(spec.plan.offense, s.Spec.knownOffense, o.name)).First().name;
 
         /// <summary>
         /// An answer given in the huddle. The player does more of what they were told, does it better when it suits them,

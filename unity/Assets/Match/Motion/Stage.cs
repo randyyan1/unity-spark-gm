@@ -23,6 +23,8 @@ namespace Bm.Match
 
         int lastHolder = -1;
         Vector3 offset;
+        Performer stander;
+        bool passed;
         BallState lastState = BallState.Dead;
 
         public Stage(MotionLibrary library, Skeleton body) { this.library = library; this.body = body; }
@@ -117,7 +119,10 @@ namespace Bm.Match
                 int j = tape.IndexAt(when);
                 var x = tape[j];
                 var y = tape[Math.Min(tape.Count - 1, j + 1)];
-                if (x.Agents[i].Who != who || y.Agents[i].Who != who) return ya;
+                // Somebody else has his place by then, or had it before: he goes by the nearest picture that is his.
+                while (x.Agents[i].Who != who && tape[j].Time > time && j > 0) { x = tape[--j]; y = x; }
+                if (x.Agents[i].Who != who) return ya;
+                if (y.Agents[i].Who != who) y = x;
                 float from = YawOf(x.Agents[i].Heading), part = Math.Max(0, Math.Min(1, (when - x.Time) / Math.Max(1e-4f, y.Time - x.Time)));
                 return Near(ya, from + (Near(from, YawOf(y.Agents[i].Heading)) - from) * part);
             }
@@ -160,7 +165,8 @@ namespace Bm.Match
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
                 // Holding a man off the glass takes a wide, low seat.
-                if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
+                if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
+                if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
                 // The hand he ends a move in was settled when it began, and may have changed again since.
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
                 c.Form = who.Style.form;
@@ -206,36 +212,112 @@ namespace Bm.Match
 
         static bool IsDunk(Act a) => a == Act.DunkOne || a == Act.DunkTwo || a == Act.AlleyOop;
 
+        readonly float[] sealedAt = { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
+
+        /// <summary>The match asks for a box out in short turns: he does not stand up in between.</summary>
+        bool Sealing(int i) => Now >= sealedAt[i] && Now - sealedAt[i] < 0.35f;
+
         /// <summary>What arms do when bodies are close: a set screen, a seal, a forearm on the man with the ball.</summary>
         void Body(Performer p, Frame f, int i, Cue c)
         {
             float s = p.Scale;
             Vector3 fwd = p.Forward, right = new Vector3(fwd.Z, 0, -fwd.X) * (p.Lefty ? -1 : 1);
             var a = f.Agents[i];
+            float stands = 1 - Smooth01((c.Speed.Length() - 0.5f) / 1.2f);
             if (a.Act == Act.Screen)
             {
+                // Set like a wall: feet wide, knees bent, arms crossed low in front of him.
+                p.Wide = 0.9f * stands;
+                p.Crouch += 0.07f;
                 Vector3 low = p.Chest + fwd * 0.2f * s - new Vector3(0, 0.42f * s, 0);
                 p.Reach(true, low - right * 0.05f, 0.9f);
                 p.Reach(false, low + right * 0.05f - new Vector3(0, 0.05f, 0), 0.9f);
                 return;
             }
-            if (a.Act == Act.BoxOut)
+            if (a.Act == Act.BoxOut || a.Act == Act.None && f.Holder != i && Sealing(i))
             {
+                // Seat back into the man, elbows out to feel where he goes.
+                p.Wide = stands;
+                p.Crouch += 0.06f;
+                p.Bend += 0.2f;
                 Vector3 wide = p.Chest - fwd * 0.08f * s - new Vector3(0, 0.15f * s, 0);
-                p.Reach(true, wide + right * 0.62f * s, 0.8f);
-                p.Reach(false, wide - right * 0.62f * s, 0.8f);
+                p.Reach(true, wide + right * 0.5f * s, 0.8f);
+                p.Reach(false, wide - right * 0.5f * s, 0.8f);
                 return;
+            }
+            if (a.Act == Act.PostBack || f.Holder == i && a.Act == Act.None && Behind(f, i, fwd) > 0)
+            {
+                // Back to the basket: low and wide, the shoulders into the man behind him.
+                float on = a.Act == Act.PostBack ? 1 : Behind(f, i, fwd);
+                p.Wide = 0.8f * on * stands;
+                p.Crouch += 0.08f * on;
+                p.Bend += 0.1f * on;
+            }
+            if (a.Act == Act.None && f.Holder != i && Against(f, i, out var other, out bool boxed))
+            {
+                // Held off: a forearm on his back or his chest, weight into it, and a shoulder turned to get by.
+                Vector3 there = other.World - p.World;
+                there.Y = 0;
+                float far = there.Length(), firm = Smooth01((1.0f - far) / 0.3f), side = Vector3.Dot(there, right) >= 0 ? 1 : -1;
+                if (firm > 0.02f && far > 0.1f)
+                {
+                    Vector3 way = there / far, spot = new Vector3(other.World.X, other.Chest.Y - (boxed ? 0.04f : 0.12f) * s, other.World.Z) - way * 0.17f;
+                    if (Vector3.Dot(way, fwd) > 0.2f)
+                    {
+                        p.Bend += 0.14f * firm;
+                        p.Crouch += 0.05f * firm;
+                        p.Twist += (boxed ? 0.2f : 0.4f) * side * (p.Lefty ? -1 : 1) * firm;
+                        p.Reach(side > 0, spot, 0.85f * firm);
+                        return;
+                    }
+                }
             }
             if (!a.Stance || a.Act != Act.None || f.Holder < 0 || f.Holder / 5 == i / 5) return;
             var man = OnFloor[f.Holder];
             if (man == null) return;
             Vector3 to = man.World - p.World;
             float gap = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
-            if (gap > 1.15f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
+            if (gap > 1.15f || gap < 0.05f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
             // One forearm on the hip, the other hand low and wide to bother the dribble.
             Vector3 hip = man.World + new Vector3(0, 1.08f * man.Scale, 0) - Vector3.Normalize(new Vector3(to.X, 0, to.Z)) * 0.2f;
             float w = Math.Min(1, (1.15f - gap) / 0.25f);
             p.Reach(false, hip, 0.85f * w);
+        }
+
+        /// <summary>How close a defender stands behind the man with the ball, 0 to 1, when he has turned his back on the basket.</summary>
+        float Behind(Frame f, int i, Vector3 fwd)
+        {
+            var p = OnFloor[i];
+            Vector3 rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 0, 0) - p.World;
+            if (rim.Length() > 7 || Vector3.Dot(Vector3.Normalize(rim), fwd) > -0.2f) return 0;
+            float best = 0;
+            for (int d = i < 5 ? 5 : 0, n = 0; n < 5; n++, d++)
+            {
+                if (OnFloor[d] == null) continue;
+                Vector3 to = OnFloor[d].World - p.World;
+                float far = to.Length();
+                if (far < 1.1f && Vector3.Dot(to, fwd) < 0) best = Math.Max(best, Smooth01((1.1f - far) / 0.4f));
+            }
+            return best;
+        }
+
+        /// <summary>The man of the other side who boxes him out or screens him, if he is up against one.</summary>
+        bool Against(Frame f, int i, out Performer man, out bool boxed)
+        {
+            man = null;
+            boxed = false;
+            float near = 1;
+            for (int d = i < 5 ? 5 : 0, n = 0; n < 5; n++, d++)
+            {
+                var act = f.Agents[d].Act;
+                if (act != Act.BoxOut && act != Act.Screen || OnFloor[d] == null || f.Agents[d].On >= 0 && f.Agents[d].On != i) continue;
+                float far = Vector3.Distance(OnFloor[d].World, OnFloor[i].World);
+                if (far >= near) continue;
+                near = far;
+                man = OnFloor[d];
+                boxed = act == Act.BoxOut;
+            }
+            return man != null;
         }
 
         /// <summary>Hands and hops the captured clips do not cover: contests, boards, dunks, celebrations.</summary>
@@ -268,6 +350,8 @@ namespace Bm.Match
                     Vector3 rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.05f, 0);
                     p.Lift = Math.Max(0, 3.2f - 2.95f * p.Scale) * MathF.Exp(-MathF.Pow((into - hit) / 0.24f, 2));
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);
+                    var hoop = Hoops[rim.X > 0 ? 0 : 1];
+                    if (into > hit) grab = hoop.Place(grab);
                     // Met in the air, the hand never gets to the rim.
                     if (i == f.Rejected) grab += new Vector3(-MathF.Sign(rim.X) * 0.5f, -0.12f, 0);
                     if (Vector3.Distance(p.World + new Vector3(0, 2.6f, 0), grab) < 1.9f)
@@ -291,11 +375,10 @@ namespace Bm.Match
                             p.Reach(true, Vector3.Lerp(p.From(cock + behind), grab, last), go);
                             if (both) p.Reach(false, Vector3.Lerp(p.From(cock + other), grab + new Vector3(0, 0, 0.15f), last), go);
                         }
+                        // His weight pulls it down until he lets go.
+                        if (into > hit && into < hit + 0.32f && i != f.Rejected) hoop.Hang(both ? 1 : 0.8f);
                         if (into > hit) { p.Shape(true, HandShape.Fist); if (both) p.Shape(false, HandShape.Fist); }
                     }
-                    break;
-                case Act.Celebrate:
-                    p.Reach(true, p.World + new Vector3(0, 2.2f * p.Scale + 0.06f * MathF.Sin(into * 16), 0) + p.Forward * 0.25f, w);
                     break;
                 case Act.Reach:
                     p.Reach(true, Ball, w * 0.9f);
@@ -322,6 +405,7 @@ namespace Bm.Match
             Vector3 want = raw;
             Bounced = false;
             Touched.Clear();
+            foreach (var hoop in Hoops) hoop.Step(dt);
             var h = f.Holder >= 0 ? OnFloor[f.Holder] : null;
             bool held = f.Ball == BallState.Held && h != null;
             if (held)
@@ -364,6 +448,8 @@ namespace Bm.Match
                     float d = Vector2.Distance(new Vector2(OnFloor[i].World.X, OnFloor[i].World.Z), new Vector2(raw.X, raw.Z));
                     if (d < best) { best = d; near = OnFloor[i]; }
                 }
+                // Picked up or handed on, it goes over to him instead of being there.
+                if (near != stander) { stander = near; passed = true; }
                 if (near != null)
                 {
                     bool line = f.Phase == Phase.FreeThrows && AtLine(f, near);
@@ -396,6 +482,8 @@ namespace Bm.Match
                     if (speed.Length() > 9) speed *= 9 / speed.Length();
                 }
             }
+            if (passed && !held && !loose) offset = Ball - want;
+            passed = false;
             Vector3 was = Ball;
             if (way != flight && way != null) loose = false;
             if (f.Ball == BallState.Held) { loose = false; flight = null; }
@@ -408,7 +496,9 @@ namespace Bm.Match
             }
             else
             {
-                offset *= MathF.Exp(-dt * (held ? 13 : 5));
+                // Never quicker than somebody could throw it.
+                float gap = offset.Length(), shut = Math.Min(gap * (1 - MathF.Exp(-dt * (held ? 13 : 5))), 11 * dt);
+                if (gap > 1e-4f) offset *= 1 - shut / gap;
                 Ball = want + offset;
                 if (dt > 0.001f) speed = (Ball - was) / dt;
             }
@@ -439,7 +529,12 @@ namespace Bm.Match
         Vector3 speed;
         Vector3? netted;
 
-        /// <summary>Bodies that meet push each other, by how fast they close and how much each one weighs.</summary>
+        readonly bool[] touching = new bool[100];
+
+        /// <summary>
+        /// Bodies that meet push each other, by how fast they close and how much each one weighs. The moment they run into each
+        /// other goes through both of them; after that they lean on each other for as long as they are together.
+        /// </summary>
         void Collide(Frame f, float dt)
         {
             if (dt <= 0.001f) return;
@@ -449,6 +544,10 @@ namespace Bm.Match
                     Performer a = OnFloor[i], b = OnFloor[j];
                     Vector2 d = new Vector2(a.World.X - b.World.X, a.World.Z - b.World.Z);
                     float gap = d.Length();
+                    float bodies = 0.31f * (a.Scale + b.Scale);
+                    bool met = gap < bodies && !touching[i * 10 + j];
+                    if (met) touching[i * 10 + j] = true;
+                    else if (gap > bodies + 0.12f) touching[i * 10 + j] = false;
                     if (gap > 0.95f || gap < 0.01f) continue;
                     d /= gap;
                     ref var x = ref f.Agents[i];
@@ -458,6 +557,10 @@ namespace Bm.Match
                     float ma = 0.6f + x.Who.Rt.strength / 100f + (x.Act == Act.Screen ? 1 : 0), mb = 0.6f + y.Who.Rt.strength / 100f + (y.Act == Act.Screen ? 1 : 0);
                     a.Shove(d * (push * dt * mb / (ma + mb) * 2));
                     b.Shove(d * (-push * dt * ma / (ma + mb) * 2));
+                    if (!met || close < 0.8f) continue;
+                    float bump = Math.Min(close, 5) * 1.1f / (ma + mb);
+                    a.Shove(d * (bump * mb));
+                    b.Shove(d * (-bump * ma));
                 }
         }
 

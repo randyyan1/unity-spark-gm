@@ -37,6 +37,10 @@ namespace Bm.Match
         public float Heading, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
+        /// <summary>The man he screens or holds off the glass.</summary>
+        public Agent On;
+        /// <summary>How much of a rebound is the jump; the rest is the landing.</summary>
+        public float Air;
         public bool Stance;
         /// <summary>Which way this pass or finish is done, by its place in <see cref="Moves"/>.</summary>
         public int How;
@@ -120,7 +124,8 @@ namespace Bm.Match
         public float Playmaking => (Rt.handle * 0.45f + Rt.pass * 0.3f + Rt.vision * 0.25f)
             + (Archetype == "Floor General" ? 9 : Archetype == "Shot Creator" ? 4 : Archetype == "Rim Runner" ? -8 : 0);
 
-        public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; How = 0; }
+        public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; How = 0; On = null; }
+        public void Do(Act act, float length, Agent on) { Do(act, length); On = on; }
     }
 
     /// <summary>One team's match state.</summary>
@@ -139,6 +144,8 @@ namespace Bm.Match
 
         public bool Ai;
         public int Score, Fouls, Timeouts = 7, Run;
+        /// <summary>Seconds of game clock a trip of theirs has lasted lately.</summary>
+        public float TripLength = MatchSim.UsualTrip;
         public float Momentum, EffortBoost, Calm, EffectUntil, ShoutReadyAt, LastTimeoutAt = -999;
         public string FocusId = "", DoubleId = "", PlayType = "auto", PlayTargetId = "";
         public bool KeepPlay;

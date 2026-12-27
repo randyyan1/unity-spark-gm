@@ -334,7 +334,9 @@ namespace Bm.Match
                 if (p.Fouled) Mark("And one");
                 if (p.Three && (side.Run >= 6 || p.Chance < 0.3f)) Mark("Big three");
                 if (calledPlay) Mark("Called play");
-                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance(0.3f + a.Rt.swagger * 0.005f)) a.Do(Act.Celebrate, 1.3f);
+                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance(0.4f + a.Rt.swagger * 0.005f)) a.Do(Act.Celebrate, 1.3f);
+                if (assisted && a.Act != Act.Celebrate && rng.Chance(0.35f)) a.Do(Act.Point, 1.2f);
+                if (p.Fouled && rng.Chance(0.5f)) Gripe(p.Fouler);
             }
             else if (counts)
             {
@@ -414,10 +416,10 @@ namespace Bm.Match
         /// <summary>How fast a ball is coming down when it reaches the floor, this far below and this long after.</summary>
         static float FallSpeed(float high, float seconds) => high / seconds + Ball.Gravity / 2 * seconds;
 
-        /// <summary>Off the floor to a pair of hands, keeping three quarters of the speed: on the way up, or on the way down again if it is high enough.</summary>
+        /// <summary>Off the floor to a pair of hands, keeping the share of its speed that a court gives back: on the way up, or on the way down again if it is high enough.</summary>
         static Ball.Leg Up(Vec2 to, float hard, float high)
         {
-            float up = hard * 0.76f, room = up * up / (2 * Ball.Gravity);
+            float up = hard * Ball.Bounce, room = up * up / (2 * Ball.Gravity);
             high = MathF.Min(high, 0.4f + room * 0.92f);
             float t = (up + MathF.Sqrt(MathF.Max(0, up * up - 2 * Ball.Gravity * (high - 0.4f)))) / Ball.Gravity;
             return new Ball.Leg(to.x, high, to.z, t);
@@ -435,7 +437,7 @@ namespace Bm.Match
             landing = new Vec2(M.Clamp(landing.x, -46, 46), M.Clamp(landing.z, -24, 24));
             // Slapped down onto the floor, and up off it into somebody's hands.
             Vec2 on = Vec2.Lerp(from, landing, 0.62f);
-            float fall = rng.Range(0.34f, 0.46f), up = FallSpeed(Ball.Y - 0.4f, fall) * 0.7f;
+            float fall = rng.Range(0.34f, 0.46f), up = FallSpeed(Ball.Y - 0.4f, fall) * Ball.Bounce;
             float t = (up - MathF.Sqrt(MathF.Max(0, up * up - 2 * Ball.Gravity * 3.4f))) / Ball.Gravity;
             Ball.Fly(BallState.Loose, Ball.Late, new Ball.Leg(on.x, 0.4f, on.z, fall, Hit.Floor), new Ball.Leg(landing.x, 3.8f, landing.z, t));
         }
@@ -465,11 +467,13 @@ namespace Bm.Match
                 if (d.Busy && d.Act != Act.BoxOut) continue;
                 Agent man = d.Man ?? Nearest(d.Pos, off);
                 bool box = Vec2.Distance(man.Pos, to) < 16 && Vec2.Distance(d.Pos, to) < 14 && (Ball.State == BallState.Shot || !nearest.Contains(d) && d != boarder);
+                if (!box && d.Act == Act.BoxOut) d.Do(Act.None, 0);
                 if (box)
                 {
                     Vec2 seal = man.Pos + (to - man.Pos).Normal * 2.4f;
                     d.Target = seal;
-                    if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 0.4f);
+                    // Held until the ball is in somebody's hands, or he has to go for it himself.
+                    if (Vec2.Distance(d.Pos, seal) < 2.5f && d.Act == Act.None) d.Do(Act.BoxOut, 3, man);
                 }
                 else if (Ball.State == BallState.Loose && !nearest.Contains(d) && d != boarder) d.Target = Beside(d, to, 4.5f);
                 else if (d != boarder) d.Target = Beside(d, to, 3.2f);
@@ -497,7 +501,9 @@ namespace Bm.Match
                     {
                         // So that he is at the top of it when the ball gets there, going through the spot and not up beside it.
                         float left = Ball.Length - Ball.Time;
-                        a.Do(Act.Rebound, (left + 0.12f + 0.05f * i) / 0.55f);
+                        a.Air = (left + 0.12f + 0.05f * i) / 0.55f;
+                        // The landing takes about a third of a second before he can run again.
+                        a.Do(Act.Rebound, a.Air + 0.3f);
                         a.Leap = ((i == 0 ? landing : Beside(a, landing, 1.6f)) - a.Pos) * (1 / MathF.Max(0.15f, left));
                         if (a.Leap.Length > 11) a.Leap = a.Leap.Normal * 11;
                     }
