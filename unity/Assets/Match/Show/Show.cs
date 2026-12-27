@@ -35,7 +35,7 @@ namespace Bm.Match
         public Shape Indoors => Speech.Active ? Speech.Room.Set : Film != null && Film.Inside ? Film.Room.Set : null;
         /// <summary>How far the club's logo reaches over that room's carpet.</summary>
         public float RoomLogo => Speech.Active && !Speech.Room.Visitors ? LockerRoom.Logo : 0;
-        public float RoomLight => Film != null ? FilmScene.Light : Speech.Light;
+        public float RoomLight => Film != null ? Film.Light : Speech.Light;
         public readonly Net[] Nets;
         public readonly Arena Arena;
         public readonly Crowd Crowd;
@@ -95,8 +95,8 @@ namespace Bm.Match
             Post(true);
             Pump(3);
             Play = Tape.Start + 0.05f;
-            if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec);
-            else if (FilmScene.Wanted(spec)) Film = new FilmScene(this, spec, letters);
+            if (PracticeScene.Wanted(spec)) Practice = new PracticeScene(this, spec, body);
+            else if (FilmScene.Wanted(spec)) Film = new FilmScene(this, spec, letters, library, body);
         }
 
         public Actor ActorOf(Agent a)
@@ -480,7 +480,7 @@ namespace Bm.Match
         /// <summary>One order from the coach's screen. Returns a JSON reply when it asked for one with an id.</summary>
         public void Command(string id, string name, string a, string b, string c)
         {
-            if (Practice != null) { var said = Practice.Command(name, a, b); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
+            if (Practice != null) { var said = Practice.Command(name, a, b, c); if (!string.IsNullOrEmpty(id)) Outbox.Enqueue(Json.Reply(id, said)); return; }
             if (Film != null) { Film.Command(name, a, b); return; }
             Reply r = new Reply { ok = true };
             int me = Math.Max(0, Sim.UserSide);
