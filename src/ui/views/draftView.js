@@ -307,7 +307,7 @@
         const from = p.draft?.no ? `No. ${p.draft.no}, ${p.draft.year}` : `Undrafted${p.draft?.year ? `, ${p.draft.year}` : ''}`;
         return [
           ovr(GM.ui.knownRating(p)), playerCell(p), `<span class="nowrap">${from}</span>`, Math.floor(p.age), GM.ui.potential(p), `<span class="stacked nowrap">${p.league !== 'NBA' ? 'G League' : p.gp ? `${Math.round(p.avgMin || 0)} min` : 'Main roster'}${GM.ui.numbersLine(state, p)}</span>`, tag(o.status, o.tone), muted(o.advice),
-          acts(`${button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.askRelease('${p.id}')`, 'danger') : ''}`)
+          acts(`${p.league === 'NBA' && p.overall >= 80 ? '' : button(p.league === 'NBA' ? 'Send down' : 'Call up', `GM.actions.moveYoungster('${p.id}')`)}${p.league === 'GLEAGUE' ? button('Release', `GM.actions.askRelease('${p.id}')`, 'danger') : ''}`)
         ];
       }), 'You have nobody aged 25 or younger. The draft is the way to fix that.')}
     `);

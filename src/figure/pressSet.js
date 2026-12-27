@@ -24,29 +24,29 @@
    */
   const SHOTS = {
     /** From the back of the room, over the heads of the reporters, coming closer. */
-    room: (set, h, s) => [{ eye: [s * 1.5, 1.86, 6.1], at: [s * 0.1, 0.72, 0.8], tall: 2.5 }, { eye: [s * 0.9, 1.72, 5.2], at: [0, 0.8, 0.7], tall: 2.15 }],
+    room: (set, h, s) => [{ eye: [s * 1.5, 1.86, 6.1], at: [s * 0.1, 0.72, 0.8], tall: 3.2 }, { eye: [s * 0.9, 1.72, 5.2], at: [0, 0.8, 0.7], tall: 2.85 }],
     /** Along the row to the table. */
-    side: (set, h, s) => [{ eye: [s * 3.3, 1.75, 3.5], at: [0, 0.8, 0.75], tall: 2.15 }, { eye: [s * 2.8, 1.65, 3.8], at: [0, 0.84, 0.7], tall: 2.0 }],
+    side: (set, h, s) => [{ eye: [s * 3.3, 1.75, 3.5], at: [0, 0.8, 0.75], tall: 2.8 }, { eye: [s * 2.8, 1.65, 3.8], at: [0, 0.84, 0.7], tall: 2.6 }],
     /** Everybody at the table, the camera sliding past. */
     table: (set, h, s) => {
-      const tall = set.cast.length > 1 ? 1.5 : 1.12;
-      return [{ eye: [s * 1.0, 1.98, 3.9], at: [s * 0.06, 1.08, 0.3], tall }, { eye: [s * 0.3, 1.95, 3.8], at: [0, 1.08, 0.3], tall: tall * 0.94 }];
+      const tall = set.cast.length > 1 ? 2.05 : 1.75;
+      return [{ eye: [s * 1.0, 1.98, 3.9], at: [s * 0.06, 1.27, 0.3], tall }, { eye: [s * 0.3, 1.95, 3.8], at: [0, 1.27, 0.3], tall: tall * 0.94 }];
     },
     /** One face behind the table. */
-    close: (set, h, s) => around(h, s * 0.5, s * 0.3, 1.6, 0.66, 0.6),
+    close: (set, h, s) => around(h, s * 0.5, s * 0.3, 2.05, 1.24, 1.14),
     /** The same face, further round and lower. */
-    low: (set, h, s) => around(h, s * 0.86, s * 0.72, 1.7, 0.72, 0.66, -0.12),
+    low: (set, h, s) => around(h, s * 0.86, s * 0.72, 2.2, 1.34, 1.24, -0.05),
     /** From the wall, past one shoulder at the table to the reporters. */
     shoulder: (set, h) => {
       const s = Math.sign(h[0]) || 1;
       const c = set.cast.map(x => x.eyes).sort((a, b) => (b[0] - a[0]) * s)[0];
       const x = c[0] + s * 0.5;
-      return [{ eye: [x + s * 0.06, c[1] + 0.14, -1.12], at: [h[0] - s * 0.1, h[1] + 0.02, h[2]], tall: 1.5 }, { eye: [x, c[1] + 0.1, -1.02], at: [h[0] - s * 0.1, h[1], h[2]], tall: 1.3 }];
+      return [{ eye: [x + s * 0.06, c[1] + 0.14, -1.12], at: [h[0] - s * 0.1, h[1] + 0.02, h[2]], tall: 2.1 }, { eye: [x, c[1] + 0.1, -1.02], at: [h[0] - s * 0.1, h[1], h[2]], tall: 1.9 }];
     },
     /** A reporter's face, from the front of the table. */
-    ask: (set, h) => around(h, Math.PI + Math.sign(h[0]) * 0.52, Math.PI + Math.sign(h[0]) * 0.36, 1.45, 0.74, 0.68, 0.06),
+    ask: (set, h) => around(h, Math.PI + Math.sign(h[0]) * 0.52, Math.PI + Math.sign(h[0]) * 0.36, 1.85, 1.28, 1.18, 0.2),
     /** The whole row, waiting. */
-    row: (set, h, s) => [{ eye: [s * 1.25, 1.3, 0.72], at: [-s * 0.15, 0.9, 2.3], tall: 1.25 }, { eye: [s * 0.95, 1.3, 0.62], at: [-s * 0.05, 0.9, 2.3], tall: 1.2 }]
+    row: (set, h, s) => [{ eye: [s * 1.25, 1.3, 0.72], at: [-s * 0.15, 0.9, 2.3], tall: 1.8 }, { eye: [s * 0.95, 1.3, 0.62], at: [-s * 0.05, 0.9, 2.3], tall: 1.7 }]
   };
 
   /** Round a head from one angle to another. */
@@ -173,9 +173,9 @@
         const from = this.find(cue.from) || this.cast[0];
         const reporter = [from, who].find(c => this.press.includes(c)) || who;
         const s = Math.sign(this.eyesOf(reporter)[0]) || 1;
-        const eye = [s * 2.05, 1.34, this.cast.length > 1 ? 0.95 : 0.5]; // with two at the table, clear of the nearer one
+        const eye = [s * 2.35, 1.42, this.cast.length > 1 ? 0.95 : 0.5]; // with two at the table, clear of the nearer one
         const [a, b] = [this.eyesOf(from), eyes];
-        ends = [{ eye, at: [a[0], a[1] - 0.12, a[2]], tall: 0.82 }, { eye: [eye[0], eye[1] - 0.02, eye[2]], at: [b[0], b[1] - 0.1, b[2]], tall: 0.74 }];
+        ends = [{ eye, at: [a[0], a[1] - 0.12, a[2]], tall: 1.4 }, { eye: [eye[0], eye[1] - 0.02, eye[2]], at: [b[0], b[1] - 0.1, b[2]], tall: 1.28 }];
       } else ends = SHOTS[cue.shot === 'pan' ? (this.press.includes(who) ? 'ask' : 'close') : cue.shot](this, eyes, this.turnOf, who);
       this.shotNow = { ...cue, ends, since: now, pan: cue.shot === 'pan' && !this.still };
       this.dirty = 4;

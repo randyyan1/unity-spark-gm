@@ -70,6 +70,15 @@
     }
   }
 
+  // Escape closes a pop-up, unless a question or something bigger is open on top of it.
+  window.addEventListener('keydown', e => {
+    const backdrop = document.getElementById('generic-modal-backdrop');
+    if (e.key !== 'Escape' || e.defaultPrevented || !backdrop || backdrop.classList.contains('hidden')) return;
+    if (GM.ui.confirmOpen() || GM.ui.dayScreenOpen() || document.querySelector('#practice-view, #press-room, #office, #broadcast')) return;
+    e.preventDefault();
+    closeModal();
+  });
+
   function openTeamPage(teamId) {
     const { OWNER_ARCHETYPES } = GM.data;
     const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;

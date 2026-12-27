@@ -213,7 +213,7 @@
     else if (arc?.log.some(l => l.season >= state.season - 1)) [status, tone] = ['Breaking out', 'good'];
     else if (notices && hidden >= 4) [status, tone] = ['More to come', 'good'];
     else if (arc && notices && hidden <= -4 && p.age >= arc.ready) [status, tone] = ['Stalling', 'warn'];
-    else if (arc ? p.age < arc.ready : p.age <= 21) [status, tone] = ['Still raw', 'info'];
+    else if (p.overall < 80 && (arc ? p.age < arc.ready : p.age <= 21)) [status, tone] = ['Still raw', 'info'];
     let advice = 'On track. Keep it up.';
     if (p.league === 'GLEAGUE' && p.overall >= 76) advice = 'Too good for the G League. Call this player up and give out real minutes.';
     else if (p.league === 'NBA' && !p.gp) advice = p.overall >= 74 ? 'Good enough for real minutes this season.' : 'Would learn more in the G League than on the bench.';
