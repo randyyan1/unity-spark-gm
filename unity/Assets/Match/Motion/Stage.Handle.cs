@@ -336,7 +336,10 @@ namespace Bm.Match
                 if (g.Ball != BallState.Pass || g.Target < 0 || g.Target > 9) continue;
                 Vector2 d = Metres(g.Agents[g.Target].X, g.Agents[g.Target].Z) - c.At;
                 if (d.LengthSquared() < 0.25f) break;
-                return ways[p] = Math.Max(-2.4f, Math.Min(2.4f, Near(0, MathF.Atan2(d.X, d.Y) - c.Yaw)));
+                float way = Near(0, MathF.Atan2(d.X, d.Y) - c.Yaw);
+                // Straight behind him left and right are the same, so he keeps to the side he began on.
+                if (into > -0.26f && MathF.Abs(way) > 1.6f && ways.TryGetValue(p, out float began) && began * way < 0) way = -way;
+                return ways[p] = Math.Max(-2.4f, Math.Min(2.4f, way));
             }
             return ways[p] = 0;
         }

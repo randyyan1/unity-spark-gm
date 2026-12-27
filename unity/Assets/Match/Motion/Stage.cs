@@ -208,6 +208,7 @@ namespace Bm.Match
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
                 c.Form = who.Style.form;
                 p.LookAt = f.Holder == i ? (Vector3?)null : Ball;
+                lifted[i] = p.Lift;
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
                 // The act is over before the ball is safe under his chin.
@@ -444,6 +445,12 @@ namespace Bm.Match
                         if (poster) close = Math.Max(close, Smooth01((into - hit + 0.02f) / 0.05f) * Smooth01((hit + 0.45f - into) / 0.15f));
                     }
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);
+                    // Some recordings lean in the air: he straightens and rises by what his arm would be short.
+                    if (i != f.Rejected)
+                    {
+                        p.Bend = -0.22f * close;
+                        p.Lift = Math.Max(p.Lift, close * Math.Max(0, Math.Min(0.3f, grab.Y - 0.72f * p.Scale - (p.Chest.Y - lifted[i]))));
+                    }
                     var hoop = Hoops[rim.X > 0 ? 0 : 1];
                     if (into > hit) grab = hoop.Place(grab);
                     // Met in the air, the hand never gets to the rim.
@@ -565,6 +572,9 @@ namespace Bm.Match
                     }
                 }
             }
+            // Between whistles it is handed over too: wherever it is wanted next, it travels there.
+            if (!held && way == null && lastWant != default && Vector3.Distance(want, lastWant) > 0.3f) passed = true;
+            lastWant = !held && way == null ? want : default;
             int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : bounces ? 2 : ripped ? 6 : 1;
             // A hold that changes takes the ball over with the speed it has, so neither it nor the hands on it step.
             bool taken = held && (grip != lastGrip || f.Ball != lastState || f.Holder != lastHolder);
@@ -650,8 +660,11 @@ namespace Bm.Match
         const float Pull = 15, Give = 4;
         Vector3 closing, holderWas;
         Performer carrier;
+        Vector3 lastWant;
         /// <summary>He is dribbling it, and the ball is off his hand right now.</summary>
         bool bounces, bouncing;
+        /// <summary>How much of each man's height a moment ago was lift.</summary>
+        readonly float[] lifted = new float[10];
         Vector3? shotAt;
         int lastGrip;
         bool loose;

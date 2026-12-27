@@ -41,6 +41,17 @@ namespace Bm.Match
         static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror) => Pick(lib, names[Of(start, names.Length)], mirror);
         string Own(string[] names) => names[(int)((uint)(Build + 1) * 2654435761u % 1009u % (uint)names.Length)];
 
+        /// <summary>Times a recording so that he is at the top of the jump as the ball goes down through the rim.</summary>
+        static Clip AtRim(Clip c, float release, out float moment)
+        {
+            moment = release + 0.12f;
+            if (c == null) return null;
+            int top = Math.Max(0, Math.Min(c.Length - 1, (int)c.Event));
+            for (int f = Math.Max(0, top - 20); f < Math.Min(c.Length, top + 21); f++) if (c.Hips[f].Y > c.Hips[top].Y) top = f;
+            moment = release + 0.11f + (c.Event - top) / (float)MotionLibrary.Fps;
+            return c;
+        }
+
         float rate = 1, hop;
         /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
         Clip ClipFor(Cue c, out float moment, out float before, out float after, out bool upperOnly)
@@ -67,8 +78,8 @@ namespace Bm.Match
                 case Act.Euro: before = 0.6f; return Pick(library, euros, s, Lefty);
                 case Act.Reverse: before = 0.6f; return Pick(library, reverses, s, Lefty);
                 case Act.Floater: before = 0.6f; return Pick(library, floaters, s, Lefty);
-                case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, ones, s, Lefty);
-                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, dunks, s, Lefty);
+                case Act.DunkOne: before = 0.7f; return AtRim(Pick(library, ones, s, Lefty), release, out moment);
+                case Act.DunkTwo: before = 0.7f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
                 case Act.Block: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
                 case Act.Contest:

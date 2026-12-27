@@ -95,7 +95,7 @@ namespace Bm.Match
                 Vector3 palm = p.Palm(true), rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.1f, 0), down = rim - palm;
                 if (cues[i].Act == Act.DunkTwo) palm = (palm + p.Palm(false)) / 2;
                 if (down.Length() > 1.2f || down.LengthSquared() < 1e-4f) continue;
-                return Vector3.Lerp(palm + Vector3.Normalize(down) * 0.13f, at, Smooth01((part - 0.7f) / 0.3f));
+                return Vector3.Lerp(at, palm + Vector3.Normalize(down) * 0.13f, Smooth01(part / 0.35f) * Smooth01((1 - part) / 0.3f));
             }
             return at;
         }

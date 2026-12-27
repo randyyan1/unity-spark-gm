@@ -311,10 +311,10 @@ namespace Bm.Match
             a.Thrust = default;
             if (left <= 0) { a.Vel *= MathF.Exp(-dt * 9); return; }
             Vec2 rim = Rim(a.Team.Index), way = a.Pos - rim;
-            Vec2 to = rim + (way.Length > 0.1f ? way.Normal : new Vec2(-MathF.Sign(rim.x), 0)) * 1.15f - a.Pos;
+            Vec2 to = rim + (way.Length > 0.1f ? way.Normal : new Vec2(-MathF.Sign(rim.x), 0)) * 0.75f - a.Pos;
             Vec2 want = to * (1 / MathF.Max(left, 0.1f));
             if (want.Length > 18) want *= 18 / want.Length;
-            a.Vel = Vec2.Lerp(a.Vel, want, M.Clamp01(dt * 8));
+            a.Vel = Vec2.Lerp(a.Vel, want, M.Clamp01(dt * 9));
         }
 
         static float Mass(Agent a) => (0.5f + M.R(a.Rt.strength)) * (a.Act == Act.Screen ? 5 : a.Act == Act.BoxOut ? 1.7f : 1);
