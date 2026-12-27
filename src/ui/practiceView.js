@@ -249,7 +249,25 @@
     const node = el(id);
     if (node.dataset.now === html) return;
     node.dataset.now = html;
-    node.innerHTML = html;
+    const next = node.cloneNode(false);
+    next.innerHTML = html;
+    if (!sync(node, next)) node.innerHTML = html;
+  }
+
+  const alike = (a, b) => a.nodeName === b.nodeName && a.childNodes.length === b.childNodes.length && [...a.childNodes].every((child, i) => alike(child, b.childNodes[i]));
+
+  /** New numbers in the same list are written into it: a list built afresh at every shot would lose the click it is under. */
+  function sync(node, next) {
+    if (!alike(node, next)) return false;
+    [...node.childNodes].forEach((child, i) => write(child, next.childNodes[i]));
+    return true;
+  }
+
+  function write(node, next) {
+    if (node.nodeType !== 1) { if (node.data !== next.data) node.data = next.data; return; }
+    [...node.attributes].forEach(a => { if (!next.hasAttribute(a.name)) node.removeAttribute(a.name); });
+    [...next.attributes].forEach(a => { if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
+    [...node.childNodes].forEach((child, i) => write(child, next.childNodes[i]));
   }
 
   function topHtml() {
@@ -296,7 +314,7 @@
     const rows = s.practice.groups.flatMap(g => g.slice(0, 6)).map(p => {
       const [made, tried] = n.players[p.id] || [0, 0];
       const on = n.with === p.id;
-      return `<li><button class="${on ? 'on' : ''}" aria-pressed="${on}" data-do="work" data-value="${p.id}"><span>${last(p)}</span><i>${on ? 'You' : by[p.id] || ''}</i><b>${made} of ${tried}</b></button></li>`;
+      return `<li><button class="${on ? 'on' : ''}" aria-pressed="${on}" data-do="work" data-value="${p.id}"><span>${last(p)}</span><i>${on ? 'You' : by[p.id] || ' '}</i><b>${made} of ${tried}</b></button></li>`;
     }).join('');
     return `<strong>${line}</strong><p>Work with</p><ul class="pv-shooters">${rows}</ul>`;
   }

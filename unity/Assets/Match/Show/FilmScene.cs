@@ -519,7 +519,10 @@ namespace Bm.Match
                     if (full) Fill();
                     else { foreach (var s in seats) { Put(s.Who, s.At.At, s.At.Yaw); s.Who.Body.Ground = s.At.High; } Stand(); show.Dip(); Order((Cut.Room, 6), (Cut.Low, 5), (Cut.Side, 5)); }
                     break;
-                case "skip": if (scene == Scene.Clip) Stop(); break;
+                case "skip":
+                    // The look at the room before a clip can be skipped as well, and the clip with it.
+                    if (scene == Scene.Clip || until > 0) { until = -1; Stop(); }
+                    break;
                 case "pause": show.Paused = a == "1"; break;
                 case "speed": show.Speed = Math.Max(0.25f, Math.Min(4, float.Parse(a, System.Globalization.CultureInfo.InvariantCulture))); break;
                 case "camera": show.Camera.View = a; show.Camera.Cut(); break;
