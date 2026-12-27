@@ -374,7 +374,7 @@ namespace Bm.Match
                     seen = on;
                     on.Walk.At = new Vector2(at.X, at.Z);
                     on.Walk.Yaw = on.Body.Yaw;
-                    stills.Portrait(eye, on, on == Coach ? 1.5f : 1.9f, 34);
+                    stills.Single(eye, on, on == Coach ? 1.5f : 1.9f, 34, into);
                 }
                 else { eye.At += at - seenAt; eye.Look += at - seenAt; }
                 seenAt = at;
