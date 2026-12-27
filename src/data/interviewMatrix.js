@@ -36,7 +36,7 @@
     { id: 'threes', rest: 4, label: 'Shooting from three', theme: 'shooting', cells: { tvHalf: [6, 'tv_half_threes'], pressPost: [5, 'threes_night'] } },
     { id: 'glass', rest: 5, label: 'The rebounds', theme: 'glass', cells: { tvHalf: [5, 'tv_half_glass'], pressPost: [4, 'glass_night'] } },
     { id: 'plan_result', rest: 4, label: 'How your game plan went', theme: 'plan', cells: { tvPost: [5, 'tv_plan_result'], pressPost: [6, 'plan_result'] } },
-    { id: 'huddle', label: 'What you said in a timeout', theme: 'huddle', cells: { tvPost: [6, 'tv_huddle'], pressPost: [6, 'huddle_words'] } },
+    { id: 'huddle', label: 'What you told a player', theme: 'huddle', cells: { tvPost: [6, 'tv_huddle'], pressPost: [6, 'huddle_words'] } },
 
     // ---- the game while it is being played
     { id: 'half_down', rest: 0, label: 'Trailing at the half', theme: 'result', cells: { tvHalf: [9, 'half_down'] } },
@@ -276,8 +276,8 @@
       a: { calm: 'Parts of it. We will look at the film.', confident: 'It got us what we wanted. I would do it again.', demanding: 'The plan was fine. We did not run it hard enough.' }
     },
     tv_huddle: {
-      q: ['We saw {player} come to you in a timeout about {about}. What was your answer?'],
-      a: { calm: 'We talked it through. I like players who ask.', confident: 'I told {player} what I saw. That is trust, both ways.', demanding: 'I told {player} straight. There is no time for nice in a timeout.' }
+      q: ['We saw {player} come to you during the game about {about}. What was your answer?'],
+      a: { calm: 'We talked it through. I like players who ask.', confident: 'I told {player} what I saw. That is trust, both ways.', demanding: 'I told {player} straight. There is no time for nice in a game.' }
     },
     tv_said_result: {
       q: ['Before the game you said "{said}". You {outcome}. Do you stand by it?'],
