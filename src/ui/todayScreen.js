@@ -59,6 +59,9 @@
         gap ? `Squad too small. Staff sign ${GM.core.plural(gap, 'fill-in')}.` : '',
         changes ? `Your ${GM.core.plural(changes, 'unconfirmed change')} will be used.` : ''
       ].filter(Boolean);
+      const team = GM.core.getUserTeam();
+      const five = GM.core.startingFive(team, GM.sim.selectRotation(team));
+      notes.unshift(`Starting: ${GM.core.listOf(five.map(p => p.name))}. <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('rotation')">Change rotation</button>`);
       return `${GM.ui.dayDuel(state, game)}${choice(`${game.homeId === state.userTeamId ? 'At home to' : 'Away at'} the ${rivalOf(state, game).name}`,
         notes.map(n => `<p>${n}</p>`).join(''), 'Coach match', 'GM.actions.openMatch()', "GM.actions.simulateToday('match')")}`;
     }
