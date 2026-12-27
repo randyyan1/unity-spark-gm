@@ -234,6 +234,27 @@ shoes, _ = proxy('clothes/shoes03', 'shoes03', None)
 shoes = {'name': 'DressShoes', 'pos': shoes.at(REST), 'bones': shoes.bones, 'uv': shoes.uv, 'tris': shoes.tris, 'region': np.zeros(len(shoes.uv))}
 parts = [jacket, hemmed(trousers), hemmed(shirt), hemmed(zip_top), shoes]
 
+
+def ease_elbows(part, reach=1.0):
+    """Shares a sleeve out between upper arm and forearm over a long stretch (dm to each side). Skin changes over within a few centimetres,
+    and a wide sleeve cut like that breaks into a step when the elbow bends."""
+    for s in 'LR':
+        arm, fore = NAMES.index('Arm' + s), NAMES.index('Forearm' + s)
+        elbow = J['Forearm' + s]
+        way = [(v / np.linalg.norm(v)) for v in (elbow - J['Arm' + s], J['Hand' + s] - elbow)]
+        way = sum(way) / np.linalg.norm(sum(way))
+        both = part['bones'][:, arm] + part['bones'][:, fore]
+        along = (part['pos'] - elbow) @ way
+        t = np.clip((along + reach) / (2 * reach), 0, 1)
+        t = t * t * (3 - 2 * t)
+        was = part['bones'][:, fore] / np.maximum(both, 1e-6)
+        print(f"{part['name']} {s}: the elbow took {np.ptp(along[(both > .9) & (was > .05) & (was < .95)]) * 10:.0f} cm")
+        part['bones'][:, fore], part['bones'][:, arm] = both * t, both * (1 - t)
+
+
+for part in parts[:1] + parts[2:4]:
+    ease_elbows(part)
+
 # ---- pictures ---------------------------------------------------------------------------
 SIZE = 1024
 TEX = OUT / 'textures'
