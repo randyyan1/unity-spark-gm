@@ -128,6 +128,9 @@
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
     const objectives = state.board?.objectives || [];
+    // A promise about the same number of wins as the board asks for would say it twice.
+    const asked = objectives.find(o => o.metric === 'wins')?.target;
+    const promises = state.promises.filter(pr => (pr.status === 'Active' || pr.season === state.season) && !(pr.kind === 'wins' && Math.abs(pr.target - asked) <= 1));
 
     return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
       <div class="split wide-left"><div class="stack">${matchup(state, ut)}${gameDay(state)}</div>${news(state)}</div>
@@ -148,7 +151,7 @@
         <div class="stack">
           ${card('Board and promises', `
             ${objectives.map(GM.ui.objectiveRow).join('')}
-            ${state.promises.filter(pr => pr.status === 'Active' || pr.season === state.season).slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
+            ${promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
           `, chipPromise('Open Promises'))}
           ${card('Fans', GM.ui.fanGlimpse(state) || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Social</button>')}
         </div>
