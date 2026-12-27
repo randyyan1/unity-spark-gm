@@ -49,15 +49,32 @@ static class SpiritRun
         check(faint < 6000 && show.Spirit.Mascot.Costume.Faint.Length / 3 < 8000, $"across the floor she is {faint} and the mascot {show.Spirit.Mascot.Costume.Faint.Length / 3}");
         check(near < 45000 && far < 13500, $"a dancer is {near} triangles up close, {far} from afar");
 
+        show.Command("", "intro", "", "", "");
+        float back = 9;
+        for (int i = 0; i < 40 && show.Intro.Active; i++)
+        {
+            Run(1, () => { if (show.Intro.Beam > 1.1f && show.Intro.Beam < 1.2f) back = Math.Min(back, show.Intro.Spot.Y); });
+            show.Command("", "nextintro", "", "", "");
+        }
+        check(back > Arena.BenchZ + 0.7f, $"a starter runs out from in front of the chairs ({back:0.0} m, they are at {Arena.BenchZ})");
+
         show.Command("", "start", "", "", "");
-        int on = 0, most = 0;
+        int on = 0, most = 0, inside = 0;
+        float deep = 0;
         Run(150, () =>
         {
             if (show.Huddle.Active || show.Cutscenes.Active || show.InReplay || show.Sim.Phase != Phase.Live) return;
             most = Math.Max(most, There());
+            foreach (var r in show.Officials.Crew)
+            {
+                float into = Math.Min(14.33f - MathF.Abs(r.Walk.At.X), 7.62f - MathF.Abs(r.Walk.At.Y));
+                deep = Math.Max(deep, into);
+                if (into > 0.8f) inside++;
+            }
             on += show.Actors.Count(a => Ours(a) && MathF.Abs(a.Body.World.X) < 14.4f && MathF.Abs(a.Body.World.Z) < 7.75f);
         });
         check(on == 0, "nobody of them is on the court while the ball is live");
+        check(inside == 0, $"no referee cuts across the floor during play ({inside} pictures, never further in than {deep:0.0} m)");
         check(most > 0 && most < 9, $"only those in the picture are there ({most} at most)");
         show.Command("", "timeout", "", "", "");
         for (int i = 0; i < 2400 && !show.Huddle.Active; i++) Run(1 / 20f);

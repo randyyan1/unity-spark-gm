@@ -202,7 +202,7 @@ namespace Bm.Match
         }
 
         /// <summary>A jacket is cut straight over the shoulder: the muscle under it does not show as a ball.</summary>
-        static void Tailor(Vector3[] at, Person who, Skeleton skeleton)
+        static void Tailor(People.Piece p, Vector3[] at, Person who, Skeleton skeleton)
         {
             for (int e = 0; e < 2; e++)
             {
@@ -212,19 +212,23 @@ namespace Bm.Match
                 for (int i = 0; i < at.Length; i++)
                 {
                     if (at[i].X * a.X < 0) continue;
+                    // Only the sleeve: the side of the chest is as near, and would be pulled out to the arm.
+                    int held = 0;
+                    for (int k = i * 4; k < i * 4 + 4; k++) if (p.Bones[k] == arm || p.Bones[k] == arm + 1) held += p.Weights[k];
+                    if (held < 76) continue;
                     Vector3 v = at[i] - a;
                     float t = Vector3.Dot(v, along) / len;
                     Vector3 off = v - along * (t * len);
-                    float r = off.Length(), w = Step(-0.45f, 0.05f, t) * (1 - Step(0.7f, 1.1f, t)) * (1 - Step(0.13f, 0.17f, r));
+                    float r = off.Length(), w = Step(-0.55f, -0.1f, t) * (1 - Step(0.8f, 1.1f, t)) * Step(76, 200, held);
                     // Only what stands out further than a sleeve would is taken in.
-                    float most = Mix(0.068f, 0.056f, Math.Max(0, Math.Min(1, t)));
-                    if (r > most) at[i] -= off / r * ((r - most) * 0.72f * w);
+                    float most = Mix(0.057f, 0.052f, Math.Max(0, Math.Min(1, t)));
+                    if (r > most) at[i] -= off / r * ((r - most) * 0.88f * w);
                 }
             }
         }
 
         /// <summary>A loose top hangs from the chest instead of following every muscle under it. Its cut edges stay where they are.</summary>
-        static void Drape(People.Piece p, Vector3[] at, Vector3 arm)
+        static void Drape(People.Piece p, Vector3[] at, Vector3 arm, bool back)
         {
             int[] t = p.Triangles, same = p.Same;
             var uses = new Dictionary<(int, int), int>();
@@ -259,6 +263,7 @@ namespace Bm.Match
             {
                 int s = same[i];
                 float off = Vector3.Dot(spots[s] - was[s], way[i]), body = 1 - Step(MathF.Abs(arm.X) * 0.85f, MathF.Abs(arm.X) * 1.1f, MathF.Abs(was[s].X));
+                if (back) body *= Step(0.02f, 0.4f, -way[i].Z); // lapels and buttons keep their shape
                 at[i] += way[i] * body * (off > 0 ? off : Math.Max(off * 0.5f, -0.008f));
             }
         }
@@ -267,8 +272,8 @@ namespace Bm.Match
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who);
-            if (tailored != null) Tailor(at, who, tailored);
-            if (name == "ZipTop") Drape(p, at, who.Joints[tailored.Find("ArmL")]);
+            if (tailored != null) Tailor(p, at, who, tailored);
+            if (name == "ZipTop" || name == "Jacket" || name == "Shirt") Drape(p, at, who.Joints[tailored.Find("ArmL")], name != "ZipTop");
             Vector3[] n = People.Normals(p, at);
             // Under a top that hangs over them, trousers lie closer to the body.
             if (highest < 9) for (int i = 0; i < at.Length; i++) at[i] -= n[i] * (0.013f * Step(highest - 0.24f, highest - 0.10f, at[i].Y));

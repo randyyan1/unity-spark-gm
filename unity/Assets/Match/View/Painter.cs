@@ -261,6 +261,9 @@ namespace Bm.Match.View
                 // Metres from the bottom of the picture to the top, where they stand.
                 float size = Vector3.Distance(camera.transform.position, Convert.V(a.Body.Chest)) * tall;
                 if (size > far) continue;
+                // Whoever the picture is about stands in its middle; a back at the edge comes after.
+                Vector3 to = Convert.V(a.Body.Chest) - camera.transform.position;
+                size *= 1 + 0.6f * Mathf.Clamp01(Vector3.Angle(new Vector3(to.x, 0, to.z), new Vector3(camera.transform.forward.x, 0, camera.transform.forward.z)) / Mathf.Max(10, camera.fieldOfView));
                 closest.Add((detailed.Contains(a) ? size * 0.85f : size, a));
             }
             closest.Sort((x, y) => x.size.CompareTo(y.size));

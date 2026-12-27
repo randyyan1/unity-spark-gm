@@ -163,6 +163,7 @@
         }
         // Where a spot lies on the skin sheet, in pixels. Both hands share one larger picture, in the room the head leaves free.
         bool onHand() { return vLimb.x > 0.98 && vLimb.x < 2.02 && vSheet.y < 0.2138; }
+        float wristOf(float down) { return smoothstep(0.17, 0.03, abs(down - 2.01)); }
         vec2 skinSpot() {
           vec2 px = vec2(vSheet.x, 1.0 - vSheet.y) * 2048.0;
           if (!onHand()) return px;
@@ -194,6 +195,14 @@
         float skinHeight, underHair, lips;`,
       map: `
         vec3 sheet = sheetAt(vSheet) / 0.4;
+        if (vLimb.x > 0.98 && vLimb.x < 2.02) {
+          // Forearm and hand have pictures of their own. They meet in one plain tone round the wrist, or a line shows there.
+          vec2 spot = vec2(1538.9, 331.7) / 2048.0;
+          sheet = mix(sheet, mix(texture2D(uBody0, spot).rgb, texture2D(uBody1, spot).rgb, uLines * 0.6) / 0.4, wristOf(vLimb.y));
+          // The palms in the pictures are nearly white.
+          float bright = dot(sheet, vec3(0.3, 0.59, 0.11));
+          sheet *= bright > 1.5 ? (1.5 + (bright - 1.5) * 0.35) / bright : 1.0;
+        }
         skinHeight = dot(sheet, vec3(0.3, 0.5, 0.2));
         sheet = pow(max(sheet, vec3(0.001)), vec3(uContrast));
         // Blood under the skin: a little warmer in the cheeks, nose, ears and lips of the young.

@@ -30,10 +30,12 @@
     const box = m.box[p.id];
     const guardOf = m.matchupsFor(them, us);
     const manOf = Object.entries(m.matchupsFor(us, them)).find(([, d]) => d === p.id);
+    // An opponent with the surname of one of ours goes by his full name.
+    const named = o => o && (Object.values(us.players).some(x => x.last === o.last) ? { ...o, last: o.name } : o);
     return {
       us, them, box,
-      guard: them.players[guardOf[p.id]],
-      man: manOf && them.players[manOf[0]],
+      guard: named(them.players[guardOf[p.id]]),
+      man: named(manOf && them.players[manOf[0]]),
       five: us.lineup.map(id => us.players[id]),
       vision: p.vision,
       iq: p.ratings.shotIq,

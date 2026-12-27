@@ -36,6 +36,10 @@ folders next to their own, `data/` and `out/`, and are kept as a record of how i
 
 Body types (lanky, normal, buff, stocky) are `PHYSIQUES` in `src/core/appearance.js`; `look.cut` is how clearly muscles show.
 
+## Real proportions
+
+The body everything is cut on (`builds` and `athletic` in genes.json) is broader than any player. The `real` section says what each build becomes on a person: about 0.4 of the training, narrower shoulders and wrists, larger hands. Aim, for a player of 2 m: upper arm 36 cm round (42 for the strongest), forearm 32, wrist 19, calf 39, 41 to 43 cm between the shoulder joints, hand 22 cm long. The clothes stay cut on the old body and follow the shapes.
+
 ## The coach's clothes
 
 `build_wardrobe.py` cuts the suit, the shirt with slacks, the zip-neck top and the dress shoes on the same body, and writes

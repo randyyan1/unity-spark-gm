@@ -1084,10 +1084,11 @@
       + b.ast * 0.7 + b.stl + b.blk * 0.7 - b.pf * 0.3 - b.to;
     const won = playerId => m.over && margin(sides.indexOf(sideOf(playerId))) > 0;
 
-    /** Did the most over the whole game, with an edge for the winners. A short, sharp cameo does not beat a star's night. */
+    /** The best rating of the night, so the sheet never names one man and marks another higher. A short cameo does not count. */
     function playerOfTheGame() {
-      const value = id => worth(box[id]) + (won(id) ? 5 : 0);
-      return Object.keys(box).filter(id => box[id].min > 0).reduce((a, b) => (value(b) > value(a) ? b : a));
+      const played = Object.keys(box).filter(id => box[id].min > 0);
+      const long = played.filter(id => box[id].min >= 15);
+      return (long.length ? long : played).reduce((a, b) => (rating(b) - rating(a) || worth(box[b]) - worth(box[a])) > 0 ? b : a);
     }
 
     /** FM-style match rating out of 10: what the player added, against what an average player adds in the same minutes. */
