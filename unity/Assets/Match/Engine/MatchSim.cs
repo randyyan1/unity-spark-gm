@@ -141,6 +141,9 @@ namespace Bm.Match
 
         // ---- main loop -------------------------------------------------------
 
+        /// <summary>The length of one turn of the match.</summary>
+        const float Turn = 0.1f;
+
         public void Step(float dt)
         {
             if (Phase == Phase.Over || Phase == Phase.Break) return;
@@ -225,7 +228,7 @@ namespace Bm.Match
                 if (a.Act != Act.None)
                 {
                     a.ActTime += dt;
-                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); }
+                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); if (a.Cheers > 0 && a.Act == Act.None) a.Do(Act.Celebrate, a.Cheers); a.Cheers = 0; }
                 }
                 a.Height = JumpHeight(a);
                 float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);
@@ -258,6 +261,7 @@ namespace Bm.Match
                     a.Thrust = default;
                     a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.Air * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
                 }
+                if (Dunk(a.Act)) Soar(a, dt);
                 if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
                 float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
@@ -298,6 +302,19 @@ namespace Bm.Match
                     a.Vel += n * (lost * sb / (sa + sb));
                     b.Vel -= n * (lost * sa / (sa + sb));
                 }
+        }
+
+        /// <summary>A dunker jumps to the rim, not near it: he is under it when the ball goes down, and hangs there.</summary>
+        void Soar(Agent a, float dt)
+        {
+            float left = (a.Act == Act.AlleyOop ? 0.29f : a.ActLength - 0.36f) - a.ActTime;
+            a.Thrust = default;
+            if (left <= 0) { a.Vel *= MathF.Exp(-dt * 9); return; }
+            Vec2 rim = Rim(a.Team.Index), way = a.Pos - rim;
+            Vec2 to = rim + (way.Length > 0.1f ? way.Normal : new Vec2(-MathF.Sign(rim.x), 0)) * 0.75f - a.Pos;
+            Vec2 want = to * (1 / MathF.Max(left, 0.1f));
+            if (want.Length > 18) want *= 18 / want.Length;
+            a.Vel = Vec2.Lerp(a.Vel, want, M.Clamp01(dt * 9));
         }
 
         static float Mass(Agent a) => (0.5f + M.R(a.Rt.strength)) * (a.Act == Act.Screen ? 5 : a.Act == Act.BoxOut ? 1.7f : 1);

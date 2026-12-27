@@ -15,6 +15,10 @@ namespace Bm.Match
             boards = { "Rebound1", "Rebound2", "Rebound3", "Rebound4" }, tips = { "VideoTipIn", "TipUp" };
         static readonly string[] chestPasses = { "ChestPass", "SuitChestPass", "SuitRunPass" }, overs = { "OverheadPass", "SuitInbound" };
 
+        // The ball from one hand to the other, recorded from right to left, with the event on the floor.
+        static readonly string[] crosses = { "SuitCross1", "SuitCross2", "SuitCross3", "SuitCross4", "SuitCross5", "SuitCross6" }, legs = { "SuitLegs1", "SuitLegs2", "SuitLegs3", "SuitLegs4", "SuitLegs5" },
+            behinds = { "SuitBehind" }, spins = { "SpinLeft", "SuitSpin1", "SuitSpin2" };
+
         /// <summary>Part of a longer recording: where it starts, in seconds.</summary>
         readonly struct Mood
         {
@@ -36,6 +40,17 @@ namespace Bm.Match
         /// <summary>One of several recordings of the same move: a different one from play to play, the same one all through a play.</summary>
         static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror) => Pick(lib, names[Of(start, names.Length)], mirror);
         string Own(string[] names) => names[(int)((uint)(Build + 1) * 2654435761u % 1009u % (uint)names.Length)];
+
+        /// <summary>Times a recording so that he is at the top of the jump as the ball goes down through the rim.</summary>
+        static Clip AtRim(Clip c, float release, out float moment)
+        {
+            moment = release + 0.12f;
+            if (c == null) return null;
+            int top = Math.Max(0, Math.Min(c.Length - 1, (int)c.Event));
+            for (int f = Math.Max(0, top - 20); f < Math.Min(c.Length, top + 21); f++) if (c.Hips[f].Y > c.Hips[top].Y) top = f;
+            moment = release + 0.11f + (c.Event - top) / (float)MotionLibrary.Fps;
+            return c;
+        }
 
         float rate = 1, hop;
         /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
@@ -63,8 +78,8 @@ namespace Bm.Match
                 case Act.Euro: before = 0.6f; return Pick(library, euros, s, Lefty);
                 case Act.Reverse: before = 0.6f; return Pick(library, reverses, s, Lefty);
                 case Act.Floater: before = 0.6f; return Pick(library, floaters, s, Lefty);
-                case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, ones, s, Lefty);
-                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, dunks, s, Lefty);
+                case Act.DunkOne: before = 0.7f; return AtRim(Pick(library, ones, s, Lefty), release, out moment);
+                case Act.DunkTwo: before = 0.7f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
                 case Act.Block: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
                 case Act.Contest:
@@ -84,7 +99,12 @@ namespace Bm.Match
                 case Act.Pass when c.How == Moves.Whip: moment = s; return null;
                 case Act.LobPass: case Act.Pass when c.How == Moves.Over: moment = s; before = 0.3f; after = 0.25f; upperOnly = true; return Pick(library, overs, s, Lefty);
                 case Act.Pass: moment = s; before = 0.28f; after = 0.22f; upperOnly = true; return Pick(library, chestPasses, s, Lefty);
-                case Act.Spin: moment = s + 0.3f; before = 0.35f; after = 0.45f; return Pick(library, "SpinLeft", Lefty != (c.Hand > 0));
+                case Act.Spin: moment = s + 0.3f; before = 0.35f; after = 0.45f; return Pick(library, spins, s, Lefty != (c.Hand > 0));
+                case Act.Crossover: case Act.BetweenLegs: case Act.BehindBack:
+                    // The ball leaves the hand of the recording and lands when the match's ball does. On the run his legs keep running.
+                    rate = Math.Max(1, Math.Min(1.4f, 0.58f / Math.Max(0.1f, c.ActLength)));
+                    moment = s + c.ActLength * Stage.FloorAt(c.Act); before = 0.42f / rate; after = 0.46f / rate; upperOnly = ran;
+                    return Pick(library, c.Act == Act.Crossover ? crosses : c.Act == Act.BetweenLegs ? legs : behinds, s, Lefty != (c.Hand > 0));
                 case Act.Stepback: moment = s + 0.16f; before = 0.2f; after = 0.3f; hop = 0.12f; rate = 1.5f; return Pick(library, "HopBack", Lefty);
                 case Act.Fall:
                     // He sits down hard and lies there a moment, then rolls over and pushes himself up. With little time he is quicker about it.
@@ -160,6 +180,9 @@ namespace Bm.Match
             aloft = false;
             return null;
         }
+
+        /// <summary>How much of a move with the ball comes from a recording, 0 to 1: the rest is made up for him.</summary>
+        public float Recorded { get; private set; }
 
         /// <summary>The recording his body follows, for tests.</summary>
         public string Showing => source?.Name;

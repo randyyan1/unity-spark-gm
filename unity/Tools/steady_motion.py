@@ -92,6 +92,22 @@ def model(vm, q):
     return m
 
 
+def together(vm, q):
+    """
+    Smooths how each bone stands in the body instead of how it bends against the one before it. In some recordings the two shake
+    against each other, and taking the shake out of one alone throws the hand about more than before.
+    """
+    n, b = q.shape[:2]
+    m = same_side(Rotation.from_matrix(model(vm, q).reshape(-1, 3, 3)).as_quat().reshape(n, b, 4))
+    shake = tremble(m)
+    for i in range(b):
+        near = np.clip(gaussian_filter1d((shake[:, i] > CALM * 2).astype(float), 2, mode='nearest') * 3, 0, 1)[:, None]
+        m[:, i] += near * (gaussian_filter1d(m[:, i], 1.3, axis=0, mode='nearest') - m[:, i])
+    m = Rotation.from_quat(unit(m).reshape(-1, 4)).as_matrix().reshape(n, b, 3, 3)
+    own = np.stack([m[:, i] if p < 0 else np.swapaxes(m[:, p], 1, 2) @ m[:, i] for i, p in enumerate(vm.PARENTS)], 1)
+    return Rotation.from_matrix(own.reshape(-1, 3, 3)).as_quat().reshape(n, b, 4)
+
+
 def hardest(vm, hips, q):
     """The hardest any joint is thrown about in the clip."""
     return np.linalg.norm(np.diff(vm.fk(hips, model(vm, q)), 2, axis=0), axis=2).max() if len(q) > 2 else 0
@@ -120,6 +136,8 @@ def main():
         new = steady(q)
         if hardest(vm, path[:, 3:6], new) > rough:      # what looked like jumps was a quick move
             new = steady(q, False)
+        if hardest(vm, path[:, 3:6], new) > rough * 1.1:
+            new = together(vm, q) if length >= 8 else same_side(q)
         if hardest(vm, path[:, 3:6], new) > rough * 1.1:
             new = same_side(q)
         if length >= 8:

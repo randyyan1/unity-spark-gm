@@ -82,7 +82,8 @@ namespace Bm.Match
         /// </summary>
         void Elbow(int arm, float weight)
         {
-            if (weight < 0.02f) return;
+            ref float side = ref sides[arm == armL ? 0 : 1];
+            if (weight < 0.02f) { side = 0; return; }
             Vector3 a = Pose.Pos[arm], b = Pose.Pos[arm + 1], c = Pose.Pos[arm + 2], line = c - a;
             if (line.LengthSquared() < 1e-4f) return;
             line = Vector3.Normalize(line);
@@ -96,12 +97,17 @@ namespace Bm.Match
             Vector3 has = b - a - line * Vector3.Dot(b - a, line), want = pole - line * Vector3.Dot(pole, line);
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));
+            // Half a turn off, both ways round are as good: it stays with the one it took.
+            if (MathF.Abs(side) > 1.5f && angle * side < 0 && MathF.Abs(angle) > 1.8f) angle += MathF.Sign(side) * 2 * MathF.PI;
+            side = angle;
             // Only as far as it is wrong: an elbow anywhere near is left as it was captured.
             float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle);
             // On an arm that is nearly straight there is no telling which way the elbow points.
             off *= Smooth(has.Length() / 0.08f);
             if (off != 0) Swing(arm, line, off * weight);
         }
+
+        readonly float[] sides = new float[2];
 
         /// <summary>Turns the elbow about the line from shoulder to hand, which both stay where they are.</summary>
         void Swing(int arm, Vector3 line, float angle)
@@ -134,6 +140,61 @@ namespace Bm.Match
             Swing(arm, line, turn);
             pole = Vector3.Transform(to / bent, Quaternion.CreateFromAxisAngle(line, turn));
         }
+
+        /// <summary>One bone of an arm, or a foot, as it was asked for in the last two pictures, and what it still lacks of it.</summary>
+        struct Asked { public Quaternion Now, Before; public Vector3 Gap, Closing; public bool Jumped; }
+        readonly Asked[] asked = new Asked[8];
+        int steadied;
+
+        /// <summary>
+        /// The last word on the arms and the feet. Whatever asked for it, an arm cannot be somewhere else from one picture to the next: where it
+        /// would jump off the way it was moving, it carries on and joins the new way within a tenth of a second or two.
+        /// </summary>
+        void Steady(float dt)
+        {
+            if (dt < 0.002f) return;
+            if (steadied < 3) steadied++;
+            float pace = lastStep > 0 ? dt / lastStep : 1;
+            for (int k = 0; k < 8; k++)
+            {
+                int bone = k == 6 ? footL : k == 7 ? footR : (k < 3 ? armL : armR) + k % 3;
+                ref var s = ref asked[k];
+                Quaternion now = Pose.Local[bone];
+                if (steadied < 3) { s.Before = steadied == 1 ? now : s.Now; s.Now = now; s.Gap = s.Closing = Vector3.Zero; s.Jumped = false; continue; }
+                Vector3 was = Turned(Quaternion.Conjugate(s.Before) * s.Now) * pace, turns = Turned(Quaternion.Conjugate(s.Now) * now);
+                Vector3 jump = turns - was;
+                float most = Math.Max(0.16f, Math.Min(0.32f, 16 * dt));
+                // A hand on the ball goes with the ball.
+                ref var g = ref (k < 3 ? ref grabL : ref grabR);
+                // Right after a jump there is no telling how fast the arm is meant to go: that shows in the next picture.
+                if (s.Jumped) { was = turns.Length() < 0.3f ? turns : Vector3.Zero; jump = turns - was; }
+                s.Jumped = false;
+                if (jump.Length() > most && (k == 6 ? !stepL.Down : k == 7 ? !stepR.Down : g.Grip < 0.01f && g.Stays.LengthSquared() < 0.0004f))
+                {
+                    // Seen from the new way, he still is where the old one would have taken him.
+                    Quaternion had = Quaternion.Normalize(s.Now * Turning(Most(was, 0.35f)) * Turning(s.Gap));
+                    s.Gap = Turned(Quaternion.Conjugate(now) * had);
+                    s.Closing = Vector3.Zero;
+                    s.Jumped = true;
+                }
+                Fade(ref s.Gap, ref s.Closing, 22, dt);
+                s.Before = s.Now;
+                s.Now = now;
+                if (s.Gap.LengthSquared() > 1e-8f) Pose.Local[bone] = Quaternion.Normalize(now * Turning(s.Gap));
+            }
+            lastStep = dt;
+            Pose.World[armL] = Quaternion.Normalize(Pose.World[body.Parents[armL]] * Pose.Local[armL]);
+            Pose.Refresh(body, rest, armL);
+            Pose.World[armR] = Quaternion.Normalize(Pose.World[body.Parents[armR]] * Pose.Local[armR]);
+            Pose.Refresh(body, rest, armR);
+            for (int foot = footL; ; foot = footR)
+            {
+                Pose.World[foot] = Quaternion.Normalize(Pose.World[foot - 1] * Pose.Local[foot]);
+                Pose.Refresh(body, rest, foot);
+                if (foot == footR) break;
+            }
+        }
+        float lastStep;
 
         // ---- hands -------------------------------------------------------------
 
@@ -251,6 +312,13 @@ namespace Bm.Match
             Steer(hand - 2, ref g.Pole, Math.Min(1, g.Have + g.Grip + g.Stays.Length() * 10), dt);
         }
 
+        /// <summary>Remembers how the hands ended up in this picture, before the ball asks them to come to it in the next.</summary>
+        void Remember(int hand, ref Grab g)
+        {
+            g.Holds = settled;
+            g.Held = Pose.World[hand];
+        }
+
         /// <summary>
         /// Puts his palms on the ball: turned to face its middle, touching its skin, fingers spread round it. A hand that is
         /// too far away to be on it is left alone, so it opens and leaves as the ball goes.
@@ -286,6 +354,13 @@ namespace Bm.Match
                 dir = Vector3.Normalize(dir);
                 var turn = Quaternion.Normalize(Frame(dir, -u) * Quaternion.Conjugate(Frame(f.Along, f.Out)));
                 turn = Quaternion.Normalize(Quaternion.Slerp(Pose.World[hand], turn, w));
+                // The palm rolls over the ball; it does not flip.
+                if (g.Holds && lastDt > 0.001f)
+                {
+                    Vector3 lacks = Turned(Quaternion.Conjugate(turn) * g.Held);
+                    Fade(ref lacks, ref g.HeldSpeed, 34, lastDt);
+                    turn = Quaternion.Normalize(turn * Turning(lacks));
+                }
                 Vector3 wrist = centre + u * (r + 0.004f) - Vector3.Transform(f.Palm, turn);
                 Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, wrist), w);
                 Elbow(hand - 2, w);
@@ -310,7 +385,9 @@ namespace Bm.Match
             Quaternion q = Quaternion.Conjugate(Pose.World[fore]) * Pose.World[hand], keep = Pose.World[hand];
             if (q.W < 0) q = Quaternion.Negate(q);
             float turn = Wrap(2 * MathF.Atan2(q.X * along.X + q.Y * along.Y + q.Z * along.Z, q.W));
-            Pose.World[fore] = Quaternion.Normalize(Pose.World[fore] * Quaternion.CreateFromAxisAngle(along, turn * 0.5f));
+            // Turned right over, either way round is as good: there it takes none of it, or it would flip from one to the other.
+            float share = 0.5f * Smooth((MathF.PI - MathF.Abs(turn)) / 0.9f);
+            Pose.World[fore] = Quaternion.Normalize(Pose.World[fore] * Quaternion.CreateFromAxisAngle(along, turn * share));
             Pose.Refresh(body, rest, fore);
             Pose.World[hand] = keep;
             Pose.Refresh(body, rest, hand);

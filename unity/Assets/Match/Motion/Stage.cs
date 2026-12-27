@@ -46,11 +46,14 @@ namespace Bm.Match
 
         public void Cut() { foreach (var p in cast.Values) p.Restart(); offset = Vector3.Zero; lastHolder = -1; loose = false; nudges.Clear(); dribbler = null; carry = null; flight = null; air = 0; }
 
+        float step;
         readonly Cue[] cues = new Cue[10];
         readonly Vector2[] room = new Vector2[10];
-        readonly Dictionary<Agent, Vector2> nudges = new Dictionary<Agent, Vector2>();
+        readonly Dictionary<Agent, (Vector3 At, Vector3 Speed)> nudges = new Dictionary<Agent, (Vector3, Vector3)>();
         /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height.</summary>
-        const float Personal = 0.235f;
+        const float Personal = 0.28f;
+        /// <summary>Where a man's chest is against the spot he goes by: who leans or backs into somebody takes up room there.</summary>
+        readonly Vector2[] leans = new Vector2[10];
 
         /// <summary>
         /// The engine treats players as points, so two of them can stand in the same spot and their bodies go through
@@ -59,12 +62,42 @@ namespace Bm.Match
         /// </summary>
         void Separate(Frame f, float dt)
         {
+            // He sees the other one coming and steps aside in time: what he will need in a moment counts as well as what he needs now.
+            // Now has the last word, or two men would step into each other to be out of each other's way later.
             for (int i = 0; i < 10; i++) room[i] = Vector2.Zero;
+            Part(f, true);
+            Part(f, false);
+            for (int i = 0; i < 10; i++)
+            {
+                var who = f.Agents[i].Who;
+                nudges.TryGetValue(who, out var nudge);
+                // Out of the way at the pace of a step and back onto the match's spot gently, both without a jolt.
+                var want = new Vector3(room[i].X, 0, room[i].Y);
+                if (nudge.At == Vector3.Zero && want == Vector3.Zero) continue;
+                Vector3 lacks = nudge.At - want;
+                Performer.Fade(ref lacks, ref nudge.Speed, room[i].LengthSquared() >= nudge.At.LengthSquared() * 0.9f ? 13 : 4, Math.Max(0, dt));
+                nudge.At = want + lacks;
+                float far = nudge.At.Length();
+                if (far > 0.5f) nudge.At *= 0.5f / far;
+                if (far < 1e-4f && want == Vector3.Zero) { nudges.Remove(who); continue; }
+                nudges[who] = nudge;
+                var n = new Vector2(nudge.At.X, nudge.At.Z);
+                ref var c = ref cues[i];
+                c.At += n;
+                c.Ahead1 += n;
+                c.Ahead2 += n;
+                c.Ahead3 += n;
+            }
+        }
+
+        /// <summary>How far each one has to go for all ten to have their room, now or a moment from now.</summary>
+        void Part(Frame f, bool soon)
+        {
             for (int pass = 0; pass < 6; pass++)
                 for (int i = 0; i < 10; i++)
                     for (int j = i + 1; j < 10; j++)
                     {
-                        Vector2 d = cues[i].At + room[i] - cues[j].At - room[j];
+                        Vector2 d = (soon ? cues[i].Ahead1 - cues[j].Ahead1 : cues[i].At - cues[j].At) + leans[i] - leans[j] + room[i] - room[j];
                         float gap = d.Length(), need = Personal * (OnFloor[i].Scale + OnFloor[j].Scale);
                         if (gap >= need) continue;
                         // Exactly on top of each other: part them sideways from the first one's facing.
@@ -76,58 +109,59 @@ namespace Bm.Match
                         room[i] += d * (into * mb / (ma + mb));
                         room[j] -= d * (into * ma / (ma + mb));
                     }
-            for (int i = 0; i < 10; i++)
-            {
-                var who = f.Agents[i].Who;
-                nudges.TryGetValue(who, out var n);
-                // Out of the way quickly but at the pace of a step, since two men who run through each other swap sides
-                // in an instant; back onto the engine's spot gently.
-                bool away = room[i].LengthSquared() >= n.LengthSquared();
-                Vector2 by = (room[i] - n) * (1 - MathF.Exp(-Math.Max(dt, 0) * (away ? 22 : 5)));
-                float most = 2.6f * Math.Max(dt, 0), step = by.Length();
-                n += step > most ? by * (most / step) : by;
-                float far = n.Length();
-                if (far > 0.45f) n *= 0.45f / far;
-                if (far < 1e-4f && room[i] == Vector2.Zero) { nudges.Remove(who); continue; }
-                nudges[who] = n;
-                ref var c = ref cues[i];
-                c.At += n;
-                c.Ahead1 += n;
-                c.Ahead2 += n;
-                c.Ahead3 += n;
-            }
         }
 
+        /// <summary>
+        /// Where he is and which way he faces at any time. The tape has ten pictures a second and the match changes a man's speed
+        /// at each of them; a body with weight does not. So he goes along a smooth curve (a cubic B-spline) through places that
+        /// are each averaged with their neighbours: no kink in his speed, and nothing late, because the tape also has what comes.
+        /// </summary>
         void Where(Tape tape, Agent who, int i, float time, out Vector2 at, out float yaw)
         {
-            int k = tape.IndexAt(time);
-            var a = tape[k];
-            var b = tape[Math.Min(tape.Count - 1, k + 1)];
-            ref var fa = ref a.Agents[i];
-            ref var fb = ref b.Agents[i];
-            if (fa.Who != who) { at = Metres(fb.X, fb.Z); yaw = YawOf(fb.Heading); return; }
-            if (fb.Who != who || b == a) { at = Metres(fa.X + fa.VX * (time - a.Time) * 0.5f, fa.Z + fa.VZ * (time - a.Time) * 0.5f); yaw = YawOf(fa.Heading); return; }
-            float t = Math.Max(0, Math.Min(1, (time - a.Time) / Math.Max(1e-4f, b.Time - a.Time)));
-            // A cubic through both positions and speeds, so paths curve instead of kinking.
-            float h = b.Time - a.Time, t2 = t * t, t3 = t2 * t;
-            float C(float p, float m, float q, float n) => (2 * t3 - 3 * t2 + 1) * p + (t3 - 2 * t2 + t) * h * m + (-2 * t3 + 3 * t2) * q + (t3 - t2) * h * n;
-            at = Metres(C(fa.X, fa.VX, fb.X, fb.VX), C(fa.Z, fa.VZ, fb.Z, fb.VZ));
-            float ya = YawOf(fa.Heading);
-            // Averaged over the pictures around it, so he does not turn with a jerk at every sample of the tape.
-            float Heading(float when)
+            int k = tape.IndexAt(time), last = tape.Count - 1;
+            // Somebody else has his place by then, or had it before: he goes by the nearest pictures that are his.
+            int home = k;
+            if (tape[home].Agents[i].Who != who)
             {
-                int j = tape.IndexAt(when);
-                var x = tape[j];
-                var y = tape[Math.Min(tape.Count - 1, j + 1)];
-                // Somebody else has his place by then, or had it before: he goes by the nearest picture that is his.
-                while (x.Agents[i].Who != who && tape[j].Time > time && j > 0) { x = tape[--j]; y = x; }
-                if (x.Agents[i].Who != who) return ya;
-                if (y.Agents[i].Who != who) y = x;
-                float from = YawOf(x.Agents[i].Heading), part = Math.Max(0, Math.Min(1, (when - x.Time) / Math.Max(1e-4f, y.Time - x.Time)));
-                return Near(ya, from + (Near(from, YawOf(y.Agents[i].Heading)) - from) * part);
+                int now = tape.IndexAt(Now), way = now < k ? -1 : 1;
+                while (home != now && tape[home].Agents[i].Who != who) home += way;
+                if (tape[home].Agents[i].Who != who && home < last) home++;
             }
-            yaw = (Heading(time - 0.1f) + Heading(time - 0.05f) * 2 + Heading(time) * 2 + Heading(time + 0.05f) * 2 + Heading(time + 0.1f)) / 8;
+            float t = home != k ? home < k ? 1 : 0 : k == last ? 0 : Math.Max(0, Math.Min(1, (time - tape[k].Time) / Math.Max(1e-4f, tape[k + 1].Time - tape[k].Time)));
+            // Nine pictures around it. He is never taken across a cut, where the match puts him somewhere else at once.
+            Span<Vector2> place = stackalloc Vector2[Around];
+            Span<float> turn = stackalloc float[Around];
+            const int Middle = Around / 2;
+            place[Middle] = Metres(tape[home].Agents[i].X, tape[home].Agents[i].Z);
+            turn[Middle] = YawOf(tape[home].Agents[i].Heading);
+            for (int side = -1; side <= 1; side += 2)
+                for (int n = 1; n <= Middle; n++)
+                {
+                    int j = home + side * n, m = Middle + side * n;
+                    bool over = j < 0 || j > last || tape[j].Agents[i].Who != who;
+                    Vector2 p = over ? default : Metres(tape[j].Agents[i].X, tape[j].Agents[i].Z);
+                    if (over || Vector2.Distance(p, place[m - side]) > 1.4f)
+                    {
+                        // The end of the tape, or a cut: he keeps going a little, and stays there.
+                        Vector2 drift = j > last ? Metres(tape[last].Agents[i].VX, tape[last].Agents[i].VZ) * 0.05f : default;
+                        for (; n <= Middle; n++) { m = Middle + side * n; place[m] = place[m - side] + drift; turn[m] = turn[m - side]; drift *= 0.5f; }
+                        break;
+                    }
+                    place[m] = p;
+                    turn[m] = Near(turn[m - side], YawOf(tape[j].Agents[i].Heading));
+                }
+            float t2 = t * t, t3 = t2 * t;
+            at = default;
+            yaw = 0;
+            for (int n = 0; n < 4; n++)
+            {
+                float w = (n == 0 ? 1 - 3 * t + 3 * t2 - t3 : n == 1 ? 4 - 6 * t2 + 3 * t3 : n == 2 ? 1 + 3 * t + 3 * t2 - 3 * t3 : t3) / 6;
+                int m = Middle - 1 + n;
+                at += w * 0.25f * (place[m - 1] + 2 * place[m] + place[m + 1]);
+                yaw += w * (turn[m - 2] + 4 * turn[m - 1] + 6 * turn[m] + 4 * turn[m + 1] + turn[m + 2]) / 16;
+            }
         }
+        const int Around = 9;
 
         public void Update(Tape tape, float now, float dt)
         {
@@ -141,6 +175,7 @@ namespace Bm.Match
             var way = Flying(f, next, now);
             Vector3 raw = way != null ? Along(way, now - way.Began) : f.Ball == next.Ball ? Vector3.Lerp(ballNow, new Vector3(next.BallX, next.BallY, next.BallZ) * Foot, mix) : ballNow;
 
+            step = dt;
             carry = null;
             shotAt = null;
             oneHand = false;
@@ -151,7 +186,7 @@ namespace Bm.Match
                 var who = f.Agents[i].Who;
                 var p = OnFloor[i] = For(who);
                 ref var c = ref cues[i];
-                c = new Cue { Now = now };
+                c = new Cue { Now = now, On = -1 };
                 Where(tape, who, i, now, out c.At, out c.Yaw);
                 Where(tape, who, i, now + 0.2f, out c.Ahead1, out c.Yaw1);
                 Where(tape, who, i, now + 0.4f, out c.Ahead2, out c.Yaw2);
@@ -164,6 +199,7 @@ namespace Bm.Match
                 c.Low = f.Agents[i].Stance ? near : 0.25f * near;
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
+                Finish(i, who, now, ref c);
                 // Holding a man off the glass takes a wide, low seat.
                 if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
                 if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
@@ -171,6 +207,7 @@ namespace Bm.Match
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
                 c.Form = who.Style.form;
                 p.LookAt = f.Holder == i ? (Vector3?)null : Ball;
+                lifted[i] = p.Lift;
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
                 // The act is over before the ball is safe under his chin.
@@ -179,7 +216,16 @@ namespace Bm.Match
                 Style(p, ref c, f, i, speed);
             }
             Separate(f, dt);
-            for (int i = 0; i < 10; i++) OnFloor[i].Update(cues[i], dt);
+            for (int i = 0; i < 10; i++)
+            {
+                var p = OnFloor[i];
+                p.Update(cues[i], dt);
+                Vector3 chest = p.Chest - p.World;
+                Vector2 lean = new Vector2(chest.X, chest.Z);
+                float n = lean.Length();
+                if (n > 0.3f) lean *= 0.3f / n;
+                leans[i] += (lean - leans[i]) * (1 - MathF.Exp(-Math.Max(dt, 0) * 16));
+            }
             Collide(f, dt);
             MoveBall(f, next, way, raw, dt);
             Grip(f);
@@ -196,6 +242,7 @@ namespace Bm.Match
                 if (a.Act == Act.None) continue;
                 c.Act = a.Act;
                 c.How = a.How;
+                c.On = a.On;
                 c.ActStart = tape[k].Time - a.ActTime;
                 c.ActLength = a.ActLength;
                 hand = tape[k].Hand;
@@ -211,6 +258,40 @@ namespace Bm.Match
         }
 
         static bool IsDunk(Act a) => a == Act.DunkOne || a == Act.DunkTwo || a == Act.AlleyOop;
+
+        readonly (Agent who, Act act, int how, int on, float start, float length)[] dunks = new (Agent, Act, int, int, float, float)[10];
+
+        /// <summary>The match lets a dunker go while he still has the rim in his hand: he comes down first, whatever is next.</summary>
+        void Finish(int i, Agent who, float now, ref Cue c)
+        {
+            ref var d = ref dunks[i];
+            if (IsDunk(c.Act)) { if (now >= c.ActStart) d = (who, c.Act, c.How, c.On, c.ActStart, c.ActLength); return; }
+            float since = now - d.start;
+            if (d.who != who || d.act == Act.AlleyOop || since < d.length - 0.2f || since > d.length + 0.24f || c.Act == Act.Fall && now >= c.ActStart) return;
+            c.Act = d.act;
+            c.How = d.how;
+            c.On = d.on;
+            c.ActStart = d.start;
+            c.ActLength = d.length;
+        }
+
+        /// <summary>Whether that man is going up to dunk.</summary>
+        static bool Dunked(Frame f, int man) => man >= 0 && IsDunk(f.Agents[man].Act);
+
+        /// <summary>
+        /// Over the man in his way: the free forearm finds his chest on the way up, and the two bodies meet in the air.
+        /// </summary>
+        void Over(Performer p, Performer man, bool free, float before)
+        {
+            if (man == null || before > 0.4f || before < -0.1f) return;
+            Vector3 between = man.Chest - p.Chest;
+            float far = new Vector2(between.X, between.Z).Length(), on = Smooth01((0.4f - before) / 0.15f) * Smooth01((before + 0.1f) / 0.12f) * Smooth01((1.15f - far) / 0.3f);
+            if (on < 0.01f) return;
+            if (free) p.Reach(false, man.Chest - Vector3.Normalize(between) * (0.16f * man.Scale) + new Vector3(0, 0.08f, 0), 0.85f * on);
+            Vector2 push = new Vector2(between.X, between.Z) / Math.Max(0.05f, far);
+            man.Shove(push * (on * step * 16));
+            p.Shove(push * (-on * step * 4));
+        }
 
         readonly float[] sealedAt = { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
 
@@ -229,7 +310,7 @@ namespace Bm.Match
                 // Set like a wall: feet wide, knees bent, arms crossed low in front of him.
                 p.Wide = 0.9f * stands;
                 p.Crouch += 0.07f;
-                Vector3 low = p.Chest + fwd * 0.2f * s - new Vector3(0, 0.42f * s, 0);
+                Vector3 low = p.Chest + fwd * 0.29f * s - new Vector3(0, 0.42f * s, 0);
                 p.Reach(true, low - right * 0.05f, 0.9f);
                 p.Reach(false, low + right * 0.05f - new Vector3(0, 0.05f, 0), 0.9f);
                 return;
@@ -324,17 +405,19 @@ namespace Bm.Match
         void Extras(Performer p, Cue c, Frame f, int i, float speed)
         {
             float into = c.Now - c.ActStart;
-            if (c.Act == Act.None || into < -0.3f || into > c.ActLength) return;
+            if (c.Act == Act.None || into < -0.3f || into > c.ActLength + (IsDunk(c.Act) ? 0.25f : 0)) return;
             float w = Math.Max(0, MathF.Sin(Math.Max(0, Math.Min(1, (into + 0.1f) / (c.ActLength + 0.1f))) * MathF.PI));
             Vector3 up = p.World + new Vector3(0, 2.45f * p.Scale * 1.05f, 0) + p.Forward * 0.35f;
             switch (c.Act)
             {
                 case Act.Contest:
+                    if (Dunked(f, c.On)) { p.Leap = 0.42f; w = Math.Max(w, Smooth01(into / 0.25f) * Smooth01((c.ActLength - into) / 0.2f)); }
                     p.Shape(true, HandShape.Ready);
-                    p.Lift = 0.16f * w;
+                    p.Lift = Dunked(f, c.On) ? 0 : 0.16f * w;
                     p.Reach(true, up + new Vector3(0, p.Lift + 0.05f, 0), w);
                     break;
                 case Act.Block: case Act.Tip:
+                    if (Dunked(f, c.On)) p.Leap = 0.55f;
                     Vector3 high = up + new Vector3(0, 0.75f * w, 0);
                     // The hand that blocks it finds the ball.
                     if (i == f.Rejector && f.Ball != BallState.Loose && Vector3.Distance(Ball, up) < 1.5f) high = Vector3.Lerp(high, Ball, w);
@@ -348,8 +431,25 @@ namespace Bm.Match
                     float hit = (c.Act == Act.AlleyOop ? 0.15f : c.ActLength - 0.5f) + 0.14f;
                     float close = MathF.Exp(-MathF.Pow((into - hit) / 0.2f, 2));
                     Vector3 rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.05f, 0);
-                    p.Lift = Math.Max(0, 3.2f - 2.95f * p.Scale) * MathF.Exp(-MathF.Pow((into - hit) / 0.24f, 2));
+                    // Over somebody he goes up higher, and hangs there a moment to let it sink in.
+                    bool poster = c.Act != Act.AlleyOop && c.On >= 0 && i != f.Rejected;
+                    if (c.Act == Act.AlleyOop) p.Lift = Math.Max(0, 3.2f - 2.95f * p.Scale) * MathF.Exp(-MathF.Pow((into - hit) / 0.24f, 2));
+                    else
+                    {
+                        // As high as his arm needs to come down on the rim, and not so high that his head gets there first.
+                        float needs = Math.Max(0.5f, Math.Min(0.95f, 3.2f - 2.58f * p.Scale + (poster ? 0.06f : 0)));
+                        p.Leap = needs;
+                        float hangs = poster ? 0.45f : c.Act == Act.DunkTwo ? 0.25f : 0;
+                        p.Lift = hangs * needs * Smooth01((into - hit - 0.02f) / 0.25f) * Smooth01((hit + 0.58f - into) / 0.3f);
+                        if (poster) close = Math.Max(close, Smooth01((into - hit + 0.02f) / 0.05f) * Smooth01((hit + 0.45f - into) / 0.15f));
+                    }
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);
+                    // Some recordings lean in the air: he straightens and rises by what his arm would be short.
+                    if (i != f.Rejected)
+                    {
+                        p.Bend = -0.22f * close;
+                        p.Lift = Math.Max(p.Lift, close * Math.Max(0, Math.Min(0.3f, grab.Y - 0.72f * p.Scale - (p.Chest.Y - lifted[i]))));
+                    }
                     var hoop = Hoops[rim.X > 0 ? 0 : 1];
                     if (into > hit) grab = hoop.Place(grab);
                     // Met in the air, the hand never gets to the rim.
@@ -376,7 +476,8 @@ namespace Bm.Match
                             if (both) p.Reach(false, Vector3.Lerp(p.From(cock + other), grab + new Vector3(0, 0, 0.15f), last), go);
                         }
                         // His weight pulls it down until he lets go.
-                        if (into > hit && into < hit + 0.32f && i != f.Rejected) hoop.Hang(both ? 1 : 0.8f);
+                        if (poster) Over(p, OnFloor[c.On], c.Act == Act.DunkOne, before);
+                        if (into > hit && into < hit + (poster ? 0.45f : 0.32f) && i != f.Rejected) hoop.Hang(both ? 1 : 0.8f);
                         if (into > hit) { p.Shape(true, HandShape.Fist); if (both) p.Shape(false, HandShape.Fist); }
                     }
                     break;
@@ -405,9 +506,12 @@ namespace Bm.Match
             Vector3 want = raw;
             Bounced = false;
             Touched.Clear();
+            bounces = false;
             foreach (var hoop in Hoops) hoop.Step(dt);
             var h = f.Holder >= 0 ? OnFloor[f.Holder] : null;
-            bool held = f.Ball == BallState.Held && h != null;
+            bool ripped = false, had = bouncing;
+            bouncing = false;
+            bool held = f.Ball == BallState.Held && h != null && way == null;      // the throw can come between two pictures
             if (held)
             {
                 Agent who = f.Agents[f.Holder].Who;
@@ -422,18 +526,23 @@ namespace Bm.Match
                     dribble = 0;
                 }
                 else if (carry is Vector3 wound) { want = h.From(wound); dribble = 0.9f; }
-                else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
+                else if (f.Dribbling || had && lastGrip == 2 && f.Holder == lastHolder && f.Ball == lastState)
+                {
+                    // Nobody picks it up off the floor: the last bounce comes back up into the hands first.
+                    bounces = true;
+                    want = Dribble(h, who, cues[f.Holder], dt);
+                }
                 else
                 {
-                    bool ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
+                    ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
                     want = ripped ? Between(h) : h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
                     dribble = 0;
                 }
-                if (!shooting && !f.Dribbling && carry == null && Secured(who) == null)
+                if (!shooting && !bounces && carry == null && Secured(who) == null)
                 {
                     // The hands go where the ball really is, which is still on its way in for a moment after a
                     // catch, so the ball does not float into empty hands.
-                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset : Vector3.Zero);
+                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset + closing * 0.03f : Vector3.Zero);
                     h.Reach(!h.Lefty, there + side, 0.95f);
                     h.Reach(h.Lefty, there - side, 0.95f);
                 }
@@ -462,7 +571,10 @@ namespace Bm.Match
                     }
                 }
             }
-            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : f.Dribbling ? 2 : 1;
+            // Between whistles it is handed over too: wherever it is wanted next, it travels there.
+            if (!held && way == null && lastWant != default && Vector3.Distance(want, lastWant) > 0.3f) passed = true;
+            lastWant = !held && way == null ? want : default;
+            int grip = !held ? 0 : f.Agents[f.Holder].Act >= Act.JumpShot && f.Agents[f.Holder].Act <= Act.FreeThrow ? shotAt != null ? 3 : 5 : carry != null ? 4 : bounces ? 2 : ripped ? 6 : 1;
             // A hold that changes takes the ball over with the speed it has, so neither it nor the hands on it step.
             bool taken = held && (grip != lastGrip || f.Ball != lastState || f.Holder != lastHolder);
             if (grip != lastGrip && f.Ball == lastState && f.Holder == lastHolder) offset = Ball - want;
@@ -488,7 +600,7 @@ namespace Bm.Match
             passed = false;
             Vector3 was = Ball;
             if (way != flight && way != null) loose = false;
-            if (f.Ball == BallState.Held) { loose = false; flight = null; }
+            if (f.Ball == BallState.Held && way == null) { loose = false; flight = null; }
             if (loose) Fall(want, dt);
             else if (way != null && !held)
             {
@@ -524,17 +636,17 @@ namespace Bm.Match
             if (Ball.Y < BallRadius) Ball.Y = BallRadius;
             carrier = h;
             if (h != null) holderWas = h.World;
-            Turn(held ? h : null, held && f.Dribbling && carry == null, dt);
+            Turn(held ? h : null, held && bounces, dt);
         }
 
         /// <summary>Hands on the ball, now that both are where they will be drawn.</summary>
         void Grip(Frame f)
         {
-            if (f.Holder < 0 || f.Ball != BallState.Held) return;
+            if (f.Holder < 0 || f.Ball != BallState.Held || flight != null) return;
             var h = OnFloor[f.Holder];
             Act act = f.Agents[f.Holder].Act;
             bool one = act == Act.DunkOne || oneHand;
-            if (f.Dribbling && carry == null) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
+            if (bounces) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
             else
             {
                 // Up at the face the ball sits on the shooting hand.
@@ -547,6 +659,11 @@ namespace Bm.Match
         const float Pull = 15, Give = 4;
         Vector3 closing, holderWas;
         Performer carrier;
+        Vector3 lastWant;
+        /// <summary>He is dribbling it, and the ball is off his hand right now.</summary>
+        bool bounces, bouncing;
+        /// <summary>How much of each man's height a moment ago was lift.</summary>
+        readonly float[] lifted = new float[10];
         Vector3? shotAt;
         int lastGrip;
         bool loose;

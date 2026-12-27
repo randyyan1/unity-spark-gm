@@ -37,6 +37,8 @@ namespace Bm.Match
         public float Heading, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
+        /// <summary>How long he will celebrate once he is off the rim again.</summary>
+        public float Cheers;
         /// <summary>The man he screens or holds off the glass.</summary>
         public Agent On;
         /// <summary>How much of a rebound is the jump; the rest is the landing.</summary>
@@ -56,6 +58,8 @@ namespace Bm.Match
         public float Energy, Confidence, HoldUntil;
         public bool FouledOut;
         public float Vision;
+        /// <summary>Dunks he went up for with a man in the way tonight, and those that went in on top of him.</summary>
+        public int PosterTries, Posters;
         public string Brief = "";
         public bool BriefFits;
 
@@ -124,6 +128,8 @@ namespace Bm.Match
         public float Playmaking => (Rt.handle * 0.45f + Rt.pass * 0.3f + Rt.vision * 0.25f)
             + (Archetype == "Floor General" ? 9 : Archetype == "Shot Creator" ? 4 : Archetype == "Rim Runner" ? -8 : 0);
 
+        /// <summary>Takes back the step that this same turn still adds, for an act that has to match the ball to the instant.</summary>
+        public void FromNow(float step) => ActTime = -step;
         public void Do(Act act, float length) { Act = act; ActTime = 0; ActLength = length; How = 0; On = null; }
         public void Do(Act act, float length, Agent on) { Do(act, length); On = on; }
     }

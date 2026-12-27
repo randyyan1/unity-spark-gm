@@ -133,8 +133,7 @@ namespace Bm.Match
             }
             else
             {
-                if (lastMove != Act.None) { slack = here - Pound(h.Scale, 0.9f, top, wide, ahead, c.Hand, beat + pace * 0.09f, out _, out _); lastMove = Act.None; }
-                side = c.Hand;
+                if (lastMove != Act.None) { slack = here - Pound(h.Scale, 0.9f, top, wide, ahead, side, beat + pace * 0.09f, out _, out _); lastMove = Act.None; }
                 float speed = beat + pace * 0.09f, soon = (IsMove(c.Act) || c.Act >= Act.JumpShot && c.Act <= Act.FreeThrow) && into < 0 ? -into : 0;
                 if (soon > 0.05f)
                 {
@@ -149,6 +148,8 @@ namespace Bm.Match
                 dribble += dt * speed;
                 float t = dribble - MathF.Floor(dribble);
                 floor = before < 0.42f && t >= 0.42f;
+                // It changes hands off the floor, never through the air.
+                if (floor) side = c.Hand;
                 at = Pound(h.Scale, t, top, wide, ahead, side, beat + pace * 0.09f, out hold, out stroke);
             }
             slack *= MathF.Exp(-dt * 16);
@@ -168,6 +169,7 @@ namespace Bm.Match
                 float down = MathF.Sin(MathF.PI / 2 * (stroke.Way < 0 ? stroke.Part : 1 - stroke.Part));
                 palm = Spot(h, stroke.Hand.X, stroke.Hand.Y, stroke.Hand.Z) + new Vector3(0, 0.12f - 0.1f * down, 0) - fwd * 0.03f;
             }
+            bouncing = stroke.Way != 0;
             float hands = stroke.Way != 0 ? stroke.Hand.X : here.X;
             bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(hands) > 0.08f ? hands > 0 : side > 0;
             strongHand = strong;
@@ -181,7 +183,7 @@ namespace Bm.Match
         float guarded;
 
         static Vector3 Flip(Vector3 p, float side) { p.X *= side; return p; }
-        static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;
+        public static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;
 
         /// <summary>One plain bounce, by how far through the beat he is.</summary>
         static Vector3 Pound(float scale, float t, float top, float wide, float ahead, float side, float beat, out float hold, out Stroke s)
@@ -216,7 +218,8 @@ namespace Bm.Match
             }
             if (IsMove(c.Act) && u > -0.25f && u < 1.1f && f.Holder == i)
             {
-                float to = c.Hand * hand, sells = Bump(u, -0.2f, 0.18f, 0.5f), goes = Bump(u, 0.35f, 0.7f, 1.1f), low = Bump(u, -0.2f, 0.45f, 1.1f);
+                float to = c.Hand * hand, sells = Bump(u, -0.2f, 0.18f, 0.5f), goes = Bump(u, 0.35f, 0.7f, 1.1f), low = Bump(u, -0.2f, 0.45f, 1.1f), made = 1 - p.Recorded;
+                sells *= made; goes *= made; low *= made;
                 switch (c.Act)
                 {
                     case Act.Crossover:
@@ -333,7 +336,10 @@ namespace Bm.Match
                 if (g.Ball != BallState.Pass || g.Target < 0 || g.Target > 9) continue;
                 Vector2 d = Metres(g.Agents[g.Target].X, g.Agents[g.Target].Z) - c.At;
                 if (d.LengthSquared() < 0.25f) break;
-                return ways[p] = Math.Max(-2.4f, Math.Min(2.4f, Near(0, MathF.Atan2(d.X, d.Y) - c.Yaw)));
+                float way = Near(0, MathF.Atan2(d.X, d.Y) - c.Yaw);
+                // Straight behind him left and right are the same, so he keeps to the side he began on.
+                if (into > -0.26f && MathF.Abs(way) > 1.6f && ways.TryGetValue(p, out float began) && began * way < 0) way = -way;
+                return ways[p] = Math.Max(-2.4f, Math.Min(2.4f, way));
             }
             return ways[p] = 0;
         }
@@ -395,9 +401,9 @@ namespace Bm.Match
             oneHand = rel > alone;
             float ready = Smooth01((rel + 0.62f) / 0.12f), stays = 1 - Smooth01((rel - 0.2f) / 0.22f), free = Smooth01((rel - alone) / 0.14f);
             Vector3 below = under ? new Vector3(0, -0.13f, -0.08f) : new Vector3(0.02f, -0.1f, -0.12f);
-            p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * 0.4f, ready * stays);
+            p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * (1 - 0.6f * Smooth01(rel / 0.12f)), ready * stays);
             p.ReachFrom(false, Vector3.Lerp(spot + new Vector3(-0.13f, 0, -0.03f), shield, free), ready * stays * (1 - 0.35f * free));
-            if (rel > -0.02f && !under) p.Follow(true, stays);
+            if (rel > 0 && !under) p.Follow(true, Smooth01(rel / 0.11f) * stays);
         }
 
         /// <summary>
@@ -437,9 +443,9 @@ namespace Bm.Match
             float has = Smooth01((rel + 0.62f) / 0.12f);
             // The shooting hand ends up over the front of the rim, wrist broken, and stays there; the other lets go and comes down.
             float held = 1 - Smooth01((rel - 0.34f) / 0.22f), other = 1 - Smooth01((rel - 0.12f) / 0.25f);
-            p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + new Vector3(0, -0.06f, -0.03f), has * held);
-            p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), has * other);
-            if (rel > -0.02f) p.Follow(true, held);
+            p.ReachFrom(true, rel < 0 ? at + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), new Vector3(0.02f, -0.15f, -0.1f), raise) : let + Vector3.Lerp(new Vector3(0.02f, -0.15f, -0.1f), new Vector3(0, -0.06f, -0.03f), Smooth01(rel / 0.12f)), has * held);
+            p.ReachFrom(false, rel < 0 ? at + new Vector3(-0.13f, 0, -0.03f) - new Vector3(0.02f, 0.1f, 0.05f) * go : Vector3.Lerp(let - new Vector3(0.15f, 0.1f, 0.08f), new Vector3(set.X - 0.2f, set.Y + 0.06f, set.Z + 0.08f), Smooth01(rel / 0.25f)), has * other);
+            if (rel > 0) p.Follow(true, Smooth01(rel / 0.11f) * held);     // the wrist goes over as the ball leaves it
             return rel < 0.02f ? at : (Vector3?)null;
         }
 
