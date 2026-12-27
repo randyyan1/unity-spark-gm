@@ -58,7 +58,7 @@
     const luck = what => GM.core.hash01(`${id}:${what}`);
     const age = coach?.age || 50;
     const [type, main] = RIVALS[Math.floor(luck('clothes') * RIVALS.length)];
-    const clothes = { type, main, trousers: main, shirt: '#eceef2', tie: 'club', shoes: '#121214', glasses: 'none' };
+    const clothes = { type, main, quiet: main !== '#33353b', trousers: main, shirt: '#eceef2', tie: 'club', shoes: '#121214', glasses: 'none' };
     const look = GM.core.lookFrom(GM.core.peopleOf({ id, nationality: 'USA' }), id, age, { heightCm: 178 + Math.floor(luck('height') * 18), build: 0.25 + luck('build') * 0.55, clothes });
     return { ...lookFor({ isCoach: true, id, look, age }), ...dressed(clothes, teamId) };
   }

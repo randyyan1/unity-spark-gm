@@ -165,7 +165,7 @@ namespace Bm.Match
             if (string.IsNullOrEmpty(l.outfit))
             {
                 Vector3 light = Shape.Light(main) > 0.3f ? new Vector3(0.012f) : new Vector3(0.8f);
-                if (Wear == "zip") { Kit = main; Trim = light; GearTint = light; }
+                if (Wear == "zip") { Kit = GearTint = Shape.Rgb("#23252b"); Trim = Shape.Light(main) > 0.03f ? main : light; }
                 else GearTint = Kit;
                 LegTint = legs;
                 ShoeSole = legs;
@@ -180,10 +180,10 @@ namespace Bm.Match
                 Open = l.open;
             }
             if (Wear != "zip") return;
-            Shoe = new Vector3(0.72f);
-            ShoeAccent = legs;
+            Shoe = legs;
+            ShoeAccent = legs * 2.5f;
             Sock = legs;
-            ShoeSole = new Vector3(0.72f);
+            ShoeSole = legs;
         }
 
         public static Outfit Coach(int seed, Vector3 tie, int build)

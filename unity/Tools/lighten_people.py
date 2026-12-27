@@ -20,6 +20,7 @@ LIGHT = {'Skin': 0.2, 'SkinHands': 0.2, 'Jersey': 0.07, 'Shorts': 0.07, 'Shoes':
 FAINT = {'Skin': 0.06, 'SkinHands': 0.06, 'Jersey': 0.0185, 'Shorts': 0.019, 'Shoes': 0.022, 'DressShoes': 0.05, 'Jacket': 0.07, 'Trousers': 0.12, 'Shirt': 0.06, 'ZipTop': 0.07, 'Eyes': 0.02}
 
 
+TAILORED = 'Trousers', 'Shirt', 'ZipTop'      # their hems show: they stay a clean line
 HAIR, BEARD = 0, 4        # Motion/People.cs names what each corner of the skin carries
 
 
@@ -119,8 +120,8 @@ def reduce(name, at, tris, extra, share):
             n = np.cross(along, sides[0])
             size = np.linalg.norm(n)
             if size > 0:
-                q[a] += plane(n / size, where[a], along @ along * 10)
-                q[b] += plane(n / size, where[a], along @ along * 10)
+                q[a] += plane(n / size, where[a], along @ along * (60 if name in TAILORED else 10))
+                q[b] += plane(n / size, where[a], along @ along * (60 if name in TAILORED else 10))
 
     def cost(a, b):
         p = np.append(space[b], 1)

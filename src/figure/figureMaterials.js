@@ -469,7 +469,7 @@
         if (vSheet.y > 0.915) {
           if (vSheet.x > 0.15 && vSheet.y < 0.9452) discard; // inside the shoe, where a wide foot would push it through the side
           if (vSheet.x > 0.15) panel = 0.9;
-          vec3 lace = dot(abs(uAccent - uBase), vec3(1.0)) < 0.25 ? vec3(0.8) : uAccent;
+          vec3 lace = dot(abs(uAccent - uBase), vec3(1.0)) < 0.25 && dot(uAccent + uBase, vec3(0.5)) > 0.1 ? vec3(0.8) : uAccent; // all black shoes get black laces
           diffuseColor.rgb = vSheet.x < 0.15 ? lace * sheet.r : vSheet.y < uCollar ? uBase * 0.78 : uSock * 0.94;
         }`,
       normal: 'normal = bumped(normal, -vViewPosition, panel * 0.0022, 1.0);'

@@ -128,7 +128,8 @@ def skin(name, keep):
     return Part(name, ref, w, off, uv, tris, {k: FIELDS[k][src] for k in SKIN})
 
 
-bare = ~G['covered']
+# Under a lifted arm the armhole gapes, so there is skin a hand's breadth further in than the menus need.
+bare = ~G['covered'] | ((REST[:, 1] > shoulder[1] - 2.6) & (REST[:, 1] < neck[1] + .4) & (np.abs(REST[:, 0]) > .9) & (G['inside'] < 1.2))
 suited = ((REST[:, 1] > neck[1] - .75) & (np.abs(REST[:, 0]) < .8)) | (REST[:, 1] > neck[1] + .2) | (of(BW, 'Hand', 'Fingers') > .3)
 suited &= REST[:, 1] > 0
 
@@ -145,6 +146,13 @@ def kit(name):
         # A little narrower than the cloth it is printed on, so long names clear the straps and two figures clear the side stripes.
         across = np.where(front, np.clip(.25 - pos[:, 0] / wide * .27, 0, .5), np.clip(.75 + pos[:, 0] / wide * .32, .5, 1))
         q.uv = np.stack([across, (pos[:, 1] - lo) / (hi - lo)], 1)
+        # Under the arm the cloth hangs from the chest. Held by the arm it stood out like a shelf as soon as he reached up.
+        ids = [ix[n + s] for n in ('Arm', 'Clavicle') for s in 'LR']
+        loose = (np.clip((shoulder[1] - .3 - p.at(REST)[:, 1]) / .6, 0, 1) * .65)[:, None]
+        q.bones = p.bones.copy()
+        give = q.bones[:, ids] * loose
+        q.bones[:, ids] -= give
+        q.bones[:, ix['Chest']] += give.sum(1)
     else:
         # The waist stays as it was tied, or the jersey tucked into it would come through.
         below = p.at(REST)[:, 1].max() - p.at(REST)[:, 1]

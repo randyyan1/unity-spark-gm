@@ -209,12 +209,55 @@ namespace Bm.Match
             }
         }
 
+        /// <summary>A loose top hangs from the chest instead of following every muscle under it. Its cut edges stay where they are.</summary>
+        static void Drape(People.Piece p, Vector3[] at, Vector3 arm)
+        {
+            int[] t = p.Triangles, same = p.Same;
+            var uses = new Dictionary<(int, int), int>();
+            var links = new List<(int a, int b)>();
+            for (int i = 0; i < t.Length; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = same[t[i + k]], b = same[t[i + (k + 1) % 3]];
+                    var key = a < b ? (a, b) : (b, a);
+                    uses[key] = uses.TryGetValue(key, out int n) ? n + 1 : 1;
+                }
+            var count = new int[at.Length];
+            var held = new bool[at.Length];
+            foreach (var u in uses)
+            {
+                links.Add(u.Key);
+                count[u.Key.Item1]++;
+                count[u.Key.Item2]++;
+                if (u.Value == 1) held[u.Key.Item1] = held[u.Key.Item2] = true;
+            }
+            var spots = (Vector3[])at.Clone();
+            var sum = new Vector3[at.Length];
+            for (int round = 0; round < 40; round++)
+            {
+                Array.Clear(sum, 0, sum.Length);
+                foreach (var (a, b) in links) { sum[a] += spots[b]; sum[b] += spots[a]; }
+                for (int i = 0; i < spots.Length; i++) if (count[i] > 0 && !held[i]) spots[i] = Vector3.Lerp(spots[i], sum[i] / count[i], 0.6f);
+            }
+            // Smoothing only fills hollows and takes the peaks down a little: the cloth may not sink into the man.
+            Vector3[] way = People.Normals(p, at), was = (Vector3[])at.Clone();
+            for (int i = 0; i < at.Length; i++)
+            {
+                int s = same[i];
+                float off = Vector3.Dot(spots[s] - was[s], way[i]), body = 1 - Step(MathF.Abs(arm.X) * 0.85f, MathF.Abs(arm.X) * 1.1f, MathF.Abs(was[s].X));
+                at[i] += way[i] * body * (off > 0 ? off : Math.Max(off * 0.5f, -0.008f));
+            }
+        }
+
         static void Wear(PersonMesh m, People all, Person who, string name, int part, Detail detail, Skeleton tailored = null, float highest = 9)
         {
             var p = all.Get(name);
             Vector3[] at = all.Place(p, who);
             if (tailored != null) Tailor(at, who, tailored);
+            if (name == "ZipTop") Drape(p, at, who.Joints[tailored.Find("ArmL")]);
             Vector3[] n = People.Normals(p, at);
+            // Under a top that hangs over them, trousers lie closer to the body.
+            if (highest < 9) for (int i = 0; i < at.Length; i++) at[i] -= n[i] * (0.013f * Step(highest - 0.24f, highest - 0.10f, at[i].Y));
             var mid = Vector3.Zero;
             if (name == "Eyes") { foreach (var v in at) mid += new Vector3(MathF.Abs(v.X), v.Y, v.Z); mid /= at.Length; }
             // Cloth carries how much light gets into its folds: the jersey where the shorts have the waistband, the shorts, which have

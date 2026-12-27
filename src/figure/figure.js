@@ -514,7 +514,7 @@
     if (full && floor == null) {
       const chosen = kit.outfit ? null : look.shoe;
       const named = c => ({ white: '#ececea', black: '#17181b', gum: '#b07f4c', team: kit.main, second: kit.second }[c] || c || '#ececea');
-      const [base, accent, sole] = (chosen ? chosen.colours.map(named) : shoesFor(look, kit)).map(colour);
+      const [base, accent, sole] = (chosen ? chosen.colours.map(named) : kit.outfit ? ['#17181b', '#2b2d33', '#17181b'] : shoesFor(look, kit)).map(colour);
       const pair = simple('Shoes');
       if (kit.outfit) pair.setIndex(new T.BufferAttribute(F.underTrousers(model, model.parts.Shoes), 1));
       wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, chosen ? `shoes_${chosen.look}` : 'shoes') }, uSock: { value: colour(named(chosen && chosen.sock)) }, uCollar: { value: { high: 0.963, mid: 0.953 }[chosen && chosen.cut] || 0 }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));

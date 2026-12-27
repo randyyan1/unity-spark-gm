@@ -157,7 +157,11 @@
     const outfit = { type: c.type, main: dye(c.type === 'zip' ? 'club' : c.type === 'shirt' ? c.shirt : c.main), shirt, tie: c.tie === 'none' ? shirt : dye(c.tie), trousers: dye(c.type === 'suit' ? c.main : c.trousers), shoes: dye(c.shoes), open: c.tie === 'none' && c.type === 'suit' };
     const trim = Math.abs(light(primary) - light(secondary)) > 0.28 ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
     if (c.type === 'zip') Object.assign(outfit, { shirt: trim, tie: trim });
-    return { outfit, main: primary, trim, short: seed ? seed.short : '' };
+    // Staff wear the club's dark top: its colour is only in the zip and the badge.
+    const accent = light(primary) > 0.2 ? primary : trim;
+    const quiet = c.type === 'zip' && c.quiet;
+    if (quiet) Object.assign(outfit, { main: c.main, shirt: c.main, tie: accent });
+    return { outfit, main: primary, trim: quiet ? accent : trim, short: seed ? seed.short : '' };
   }
 
   /** The user's coach as a person the menus can draw: GM.ui.portrait(GM.core.coachPerson()). */

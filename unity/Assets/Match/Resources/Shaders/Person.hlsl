@@ -133,7 +133,7 @@ PersonOut PersonVert(PersonIn i)
     if (_Pass.x > 0.5) { o.world.y = -o.world.y; o.nrm.y = -o.nrm.y; o.way.y = -o.way.y; }
     o.pos = mul(UNITY_MATRIX_VP, float4(o.world, 1));
     // A person's own long hair and kit win from the skin just under them, whatever the shape of the body.
-    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || (i.part.x > 17.5 && i.part.x < 18.5) || (i.part.x > 13.5 && i.part.x < 15.5))
+    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || (i.part.x > 17.5 && i.part.x < 18.5) || (i.part.x > 13.5 && i.part.x < 15.5) || (i.part.x > 19.5 && i.part.y < 0.5))
     {
         float4 nearer = mul(UNITY_MATRIX_VP, float4(o.world + normalize(_WorldSpaceCameraPos * float3(1, _Pass.x > 0.5 ? -1 : 1, 1) - o.world) * 0.007, 1));
         o.pos.z = nearer.z / nearer.w * o.pos.w;
@@ -368,7 +368,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         if (sock) { clip(i.uv.y - 0.9452); shoe.r = 0.9; }
         float ribs = 0.88 + 0.12 * sin(i.rest.x * 1500 + i.rest.z * 1500) * saturate(1.4 - length(fwidth(i.rest)) * 700);
         c = lerp(lerp(_Shoe.rgb, _ShoeAccent.rgb, shoe.g), _ShoeSole.rgb, shoe.b) * shoe.r * shoe.r;
-        if (cord) c = lerp(_ShoeAccent.rgb, 0.72, step(dot(abs(_ShoeAccent.rgb - _Shoe.rgb), 1), 0.25)) * shoe.r;
+        if (cord) c = lerp(_ShoeAccent.rgb, 0.72, step(dot(abs(_ShoeAccent.rgb - _Shoe.rgb), 1), 0.25) * step(0.1, dot(_ShoeAccent.rgb + _Shoe.rgb, 0.5))) * shoe.r;
         if (sock) c = i.uv.y < _Sock.w ? _Shoe.rgb * ribs * 0.85 : _Sock.rgb * ribs;
         n = normalize(lerp(n, Bumped(n, i.world, shoe.r * 0.002), saturate(1.4 - length(fwidth(i.rest)) * 500)));
         rough = sock ? 0.95 : 0.68; spec = sock ? 0.015 : 0.09;
