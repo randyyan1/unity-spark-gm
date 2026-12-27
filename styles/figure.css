@@ -17,6 +17,3 @@ img.portrait { max-width: none; aspect-ratio: 1; user-select: none; }
 .figure-views { display: flex; gap: 16px; }
 .figure-views button { padding: 4px 0; border-bottom: 2px solid transparent; color: var(--dim); font-size: 14px; }
 .figure-views button.on { border-color: var(--act); color: var(--text); }
-.figure-years { display: flex; align-items: center; gap: 10px; color: var(--soft); font-size: 14px; font-weight: 500; white-space: nowrap; }
-.figure-years input { width: clamp(120px, 15vw, 190px); accent-color: var(--act); }
-.figure-note { flex-basis: 100%; color: var(--soft); font-size: 14px; }
