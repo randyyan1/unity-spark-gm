@@ -255,7 +255,7 @@
   /** The player's page, as a pop-up from anywhere. `turn` swaps the player in place, for the arrows. */
   function openPlayerModal(playerId, turn = false) {
     const { SQUAD_ROLES } = GM.data;
-    const { findPlayerById, formatHeight, personalityLabel } = GM.core;
+    const { findPlayerById, formatHeight, formatWeight, lookOf, personalityLabel } = GM.core;
     const { button, tag, moodTag, ovr, gem } = GM.ui;
     const p = findPlayerById(playerId);
     if (!p) return;
@@ -270,7 +270,7 @@
         <div class="hero-face">${GM.figure.stage(p)}</div>
         <div class="hero-main">
           <h3><small>${first}</small>${rest.join(' ') || first}</h3>
-          <p>${p.pos}, ${formatHeight(p.heightCm)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
+          <p>${p.pos}, ${formatHeight(p.heightCm)}, ${formatWeight(lookOf(p).weightKg)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
             ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
@@ -290,7 +290,7 @@
             ${GM.ui.scoutButton(state, p)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
-          ${GM.figure.controls(p)}
+          ${GM.figure.controls()}
         </div>
         <div class="hero-ovr">
           <div class="now-hero" title="${exact ? gem(rating).label : 'Scouts\' view'}">${ovr(rating, 'big')}</div>
