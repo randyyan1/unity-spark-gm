@@ -372,6 +372,9 @@ namespace Bm.Match
                 float turned = Math.Max(0, Math.Min(1, (-0.2f - Vector3.Dot(from, to)) / 0.6f));
                 if (turned > 0) way = Vector3.Normalize(Vector3.Lerp(way, from * ((1 - weight) * (1 - weight)) + Vector3.UnitZ * (2 * weight * (1 - weight)) + to * (weight * weight), turned));
                 goal = a + way * (reach + (far - reach) * weight);
+                // Close to the shoulder the way there turns round with every centimetre: there he goes straight at it.
+                float near = Math.Max(0, Math.Min(1, (0.42f - Vector3.Distance(target, a)) / 0.2f));
+                if (near > 0) goal = Vector3.Lerp(goal, Vector3.Lerp(c, target, weight), near * near * (3 - 2 * near));
             }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
