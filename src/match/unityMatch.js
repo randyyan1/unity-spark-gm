@@ -47,6 +47,16 @@
     frame.id = 'mv-unity';
     frame.title = 'Match';
     frame.src = url;
+    // Starting up is Unity's business. A dark cover hides it until the first news of the scene, which comes after its logo.
+    let cover = document.createElement('div');
+    cover.className = 'unity-cover';
+    const uncover = () => {
+      if (!cover) return;
+      const old = cover;
+      cover = null;
+      old.classList.add('gone');
+      setTimeout(() => old.remove(), 500);
+    };
     const replies = new Map();
     let asked = 0;
 
@@ -57,6 +67,7 @@
       if (e.data.bmKey) return handlers.key && handlers.key(e.data.bmKey);
       if (typeof e.data.bm !== 'string') return;
       const news = JSON.parse(e.data.bm);
+      if (!['loading', 'ready'].includes(news.type)) uncover();
       if (news.type === 'reply') {
         const done = replies.get(news.id);
         replies.delete(news.id);
@@ -70,7 +81,7 @@
     // The page inside holds these until Unity is ready for them.
     frame.addEventListener('load', () => post('Load', JSON.stringify(spec)), { once: true });
     host.innerHTML = '';
-    host.appendChild(frame);
+    host.append(frame, cover);
 
     const send = (name, a = '', b = '', c = '', id = '') => post('Do', JSON.stringify({ id, name, a: String(a ?? ''), b: String(b ?? ''), c: String(c ?? '') }));
     return {
@@ -90,6 +101,7 @@
       dispose() {
         window.removeEventListener('message', onMessage);
         frame.remove();
+        if (cover) cover.remove();
       }
     };
   }
