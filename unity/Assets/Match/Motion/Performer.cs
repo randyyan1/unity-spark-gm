@@ -179,7 +179,7 @@ namespace Bm.Match
             grabL = grabR = new Grab { Turned = Quaternion.Identity };
             stood = overlaid = aside = 0; kept = default; Leap = leapt = 0; begun = -99;
             play = default; carried = null; stray = Vector2.Zero; strayYaw = 0; laidL = laidR = default;
-            started = settled = staged = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = Vector2.Zero; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0;
+            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = Vector2.Zero; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0;
         }
 
         float landed, landSpeed, lastLift, liftFall;
@@ -294,6 +294,8 @@ namespace Bm.Match
             World = new Vector3(c.At.X, 0, c.At.Y);
             aside += Math.Max(-8 * dt, Math.Min(8 * dt, (Aside - aside) * (1 - MathF.Exp(-dt * 14))));
             Aside = 0;
+            atEase = AtEase;
+            AtEase = false;
             Yaw = c.Yaw += aside;
             bool show = Staged(c, dt, out float showFrame);
             if (sat > 0) { sat = 0; slow = 1; Blend(); }
@@ -325,13 +327,14 @@ namespace Bm.Match
             }
             else
             {
-                if (staged) { staged = false; Match(c, true); Blend(); }
+                if (staged) { staged = false; Match(c, true); Blend(11, 16); }
                 Move(c, dt);
                 Pose.Sample(library.Clips[clip], frame);
                 Shown(library.Clips[clip], frame, 1);
                 act = Math.Max(0, act - dt * 6);
                 laid = on;
             }
+            Wander(dt);
             Recorded = on && (c.Act == Act.Crossover || c.Act == Act.BetweenLegs || c.Act == Act.BehindBack) ? upper ? most * 0.6f : most : 0;
             if (blend && staged && overlaid > 0.05f) { Array.Copy(topped, shown, shown.Length); odd = true; }
             Quaternion curlL = Pose.Local[footL + 1], curlR = Pose.Local[footR + 1];
@@ -452,13 +455,16 @@ namespace Bm.Match
             if (speed > 0.8f && now.Speed > 0.8f) rate = Math.Max(0.6f, Math.Min(1.45f, speed / LocalSpeed(now, (int)frame)));
             if (settledIn && started)
             {
-                // Along his stretch of quiet standing and back again, slowing at either end: never a jump to another one.
-                idled += dt;
-                float half = (idleTo - idleFrom) / MotionLibrary.Fps * 1.6f;
-                frame = idleFrom + (idleTo - idleFrom) * (0.5f - 0.5f * MathF.Cos(MathF.PI * idled / half));
+                // Along the recording of somebody who stands about and back again.
+                // The recording runs at its own pace and slows down before it turns round.
+                float ends = Math.Min(frame, now.Length - 1 - frame), pace = Math.Max(0.08f, Math.Min(1, ends / 10));
+                if (ends < 0.5f && (idleWay > 0) == (frame > now.Length / 2)) { idleWay = -idleWay; turnedRound = true; }
+                frame = Math.Max(0, Math.Min(now.Length - 1, frame + dt * MotionLibrary.Fps * pace * idleWay));
                 rate = 0;
             }
             else frame += dt * MotionLibrary.Fps * rate;
+            // A run that was closed into a circle goes on for as long as he runs.
+            while (now.Loop > 0 && !settledIn && frame >= now.Loop * 2) frame -= now.Loop;
             searchAt -= dt;
             since += dt;
             bool ended = !settledIn && frame > now.Length - 3;
@@ -480,7 +486,10 @@ namespace Bm.Match
         void Stance(Cue c, float dt)
         {
             easy += ((settledIn && act < 0.05f && tumble < 0.05f ? 1 : 0) - easy) * (1 - MathF.Exp(-dt * 3.5f));
-            if (easy < 0.02f) return;
+            // Who was recorded standing shifts by himself. Some recordings are of a man who stands like a statue.
+            statue += ((settledIn && library.Clips[clip].Speed < 0.03f ? 1 : 0) - statue) * (1 - MathF.Exp(-dt * 3.5f));
+            float easy_ = easy; easy *= statue;
+            if (easy < 0.02f) { easy = easy_; return; }
             float own = Scale * 997 + rest[footL].X * 731, a = MathF.Sin(own), b = MathF.Sin(own * 1.7f + 2);
             float over = MathF.Sin(c.Now * (0.42f + 0.1f * b) + own);
             over = MathF.Sign(over) * MathF.Pow(MathF.Abs(over), 0.5f);
@@ -500,26 +509,61 @@ namespace Bm.Match
                 Pose.World[foot] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, (e == 0 ? -1 : 1) * (0.10f + 0.10f * a) * easy) * (e == 0 ? turnL : turnR));
                 Pose.Refresh(body, rest, foot);
             }
+            easy = easy_;
         }
+        float statue;
+
+        /// <summary>Somebody who stands about takes a small step now and then, and turns a little: the body goes along with that, and comes back when he walks off.</summary>
+        void Wander(float dt)
+        {
+            Vector3 to = Vector3.Zero;
+            if (settledIn && !staged && carried == null)
+            {
+                wandered *= MathF.Exp(-dt * 0.3f);
+                Vector2 at = MotionLibrary.Along(library.Clips[clip], frame, out float turn) - MotionLibrary.Along(library.Clips[clip], idleFrom, out float from);
+                turn -= from;
+                at = MotionLibrary.Turn(at, from - wandered.Y);
+                to = new Vector3(at.X * Scale, turn, at.Y * Scale) + wandered;
+            }
+            else wandered = Vector3.Zero;
+            Vector3 gap = wander - to;
+            Fade(ref gap, ref wanderSpeed, 5, dt);
+            wander = to + gap;
+            Vector2 go = MotionLibrary.Turn(new Vector2(wander.X, wander.Z), -Yaw);
+            World += new Vector3(go.X, 0, go.Y);
+            Yaw += wander.Y;
+        }
+        Vector3 wander, wanderSpeed, wandered;
 
         /// <summary>On a stretch of quiet standing, and not on whatever step he happened to stop in.</summary>
-        bool settledIn;
-        float idled, idleFrom, idleTo, since;
+        bool settledIn, turnedRound;
+        float idleFrom, since;
+        int idleWay = 1, changes;
+        /// <summary>Nothing is going on: he may put his hands on his hips or fold his arms. Asked for every frame.</summary>
+        public bool AtEase;
+        bool atEase, free;
         void Match(Cue c, bool must)
         {
             searchAt = 0.13f;
-            if ((c.Tags & MotionLibrary.Idle) != 0 && c.Speed.Length() < 0.35f && Vector2.Distance(c.Ahead3, c.At) < 0.25f && MathF.Abs(c.Yaw3 - c.Yaw) < 0.3f)
+            if ((c.Tags & MotionLibrary.Idle) != 0 && c.Speed.Length() < (settledIn ? 0.55f : 0.35f) && Vector2.Distance(c.Ahead3, c.At) < (settledIn ? 0.4f : 0.25f) && MathF.Abs(Wrap(c.Yaw3 - c.Yaw)) < (settledIn ? 0.6f : 0.3f))
             {
-                // Standing around: each person keeps to their own stretch of idling, so no two move alike.
-                if (!must && started && settledIn) return;
-                if (started) Blend();
+                // Standing around: everybody has his own ways of it, and after a while another one.
+                bool other = settledIn && (turnedRound && c.Calm || free && !atEase);
+                turnedRound = false;
+                if (!must && started && settledIn && !other) return;
+                if (started) Blend(5, 9);
+                // What he wandered off so far stays.
+                wandered = settledIn ? wander : Vector3.Zero;
+                int seed = rest.Length * 7 + (int)(Scale * 9973) + (int)(rest[footL].X * 73100) + changes++ * 31;
+                free = atEase;
+                clip = library.Stands(seed, atEase, Pose.Pos[footL], Pose.Pos[footR], other ? clip : -9, out int start);
                 settledIn = true;
-                clip = library.Stand(rest.Length * 7 + (int)(Scale * 9973) + (int)(c.At.X * 31 + 400) + (int)(frame), out int start);
                 frame = idleFrom = start;
-                idleTo = library.StandsTo(clip, start);
-                idled = since = 0;
+                idleWay = 1;
+                since = 0;
                 return;
             }
+            bool left = settledIn;
             settledIn = false;
             void Put(int k, Vector2 p, float yaw)
             {
@@ -540,7 +584,7 @@ namespace Bm.Match
             Foot(21, oldFootR);
             bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0, since);
             if (!jump && !must) return;
-            if (started) Blend();
+            if (started) { if (left) Blend(7, 13); else Blend(11, 17); }
             clip = k2;
             frame = f2;
             since = 0;
@@ -578,7 +622,9 @@ namespace Bm.Match
             Array.Copy(Pose.Local, topped, topped.Length);
         }
 
-        void Blend() { blend = true; }
+        /// <summary>How quickly the arms and the back, and the hips and legs, are over to the new motion. Arms take their time.</summary>
+        void Blend(float arms = 19, float legs = 19) { blend = true; quickArms = arms; quickLegs = legs; }
+        float quickArms = 19, quickLegs = 19;
 
         Clip source;
         float sourceFrame, sourceRate, lastDt, stood;
@@ -629,15 +675,15 @@ namespace Bm.Match
                 }
                 blend = odd = false;
             }
-            float quick = slow > 0 ? 8 : 19;
             for (int i = 0; i < slip.Length; i++)
             {
-                Fade(ref slip[i], ref slipSpeed[i], quick, dt);
+                bool leg = i == 0 || i >= thighL && i < thighL + 4 || i >= thighR && i < thighR + 4;
+                Fade(ref slip[i], ref slipSpeed[i], slow > 0 ? 8 : leg ? quickLegs : quickArms, dt);
                 Pose.Local[i] = Quaternion.Normalize(Pose.Local[i] * Turning(slip[i]));
                 shownBefore[i] = shown[i];
                 shown[i] = Pose.Local[i];
             }
-            Fade(ref hipsSlip, ref hipsSlipSpeed, quick, dt);
+            Fade(ref hipsSlip, ref hipsSlipSpeed, slow > 0 ? 8 : quickLegs, dt);
             Pose.Hips += hipsSlip;
             shownHipsBefore = shownHips;
             shownHips = Pose.Hips;

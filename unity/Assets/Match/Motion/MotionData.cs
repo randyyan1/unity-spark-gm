@@ -10,6 +10,8 @@ namespace Bm.Match
     {
         public string Name;
         public int Tags, Event, Length;
+        /// <summary>Pictures in one stride of a run that closes into a circle, 0 for anything else.</summary>
+        public int Loop;
         /// <summary>How far the hips rise around the event, once somebody has looked; minus before that.</summary>
         public float Top = -1;
         public Vector2[] Root;
@@ -41,14 +43,13 @@ namespace Bm.Match
     /// </summary>
     public sealed class MotionLibrary
     {
-        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16, Walk = 32;
+        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16, Walk = 32, Stand = 64;
         public const int Fps = 30, Bones = 23, Features = 24;
 
         public readonly List<Clip> Clips = new List<Clip>();
         readonly Dictionary<string, int> named = new Dictionary<string, int>();
         float[] features;
         float[] crouched;
-        readonly Dictionary<int, float[]> apart = new Dictionary<int, float[]>();       // between the feet, frame by frame
         int[] frameClip, frameIndex;
         int count;
         readonly float[] scale = new float[Features];
@@ -87,7 +88,9 @@ namespace Bm.Match
                 Add(clip);
                 Add(Mirror(clip, body));
             }
+            foreach (var c in Clips) if (c.Name.StartsWith("Loop")) c.Loop = c.Event;
             BuildFeatures(body);
+            FindStands(body);
         }
 
         void Add(Clip c)
@@ -138,38 +141,48 @@ namespace Bm.Match
             return Vector2.Lerp(c.Root[a], c.Root[b], f - a);
         }
 
-        /// <summary>A place to start standing about, different for every seed. Skips crouches and wide stances.</summary>
-        public int Stand(int seed, out int frame)
+        /// <summary>
+        /// A place to start standing about: the recording whose feet are nearest to where his are now, among those he is
+        /// given to. Every seed has its own favourites. At ease he may also fold his arms, put his hands on his hips or wander a little.
+        /// </summary>
+        public int Stands(int seed, bool atEase, Vector3 left, Vector3 right, int not, out int frame)
         {
-            if (stands == null)
+            float best = float.MaxValue;
+            int at = 0;
+            for (int i = 0; i < stands.Count; i++)
             {
-                stands = new List<(int, int)>();
-                for (int i = 0; i < Clips.Count; i++)
-                {
-                    var c = Clips[i];
-                    if ((c.Tags & Idle) == 0 || (c.Tags & Action) != 0) continue;
-                    for (int f = 0; f + 36 < c.Length; f += 6)
-                    {
-                        bool good = true;
-                        for (int k = f; k < f + 36 && good; k += 5) good = c.Hips[k].Y > 1.14f && apart[i][k] < 0.42f && Vector2.Distance(c.Root[k], c.Root[f]) < 0.15f && Math.Abs(c.Yaw[k] - c.Yaw[f]) < 0.35f;
-                        if (good) stands.Add((i, f));
-                    }
-                }
-                if (stands.Count == 0) stands.Add((0, 0));
+                var s = stands[i];
+                if (s.AtEase && !atEase) continue;
+                float own = ((uint)((seed * 131 + (s.Clip >> 1) * 7919) * 2654435761u) >> 16) / 65535f, here = ((uint)((seed * 17 + i * 104729) * 2654435761u) >> 16) / 65535f;
+                float gap = Vector3.DistanceSquared(s.Left, left) + Vector3.DistanceSquared(s.Right, right);
+                float cost = gap + own * 0.12f + here * 0.05f + (s.Clip >> 1 == not >> 1 ? 0.2f : 0);
+                if (cost < best) { best = cost; at = i; }
             }
-            var at = stands[(int)((uint)(seed * 2654435761u) % stands.Count)];
-            frame = at.Item2;
-            return at.Item1;
+            frame = stands[at].Frame;
+            return stands[at].Clip;
         }
-        List<(int, int)> stands;
+        struct Place { public int Clip, Frame; public bool AtEase; public Vector3 Left, Right; }
+        readonly List<Place> stands = new List<Place>();
 
-        /// <summary>How far on a place from Stand still is quiet standing.</summary>
-        public int StandsTo(int clip, int frame)
+        void FindStands(Skeleton body)
         {
-            var c = Clips[clip];
-            int to = Math.Min(c.Length - 1, frame + 12);
-            while (to + 1 < c.Length && to < frame + 150 && c.Hips[to + 1].Y > 1.14f && apart[clip][to + 1] < 0.42f && Vector2.Distance(c.Root[to + 1], c.Root[frame]) < 0.15f && Math.Abs(c.Yaw[to + 1] - c.Yaw[frame]) < 0.35f) to++;
-            return to;
+            var pose = new Pose(body.Names.Length);
+            int l = body.Find("FootL"), r = body.Find("FootR");
+            for (int k = 0; k < Clips.Count; k++)
+            {
+                var c = Clips[k];
+                if ((c.Tags & Stand) == 0 || c.Name.StartsWith("Talk")) continue;
+                bool ease = c.Name.StartsWith("StandHips") || c.Name.StartsWith("StandFolded") || c.Name.StartsWith("StandWait");
+                for (int f = 0; f + 20 < c.Length; f += 8)
+                {
+                    if (c.Contact[f] != 3) continue;
+                    pose.Sample(c, f);
+                    pose.Solve(body, body.Rest[1]);
+                    stands.Add(new Place { Clip = k, Frame = f, AtEase = ease, Left = pose.Pos[l], Right = pose.Pos[r] });
+                }
+            }
+            if (stands.Count > 0) return;
+            for (int k = 0; k < Clips.Count; k++) if ((Clips[k].Tags & Idle) != 0) { stands.Add(new Place { Clip = k }); break; }
         }
 
         static Clip Mirror(Clip c, Skeleton body)
@@ -204,7 +217,7 @@ namespace Bm.Match
         void BuildFeatures(Skeleton body)
         {
             count = 0;
-            foreach (var c in Clips) if ((c.Tags & Action) == 0) count += c.Length;
+            foreach (var c in Clips) if ((c.Tags & (Action | Stand)) == 0) count += c.Length;
             features = new float[count * Features];
             crouched = new float[count];
             frameClip = new int[count];
@@ -214,7 +227,7 @@ namespace Bm.Match
             for (int k = 0; k < Clips.Count; k++)
             {
                 var c = Clips[k];
-                if ((c.Tags & Action) != 0) continue;
+                if ((c.Tags & (Action | Stand)) != 0) continue;
                 var left = new Vector3[c.Length];
                 var right = new Vector3[c.Length];
                 for (int f = 0; f < c.Length; f++)
@@ -224,8 +237,6 @@ namespace Bm.Match
                     left[f] = pose.Pos[fl];
                     right[f] = pose.Pos[fr];
                 }
-                var gap = apart[k] = new float[c.Length];
-                for (int f = 0; f < c.Length; f++) gap[f] = new Vector2(left[f].X - right[f].X, left[f].Z - right[f].Z).Length();
                 for (int f = 0; f < c.Length; f++, at++)
                 {
                     frameClip[at] = k;
@@ -295,9 +306,11 @@ namespace Bm.Match
                 var c = Clips[frameClip[i]];
                 // Nobody dribbles without a ball, and nobody out of the game slides about in a defender's stance.
                 bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
-                if ((c.Tags & tags) == 0 || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
+                // Somebody who only moves a little may do it with any slow walk.
+                bool near = (c.Tags & tags) != 0, slow = !near && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
+                if (!near && !slow || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
                 if (frameIndex[i] > c.Length - 6) continue;
-                float cost = ((c.Tags & tags) == tags ? 0 : 0.4f) + upright * crouched[i];
+                float cost = ((c.Tags & tags) == tags ? 0 : slow ? 0.15f : 0.4f) + upright * crouched[i];
                 int o = i * Features;
                 for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
                 if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
@@ -305,7 +318,7 @@ namespace Bm.Match
             }
             clip = at < 0 ? nowClip : frameClip[at];
             frame = at < 0 ? nowFrame : frameIndex[at];
-            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.8f - 0.15f - 1.6f * MathF.Exp(-since / 0.35f);
+            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.55f - 0.2f - 2 * MathF.Exp(-since / 0.4f);
         }
     }
 

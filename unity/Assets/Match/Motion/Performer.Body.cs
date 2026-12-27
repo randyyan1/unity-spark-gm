@@ -28,7 +28,9 @@ namespace Bm.Match
             mayLean += (lean - mayLean) * k;
             sink += (drop - sink) * k;
             // Slowly, so the rise and fall of every stride stays.
-            float higher = Math.Max(0, Math.Min(0.17f, rest[0].Y - sink - Pose.Hips.Y));
+            // A defender near the ball also sits down into his stance when the recording stands taller than that.
+            float deepest = (c.Tags & MotionLibrary.Defend) != 0 ? -0.16f * c.Low : 0;
+            float higher = Math.Max(deepest, Math.Min(0.17f, rest[0].Y - sink - Pose.Hips.Y));
             raised = started ? raised + (higher - raised) * (1 - MathF.Exp(-dt * 4)) : higher;
             if (straight < 0.01f) return;
 
@@ -58,7 +60,8 @@ namespace Bm.Match
                 lift = Math.Min(lift, at.Y + MathF.Sqrt(Math.Max(0, leg * leg - flat)) - hip.Y);
             }
             // A foot that comes down or leaves changes how far that is; the hips take a few pictures to follow.
-            risen = started ? risen + (Math.Max(0, lift) - risen) * (1 - MathF.Exp(-dt * 13)) : Math.Max(0, lift);
+            if (raised >= 0) lift = Math.Max(0, lift);
+            risen = started ? risen + (lift - risen) * (1 - MathF.Exp(-dt * 13)) : lift;
             Pose.Hips.Y += risen;
             Pose.Solve(body, rest);
             for (int e = 0; e < 2; e++)
