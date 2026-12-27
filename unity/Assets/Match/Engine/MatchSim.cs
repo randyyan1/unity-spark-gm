@@ -222,6 +222,9 @@ namespace Bm.Match
 
         // ---- bodies ----------------------------------------------------------
 
+        /// <summary>Up to this effort he only pushes this share of what his legs can do.</summary>
+        static float Unhurried = 0.6f, Gentle = 0.3f;
+
         void MoveEveryone(float dt)
         {
             Park();
@@ -248,12 +251,16 @@ namespace Bm.Match
                 if (a.Act == Act.Pass || a.Act == Act.Catch || a.Act == Act.Contest) top *= 0.6f;
                 Vec2 to = a.Target - a.Pos;
                 float dist = to.Length;
-                float accel = a.Accel;
-                float want = dist < 0.35f ? 0 : MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist));
+                // Nobody runs flat out at every step. How hard he pushes goes by how much of a hurry he is in, and he builds up to a pace
+                // and eases off it instead of jumping from one to the other.
+                float hurry = M.Clamp01((a.Effort - Unhurried) / (1 - Unhurried)), accel = a.Accel * (Gentle + (1 - Gentle) * hurry * hurry) * 0.85f, keen = 2.2f + 2.6f * hurry;
+                if (a.Stance) { accel = MathF.Max(accel, a.Accel * 0.55f); keen = MathF.Max(keen, 3.6f); }
+                float want = dist < 0.35f ? 0 : MathF.Min(MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist)), dist * keen * 0.6f);
                 Vec2 dv = to.Normal * want - a.Vel;
                 // Weight: legs push harder to stop than to start, and no push arrives all at once.
-                float max = accel * (want < a.Vel.Length ? 1.35f : 1), need = dv.Length / dt;
-                Vec2 push = need <= max ? dv * (1 / dt) : dv * (max / (need * dt));
+                float max = accel * (want < a.Vel.Length ? 1.35f : 1);
+                Vec2 push = dv * keen;
+                if (push.Length > max) push *= max / push.Length;
                 a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
                 a.Vel += a.Thrust * dt;
                 // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
@@ -270,8 +277,11 @@ namespace Bm.Match
                 float turn = face - a.Heading;
                 while (turn > MathF.PI) turn -= 2 * MathF.PI;
                 while (turn < -MathF.PI) turn += 2 * MathF.PI;
-                float quick = up ? 2.5f : 11;
-                a.Heading += M.Clamp(turn, -quick * dt, quick * dt);
+                float quick = up ? 2.5f : 8;
+                // Hips and shoulders come round, quicker the further they have to go; the last of it is slow.
+                turn = M.Clamp(turn * (up ? 6 : 7.5f), -quick, quick);
+                a.Turning += M.Clamp(turn - a.Turning, -70 * dt, 70 * dt);
+                a.Heading += a.Turning * dt;
             }
             // In play, the lines are a wall for everyone but the man throwing it in.
             foreach (var a in all)

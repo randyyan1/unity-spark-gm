@@ -34,7 +34,7 @@ namespace Bm.Match
         public Vec2 Pos, Vel, Target, Look, Leap;
         /// <summary>The push of the legs right now, in feet per second squared.</summary>
         public Vec2 Thrust;
-        public float Heading, Effort = 0.6f, Height;
+        public float Heading, Turning, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
         /// <summary>How long he will celebrate once he is off the rim again.</summary>

@@ -121,7 +121,7 @@ namespace Bm.Match
             Vec2 ball = new Vec2(h.Pos.x * dir, h.Pos.z * dir);
             float Room(Agent a, Vec2 at) => side.Five.Where(m => m != a).Min(m => Vec2.Distance(m == h ? ball : m.Spot, at));
             Agent tight = null;
-            float least = 15;
+            float least = 16.5f;
             foreach (var a in side.Five)
             {
                 if (!Free(a) || drive != null && RimDistance(a) < 15) continue;
@@ -137,7 +137,7 @@ namespace Bm.Match
                 float score = MathF.Min(Room(tight, at), 19) - 0.12f * Vec2.Distance(at, tight.Pos * dir) + (i < 2 ? 2.5f : 0) + (i >= Inside ? 3 - 8 * tight.Gravity : 3 * tight.Gravity) + rng.Next();
                 if (score > best) { best = score; to = at; }
             }
-            Go(tight, to, 0.72f);
+            Go(tight, to, 0.85f);
         }
 
         /// <summary>On his way somewhere he goes round a team-mate rather than past his shoulder.</summary>
@@ -280,7 +280,7 @@ namespace Bm.Match
                 }
                 h.Probe = At(Offense, nx, nz);
                 h.ProbeUntil = Time + rng.Range(0.8f, 1.5f);
-                h.ProbeEffort = rng.Range(0.38f, 0.62f);
+                h.ProbeEffort = rng.Range(0.46f, 0.72f);
             }
             return h.Probe;
         }
@@ -303,7 +303,7 @@ namespace Bm.Match
             }
             a.Target = At(Offense, MathF.Min(MathF.Max(x + 14, 6), a.Spot.x), M.Lerp(a.Pos.z * dir, z, 0.75f));
             float motor = M.R(a.Rt.motor), quick = M.R(a.Rt.speed);
-            a.Effort = fast ? (a == lastBoarder ? 0.55f : a.Big ? 0.62f + 0.2f * motor : 0.8f + 0.2f * quick) : (a.Big ? 0.42f : 0.52f) + 0.15f * motor;
+            a.Effort = fast ? (a == lastBoarder ? 0.55f : a.Big ? 0.62f + 0.2f * motor : 0.8f + 0.2f * quick) : (a.Big ? 0.5f : 0.6f) + 0.15f * motor;
         }
         Agent lastBoarder;
     }

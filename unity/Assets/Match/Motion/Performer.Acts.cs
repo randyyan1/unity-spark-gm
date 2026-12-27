@@ -7,7 +7,7 @@ namespace Bm.Match
     public sealed partial class Performer
     {
         // Every shooter has one jumper of his own and keeps it; everything else changes from play to play.
-        static readonly string[] jumpers = { "JumpShot", "VideoJumpShot", "SuitJumpShot", "SuitThree" }, quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "VideoJumpShot" },
+        static readonly string[] jumpers = { "JumpShot", "SuitJumpShot", "SuitThree" }, quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "JumpShot" },
             pushes = { "SetShot", "SuitSetShot" }, frees = { "FreeThrow", "SuitFreeThrow" };
         static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup", "VideoDriveLayup" }, euros = { "SuitLayup", "VideoDriveLayup" }, reverses = { "VideoDriveLayup", "Layup" },
             floaters = { "VideoRunningHook", "SuitLayup" }, ones = { "Layup", "SuitLayup", "VideoDriveLayup" }, dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2" }, lobs = { "VideoTipIn", "SuitDunk2" };
@@ -52,6 +52,16 @@ namespace Bm.Match
             return c;
         }
 
+        /// <summary>He is in the air no longer than a jump of the height he takes here lasts.</summary>
+        Clip Flown(Clip c, ref float before, ref float after)
+        {
+            if (c == null || leapt <= 0) return c;
+            rate = Math.Max(0.95f, Math.Min(1.3f, MathF.Sqrt(Peak(c) * Scale / leapt)));
+            before = 0.72f / rate;
+            after = 0.62f / rate;
+            return c;
+        }
+
         float rate = 1, hop;
         /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
         Clip ClipFor(Cue c, out float moment, out float before, out float after, out bool upperOnly)
@@ -68,16 +78,19 @@ namespace Bm.Match
                 case Act.JumpShot: case Act.StepbackShot: case Act.Fade:
                     // A quick release runs the same captured shot faster, a slow one lingers in it.
                     rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
-                    before = (ran ? 0.45f : 0.62f) / rate;
-                    after = 0.75f / rate;
-                    return Pick(library, Own(c.Form == "push" ? pushes : c.Form == "compact" ? quicks : c.Form == "high" ? highs : jumpers), Lefty);
-                case Act.Hook: before = 0.62f; return Pick(library, "VideoHook", Lefty);
+                    var own = Pick(library, Own(c.Form == "push" ? pushes : c.Form == "compact" ? quicks : c.Form == "high" ? highs : jumpers), Lefty);
+                    // He is in the air no longer than the height of this jump takes, and gathers for it before he goes.
+                    if (leapt > 0) rate *= Math.Max(0.95f, Math.Min(1.3f, MathF.Sqrt(Peak(own) * Scale / leapt)));
+                    before = Math.Min((own.Event - 1) / (float)MotionLibrary.Fps, ran ? 0.5f : 0.8f) / rate;
+                    after = Math.Min((own.Length - 2 - own.Event) / (float)MotionLibrary.Fps, 0.85f) / rate;
+                    return own;
+                case Act.Hook: before = 0.62f; return Flown(Pick(library, "VideoHook", Lefty), ref before, ref after);
                 case Act.FreeThrow: moment = s + 0.6f; before = 0.7f; after = 0.9f; return Pick(library, Own(frees), Lefty);
-                case Act.Layup when c.How == Moves.Power: before = 0.6f; return Pick(library, "VideoPowerLayup", Lefty);
-                case Act.Layup: before = 0.6f; return Pick(library, layups, s, Lefty);
-                case Act.Euro: before = 0.6f; return Pick(library, euros, s, Lefty);
-                case Act.Reverse: before = 0.6f; return Pick(library, reverses, s, Lefty);
-                case Act.Floater: before = 0.6f; return Pick(library, floaters, s, Lefty);
+                case Act.Layup when c.How == Moves.Power: before = 0.6f; return Flown(Pick(library, "VideoPowerLayup", Lefty), ref before, ref after);
+                case Act.Layup: before = 0.6f; return Flown(Pick(library, layups, s, Lefty), ref before, ref after);
+                case Act.Euro: before = 0.6f; return Flown(Pick(library, euros, s, Lefty), ref before, ref after);
+                case Act.Reverse: before = 0.6f; return Flown(Pick(library, reverses, s, Lefty), ref before, ref after);
+                case Act.Floater: before = 0.6f; return Flown(Pick(library, floaters, s, Lefty), ref before, ref after);
                 case Act.DunkOne: before = 0.7f; return AtRim(Pick(library, ones, s, Lefty), release, out moment);
                 case Act.DunkTwo: before = 0.7f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
@@ -198,8 +211,26 @@ namespace Bm.Match
             return c.Top;
         }
 
-        void Rise(Clip c, float want)
+        /// <summary>How far into a recorded jump he is down again, and how much deeper the knees should give there than they did in the recording.</summary>
+        static void Lands(Clip c, float stands)
         {
+            int f = c.Event;
+            while (f < c.Length - 1 && c.Hips[f].Y > stands + 0.02f) f++;
+            float low = 9;
+            for (int k = f; k < Math.Min(c.Length, f + 9); k++) low = Math.Min(low, c.Hips[k].Y);
+            c.Down = f;
+            c.Stiff = Math.Max(0, Math.Min(0.13f, 0.14f - (stands - low)));
+        }
+
+        void Rise(Clip c, float want, float f)
+        {
+            // Not everybody who was recorded took the landing in his knees.
+            if (want > 0.2f)
+            {
+                if (c.Down < 0) Lands(c, rest[0].Y);
+                float since = (f - c.Down) / MotionLibrary.Fps;
+                Pose.Hips.Y -= c.Stiff * (since < 0.12f ? Smooth((since + 0.05f) / 0.17f) : 1 - Smooth((since - 0.12f) / 0.34f));
+            }
             float over = Pose.Hips.Y - rest[0].Y, peak = Peak(c);
             aloft = over > 0.08f;
             if (want > 0 && over > 0 && peak > 0.05f) Pose.Hips.Y = rest[0].Y + over * want / Scale / peak;

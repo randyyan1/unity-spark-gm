@@ -123,7 +123,7 @@ namespace Bm.Match
                 s.Who.Walk.Face = MathF.Atan2(face.X, face.Y);
                 Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X), pocket = b.Chest + f * 0.4f * b.Scale - new Vector3(0, 0.22f, 0);
                 Vector3 passer = new Vector3(rim.X - s.End * 0.8f, 0.4f, s.Spot.Y * 0.15f), ball;
-                Vector3? shot = null;
+                bool shot = false;
                 bool good = Drops != null ? Drops(s.Who.Player, turn) : MathF.Sin(turn * 5.1f + s.Phase * 11) > -0.35f;
                 const float Sent = 0.65f, Caught = 1.6f;
                 if (t < Caught)
@@ -135,7 +135,7 @@ namespace Bm.Match
                     if (k > 0.55f) Hold(b, k > 0.95f ? ball : pocket, Smooth((k - 0.55f) / 0.25f));
                 }
                 else if (t < Up + 0.12f) { ball = pocket; Hold(b, pocket, 1); }
-                else if (t < Lets) { ball = pocket; shot = Stage.Jumper(b, "classic", t - Lets); }
+                else if (t < Lets) { ball = pocket; shot = true; }
                 else
                 {
                     Vector3 from = b.World + new Vector3(0, 2.4f * b.Scale, 0) + f * 0.35f, to = rim + (good ? Vector3.Zero : new Vector3(-s.End * 0.23f, 0.05f, 0.12f));
@@ -158,11 +158,13 @@ namespace Bm.Match
                         ball = Vector3.Lerp(down, passer, Smooth(k));
                         ball.Y = 0.12f + 0.85f * MathF.Abs(MathF.Cos(k * MathF.PI * 1.5f - MathF.PI / 2)) * (1 - k * 0.6f);
                     }
-                    if (t < Lets + 0.55f) Stage.Jumper(b, "classic", t - Lets);
+                    if (t < Lets + 0.5f) b.Follow(true, Smooth((t - Lets) / 0.11f) * (1 - Smooth((t - Lets - 0.3f) / 0.2f)));
                 }
+                if (t > Up - 0.5f && t < Lets + 0.9f) b.Leap = 0.3f;
                 Move(s.Who, dt, into, t > Caught && t < Lands ? rim : ball, Act.JumpShot, start + Up, 1.05f);
-                if (shot is Vector3 up) ball = b.From(up);
-                if (t > Caught - 0.12f && t < Lets) b.Grasp(ball, 0.121f, true, true, shot == null ? 0 : Smooth((ball.Y - b.Chest.Y - 0.05f) / 0.3f));
+                // The arms are the recorded shot, and the ball lies in his hands.
+                if (shot) ball = Vector3.Lerp(pocket, b.Cradle(0.121f, Smooth((b.Palm(true).Y - b.Chest.Y - 0.05f) / 0.35f)), Smooth((t - Up - 0.12f) / 0.14f));
+                if (t > Caught - 0.12f && t < Lets) b.Grasp(ball, 0.121f, true, true, !shot ? 0 : Smooth((ball.Y - b.Chest.Y - 0.05f) / 0.3f));
                 Globe(show.Props, ball, 0.121f, new Vector3(0.62f, 0.24f, 0.07f));
             }
             float sway = MathF.Sin(clock * 0.09f);

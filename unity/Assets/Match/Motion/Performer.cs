@@ -146,6 +146,17 @@ namespace Bm.Match
             int h = shooting != Lefty ? handR : handL;
             return ToWorld(Pose.Pos[h] + Vector3.Transform((h == handR ? palmR : palmL).Offset(v), Pose.World[h]));
         }
+        /// <summary>
+        /// Where a ball is that lies in the hands the way they are now: between two hands that are as far apart as a ball is wide, and on
+        /// the shooting hand once the other one lets go. `set` is how far it is up on that hand, 0 to 1.
+        /// </summary>
+        public Vector3 Cradle(float radius, float set)
+        {
+            Vector3 on = Palm(true), off = Palm(false), across = off - on, up = Vector3.Normalize(Forward * 0.55f + new Vector3(0, 0.85f, 0));
+            float apart = across.Length(), both = (1 - Smooth((apart - 0.30f * Scale) / 0.14f)) * (1 - 0.75f * set);
+            Vector3 beside = apart > 1e-3f ? across / apart * Math.Min(apart, radius) : Forward * radius;
+            return Vector3.Lerp(on + Vector3.Lerp(beside, up * radius, set), (on + off) / 2, both);
+        }
         /// <summary>The joints of his build at rest.</summary>
         public Vector3[] AtRest => rest;
         public Vector3 Chest => Joint(chest);
@@ -312,7 +323,7 @@ namespace Bm.Match
                 // Also when one act runs into the next, or its moment turns out to be another.
                 if (!staged || special != source || MathF.Abs(f - sourceFrame - dt * MotionLibrary.Fps * rate) > 1.5f) { Blend(); staged = true; }
                 Pose.Sample(special, f);
-                if (!show) Rise(special, leapt > 0 ? leapt : hop);
+                if (!show) Rise(special, leapt > 0 ? leapt : hop, f);
                 Shown(special, f, rate);
                 if (show) Greet(c, f);
                 else if (c.Act == Act.Spin)
@@ -327,7 +338,14 @@ namespace Bm.Match
             }
             else
             {
-                if (staged) { staged = false; Match(c, true); Blend(11, 16); }
+                if (staged)
+                {
+                    // Arms that are still up come down in their own time.
+                    bool up = Math.Max(Pose.Pos[handL].Y, Pose.Pos[handR].Y) > Pose.Pos[chest].Y + 0.25f;
+                    staged = false;
+                    Match(c, true);
+                    Blend(up ? 7 : 11, 14);
+                }
                 Move(c, dt);
                 Pose.Sample(library.Clips[clip], frame);
                 Shown(library.Clips[clip], frame, 1);
