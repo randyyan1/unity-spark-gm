@@ -12,6 +12,7 @@
   const SIZES = [160, 360, 720];
   const DRAWN_AT = { 160: 480, 360: 900, 720: 1440 };
   const KEEP = 1400;
+  const TRIES = 4;
 
   const photos = new Map();
   const byId = [];
@@ -111,7 +112,8 @@
     let blob = await fromShelf(key);
     if (!blob) {
       const model = await GM.figure.load();
-      if (!model || (photo.kit.outfit && !(await GM.figure.openWardrobe(model)))) return giveUp();
+      if (!model) return giveUp();
+      if (photo.kit.outfit && !(await GM.figure.openWardrobe(model))) throw new Error('no clothes for the coach');
       const figure = GM.figure.create(model, photo.look, photo.kit);
       await GM.figure.ready(figure);
       // Drawn large and scaled down for clean edges, unless this computer struggles with it.
@@ -121,10 +123,10 @@
       if (from.lost) {
         figure.dispose();
         lost += 1;
-        if (lost > 5) return giveUp();
         queue.push({ photo, size });
-        return new Promise(next => setTimeout(next, 1500));
+        return new Promise(next => setTimeout(next, Math.min(30000, 1500 * lost)));
       }
+      lost = 0;
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size;
       const g = canvas.getContext('2d');
@@ -135,8 +137,8 @@
       const spent = performance.now() - began;
       if (spent > 700) slow += 1;
       pause = Math.min(500, spent > 120 ? spent : 0);
-      // No graphics card to speak of. The first few also build the graphics programs, so they do not count alone.
-      crawling = spent > 4000 && side === size ? crawling + 1 : 0;
+      // A computer that draws without a graphics card and cannot keep up gets drawings. One with a card never does. The first few also build the graphics programs, so they do not count alone.
+      crawling = GM.figure.noCard && spent > 4000 ? crawling + 1 : 0;
       if (crawling > 2) return giveUp();
       toShelf(key, blob);
     }
@@ -144,6 +146,7 @@
     return hang(photo);
   }
 
+  /** Only for a computer that cannot draw in 3D at all: everyone becomes a drawing. */
   function giveUp() {
     broken = true;
     queue.length = 0;
@@ -152,6 +155,16 @@
       if (photo) img.src = GM.figure.sketch(photo.look, photo.kit);
       img.classList.remove('waiting');
     });
+  }
+
+  /** One picture went wrong. It is tried again a little later, and until then his outline stays. */
+  function again(photo, size) {
+    photo.failed = (photo.failed || 0) + 1;
+    if (photo.failed >= TRIES) return;
+    setTimeout(() => {
+      queue.push({ photo, size });
+      work();
+    }, 1500 * photo.failed);
   }
 
   async function work() {
@@ -165,7 +178,7 @@
           await take(photo, size);
         } catch (err) {
           console.warn('Photo failed:', err);
-          giveUp();
+          again(photo, size);
         }
         // Let clicks and scrolling go first.
         await new Promise(next => requestAnimationFrame(() => setTimeout(next, pause)));

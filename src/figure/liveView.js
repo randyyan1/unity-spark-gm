@@ -222,7 +222,10 @@
         tall: mix(tall, far.tall),
         turn: this.turn
       });
-      if (shot.lost) return;
+      if (shot.lost) {
+        this.dirty = true; // the graphics went away for a moment, so he is drawn again
+        return;
+      }
       this.pen.clearRect(0, 0, wide, high);
       this.pen.imageSmoothingQuality = 'high';
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);

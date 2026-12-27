@@ -276,13 +276,14 @@
 
   let loading = null;
 
-  /** Loads the body and its pictures once. Resolves to null when this machine cannot draw in 3D. */
+  const TRIES = 3;
+
+  /** Loads the body and its pictures once. Resolves to null when this machine cannot draw in 3D, which it is asked more than once. */
   function load() {
     if (loading) return loading;
     const get = path => fetch(FOLDER + path).then(r => { if (!r.ok && r.status) throw new Error(`${path}: ${r.status}`); return r; });
-    loading = (async () => {
-      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
-      if (!window.THREE || !GM.figure.canDraw()) return null;
+    const read = async () => {
+      if (!window.THREE || !GM.figure.canDraw()) throw new Error('no 3D graphics');
       const [bytes] = await Promise.all([get('players.bin').then(r => r.arrayBuffer()), GM.figure.uniform.lettering()]);
       const model = parse(bytes);
       model.images = {};
@@ -291,10 +292,19 @@
         model.images[name] = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       }));
       return model;
-    })().catch(err => {
-      console.warn('3D players unavailable:', err);
-      return null;
-    });
+    };
+    loading = (async () => {
+      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
+      for (let n = 1; ; n++) {
+        try {
+          return await read();
+        } catch (err) {
+          console.warn('3D players unavailable:', err);
+          if (n >= TRIES) return null;
+          await new Promise(next => setTimeout(next, 1000 * n));
+        }
+      }
+    })();
     return loading;
   }
 
