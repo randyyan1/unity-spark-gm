@@ -231,7 +231,8 @@ namespace Bm.Match
                 if (Play >= Tape.End - 0.001f && (Sim.Phase == Phase.Break || Sim.Phase == Phase.Over)) Stop();
             }
             Deliver();
-            Stage.Update(Tape, Play, dt > 0 ? Math.Min(dt, 0.1f) : 0.0001f);
+            // The bodies are told how far the match really went on, or their feet and hands stay behind at 4x and on a slow machine.
+            Stage.Update(Tape, Play, dt > 0 ? Math.Min(dt, 0.5f) : 0.0001f);
             var f = Tape[Tape.IndexAt(Play)];
             Watch(f, real);
             Everyone(f, dt > 0 ? Math.Min(dt, 0.1f) : real * 0.0f + 0.0001f);
