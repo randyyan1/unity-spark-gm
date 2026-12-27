@@ -221,22 +221,42 @@ namespace Bm.Match
         public float Ground;
         /// <summary>
         /// Seated on something: hips on the seat, feet flat in front, upper body still breathing with a captured
-        /// idle. Lean is how far they fold towards their knees.
+        /// idle. Lean is how far they fold towards their knees. With the name of a recording of somebody on a chair
+        /// (Tools/room_motion.py) the back, head and arms are his, to and fro through it, and lean only adds to that.
         /// </summary>
-        public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1)
+        public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1, string way = null)
         {
+            if (way != sitting && sat > 0 && !started) { Blend(5, 5); }
+            sitting = way;
             World = new Vector3(at.X, Ground, at.Y);
             Yaw = yaw;
             var idle = Idle();
             float f = now * 12 % (idle.Length - 2);
+            if (way != null)
+            {
+                idle = library.Named(way);
+                // No two men are at the same point of it.
+                float last = idle.Length - 1, on = (now * 0.8f * MotionLibrary.Fps + (at.X * 37 + at.Y * 91 + 900)) % (2 * last);
+                f = on > last ? 2 * last - on : on;
+                handsOnKnees = 0;
+            }
             Pose.Sample(idle, f);
-            // A back bends all along its length, a little at the hips and most in the middle, and the neck comes back up.
-            float fold = 0.08f + 0.62f * lean;
-            Pose.Local[0] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f);
-            for (int i = 1; i < head; i++) Pose.Local[i] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[i], 0.35f);
-            Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f) * Pose.Local[1];
-            Pose.Local[chest] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.28f) * Pose.Local[chest];
-                        Pose.Local[head] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -fold * 0.9f);
+            if (way != null)
+            {
+                Pose.Local[0] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.5f) * Pose.Local[0];
+                Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.25f) * Pose.Local[1];
+                Pose.Local[chest] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * 0.25f) * Pose.Local[chest];
+            }
+            else
+            {
+                // A back bends all along its length, a little at the hips and most in the middle, and the neck comes back up.
+                float fold = 0.08f + 0.62f * lean;
+                Pose.Local[0] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f);
+                for (int i = 1; i < head; i++) Pose.Local[i] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[i], 0.35f);
+                Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f) * Pose.Local[1];
+                Pose.Local[chest] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.28f) * Pose.Local[chest];
+                Pose.Local[head] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -fold * 0.9f);
+            }
             // Down onto it, not dropped into it: from standing just in front, hips back and lower.
             if (sat <= 0 && started) { Blend(); slow = 1; }
             sat = started || sat > 0 ? Math.Min(1, sat + dt / 0.8f) : 1;
@@ -260,6 +280,16 @@ namespace Bm.Match
                 Pose.World[foot] = Pose.World[foot + 1] = Quaternion.CreateFromYawPitchRoll(side * 0.2f, 0, 0);
                 Pose.Refresh(body, rest, foot);
             }
+            // The man in the recording had thinner legs, and no shorts on: hands that would lie inside a thigh lie on it.
+            if (way != null)
+                for (int k = 0; k < 2; k++)
+                {
+                    if ((k == 0 ? wantL : wantR) > 0) continue;
+                    Vector3 lies = Pose.Pos[k == 0 ? handL : handR], hip = Pose.Pos[thighL], knee = Pose.Pos[thighL + 1];
+                    float along = Math.Max(0, (lies.Z - hip.Z) / Math.Max(0.1f, knee.Z - hip.Z));
+                    float top = hip.Y + (knee.Y - hip.Y) * Math.Min(1, along) + 0.115f - 0.5f * Math.Max(0, along - 1.3f);
+                    if (along > 0 && lies.Y < top && MathF.Abs(lies.X) < 0.3f) Reach((k == 0) == Lefty, ToWorld(new Vector3(lies.X, top, lies.Z)), 1);
+                }
             if (handsOnKnees > 0 && wantL <= 0 && wantR <= 0)
             {
                 Reach(Lefty, ToWorld(Pose.Pos[thighL + 1] + new Vector3(0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
@@ -288,6 +318,7 @@ namespace Bm.Match
             started = false;
         }
         float sat, slow, spun;
+        string sitting;
         static float Near0(float a) => a - MathF.Round(a / (MathF.PI * 2)) * MathF.PI * 2;
 
         Clip idleClip;

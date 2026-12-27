@@ -19,7 +19,7 @@ namespace Bm.Match
             public LockerRoom.Stall Stall;
             public Gesturer Hands = new Gesturer();
             public float Lean, Pace = 1.5f, Nod = -9, NodSize, Up = -1;       // Up: when they got off the bench, below zero while sitting
-            public int Job;
+            public int Job, Turn;
             /// <summary>On their feet by the locker instead of in the chair.</summary>
             public bool Stands;
             public Vector2 Spot;
@@ -29,6 +29,7 @@ namespace Bm.Match
 
         readonly Show show;
         readonly Letters letters;
+        readonly MotionLibrary library;
         readonly Random rng = new Random(31);
         readonly List<Seat> seats = new List<Seat>();
         List<Agent> lockers;
@@ -55,10 +56,11 @@ namespace Bm.Match
 
         readonly Cuts cuts;
         readonly int skull;
-        public Speech(Show show, Letters letters, Skeleton body)
+        public Speech(Show show, MotionLibrary library, Letters letters, Skeleton body)
         {
             this.show = show;
             this.letters = letters;
+            this.library = library;
             skull = body.Find("Head");
             // The card along the bottom covers the foot of the picture, so everyone sits a little high in it.
             cuts = new Cuts(() => coach.Body, () => speaker?.Who.Body, n => seats[n * 5 % seats.Count].Who.Body,
@@ -115,12 +117,15 @@ namespace Bm.Match
             shot = -1;
             all = 0;
             ballAt = -9;
+            // Those who would rather stand are on their feet before anybody looks in.
+            if (moment == "pre") foreach (var s in seats) Settle(s);
             NextShot();
         }
 
         static void Place(Actor a, Vector2 at, float yaw)
         {
             var w = a.Walk;
+            w.Leave(a.Body);
             w.At = w.Goal = at;
             w.Speed = Vector2.Zero;
             w.Yaw = w.Face = yaw;
@@ -333,19 +338,29 @@ namespace Bm.Match
             }
         }
 
-        /// <summary>On his feet: one arm pulled across the chest by the other, then the other one.</summary>
-        void Loosen(Seat s, Performer b)
+        static readonly string[] Loose = { "PrepShoulders", "PrepArms", "PrepSides", "PrepLegs", "PrepReach", "PrepSwing", "PrepKnees", "PrepHop", "PrepToes" };
+
+        /// <summary>On his feet: one way of loosening up after another, the way people were recorded doing it.</summary>
+        void Loosen(Seat s, Performer b, Walker w)
         {
-            float t = (all + s.Job * 1.3f) % 7;
-            bool right = t < 3.5f;
-            float k = Smooth(t % 3.5f / 0.7f) * (1 - Smooth((t % 3.5f - 2.8f) / 0.6f));
-            float x = right ? 1 : -1;
-            // Measured towards the side of the arm that is stretched.
-            void Arm(bool rightOne, float across, float up, float ahead) => b.ReachFrom(rightOne != b.Lefty, new Vector3((b.Lefty ? -1 : 1) * across, up, ahead), k);
-            Arm(right, -0.34f * x, 0.02f, 0.30f);
-            Arm(!right, 0.06f * x, 0.0f, 0.34f);
-            b.LookAt = b.Chest + b.Forward * 2 + new Vector3(0, 0.1f, 0);
+            b.LookAt = null;
+            if (!w.There || b.Busy(all)) return;
+            w.Yaw = w.Face;
+            w.Play(library, b, Loose[(s.Job * 4 + s.Turn++) % Loose.Length], all);
         }
+
+        /// <summary>How somebody sits who is not busy with anything: the recording that goes with his mood, or nothing for the plain chair.</summary>
+        string Way(Seat s, bool getting)
+        {
+            string Of(params string[] ways) => ways[s.Job % ways.Length];
+            if (getting) return Ready(s) == Prep.Quiet ? Of("SeatPray", "SeatChin", "SeatRest") : Ready(s) == Prep.Music ? Of("SeatEasy", "SeatLegs") : null;
+            if (s == holds || s.Hands.Busy(all)) return null;
+            if (s.Lean > 0.75f) return Of("SeatSad", "SeatRest", "SeatPray", "SeatChin");
+            if (s.Lean > 0.5f) return Of("SeatRest", "SeatChinLap", "SeatChin", "SeatLegs");
+            return Of("SeatLegs", "SeatEasy", "SeatChinLap", "SeatLean");
+        }
+
+        static float Bent(string way) => way == "SeatPray" ? 0.75f : way == "SeatChin" ? 0.5f : way == "SeatLegs" || way == "SeatEasy" ? 0.15f : 0;
 
         /// <summary>Headphones on: two cups and a band over the top.</summary>
         void Headphones(Performer b)
@@ -571,7 +586,15 @@ namespace Bm.Match
                 float lean = getting ? Prepare(s, b) : s.Lean;
                 // Hard breathing at the half.
                 if (Moment == "half") lean += 0.035f * MathF.Sin(all * 2.6f + s.Job);
-                b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, lean, all, dt);
+                string way = Way(s, getting);
+                if (way != null)
+                {
+                    // Those with their elbows on their knees sat lower than our chairs are.
+                    lean = Bent(way) + (Moment == "half" ? 0.05f * MathF.Sin(all * 2.6f + s.Job) : 0);
+                    // In his own thoughts the head stays where the man in the recording had it.
+                    if (beat == Beat.Scenes) b.LookAt = way == "SeatPray" || way == "SeatChin" || way == "SeatSad" ? (Vector3?)null : b.World + b.Forward * (1.6f + 0.9f * MathF.Sin(s.Job * 2.3f)) + new Vector3(0, 0.3f, 0);
+                }
+                b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, lean, all, dt, way: way);
                 if (getting && Ready(s) == Prep.Music) Headphones(b);
                 if (getting && Ready(s) == Prep.Ball)
                 {
@@ -592,8 +615,8 @@ namespace Bm.Match
                 b.LookAt = new Vector3(0, 1.8f, 0.4f);
                 if (s.Job % 4 == 1) Spray(b, s.Job);
             }
-            else if (beat == Beat.Scenes && Moment == "pre") Loosen(s, b);
-            else if (beat == Beat.Scenes && Moment == "half" && w.There) { s.Up = -1; b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, s.Lean, all, dt); return; }
+            else if (beat == Beat.Scenes && Moment == "pre") Loosen(s, b, w);
+            else if (beat == Beat.Scenes && Moment == "half" && w.There) { s.Up = -1; b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, Bent(Way(s, false)), all, dt, way: Way(s, false)); return; }
             else if (w.There && !s.Hands.Busy(all) && (s != holds || all < ballAt)) Gesturer.Rest(b, all, s.Job);
             w.Update(b, all, dt, lift: lift);
         }

@@ -12,7 +12,7 @@ namespace Bm.Match
     {
         static readonly string[] runs = { "RunSprint", "RunProud", "RunCool", "RunJoy2", "RunHappy", "RunLeap" };
         static readonly string[] greets = { "HighFive", "FiveRunning", "Shake", "LowFive", "FiveAround", "ShakeWalkUp", "SlapBack" };
-        static readonly string[] dances = { "Flex", "ArmsWide", "Archer", "Shadowbox", "DanceTwist", "JumpTwist" };
+        static readonly string[] dances = { "Flex", "ArmsWide", "Archer", "Shadowbox", "ChestBeat", "DanceTwist", "JumpTwist" };
 
         /// <summary>What the man called up as number `turn` does. A club has its own order, so nobody repeats the one before him.</summary>
         public static (string run, string greet, string dance) Of(int club, int turn) =>
