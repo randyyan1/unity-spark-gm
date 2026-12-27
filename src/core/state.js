@@ -164,6 +164,7 @@
     if (!currentState) {
       const isNew = !hasSave();
       currentState = loadState();
+      if (!isNew) GM.core.keepOriginal(currentState, localStorage.getItem(STORAGE_KEY));
       GM.core.migrateState(currentState);
       // Otherwise closing the game before the first action would swap the whole league for another one.
       if (isNew) saveState();

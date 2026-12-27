@@ -37,11 +37,25 @@ test('a career saved in the long form opens with the same moves, seasons and dra
   assert.deepEqual(plain(GM.records.seasonsOf(p)), LONG.history);
   assert.deepEqual(plain(p.draft), { year: 2020, slot: 74, rank: 70, no: null, round: null, teamId: 'IND', undrafted: true });
   assert.equal(GM.records.openMoves(fresh), null);
+  assert(!('moves' in p) && !('history' in p), 'an older copy of the game must not find these');
 
-  const once = JSON.stringify([p.moves, p.history, p.draft]);
+  const once = JSON.stringify([p.moveBook, p.seasons, p.draft]);
   GM.core.migrateState(state);
-  assert.equal(JSON.stringify([p.moves, p.history, p.draft]), once);
+  assert.equal(JSON.stringify([p.moveBook, p.seasons, p.draft]), once);
   assert(once.length < JSON.stringify(Object.values(LONG)).length / 2);
+});
+
+test('a career that went back to an older copy in between keeps its moves and gets both parts of its history', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const [p] = state.players;
+  Object.assign(p, plain(LONG));
+  GM.core.migrateState(state);
+  const newer = { ...LONG.history[0], season: 9, team: 'MIA' };
+  Object.assign(p, { history: [newer], moves: { was: LONG.moves.was, log: [] } });
+  GM.core.migrateState(state);
+  assert.deepEqual(plain(GM.records.seasonsOf(p)), [newer, ...LONG.history]);
+  assert.deepEqual(plain(GM.records.openMoves(p)), LONG.moves);
 });
 
 test('a career opened on draft night keeps what the draft still needs', () => {

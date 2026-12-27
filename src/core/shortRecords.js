@@ -4,6 +4,8 @@
   // Hundreds of players each carry a few years of records, which make up a large part of a saved career.
   // They are kept in a short form here. Everyone else reads and writes them through GM.records.
   // Careers saved before this keep the long form until they are opened, see shorten().
+  // The short forms have names of their own (moveBook, seasons), so an older copy of the game does not trip over them:
+  // it sees players without moves or past seasons, starts new ones, and hands ours back untouched.
 
   const KINDS = ['dribble', 'shot', 'finish', 'pass'];
   const LOOKS = ['handle', 'form'];
@@ -28,8 +30,8 @@
 
   /** What a player has learned, as { was, look, log, dribble, shot, finish, pass }, or null for someone who has learned nothing yet. */
   function openMoves(p) {
-    if (!p.moves) return null;
-    const [was, look, log, ...rows] = p.moves.split('|');
+    if (!p.moveBook) return null;
+    const [was, look, log, ...rows] = p.moveBook.split('|');
     const moves = {
       was: Object.fromEntries(KINDS.map((kind, i) => [kind, idOf(kind, was[i])])),
       log: split(log, ',').map(entry => {
@@ -50,7 +52,7 @@
 
   function keepMoves(p, moves) {
     const known = (kind, id) => code(kind, id) !== '-';
-    p.moves = [
+    p.moveBook = [
       KINDS.map(kind => code(kind, moves.was[kind])).join(''),
       moves.look ? LOOKS.map(kind => code(kind, moves.look[kind])).join('') : '',
       moves.log.filter(([, kind, id]) => known(kind, id)).map(([season, kind, id]) => season + LETTER[kind] + code(kind, id)).join(','),
@@ -61,10 +63,10 @@
   // ---- the seasons a player has behind them -----------------------------------
 
   /** Past seasons, the last one first, each as { season, team, gp, pts, reb, ast, ovr }. */
-  const seasonsOf = p => (p.history || []).map(row => Object.fromEntries(SEASON.map((key, i) => [key, row[i]])));
+  const seasonsOf = p => (p.seasons || []).map(row => Object.fromEntries(SEASON.map((key, i) => [key, row[i]])));
 
   function addSeason(p, season) {
-    p.history = [SEASON.map(key => season[key]), ...(p.history || [])].slice(0, SEASONS_KEPT);
+    p.seasons = [SEASON.map(key => season[key]), ...(p.seasons || [])].slice(0, SEASONS_KEPT);
   }
 
   // ---- how a player came into the league --------------------------------------
@@ -76,14 +78,19 @@
 
   // ---- careers saved in the long form -----------------------------------------
 
+  const isLong = state => (state.players || []).some(p => p.moves || p.history);
+
   function shorten(state) {
     const running = state.draft && state.draft.stage !== 'done' ? state.draft.year : null;
     (state.players || []).forEach(p => {
-      if (p.moves && typeof p.moves === 'object') keepMoves(p, p.moves);
-      if (p.history) p.history = p.history.map(row => (Array.isArray(row) ? row : SEASON.map(key => row[key])));
+      // With both forms, the career was played in an older copy in between: its seasons are the newest, its moves began from nothing.
+      if (p.moves && !p.moveBook) keepMoves(p, p.moves);
+      [...(p.history || [])].reverse().forEach(season => addSeason(p, season));
+      delete p.moves;
+      delete p.history;
       if (p.draft && p.draft.year !== running) closeDraftFile(p);
     });
   }
 
-  GM.records = { openMoves, keepMoves, seasonsOf, addSeason, closeDraftFile, shorten };
+  GM.records = { openMoves, keepMoves, seasonsOf, addSeason, closeDraftFile, isLong, shorten };
 })(window.GM = window.GM || {});
