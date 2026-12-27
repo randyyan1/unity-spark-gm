@@ -15,7 +15,7 @@ namespace Bm.Match
     public sealed class PracticeScene
     {
         enum Scene { Talk, Shooting, Running, Live }
-        sealed class Runner { public Actor Who; public float Lane, Began, Top; public bool Turned, Home; public int InTime; public float Best = 99; }
+        sealed class Runner { public Actor Who; public float Lane, Late, Set, Began, Top; public bool Turned, Home; public int InTime; public float Best = 99; }
         struct Line { public int Pts, Fgm, Fga, Reb, Ast, Stl, Blk, To, Oreb; }
 
         const float Ahead = 0.85f, Tick = 0.1f, Far = 13.2f, Rest = 4.5f;
@@ -251,11 +251,13 @@ namespace Bm.Match
             {
                 var r = runners[i];
                 r.Turned = r.Home = false;
-                r.Began = clock + 1.2f;
+                // Many of them go in two waves, every other lane first, so nobody runs on his neighbour's heels.
+                // The second wave's whole track lies a step further back, so it is just as long.
+                r.Began = clock + 1.2f + r.Late;
                 var a = r.Who.Player;
                 // Legs go with every run, sooner for those with little in them.
                 r.Top = M.Clamp(4.6f + 2.5f * M.R(a.Rt.speed) - run * (0.62f - 0.5f * M.R(a.Rt.stamina)) - Math.Max(0, 80 - a.Energy) * 0.02f + rng.Gauss() * 0.12f - spent + Pushed, 3.6f, 7);
-                Put(r.Who, new Vector2(-Far, r.Lane), MathF.PI / 2);
+                Put(r.Who, new Vector2(-Far - r.Set, r.Lane), MathF.PI / 2);
             }
         }
 
@@ -274,10 +276,10 @@ namespace Bm.Match
                 if (t > 0 && !r.Home)
                 {
                     w.Top = r.Top;
-                    w.Goal = new Vector2(r.Turned ? -Far : Far, r.Lane);
+                    w.Goal = new Vector2((r.Turned ? -Far : Far) - r.Set, r.Lane);
                     w.Face = r.Turned ? -MathF.PI / 2 : MathF.PI / 2;
-                    if (!r.Turned && w.At.X > Far - 0.5f) r.Turned = true;
-                    else if (r.Turned && w.At.X < -Far + 0.7f) Arrive(r, t);
+                    if (!r.Turned && w.At.X > Far - r.Set - 0.5f) r.Turned = true;
+                    else if (r.Turned && w.At.X < -Far - r.Set + 0.7f) Arrive(r, t);
                 }
                 if (r.Home) { w.Face = MathF.PI / 2; Hands(r.Who).Apply(r.Who.Body, clock); }
                 all &= r.Home;
@@ -298,6 +300,12 @@ namespace Bm.Match
             Move(Coach, dt, into, runners[runners.Count / 2].Who.Body.Chest);
             float mid = runners.Average(r => r.Who.Walk.At.X);
             if (show.Camera.View == Views.Broadcast || show.Camera.View == Views.Top) View(eye, mid);
+            else if (show.Camera.View == Views.Coach)
+            {
+                // Behind the coach, who walks along with them.
+                Vector3 him = Coach.Body.World, stand = new Vector3(him.X - 0.55f, 2.12f, him.Z - 2.35f);
+                eye.Ease(stand, new Vector3(him.X + Math.Max(-3.2f, Math.Min(3.2f, (mid - him.X) * 0.6f)), 1.2f, stand.Z + 9), 50, 5, dt, !framed);
+            }
             else eye.Ease(new Vector3(mid * 0.55f - 2.5f, 2.1f, -10.2f), new Vector3(mid * 0.9f, 1.1f, 0.5f), 54, 2.2f, dt, !framed);
             framed = true;
             if (!all) { restAt = clock; return; }
@@ -448,7 +456,7 @@ namespace Bm.Match
                     scene = Scene.Running;
                     run = 0;
                     runners.Clear();
-                    for (int k = 0; k < squad.Count; k++) runners.Add(new Runner { Who = squad[k], Lane = -6.6f + 13.2f * k / Math.Max(1, squad.Count - 1) });
+                    for (int k = 0; k < squad.Count; k++) runners.Add(new Runner { Who = squad[k], Lane = -6.6f + 13.2f * k / Math.Max(1, squad.Count - 1), Late = squad.Count > 8 && k % 2 == 1 ? 1.3f : 0, Set = squad.Count > 8 && k % 2 == 1 ? 1.1f : 0 });
                     Put(Coach, new Vector2(-7, -8.3f), 0);
                     LineUp();
                     break;

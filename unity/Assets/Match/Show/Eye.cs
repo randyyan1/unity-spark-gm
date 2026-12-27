@@ -66,10 +66,13 @@ namespace Bm.Match
                     Vector3 stand = drift - ahead * 2.35f + across * over + new Vector3(0, 2.12f, 0);
                     // The eye line is between straight ahead and the ball, so coach and play share the picture.
                     float aim = round + (turn - round) * 0.48f;
+                    // Far off to the side the picture stays wide, and turns only as far as keeps the coach in it.
+                    float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11)) * (1 - Math.Max(0, Math.Min(1, (MathF.Abs(turn) - 0.5f) / 0.5f))), coach = MathF.Atan2(drift.X - stand.X, drift.Z - stand.Z);
+                    float most = MathF.Atan(MathF.Tan((48 - 15 * narrow) * MathF.PI / 360) * 1.05f);
+                    aim = Math.Max(coach - most, Math.Min(coach + most, aim));
                     float tall = Math.Min(3.2f, ball.Y) - 1.1f;
                     Vector3 view = stand + new Vector3(MathF.Sin(aim), 0, MathF.Cos(aim)) * 9;
                     view.Y = 1.42f - Math.Max(0, 6 - far) * 0.07f + Math.Max(0, tall) * 0.22f;
-                    float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11));
                     if (cut) { pan = view; zoomed = 48 - 15 * narrow; }
                     pan += (view - pan) * (1 - MathF.Exp(-dt * 4.5f));
                     zoomed += (48 - 15 * narrow - zoomed) * (1 - MathF.Exp(-dt * 1.2f));
