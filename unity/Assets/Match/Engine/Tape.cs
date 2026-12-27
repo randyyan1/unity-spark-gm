@@ -69,6 +69,7 @@ namespace Bm.Match
                 if (a == sim.Ball.Holder) f.Holder = i;
                 if (stop != null && a == stop.Value.shooter) f.Rejected = i;
                 if (stop != null && a == stop.Value.by) f.Rejector = i;
+                if (sim.Ball.State == BallState.Loose && a == sim.Boarder) f.Target = i;
                 if (sim.Ball.State == BallState.Pass && a == (sim.Ball.Thief ?? sim.Ball.To)) f.Target = i;
             }
             f.Ball = sim.Ball.State;

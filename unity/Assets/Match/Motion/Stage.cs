@@ -140,6 +140,7 @@ namespace Bm.Match
             shotAt = null;
             oneHand = false;
             reel = tape;
+            Coming(tape, at);
             for (int i = 0; i < 10; i++)
             {
                 var who = f.Agents[i].Who;
@@ -158,12 +159,16 @@ namespace Bm.Match
                 c.Low = f.Agents[i].Stance ? near : 0.25f * near;
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
+                // Holding a man off the glass takes a wide, low seat.
+                if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
                 // The hand he ends a move in was settled when it began, and may have changed again since.
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
                 c.Form = who.Style.form;
                 p.LookAt = f.Holder == i ? (Vector3?)null : Ball;
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
+                // The act is over before the ball is safe under his chin.
+                if (who == boarder && c.Act == Act.None && f.Holder == i && !f.Dribbling) Board(p, who, c, f, i);
                 Body(p, f, i, c);
                 Style(p, ref c, f, i, speed);
             }
@@ -255,13 +260,7 @@ namespace Bm.Match
                     p.Shape(true, HandShape.Ready);
                     break;
                 case Act.Rebound:
-                    // Once he has it, the hands stay with the ball.
-                    if (f.Holder == i && f.Ball == BallState.Held) break;
-                    p.Shape(true, HandShape.Ready);
-                    p.Shape(false, HandShape.Ready);
-                    Vector3 to = Ball.Y > 1.9f && Vector3.Distance(Ball, up) < 1.6f ? Ball : up + new Vector3(0, 0.6f * w, 0);
-                    p.Reach(true, to, w);
-                    p.Reach(false, to, w * 0.9f);
+                    Board(p, f.Agents[i].Who, c, f, i);
                     break;
                 case Act.DunkOne: case Act.DunkTwo: case Act.AlleyOop:
                     float hit = (c.Act == Act.AlleyOop ? 0.15f : c.ActLength - 0.5f) + 0.14f;
@@ -342,10 +341,11 @@ namespace Bm.Match
                 else if (f.Dribbling) want = Dribble(h, who, cues[f.Holder], dt);
                 else
                 {
-                    want = h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
+                    bool ripped = Secured(who) != null && Vector3.Distance(h.Palm(true), h.Palm(false)) < 0.6f;
+                    want = ripped ? Between(h) : h.Chest + h.Forward * (0.42f * h.Scale) - new Vector3(0, 0.22f * h.Scale, 0);
                     dribble = 0;
                 }
-                if (!shooting && !f.Dribbling && carry == null)
+                if (!shooting && !f.Dribbling && carry == null && Secured(who) == null)
                 {
                     // The hands go where the ball really is, which is still on its way in for a moment after a
                     // catch, so the ball does not float into empty hands.

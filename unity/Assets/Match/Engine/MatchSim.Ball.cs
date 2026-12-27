@@ -366,6 +366,8 @@ namespace Bm.Match
         Vec2 landing;
         bool ftBoard;
         Agent boarder;                                  // who comes down with it, settled as the first man leaves the floor
+        /// <summary>The man who comes down with a loose ball, once that is settled.</summary>
+        public Agent Boarder => boarder;
         readonly List<Agent> jumpers = new List<Agent>();
 
         /// <summary>A miss comes off the rim. Long shots make long rebounds, usually to the far side.</summary>
@@ -406,7 +408,7 @@ namespace Bm.Match
                 float fall = MathF.Max(0.55f, air - 0.05f), hard = FallSpeed(Ball.Y - 0.4f, fall);
                 Ball.Fly(BallState.Loose, Ball.Late, new Ball.Leg(on.x, 0.4f, on.z, fall, Hit.Floor), Up(landing, hard, 4.2f));
             }
-            else Ball.Fly(BallState.Loose, Ball.Late, new Ball.Leg(landing.x, 8.2f, landing.z, air));
+            else Ball.Fly(BallState.Loose, Ball.Late, new Ball.Leg(landing.x, rng.Range(9.0f, 9.7f), landing.z, air));
         }
 
         /// <summary>How fast a ball is coming down when it reaches the floor, this far below and this long after.</summary>
@@ -475,6 +477,8 @@ namespace Bm.Match
                 d.Effort = 0.85f;
             }
             Spread();
+            // Right under it there is no way to face but up; he keeps the rim in front of him.
+            if (Ball.State == BallState.Loose) foreach (var a in all) if (Vec2.Distance(a.Pos, landing) < 3.5f) a.Look = rim;
             if (Ball.State == BallState.Loose && Ball.Length - Ball.Time < 0.42f)
             {
                 boarder = boarder ?? PickBoarder();
@@ -489,7 +493,14 @@ namespace Bm.Match
                 for (int i = 0; i < jumpers.Count; i++)
                 {
                     var a = jumpers[i];
-                    if (Ball.Length - Ball.Time < 0.42f - 0.11f * i && Vec2.Distance(a.Pos, landing) < 8 && a.Act != Act.Rebound && a.Act != Act.Celebrate) a.Do(Act.Rebound, 0.85f - 0.1f * i);
+                    if (Ball.Length - Ball.Time < 0.42f - 0.11f * i && Vec2.Distance(a.Pos, landing) < 8 && a.Act != Act.Rebound && a.Act != Act.Celebrate)
+                    {
+                        // So that he is at the top of it when the ball gets there, going through the spot and not up beside it.
+                        float left = Ball.Length - Ball.Time;
+                        a.Do(Act.Rebound, (left + 0.12f + 0.05f * i) / 0.55f);
+                        a.Leap = ((i == 0 ? landing : Beside(a, landing, 1.6f)) - a.Pos) * (1 / MathF.Max(0.15f, left));
+                        if (a.Leap.Length > 11) a.Leap = a.Leap.Normal * 11;
+                    }
                 }
             }
         }

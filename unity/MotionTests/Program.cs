@@ -36,10 +36,16 @@ static class Program
         while (play < tape.End - 0.5f)
         {
             stage.Update(tape, play, dt);
+            if (args.Length > 2 && Math.Abs(play - float.Parse(args[2])) < 0.45f) { var q = tape[tape.IndexAt(play)]; int z = args.Length > 3 ? int.Parse(args[3]) : q.Holder; if (z >= 0) { var h = stage.OnFloor[z]; Console.WriteLine($"   # {play:0.00} {q.Ball} h{q.Holder} z{z} act {q.Agents[z].ActTime:0.00}/{q.Agents[z].ActLength:0.00} ball {stage.Ball.Y:0.00} palms {h.Palm(true).Y:0.00} {h.Palm(false).Y:0.00} chest {h.Chest.Y:0.00} foot {h.Foot(true).Y:0.00} lift {h.Lift:0.00} at {stage.Ball - h.World} dr {q.Dribbling} {q.Agents[z].Act}"); } }
             {
                 Vector3 v = (stage.Ball - ballWas) / dt; var g = tape[tape.IndexAt(play)];
                 if (frames > 2)
                 {
+                    if (g.Ball == BallState.Held && stateWas == BallState.Loose && args.Length > 1)
+                    {
+                        var h = stage.OnFloor[g.Holder];
+                        Console.WriteLine($"  t={play:0.00} board: ball {ballWas.Y:0.00}, palms {h.Palm(true).Y:0.00} {h.Palm(false).Y:0.00}, off {Vector3.Distance(ballWas, h.Palm(true)):0.00} {Vector3.Distance(ballWas, h.Palm(false)):0.00}, chest {h.Chest.Y:0.00} lift {h.Lift:0.00} scale {h.Scale:0.00} feet {h.Foot(true).Y:0.00} body off {new Vector2(ballWas.X - h.World.X, ballWas.Z - h.World.Z).Length():0.00}");
+                    }
                     fastest = Math.Max(fastest, v.Length());
                     if (v.Length() > 22) { leaps++; if (args.Length > 1) Console.WriteLine($"  t={play:0.00} ball at {v.Length():0} m/s, {g.Ball} {g.Phase} holder {g.Holder} act {(g.Holder >= 0 ? g.Agents[g.Holder].Act : Act.None)}"); }
                     if (g.Flight != null && stateWas == g.Ball && stage.Touched.Count == 0 && play - dt - g.Flight.Began > 0.04f && play - dt - g.Flight.Began < g.Flight.Length - 0.02f)
