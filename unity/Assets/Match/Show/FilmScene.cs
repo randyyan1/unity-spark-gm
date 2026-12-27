@@ -192,7 +192,7 @@ namespace Bm.Match
                 if (clock > pointAt && shot != Cut.Coach) { hands.Do(Gesture.Point, clock, 1.9f, screen); pointAt = clock + 4.2f + (float)rng.NextDouble() * 1.5f; }
                 pointing = hands.Busy(clock) && shot != Cut.Coach;
             }
-            Vector3 to = one != null ? Face(one) : pointing ? screen : new Vector3(1.1f * MathF.Sin(clock * 0.5f), 1.3f, 0.6f);
+            Vector3 to = one != null ? Face(one) : pointing ? screen : Them + new Vector3(1.1f * MathF.Sin(clock * 0.5f), 0, 0);
             w.Face = MathF.Atan2(to.X - w.At.X, to.Z - w.At.Y);
             c.LookAt = to;
             // While somebody else has the word, or the clip runs, the coach listens and watches.
@@ -214,7 +214,7 @@ namespace Bm.Match
             var b = one.Body;
             if (clock > showAt) { explains.Do(Gesture.Point, clock, 1.8f, Cinema.Screen); showAt = clock + 3.8f; }
             bool points = explains.Busy(clock) && shot != Cut.One;
-            Vector3 to = points ? Cinema.Screen : new Vector3(-0.6f + 0.8f * MathF.Sin(clock * 0.6f), 1.3f, 0.4f);
+            Vector3 to = points ? Cinema.Screen : Middle + new Vector3(0.8f * MathF.Sin(clock * 0.6f), 0, 0);
             one.Walk.Face = Toward(one.Walk.At, to);
             b.LookAt = to;
             if (!points) Gesturer.Speak(b, clock, 0.5f, 1);
@@ -233,6 +233,9 @@ namespace Bm.Match
         float next = -1;
         Cut shot;
 
+        /// <summary>Where the coach and an assistant look when they talk to everybody.</summary>
+        static readonly Vector3 Them = new Vector3(0, 1.3f, 0.6f), Middle = new Vector3(-0.6f, 1.3f, 0.4f);
+
         void Order(params (Cut, float)[] shots) { order = shots; turn = -1; next = -1; }
 
         /// <summary>
@@ -247,6 +250,13 @@ namespace Bm.Match
             shot = order[turn].what;
             // Nobody to show: back to the room.
             if (shot == Cut.Staff && staff.Count == 0 || shot == Cut.One && one == null) shot = Cut.Low;
+            // Nobody is caught halfway round: whoever is shown already faces the way he talks when the picture cuts to him.
+            if (shot == Cut.Coach)
+            {
+                Coach.Walk.Yaw = Coach.Walk.Face = Toward(Coach.Walk.At, one != null ? Face(one) : Them);
+                if (one == null && !talks) hands.Do(Gesture.None, clock, 0);
+            }
+            if (shot == Cut.One && helping) one.Walk.Yaw = one.Walk.Face = Toward(one.Walk.At, Middle);
             switch (shot)
             {
                 case Cut.Room: eye.Set(new Vector3(-0.35f, 2.80f, 3.95f), new Vector3(-0.95f, 1.62f, Cinema.Screen.Z), 47); break;

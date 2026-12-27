@@ -37,6 +37,7 @@ static class Program
         if (args.Length > 0 && args[0] == "timeline") return Timeline(args);
         if (args.Length > 0 && args[0] == "fans") return Fans(args);
         if (args.Length > 0 && args[0] == "spirit") { SpiritRun.Checks(Check); return failed > 0 ? 1 : 0; }
+        if (args.Length > 0 && args[0] == "room") { RoomRun.Checks(Check); return failed; }
         if (args.Length > 1 && args[0] == "practice") return PracticeRun.Measure(args);
         if (args.Length > 0 && args[0] == "calls") { PracticeRun.Checks(Check); PracticeRun.Calls(Check); return failed; }
         if (args.Length > 0 && args[0] == "film") { FilmRun.Checks(Check); return failed; }
@@ -130,6 +131,7 @@ static class Program
         PracticeRun.Checks(Check);
         PracticeRun.Calls(Check);
         SpiritRun.Checks(Check);
+        RoomRun.Checks(Check);
         FilmRun.Checks(Check);
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;

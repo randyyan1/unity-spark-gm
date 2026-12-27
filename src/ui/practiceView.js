@@ -357,11 +357,18 @@
       <footer>${button('close', 'Finish', '', 'go')}</footer>`;
   }
 
+  /** Whether anything has been counted yet. Before that there is nothing to stop, and nothing to grade. */
+  function begun() {
+    const n = s.news;
+    if (!n) return false;
+    return !!(n.reps?.length || Object.values(n.players || {}).some(r => r[1]) || Object.values(n.box || {}).some(b => b[2]));
+  }
+
   function bottomHtml() {
     if (s.stage !== 'drill' || !s.court) return '';
     const live = !['shooting', 'sprints'].includes(drillOf(s.index).kind);
     return `
-      <div>${button('whistle', 'Blow the whistle')}${button('skip', 'Skip to the end')}</div>
+      <div>${begun() ? button('whistle', 'Blow the whistle') : ''}${button('skip', 'Skip to the end')}</div>
       <div class="pv-calls">${callsHtml(drillOf(s.index).kind)}</div>
       <div>${live && (!s.calls || drillOf(s.index).kind === 'scrimmage') ? SHOUTS.map(([id, label]) => button('shout', label, id)).join('') : ''}</div>
       <div>${button('pause', s.paused ? 'Play on' : 'Pause')}${SPEEDS.map(n => `<button class="btn btn-plain ${n === s.speed ? 'on' : ''}" aria-pressed="${n === s.speed}" data-do="speed" data-value="${n}"><span>${n}x</span></button>`).join('')}</div>
