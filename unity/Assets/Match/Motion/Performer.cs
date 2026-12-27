@@ -17,6 +17,8 @@ namespace Bm.Match
         public int How, Hand;
         /// <summary>Whom he does it to: his place on the tape, one of ten. Filled in by NextAct along with the act.</summary>
         public int On;
+        /// <summary>When a man who goes up against a dunk has to be at his highest; 0 for anything else.</summary>
+        public float Meet;
         public string Form;
         /// <summary>How low he has to be, 0 at ease to 1 in a full stance.</summary>
         public float Low;

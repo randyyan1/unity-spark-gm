@@ -81,9 +81,9 @@ namespace Bm.Match
                 case Act.DunkOne: before = 0.7f; return AtRim(Pick(library, ones, s, Lefty), release, out moment);
                 case Act.DunkTwo: before = 0.7f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
                 case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
-                case Act.Block: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
+                case Act.Block: moment = c.Meet > 0 ? c.Meet : s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
                 case Act.Contest:
-                    moment = s + c.ActLength * 0.5f; before = 0.4f; after = 0.45f; upperOnly = ran;
+                    moment = c.Meet > 0 ? c.Meet : s + c.ActLength * 0.5f; before = 0.4f; after = 0.45f; upperOnly = ran && c.Meet <= 0;
                     return Pick(library, contests, s, Lefty);
                 case Act.Reach:
                     moment = s + c.ActLength * 0.5f; before = 0.45f; after = 0.45f; upperOnly = ran;
@@ -169,7 +169,7 @@ namespace Bm.Match
             }
             if (kept.Act == Act.None || kept.Act == c.Act && kept.ActStart == c.ActStart) return null;
             var last = c;
-            last.Act = kept.Act; last.How = kept.How; last.ActStart = kept.ActStart; last.ActLength = kept.ActLength; last.Hand = kept.Hand;
+            last.Act = kept.Act; last.How = kept.How; last.ActStart = kept.ActStart; last.ActLength = kept.ActLength; last.Hand = kept.Hand; last.Meet = kept.Meet;
             bool was = ran;
             ran = false;
             clip = ClipFor(last, out moment, out before, out after, out upper);
