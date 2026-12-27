@@ -140,7 +140,13 @@ namespace Bm.Match
                 limb[i] = Gear.Place(skin, i, bare[i], who.Joints, limbs);
                 if (limb[i].on > 0) at[i] += n[i] * Gear.Lift(worn[limb[i].on - 1], limb[i].along, n[i], limb[i].on > 2);
             }
-            if (suit) Tuck(all.Place(all.Get(who.Wear == "zip" ? "ZipTop" : who.Wear == "shirt" ? "Shirt" : "Jacket"), who), at, who.Joints[skeleton.Find("Neck")]);
+            if (suit && who.Wear != "shirt") Tuck(all.Place(all.Get(who.Wear == "zip" ? "ZipTop" : "Jacket"), who), at, who.Joints[skeleton.Find("Neck")]);
+            if (who.Wear == "shirt")
+            {
+                // The chest in the opening of the shirt lies a little behind the cloth.
+                Vector3 neck = who.Joints[skeleton.Find("Neck")];
+                for (int i = 0; i < at.Length; i++) if (at[i].Z > neck.Z) at[i].Z -= 0.024f * Step(-0.02f, 0.07f, neck.Y - at[i].Y) * Step(0, 0.04f, at[i].Z - neck.Z);
+            }
             Append(m, skin, detail, at, n, i =>
             {
                 // Scalp and beard as distances from their edges, so the line stays crisp between corners.
@@ -171,19 +177,27 @@ namespace Bm.Match
         static void Tuck(Vector3[] cloth, Vector3[] skin, Vector3 neck)
         {
             const int Round = 24;
+            float mid = neck.Z + 0.03f; // the joint itself lies close under the nape
             var top = new float[Round];
             Array.Fill(top, neck.Y - 0.1f);
-            float Way(Vector3 v) => (MathF.Atan2(v.X, v.Z - neck.Z) / (2 * MathF.PI) + 1) * Round % Round;
-            float Far(Vector3 v) => MathF.Sqrt(v.X * v.X + (v.Z - neck.Z) * (v.Z - neck.Z));
+            float Way(Vector3 v) => (MathF.Atan2(v.X, v.Z - mid) / (2 * MathF.PI) + 1) * Round % Round;
+            float Far(Vector3 v) => MathF.Sqrt(v.X * v.X + (v.Z - mid) * (v.Z - mid));
             foreach (var v in cloth) if (Far(v) < 0.13f) { int k = (int)Way(v) % Round; top[k] = Math.Max(top[k], v.Y); }
+            // Some directions meet no point of the collar: they go by the ones beside them.
+            for (int pass = 0; pass < 4; pass++)
+            {
+                var was = (float[])top.Clone();
+                for (int k = 0; k < Round; k++) if (was[k] < neck.Y - 0.09f) top[k] = Math.Max(was[(k + 1) % Round], was[(k + Round - 1) % Round]);
+            }
             for (int i = 0; i < skin.Length; i++)
             {
-                if (Far(skin[i]) > 0.2f || skin[i].Y > neck.Y + 0.12f) continue;
+                float far = Far(skin[i]);
+                if (far > 0.2f || skin[i].Y > neck.Y + 0.12f) continue;
                 float way = Way(skin[i]), t = way - MathF.Floor(way);
                 int k = (int)way % Round;
-                float under = Step(0.004f, 0.022f, Mix(top[k], top[(k + 1) % Round], t) - skin[i].Y) * 0.16f;
+                float under = Step(-0.004f, 0.012f, Mix(top[k], top[(k + 1) % Round], t) - skin[i].Y) * Math.Min(0.5f, Math.Max(0.16f, 0.014f / far));
                 skin[i].X *= 1 - under;
-                skin[i].Z -= (skin[i].Z - neck.Z) * under;
+                skin[i].Z -= (skin[i].Z - mid) * under;
             }
         }
 

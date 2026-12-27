@@ -131,6 +131,7 @@ def skin(name, keep):
 # Under a lifted arm the armhole gapes, so there is skin a hand's breadth further in than the menus need.
 bare = ~G['covered'] | ((REST[:, 1] > shoulder[1] - 2.6) & (REST[:, 1] < neck[1] + .4) & (np.abs(REST[:, 0]) > .9) & (G['inside'] < 1.2))
 suited = ((REST[:, 1] > neck[1] - .75) & (np.abs(REST[:, 0]) < .8)) | (REST[:, 1] > neck[1] + .2) | (of(BW, 'Hand', 'Fingers') > .3)
+suited |= (REST[:, 1] > neck[1] - 1.9) & (np.abs(REST[:, 0]) < .75) & (REST[:, 2] > neck[2])  # an open shirt shows the top of the chest
 suited &= REST[:, 1] > 0
 
 

@@ -438,7 +438,10 @@
       uContrast: { value: look.tight ? 0.85 : 1.3 }
     });
     const round = F.rounded(model.skin, skinPos, skinNormal);
+    // An open shirt stands away from the neck by itself.
+    const tuck = kit.outfit && kit.outfit.type !== 'shirt' ? F.tuck(model, body, kit.outfit.type, at.Neck) : null;
     const skinned = (part, pos, normal) => {
+      if (tuck) tuck(pos = pos.slice());
       const g = geometryFor(T, model, part, pos, normal);
       if (part === model.skin) g.setAttribute('aLimb', new T.BufferAttribute(F.gear.limbsOf(model), 2));
       if (kit.outfit && part === model.skin) g.setIndex(new T.BufferAttribute(F.bareSkin(model, kit.outfit.type), 1));

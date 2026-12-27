@@ -205,13 +205,51 @@
       if (Math.hypot(x, z - middle[2]) > 0.16) return false;
       const a = way(x, z);
       const [p, q] = [collar[Math.floor(a)], collar[(Math.floor(a) + 1) % AROUND]];
-      return y > Math.min(p, q) - 0.022;
+      return y > Math.min(p, q) - (type === 'shirt' ? 0.07 : 0.022); // an open collar shows more of the neck
     };
     const keep = Uint8Array.from({ length: skin.n }, (_, i) => (shown(i) ? 1 : 0));
     const out = [];
     for (let i = 0; i < skin.shown * 3; i += 3) if (keep[skin.tris[i]] || keep[skin.tris[i + 1]] || keep[skin.tris[i + 2]]) out.push(skin.tris[i], skin.tris[i + 1], skin.tris[i + 2]);
     bare[type] = Uint32Array.from(out);
     return bare[type];
+  }
+
+  /** A garment, measured against the skin the first time someone wears it. */
+  function ready(model, name) {
+    const part = model.wardrobe.parts[name];
+    if (!part.weld) Object.assign(part, model.wardrobe.near(part.rest), { weld: GM.figure.weld(part.rest) });
+    return part;
+  }
+
+  /** Whatever of his neck is lower than the collar goes a little way in, so it cannot come through the cloth. As Tuck in Likeness.cs. */
+  function tuck(model, body, type, neck) {
+    const AROUND = 24;
+    const mid = neck[2] + 0.03; // the joint itself lies close under the nape
+    const cloth = hang(model, ready(model, OUTFITS[type].top[0]), body);
+    const top = new Float32Array(AROUND).fill(neck[1] - 0.1);
+    const way = (x, z) => ((Math.atan2(x, z - mid) / (Math.PI * 2) + 1) * AROUND) % AROUND;
+    for (let i = 0; i < cloth.length; i += 3) {
+      if (Math.hypot(cloth[i], cloth[i + 2] - mid) > 0.13) continue;
+      const k = Math.floor(way(cloth[i], cloth[i + 2])) % AROUND;
+      top[k] = Math.max(top[k], cloth[i + 1]);
+    }
+    // Some directions meet no point of the collar: they go by the ones beside them.
+    const low = neck[1] - 0.09;
+    for (let pass = 0; pass < 4; pass++) {
+      const was = top.slice();
+      top.forEach((v, k) => { if (v < low) top[k] = Math.max(was[(k + 1) % AROUND], was[(k + AROUND - 1) % AROUND]); });
+    }
+    return skin => {
+      for (let i = 0; i < skin.length; i += 3) {
+        const far = Math.hypot(skin[i], skin[i + 2] - mid);
+        if (skin[i + 1] > neck[1] + 0.12 || far > 0.2) continue;
+        const a = way(skin[i], skin[i + 2]), k = Math.floor(a) % AROUND, t = a - Math.floor(a);
+        const deep = Math.max(0, Math.min(1, (top[k] + (top[(k + 1) % AROUND] - top[k]) * t - skin[i + 1] + 0.004) / 0.016));
+        const under = deep * deep * (3 - 2 * deep) * Math.min(0.5, Math.max(0.16, 0.014 / far));
+        skin[i] *= 1 - under;
+        skin[i + 2] -= (skin[i + 2] - mid) * under;
+      }
+    };
   }
 
   /** The triangles of a part that lie below a height, measured on the body at rest. */
@@ -276,12 +314,10 @@
    */
   function dressCoach(T, model, body, look, kit, full, wear) {
     const { outfit } = kit;
-    const { parts } = model.wardrobe;
     const { top, legs } = OUTFITS[outfit.type];
     const tone = hex => ({ value: new T.Color(hex) });
     const put = (name, material, highest = 9) => {
-      const part = parts[name];
-      if (!part.weld) Object.assign(part, model.wardrobe.near(part.rest), { weld: GM.figure.weld(part.rest) }); // measured the first time he wears it
+      const part = ready(model, name);
       const pos = name === 'Trousers' || name === 'Shirt' ? press(part, hang(model, part, body)) : hang(model, part, body);
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
@@ -343,5 +379,5 @@
     return parts;
   }
 
-  Object.assign(GM.figure, { openWardrobe, dressCoach, bareSkin, underTrousers, glasses });
+  Object.assign(GM.figure, { openWardrobe, dressCoach, tuck, bareSkin, underTrousers, glasses });
 })(window.GM = window.GM || {});
