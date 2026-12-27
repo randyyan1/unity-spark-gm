@@ -331,19 +331,6 @@
     GM.ui.renderAll();
   }
 
-  /** Gives a player a job. Everyone else keeps theirs, and the minutes are shared out to 240 again. */
-  function setMinuteRole(playerId, roleId) {
-    const team = GM.core.getUserTeam();
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
-    const jobs = Object.fromEntries(GM.core.rotationOf(team, roster).map(r => [r.playerId, GM.core.jobOf(r.minutes).id]));
-    jobs[playerId] = roleId;
-    team.tactics.rotation = GM.core.shareMinutes(jobs);
-    team.tactics.rotation.forEach(r => { const p = roster.find(x => x.id === r.playerId); if (p) p.targetMpg = r.minutes; });
-    GM.actions.takeOverDuty('rotation');
-    GM.core.saveState();
-    GM.ui.renderAll();
-  }
-
   function assignScout(scoutId, playerId) {
     if (!playerId) return;
     const result = GM.sim.assignScout(scoutId, playerId);
@@ -410,7 +397,6 @@
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,
-    setMinuteRole,
     assignScout,
     setFoTab,
     openContractTalks,

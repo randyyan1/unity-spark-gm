@@ -175,6 +175,7 @@
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
     const rank = p => ratingNow(p) + (GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].rank * 0.7);
     roster.sort((a, b) => rank(b) - rank(a));
+    team.tactics.starters = [];
     team.tactics.rotation = roster.map((p, i) => ({ playerId: p.id, minutes: minutes[i] || 0 }));
     roster.forEach((p, i) => { p.targetMpg = minutes[i] || 0; });
   }

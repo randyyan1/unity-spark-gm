@@ -68,9 +68,11 @@
   function practiceGroups(state) {
     const team = GM.core.getUserTeam();
     const { getTeamPlayers } = GM.core;
-    const { minutesById } = GM.sim.selectRotation(team);
+    const rotation = GM.sim.selectRotation(team);
+    const { minutesById } = rotation;
+    const starts = Object.fromEntries(GM.core.startingFive(team, rotation).map(p => [p.id, 1]));
     const fit = league => getTeamPlayers(team.id, league).filter(p => !p.injury);
-    const squad = fit('NBA').sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall);
+    const squad = fit('NBA').sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0) || (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall);
     if (squad.length < 10) squad.push(...fit('GLEAGUE').sort((a, b) => b.overall - a.overall).slice(0, 10 - squad.length));
     const weakest = squad[squad.length - 1];
     for (let i = 0; squad.length < 10; i += 1) {

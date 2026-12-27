@@ -861,10 +861,19 @@
   const user = () => s.match.sides[s.match.userSide];
   const onUserFloor = id => !!id && s.snap.sides[s.match.userSide].lineup.includes(id);
 
+  const onUserBench = id => !!user().players[id] && !onUserFloor(id);
+
+  /** One man on the floor and one on the bench, in either order, make a substitution. */
   function pick(id) {
+    if (onUserFloor(id) && s.selected && onUserBench(s.selected)) {
+      const inId = s.selected;
+      s.selected = id;
+      commands.subin(inId);
+      return refresh();
+    }
     s.selected = s.selected === id ? null : id;
-    if (s.selected && onUserFloor(id)) s.tab = 'bench';
-    else if (s.selected && !user().players[id]) s.tab = 'matchups';
+    if (s.selected && user().players[id]) s.tab = 'bench';
+    else if (s.selected) s.tab = 'matchups';
     refresh();
   }
 
@@ -1161,25 +1170,32 @@
   function benchHtml() {
     const mine = s.snap.sides[s.match.userSide];
     const out = onUserFloor(s.selected) ? user().players[s.selected] : null;
+    const big = p => p.pos === 'PF' || p.pos === 'C';
+    // Who suits the place first, then who is best with the legs he has left.
+    const worth = p => (mine.cond[p.id].out ? -1000 : 0) + (out ? (p.pos === out.pos ? 14 : big(p) === big(out) ? 8 : 0) : 0) + p.overall - Math.max(0, 74 - mine.cond[p.id].energy) * 0.5;
     const bench = Object.values(user().players)
       .filter(p => !mine.lineup.includes(p.id))
-      .sort((a, b) => (out ? (b.pos === out.pos) - (a.pos === out.pos) : 0) || b.overall - a.overall);
+      .sort((a, b) => worth(b) - worth(a));
+    const coming = !out && user().players[s.selected];
     return `
       <p class="mv-say">${s.match.autoSubs ? 'The assistant' : 'Only you'} <button class="mv-word" data-do="autosubs" aria-pressed="${s.match.autoSubs}" title="Your own subs are left alone for five minutes">${s.match.autoSubs ? 'handles the rotation' : 'make the subs'}</button>.</p>
-      ${out ? `<p class="mv-say">${esc(out.name)} is <button class="mv-word" data-do="focus:${out.id}" aria-pressed="${user().focusTarget === out.id}" title="The first option gets the ball most">${user().focusTarget === out.id ? 'our first option' : 'one of five options'}</button>.</p>${badgesHtml(out)}` : ''}
-      <h4>${out ? `Replace ${esc(out.last)} with` : 'Bench'}</h4>
-      ${out ? '' : '<p class="mv-hint">Pick a player on the left, then choose who replaces them.</p>'}
+      <h4>${out ? `Replace ${esc(out.last)} with` : coming ? `${esc(coming.last)} comes on for` : 'Bench'}</h4>
+      ${out ? '' : `<p class="mv-hint">${coming ? 'Press the man on the left who comes off.' : 'Press a man here and one on the left to swap them.'}</p>`}
       ${bench.map(p => {
         const c = mine.cond[p.id];
         const b = s.snap.box[p.id];
         const queued = user().subQueue.find(q => q.inId === p.id);
+        const call = queued ? `unsub:${queued.outId}` : `${out ? 'subin' : 'pick'}:${p.id}`;
+        const played = `${Math.round(b.min)}${p.targetMin ? ` of ${Math.round(p.targetMin)}` : ''} min`;
         return `
-          <div class="mv-man" title="${b.pts} points, ${b.pf} fouls">
+          <button class="mv-man mv-sub ${p === coming ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''} title="${b.pts} points, ${b.pf} fouls">
             ${shirt(p, c.energy)}
             <b>${esc(p.last)}</b><em>${p.pos}, ${Math.round(p.overall)}</em>
-            ${c.out ? '<small class="bad">Fouled out</small>' : queued ? `<button class="mv-link" data-do="unsub:${queued.outId}">Cancel</button>` : out ? `<button class="mv-link" data-do="subin:${p.id}">Bring on</button>` : `<strong title="Points">${b.pts}</strong>`}
-          </div>`;
-      }).join('')}`;
+            ${c.out ? '<small class="bad">Fouled out</small>' : `<small ${queued || out ? 'class="mv-go"' : ''}>${queued ? 'Cancel' : out ? 'Bring on' : played}</small>`}
+            ${out && !queued && !c.out ? `<span class="more">Played ${played}, energy ${Math.round(c.energy)}%</span>` : ''}
+          </button>`;
+      }).join('')}
+      ${out ? `<p class="mv-say">${esc(out.name)} is <button class="mv-word" data-do="focus:${out.id}" aria-pressed="${user().focusTarget === out.id}" title="The first option gets the ball most">${user().focusTarget === out.id ? 'our first option' : 'one of five options'}</button>.</p>${badgesHtml(out)}` : ''}`;
   }
 
   function matchupsHtml() {

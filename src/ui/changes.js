@@ -3,7 +3,7 @@
 
   GM.ui = GM.ui || {};
 
-  // Lists and sliders you set several of at a time (minutes, training, ticket price, draft board). Tactics apply at once.
+  // Lists and sliders you set several of at a time (training, ticket price, draft board). Tactics and the rotation apply at once.
   // Each change shows at once, and one bar asks you to confirm or undo them together, as FM does.
   // The waiting changes live in the save as plain values, so closing the game does not lose the question.
 
@@ -13,21 +13,6 @@
 
   /** How to read, write and name each kind of setting. The part after the colon in a key is `id`. */
   const KINDS = {
-    minutes: {
-      read: () => ({
-        rotation: club().tactics.rotation || [],
-        target: Object.fromEntries(GM.core.getTeamPlayers(club().id).map(p => [p.id, p.targetMpg ?? null])),
-        duty: !!GM.core.getState().duties.rotation
-      }),
-      write: (id, v) => {
-        const here = pid => player(pid)?.teamId === club().id;
-        club().tactics.rotation = v.rotation.filter(r => here(r.playerId));
-        Object.entries(v.target).filter(([pid]) => here(pid)).forEach(([pid, mpg]) => { player(pid).targetMpg = mpg; });
-        GM.core.getState().duties.rotation = v.duty;
-      },
-      name: () => 'Rotation minutes',
-      show: () => ''
-    },
     training: {
       read: () => ({ schedule: club().training.schedule, template: club().training.template, duty: !!GM.core.getState().duties.training }),
       write: (id, v) => {
@@ -77,7 +62,6 @@
 
   /** Which setting an action changes. Called with the action's own arguments. */
   const WATCHED = {
-    setMinuteRole: () => 'minutes:',
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,

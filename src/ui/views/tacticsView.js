@@ -46,12 +46,11 @@
     const mean = list => formatHeight(Math.round(avg(list.map(p => p.heightCm))));
     const next = GM.sim.nextUserMatch(state);
     const opp = next && getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
-    return `Projected starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
+    return `Your starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
   }
 
   function startersOf(team) {
-    const { players, minutesById } = GM.sim.selectRotation(team);
-    return [...players].sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0)).slice(0, 5);
+    return GM.core.startingFive(team, GM.sim.selectRotation(team));
   }
 
   /** A few choices as one strip, with the chosen one lit. */
@@ -72,16 +71,16 @@
   }
 
   function planTab(state, team) {
-    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, MINUTE_ROLES } = GM.data;
-    const { card, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
+    const { card, tabBar, table, playerCell } = GM.ui;
     const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
-    const rotation = GM.core.rotationOf(team, roster);
-    const total = rotation.reduce((sum, r) => sum + (Number(r.minutes) || 0), 0);
+    const { five, bench } = GM.core.depthOf(team);
+    const busiest = [...five, ...bench].filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8).map(r => r.p);
     const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
     const known = team.tactics.familiarity || {};
-    const ratings = starters.map(p => GM.core.attributesFor(p));
+    // A set fits the five who play the most, whoever starts.
+    const { ratings } = GM.core.planOf(team);
     const next = GM.sim.nextUserMatch(state);
     const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
     const even = rival ? GM.core.evenness(GM.core.levelOf(team), GM.core.levelOf(rival)) : 1;
@@ -94,7 +93,7 @@
       <div class="tactics">
         <section class="card">
           <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'With the ball'], ['defense', 'Without the ball']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
-          <div class="card-body"><p class="note">${heightLine(state, starters)}</p>${board(team, starters, side)}</div>
+          <div class="card-body"><p class="note">${heightLine(state, starters)} <button class="link" onclick="GM.actions.setNav('rotation')">Change it</button></p>${board(team, starters, side)}</div>
         </section>
         <div class="stack">
           ${worthCard(team, rival)}
@@ -111,24 +110,9 @@
         ${card('With the ball', setsFor('offense'), rival ? `Against ${rival.name}` : '')}
         ${card('Without the ball', setsFor('defense'), rival ? `Against ${rival.name}` : '')}
       </div>
-      <div class="split wide-left top">
-        ${card('Rotation Minutes', `
-          <p class="empty">Give each player a job and the minutes sort themselves out to 240. Injured players sit out automatically.</p>
-          ${table(['Rating', 'Player', 'Fitness', 'Form', 'Reads your plan', 'Job'], roster.map(p => {
-            const minutes = (rotation.find(r => r.playerId === p.id) || { minutes: 0 }).minutes || 0;
-            return [
-              ovr(GM.ui.knownRating(p)),
-              playerCell(p, `${p.pos}, ${p.injury ? `<em class="bad">${p.injury.name}</em>` : p.archetype}`),
-              attr(Math.round(p.fitness || 90)),
-              attr(Math.round(p.form || 74)),
-              `<div class="stack-s" data-sort="${GM.core.visionOf(p)}"><small class="nowrap">${GM.ui.visionWord(GM.core.visionOf(p))} ${Math.round(GM.core.visionOf(p))}%</small>${meter(GM.core.visionOf(p))}</div>`,
-              `<div class="jobs" data-sort="${minutes}">${MINUTE_ROLES.map(r => `<button class="${GM.core.jobOf(minutes) === r ? 'on' : ''}" aria-pressed="${GM.core.jobOf(minutes) === r}" onclick="GM.actions.setMinuteRole('${p.id}', '${r.id}')">${r.label}</button>`).join('')}<small>${minutes} min</small></div>`
-            ];
-          }))}`, `<b>${total} minutes</b>`)}
-        ${card('Badges in this rotation', `
-          <p class="note">Badges change how each player plays. Train them in Training, under Badges.</p>
-          ${table(['Player', 'Badges'], rotation.filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8).map(r => roster.find(p => p.id === r.playerId)).filter(Boolean).map(p => [playerCell(p), GM.ui.badgeStrip(p, true)]))}`, '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>')}
-      </div>
+      ${card('Badges in this rotation', `
+        <p class="note">Badges change how each player plays. Train them in Training, under Badges.</p>
+        ${table(['Player', 'Badges'], busiest.map(p => [playerCell(p), GM.ui.badgeStrip(p, true)]))}`, '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>')}
     `;
   }
 
@@ -136,7 +120,7 @@
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const tab = state.ui.tacTab || 'plan';
-    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics & Rotation'], ['opponent', 'Next Opponent']]);
-    return GM.ui.page('Tactics, Rotation & Match Plan', `${team.tactics.offense} with the ball, ${team.tactics.defense} without it.`, tabBar, tab === 'opponent' ? GM.tabs.nextOpponent(state) : planTab(state, team));
+    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics'], ['opponent', 'Next Opponent']]);
+    return GM.ui.page('Tactics', `${team.tactics.offense} with the ball, ${team.tactics.defense} without it.`, tabBar, tab === 'opponent' ? GM.tabs.nextOpponent(state) : planTab(state, team));
   };
 })(window.GM = window.GM || {});

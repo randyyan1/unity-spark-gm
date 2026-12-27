@@ -338,6 +338,7 @@
     state.vision = GM.sim.buildVision(team, state);
     state.sponsorOffers = GM.sim.buildSponsorOffers(state);
     team.tactics.rotation = [];
+    team.tactics.starters = [];
     playMyWay(state, team);
     GM.sim.ensureStaff(state);
     state.players.filter(p => p.teamId === team.id).forEach(p => {

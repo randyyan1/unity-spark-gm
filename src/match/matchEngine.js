@@ -130,6 +130,7 @@
           foulsOut: false
         };
       });
+      const lineup = GM.core.startingFive(team, { players: rotation, minutesById }).map(p => p.id);
       return {
         id: teamId,
         name: team.name,
@@ -146,7 +147,7 @@
           ...(team.tactics.matchPlan || {})
         },
         players,
-        lineup: startingFive(rotation, minutesById),
+        lineup,
         score: 0,
         byQuarter: [],
         fouls: 0,
@@ -158,22 +159,13 @@
         doubleId: null,
         matchups: {},
         subQueue: [],
-        holds: {},
+        // The assistant leaves the starters on for the first four minutes, even with a better man on the bench.
+        holds: Object.fromEntries(lineup.map(id => [id, 240])),
         shoutReadyAt: 0,
         shoutsUsed: {},
         effect: { effort: 0, calm: 0, until: 0 },
         lastTimeoutAt: -999
       };
-    }
-
-    /** Best five by minutes, then ordered guard to centre so matchups line up by position. */
-    function startingFive(rotation, minutesById) {
-      const order = ['PG', 'SG', 'SF', 'PF', 'C'];
-      return [...rotation]
-        .sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall)
-        .slice(0, 5)
-        .sort((a, b) => order.indexOf(a.pos) - order.indexOf(b.pos) || a.heightCm - b.heightCm)
-        .map(p => p.id);
     }
 
     const sides = [buildSide(homeId), buildSide(awayId)];
