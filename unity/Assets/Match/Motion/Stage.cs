@@ -196,7 +196,9 @@ namespace Bm.Match
                 bool carries = f.Holder == i && f.Dribbling;
                 // Close to the ball a defender sits down in his stance; away from it he stands up and watches.
                 float near = 1 - Math.Max(0, Math.Min(1, (Vector2.Distance(c.At, new Vector2(raw.X, raw.Z)) - 3.2f) / 4.5f));
-                c.Low = f.Agents[i].Stance ? near : 0.25f * near;
+                // While the ball is live nobody stands about with locked knees.
+                c.Low = f.Agents[i].Stance ? near : f.Phase == Phase.Live ? 0.35f + 0.25f * near : 0.1f * near;
+                p.AtEase = f.Phase == Phase.Dead && f.Holder != i;
                 c.Tags = carries ? MotionLibrary.Dribble : f.Agents[i].Stance && near > 0.3f ? MotionLibrary.Defend : speed < 1.2f ? MotionLibrary.Idle : MotionLibrary.Run;
                 NextAct(tape, at, i, who, now, ref c, out int moveHand);
                 Finish(i, who, now, ref c);
@@ -374,7 +376,17 @@ namespace Bm.Match
             if (man == null) return;
             Vector3 to = man.World - p.World;
             float gap = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
-            if (gap > 1.15f || gap < 0.05f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
+            if (gap < 0.05f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
+            if (gap > 1.15f)
+            {
+                // Further off he shows his hands: one low at the dribble, one up in the passing lane, never hanging down.
+                float on = Smooth01((4.2f - gap) / 0.8f) * Smooth01((gap - 1.15f) / 0.3f), busy = 0.04f * MathF.Sin(Now * 2.3f + i * 1.7f);
+                if (on < 0.02f) return;
+                bool low = f.Hand > 0 == p.Lefty;
+                p.ReachFrom(low, new Vector3(low ? 0.44f : -0.44f, -0.26f + busy, 0.34f), 0.8f * on);
+                p.ReachFrom(!low, new Vector3(low ? -0.46f : 0.46f, 0.02f - busy, 0.30f), 0.8f * on);
+                return;
+            }
             // One forearm on the hip, the other hand low and wide to bother the dribble.
             Vector3 hip = man.World + new Vector3(0, 1.08f * man.Scale, 0) - Vector3.Normalize(new Vector3(to.X, 0, to.Z)) * 0.2f;
             float w = Math.Min(1, (1.15f - gap) / 0.25f);

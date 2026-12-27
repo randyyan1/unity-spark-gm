@@ -99,7 +99,8 @@ namespace Bm.Match
                 var rim = Rim(s.End);
                 if (s.Rebounds)
                 {
-                    Hands(s.Who).Do(Gesture.Clap, clock - 1, 3);
+                    // A few claps for a good one, and in between he just waits for the next.
+                    if (!Hands(s.Who).Busy(clock)) Hands(s.Who).Do(Gesture.Clap, clock + 4 + 2.5f * MathF.Abs(MathF.Sin(clock * 3 + s.Phase)), 1.6f);
                     s.Who.Walk.Goal = s.Spot + new Vector2(0, 0.9f * MathF.Sin(clock * 0.35f));
                     Move(s.Who, dt, into, new Vector3(rim.X - s.End * 5, 1.6f, 0));
                     continue;
@@ -114,16 +115,21 @@ namespace Bm.Match
                     Vector2 rel = s.Spot - new Vector2(rim.X, 0), across = Vector2.Normalize(new Vector2(-rel.Y, rel.X));
                     s.Who.Walk.Goal = s.Spot + across * slide;
                 }
+                s.Who.Walk.Sideways = true;
+                // Down in the knees before the ball gets to him, up again once he has seen it fall.
+                s.Who.Walk.Low = Math.Min(Smooth((t - 0.15f) / 0.6f), 1 - Smooth((t - Falls + 0.3f) / 0.8f));
+                b.Crouch = 0.075f * Math.Min(Smooth((t - 0.7f) / 0.6f), 1 - Smooth((t - Up + 0.25f) / 0.3f));
                 Vector2 face = new Vector2(rim.X, 0) - s.Who.Walk.At;
                 s.Who.Walk.Face = MathF.Atan2(face.X, face.Y);
                 Vector3 f = b.Forward, r = new Vector3(f.Z, 0, -f.X), pocket = b.Chest + f * 0.4f * b.Scale - new Vector3(0, 0.22f, 0);
                 Vector3 passer = new Vector3(rim.X - s.End * 0.8f, 0.4f, s.Spot.Y * 0.15f), ball;
                 Vector3? shot = null;
                 bool good = Drops != null ? Drops(s.Who.Player, turn) : MathF.Sin(turn * 5.1f + s.Phase * 11) > -0.35f;
-                if (t < 1.1f)
+                const float Sent = 0.65f, Caught = 1.6f;
+                if (t < Caught)
                 {
                     // Out to him off one bounce.
-                    float k = t / 1.1f, hop = k < 0.6f ? 1 - k / 0.6f : (k - 0.6f) / 0.4f;
+                    float k = Math.Max(0, (t - Sent) / (Caught - Sent)), hop = k < 0.6f ? 1 - k / 0.6f : (k - 0.6f) / 0.4f;
                     ball = Vector3.Lerp(passer, pocket, k);
                     ball.Y = k < 0.6f ? 0.12f + 1.0f * hop * (2 - hop) * 0.6f : 0.12f + (pocket.Y - 0.12f) * (1 - (1 - hop) * (1 - hop));
                     if (k > 0.55f) Hold(b, k > 0.95f ? ball : pocket, Smooth((k - 0.55f) / 0.25f));
@@ -154,9 +160,9 @@ namespace Bm.Match
                     }
                     if (t < Lets + 0.55f) Stage.Jumper(b, "classic", t - Lets);
                 }
-                Move(s.Who, dt, into, t > 0.6f && t < Lands ? rim : ball, Act.JumpShot, start + Up, 1.05f);
+                Move(s.Who, dt, into, t > Caught && t < Lands ? rim : ball, Act.JumpShot, start + Up, 1.05f);
                 if (shot is Vector3 up) ball = b.From(up);
-                if (t > 0.95f && t < Lets) b.Grasp(ball, 0.121f, true, true, shot == null ? 0 : Smooth((ball.Y - b.Chest.Y - 0.05f) / 0.3f));
+                if (t > Caught - 0.12f && t < Lets) b.Grasp(ball, 0.121f, true, true, shot == null ? 0 : Smooth((ball.Y - b.Chest.Y - 0.05f) / 0.3f));
                 Globe(show.Props, ball, 0.121f, new Vector3(0.62f, 0.24f, 0.07f));
             }
             float sway = MathF.Sin(clock * 0.09f);

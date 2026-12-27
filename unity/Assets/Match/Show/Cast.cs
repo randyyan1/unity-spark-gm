@@ -25,6 +25,10 @@ namespace Bm.Match
         public float Yaw, Face, Top = 1.6f;
         /// <summary>How hard they start and stop, in metres per second each second. Indoors, among chairs, a third of it is plenty.</summary>
         public float Snap = 4.5f;
+        /// <summary>Keeps facing Face on the way, with side-steps, for somebody who only moves over a little. Asked for every frame.</summary>
+        public bool Sideways;
+        /// <summary>Knees bent and ready for something that is about to come, 0 to 1. Asked for every frame.</summary>
+        public float Low;
         /// <summary>Points to pass on the way to the goal, in order.</summary>
         public readonly List<Vector2> Via = new List<Vector2>();
         public bool There => Via.Count == 0 && Vector2.Distance(At, Goal) < 0.12f;
@@ -97,7 +101,7 @@ namespace Bm.Match
             float max = Snap * dt, n = dv.Length();
             speed += n <= max ? dv : dv * (max / n);
             at += speed * dt;
-            float look = speed.Length() > (Snap < 3 ? 0.3f : 0.7f) && (passing || d > 0.45f) ? MathF.Atan2(speed.X, speed.Y) : face;
+            float look = !Sideways && speed.Length() > (Snap < 3 ? 0.3f : 0.7f) && (passing || d > 0.45f) ? MathF.Atan2(speed.X, speed.Y) : face;
             yaw += Math.Max(-5 * dt, Math.Min(5 * dt, Turn(yaw, look)));
         }
 
@@ -121,7 +125,7 @@ namespace Bm.Match
             Step(ref At, ref Speed, ref Yaw, ref next, dt);
             Via.RemoveRange(0, next);
             next = 0;
-            var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength, Calm = Speed.Length() < 3.2f };
+            var c = new Cue { At = At, Speed = Speed, Yaw = Yaw, Now = now, Act = act, ActStart = actStart, ActLength = actLength, Calm = Speed.Length() < 3.2f, Low = Low };
             Vector2 a = At, s = Speed;
             float y = Yaw;
             for (int k = 0; k < 12; k++)
@@ -131,8 +135,10 @@ namespace Bm.Match
                 if (k == 7) { c.Ahead2 = a; c.Yaw2 = y; }
                 if (k == 11) { c.Ahead3 = a; c.Yaw3 = y; }
             }
-            c.Tags = Speed.Length() < 0.5f && There ? MotionLibrary.Idle : Speed.Length() < 1.75f && Top < 1.9f ? MotionLibrary.Walk : MotionLibrary.Run;
+            c.Tags = Speed.Length() < 0.5f && There ? MotionLibrary.Idle : Speed.Length() < 1.75f && Top < 1.9f && !Sideways ? MotionLibrary.Walk : MotionLibrary.Run;
             p.Lift = lift;
+            Sideways = false;
+            Low = 0;
             p.Update(c, dt);
         }
     }
@@ -148,29 +154,8 @@ namespace Bm.Match
         public bool Busy(float now) => now < start + length;
         public void Do(Gesture g, float now, float seconds, Vector3 at = default) { kind = g; start = now; length = seconds; target = at; }
 
-        /// <summary>
-        /// What arms do while nothing is asked of them: hanging, on the hips, behind the back, folded, or loosely held in
-        /// front. Everybody has his own order and changes over every ten seconds or so.
-        /// </summary>
-        public static void Rest(Performer p, float now, int who)
-        {
-            float beat = now / (9 + who % 4 * 1.7f) + who * 0.37f;
-            int kind = (int)(((uint)((int)beat * 7 + who * 13) * 2654435761u >> 16) % 5);
-            float w = Math.Min(1, Math.Min(beat - MathF.Floor(beat), 1 - beat + MathF.Floor(beat)) * 14);
-            switch (kind)
-            {
-                case 0: Both(p, 0.27f, -0.58f, 0.05f, w * 0.9f); break;
-                case 1: Both(p, 0.235f, -0.35f, 0.03f, w); break;
-                case 2: Both(p, 0.05f, -0.46f, -0.17f, w); break;
-                case 3:
-                    p.ReachFrom(true, new Vector3(-0.12f, -0.1f, 0.25f), w);
-                    p.ReachFrom(false, new Vector3(0.1f, -0.14f, 0.28f), w);
-                    p.Face(true, -p.Forward);
-                    p.Face(false, -p.Forward);
-                    break;
-            }
-        }
-        static void Both(Performer p, float x, float y, float z, float w) { p.ReachFrom(true, new Vector3(x, y, z), w); p.ReachFrom(false, new Vector3(-x, y, z), w); }
+        /// <summary>Nothing is asked of him: he stands at ease, the way people were recorded doing it, arms and all.</summary>
+        public static void Rest(Performer p, float now, int who) => p.AtEase = true;
 
         /// <summary>
         /// Hands that go along with what is being said: never still, never twice the same, bigger and quicker the more he
