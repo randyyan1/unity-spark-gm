@@ -135,7 +135,7 @@ namespace Bm.Match
             int on = (cuts + 5) % 6;
             foreach (var a in staff) Move(a, dt, into, on == 3 && a == staff[0] ? new Vector3(0.2f, 1.6f, 1.9f) : face);
             var to = heard != null ? heard.Body.World : squad[(int)(clock / 4) % squad.Count].Body.World;
-            if (!Hands(Coach).Busy(clock)) Gesturer.Speak(Coach.Body, clock, 0.45f, 1);
+            if (!Hands(Coach).Busy(clock)) Gesturer.Speak(Coach.Body, 0.45f);
             Move(Coach, dt, into, on % 2 == 0 ? new Vector3(Math.Max(0.3f, Math.Min(1.6f, to.X)), 1.6f, 1.6f) : new Vector3(to.X, 1.6f, to.Z), false);
             if (clock < next) return;
             // One still picture after another, and every second one is the coach.

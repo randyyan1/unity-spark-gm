@@ -55,6 +55,46 @@ namespace Bm.Match
         /// <summary>Whether a recording asked for with Play or Meet still runs at this moment.</summary>
         public bool Busy(float now) => play.Clip != null && now >= play.Start && (play.Loop || (now - play.Start) * play.Rate * MotionLibrary.Fps < play.Clip.Length - 1);
 
+        // ---- hands that go with the words -----------------------------------------
+
+        static readonly string[] stories = { "TalkStory1", "TalkStory2", "TalkStory3", "TalkStory4", "TalkStory5" }, hard = { "TalkHard1", "TalkHard3", "TalkHard2" };
+        string[] talk;
+        Clip words;
+        float wordsAt, big = 1;
+        int said;
+        bool talks;
+
+        /// <summary>
+        /// He talks, and his arms and back do what people were recorded doing meanwhile, whatever the legs do. Asked for every frame; force
+        /// runs from 0 to 1, and a calm man makes smaller movements. Hands asked to be somewhere, on a board or on a shoulder, still go there.
+        /// </summary>
+        public void Talk(float force) { talk = force > 0.55f ? hard : stories; big = 0.62f + 0.38f * Math.Min(1, force); talks = true; }
+        /// <summary>The same with one recording, to and fro for as long as it is asked for.</summary>
+        public void Talk(string clip) { if (talk == null || talk.Length > 1 || talk[0] != clip) talk = new[] { clip }; big = 1; talks = true; }
+
+        Clip Words(float now, out float f, out float rate)
+        {
+            f = 0;
+            rate = 1;
+            if (!talks) { words = null; return null; }
+            talks = false;
+            bool one = talk.Length == 1;
+            float at = (now - wordsAt) * MotionLibrary.Fps;
+            // Whoever gets loud in the middle of a sentence finishes the movement he is in, but no more than that.
+            if (words == null || at < 0 || !one && at >= words.Length - 1 || one ? words == null || words.Name != talk[0] : Array.IndexOf(talk, words.Name.TrimEnd('~')) < 0 && at > 25)
+            {
+                // Everybody starts somewhere else, and uses the other hand now and then.
+                string next = talk[(said++ * 2 + (int)(Scale * 997)) % talk.Length];
+                words = library.Named(one || (said + (int)(Scale * 1013)) % 2 == 0 ? next : next + "~");
+                wordsAt = now;
+                at = 0;
+            }
+            float last = words.Length - 1, on = one ? at % (2 * last) : at;
+            f = on > last ? 2 * last - on : on;
+            if (on > last) rate = -1;
+            return words;
+        }
+
         Vector2 stray;
         Vector3 stoodAt;
         float strayYaw, stoodYaw;

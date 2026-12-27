@@ -233,7 +233,12 @@ namespace Bm.Match
             if (speaker != null) c.Face = MathF.Atan2(speaker.At.X - c.At.X, speaker.At.Y - c.At.Y) * 0.6f;
             if (beat == Beat.Break && clock < 2.2f) coach.Body.Reach(true, new Vector3(Centre.X, 1.35f + 0.5f * Math.Max(0, Math.Min(1, (clock - 1.5f) / 0.25f)), Centre.Y - 0.1f), Math.Min(1, clock / 0.5f));
             else if (beat == Beat.Break) { if (!coachHands.Busy(clock)) coachHands.Do(Gesture.Clap, clock, 2); coachHands.Apply(coach.Body, clock); }
-            else coachHands.Apply(coach.Body, clock);
+            else
+            {
+                // The free hand goes with the words between the pointing.
+                if (beat == Beat.Talk && !coachHands.Busy(clock)) Gesturer.Speak(coach.Body, 0.4f);
+                coachHands.Apply(coach.Body, clock);
+            }
             // The board stays in the off hand.
             Vector3 f = coach.Body.Forward, r = new Vector3(f.Z, 0, -f.X);
             Vector3 hold = coach.Body.Chest + f * 0.34f - r * 0.2f - new Vector3(0, 0.2f, 0);

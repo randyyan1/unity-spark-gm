@@ -310,6 +310,8 @@ namespace Bm.Match
             Fingers(HandShape.Loose, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
+            Unwring(armL);
+            Unwring(armR);
             Gaze(dt);
             // Remembered as it looks, so getting up starts from here.
             for (int i = 0; i < shown.Length; i++) { int up = body.Parents[i]; shown[i] = shownBefore[i] = up < 0 ? Pose.World[i] : Quaternion.Conjugate(Pose.World[up]) * Pose.World[i]; }
@@ -319,6 +321,9 @@ namespace Bm.Match
         }
         float sat, slow, spun;
         string sitting;
+        /// <summary>He wears a jacket: his arms hang a little further from him, or the sleeves sink into it.</summary>
+        public bool Jacket;
+        public bool Sitting => sat > 0 && !started;
         static float Near0(float a) => a - MathF.Round(a / (MathF.PI * 2)) * MathF.PI * 2;
 
         Clip idleClip;
@@ -346,6 +351,9 @@ namespace Bm.Match
             bool on = special != null;
             float at30 = special == null ? 0 : special.Event + into * MotionLibrary.Fps, most = on ? Smooth(Math.Min((into + before) / 0.14f, (after - into) / 0.16f)) : 0;
             if (show) { special = play.Clip; on = true; upper = play.Upper; at30 = showFrame; rate = play.Rate; most = 1; }
+            var says = Words(c.Now, out float word, out float pace);
+            if (on) layQuick = 9;
+            else if (says != null) { special = says; on = upper = true; at30 = word; rate = pace; most = big; layQuick = 3.2f; }
             float spin = 0;
             bool laid = false;
             if (on && !upper)
@@ -408,6 +416,7 @@ namespace Bm.Match
             Straighten(c, dt);
             Raise(dt);
             Arms(dt);
+            if (Jacket) { Clear(armL, grabL.Have); Clear(armR, grabR.Have); }
             Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
@@ -415,6 +424,8 @@ namespace Bm.Match
             Touch(handR, palmR, ref laidR, ref grabR, dt);
             // Hands that meet somebody else's are timed by the recording.
             if (show) steadied = 0; else Steady(dt);
+            Unwring(armL);
+            Unwring(armR);
             Gaze(dt);
             Trail(dt);
         }
@@ -645,7 +656,7 @@ namespace Bm.Match
         /// </summary>
         bool blend, odd;
 
-        float overlaid, overlayFrame;
+        float overlaid, overlayFrame, layQuick = 9;
         Clip overlay;
         readonly Quaternion[] topped, laidBy;
         /// <summary>The arms and shoulders of a pass over whatever the legs do. One pass that runs into the next lets go of the first one first.</summary>
@@ -654,7 +665,7 @@ namespace Bm.Match
             bool same = c != null && (overlaid < 0.02f || c == overlay && MathF.Abs(f - overlayFrame - dt * MotionLibrary.Fps * rate) < 1.5f);
             if (same) { overlay = c; overlayFrame = f; } else { want = 0; overlayFrame += dt * MotionLibrary.Fps * rate; }
             bool began = overlaid < 0.02f;
-            overlaid += Math.Max(-9 * dt, Math.Min(9 * dt, want - overlaid));
+            overlaid += Math.Max(-layQuick * dt, Math.Min(layQuick * dt, want - overlaid));
             if (overlaid <= 0.001f || overlay == null) return;
             over.Sample(overlay, overlayFrame);
             for (int i = 2; i < Pose.Local.Length; i++)

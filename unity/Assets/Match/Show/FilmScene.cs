@@ -196,7 +196,7 @@ namespace Bm.Match
             w.Face = MathF.Atan2(to.X - w.At.X, to.Z - w.At.Y);
             c.LookAt = to;
             // While somebody else has the word, or the clip runs, the coach listens and watches.
-            if (!hands.Busy(clock)) { if (asks || helps || runs && shot != Cut.Coach) Gesturer.Rest(c, clock, 3); else Gesturer.Speak(c, clock, force, 1); }
+            if (!hands.Busy(clock)) { if (asks || helps || runs && shot != Cut.Coach) Gesturer.Rest(c, clock, 3); else Gesturer.Speak(c, force); }
             hands.Apply(c, clock);
             w.Update(c, clock, dt);
             Coach.Near = true;
@@ -217,7 +217,7 @@ namespace Bm.Match
             Vector3 to = points ? Cinema.Screen : Middle + new Vector3(0.8f * MathF.Sin(clock * 0.6f), 0, 0);
             one.Walk.Face = Toward(one.Walk.At, to);
             b.LookAt = to;
-            if (!points) Gesturer.Speak(b, clock, 0.5f, 1);
+            if (!points) Gesturer.Speak(b, 0.5f);
             else explains.Apply(b, clock);
             one.Walk.Update(b, clock, dt);
             one.Near = true;

@@ -9,7 +9,7 @@
 | Movement | CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, as BVH by Bruce Hahne (github.com/una-dinosauria/cmu-mocap) | Free for any use, including commercial |
 | Shots followed from video (clips named `Video...`) | Videos S1 to S9 of Erčulj and Štrumbelj, "Basketball Shot Types and Shot Success in Different Levels of Competitive Basketball", PLOS ONE 2015, doi.org/10.1371/journal.pone.0128885 | CC BY 4.0: free for any use, the authors must be named in the game's credits |
 | Walking, jogging, stops, backpedals and slides | 100STYLE, Ian Mason and others, zenodo.org/records/8127870 | CC BY 4.0: free for any use, the authors must be named in the game's credits |
-| Run-ups, greetings, dances and celebrations before a game (named in `show_motion.py`); rebounds, contests, steals, falls and reactions in a game (named in `play_motion.py`); standing about, first steps and endless runs (named in `stand_motion.py` and `loop_motion.py`); loosening up, rituals and sitting in the locker room (named in `room_motion.py`) | The same CMU database, in the 30 pictures a second "Ecstasy Motion" conversion of 2012, archive.org/details/cmu-ecstasy-motion-bvh-poser-friendly-2012 | Free for any use, including commercial |
+| Run-ups, greetings, dances and celebrations before a game (named in `show_motion.py`); rebounds, contests, steals, falls and reactions in a game (named in `play_motion.py`); standing about, first steps and endless runs (named in `stand_motion.py` and `loop_motion.py`); loosening up, rituals and sitting in the locker room (named in `room_motion.py`); talking with the hands (named in `talk_motion.py`) | The same CMU database, in the 30 pictures a second "Ecstasy Motion" conversion of 2012, archive.org/details/cmu-ecstasy-motion-bvh-poser-friendly-2012 | Free for any use, including commercial |
 | Dunks, blocks, shots, passes, dribbles and defence (clips named `Suit...`) | Anderson Rohr, Free Mocap Pack 09: Basketball, andersonrohr.gumroad.com/l/mocap_pack9 | Free in personal and commercial projects, no credit needed. The pack itself may not be passed on: never add its files to the repository |
 | Lettering on jerseys, floor and scoreboard | Inter, github.com/rsms/inter | SIL Open Font License 1.1 |
 
@@ -24,6 +24,7 @@
     python3 stand_motion.py <folder with both kinds of .bvh files> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
     python3 loop_motion.py <folder of Ecstasy Motion .bvh files> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
     python3 room_motion.py <folder of Ecstasy Motion .bvh files> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
+    python3 talk_motion.py <folder of Ecstasy Motion .bvh files> <out>/bodies.bytes <out>/motion.bytes <out>/motion.bytes
     python3 steady_motion.py <out>/motion.bytes <out>/bodies.bytes <out>/motion.bytes     (last, after any of the others)
 
 `build_show.py` makes the lettering (`letters.bytes`) and the wood grain (`wood.png`). `build_crowd.py` makes sixteen fans in six poses from MakeHuman data (CC0) and `crowd.html` draws them into `crowd.png` and `crowd_mask.png` (where the shirt takes the team colour). Save them at 4096x2048 and 1024x512: Unity only compresses sides that are powers of two.

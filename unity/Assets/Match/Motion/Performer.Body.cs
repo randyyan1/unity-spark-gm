@@ -399,6 +399,80 @@ namespace Bm.Match
             Pose.Refresh(body, rest, hand);
         }
 
+        /// <summary>Takes an arm that hangs too close out to the side of a jacket. One that reaches for something only moves its elbow.</summary>
+        void Clear(int arm, float busy)
+        {
+            const float Least = 0.24f;
+            float side = arm == armL ? -1 : 1;
+            Quaternion trunk = Pose.World[chest];
+            Vector3 way = Vector3.Transform(Vector3.Normalize(Pose.Pos[arm + 1] - Pose.Pos[arm]), Quaternion.Conjugate(trunk));
+            float lacks = Least - way.X * side;
+            // An arm that is up or crosses in front is out of the way already.
+            lacks = Math.Max(0, Math.Min(0.5f, lacks)) * Smooth((-way.Y - 0.35f) / 0.4f);
+            if (lacks < 0.002f) return;
+            Vector3 hand = Pose.Pos[arm + 2];
+            Quaternion fore = Pose.World[arm + 1], holds = Pose.World[arm + 2], turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitZ, trunk), side * lacks);
+            Pose.World[arm] = Quaternion.Normalize(turn * Pose.World[arm]);
+            Pose.Refresh(body, rest, arm);
+            Pose.World[arm + 1] = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, turn, 0.4f) * fore);
+            Pose.Refresh(body, rest, arm + 1);
+            Pose.World[arm + 2] = holds;
+            Pose.Refresh(body, rest, arm + 2);
+            if (busy > 0.01f) Pose.Reach(body, rest, arm, hand, busy);
+        }
+
+        readonly float[] rolled = new float[4];
+
+        /// <summary>
+        /// How far a bone is turned about its own length against the one it hangs from. Half a turn is the same either way round, so past
+        /// a right angle it stays on the side it was on.
+        /// </summary>
+        float Roll(int bone, Vector3 along, ref float had)
+        {
+            Quaternion q = Quaternion.Conjugate(Pose.World[body.Parents[bone]]) * Pose.World[bone];
+            float turn = Wrap(2 * MathF.Atan2(q.X * along.X + q.Y * along.Y + q.Z * along.Z, q.W));
+            if (MathF.Abs(turn) > 1.6f && turn * had < 0 && MathF.Abs(had) > 1) turn += MathF.Sign(had) * 2 * MathF.PI;
+            return had = turn;
+        }
+
+        /// <summary>
+        /// No sleeve or skin is wrung out like a towel: an upper arm turns so far in the shoulder and a hand so far against the upper arm. What
+        /// is asked for beyond that is not done, and the rest is shared out along the forearm. Joints stay where they are.
+        /// </summary>
+        void Unwring(int arm)
+        {
+            const float Shoulder = 1.15f, Whole = 1.75f, Fore = 0.95f;
+            int fore = arm + 1, hand = arm + 2, k = arm == armL ? 0 : 2;
+            Vector3 upper = Vector3.Normalize(rest[fore] - rest[arm]), lower = Vector3.Normalize(rest[hand] - rest[fore]);
+            float roll = Roll(arm, upper, ref rolled[k]), over = roll - Soft(roll, Shoulder);
+            if (MathF.Abs(over) > 0.001f)
+            {
+                Quaternion keeps = Pose.World[fore], holds = Pose.World[hand];
+                Pose.World[arm] = Quaternion.Normalize(Pose.World[arm] * Quaternion.CreateFromAxisAngle(upper, -over));
+                Pose.Refresh(body, rest, arm);
+                Pose.World[fore] = keeps;
+                Pose.Refresh(body, rest, fore);
+                Pose.World[hand] = holds;
+                Pose.Refresh(body, rest, hand);
+            }
+            float none = 0, elbow = Roll(fore, lower, ref none), all = elbow + Roll(hand, lower, ref none);
+            if (MathF.Abs(all) > 1.6f && all * rolled[k + 1] < 0 && MathF.Abs(rolled[k + 1]) > 1) all += MathF.Sign(rolled[k + 1]) * 2 * MathF.PI;
+            rolled[k + 1] = all;
+            float may = Soft(all, Whole), mine = Math.Max(-Fore, Math.Min(Fore, may * 0.55f));
+            Quaternion turned = Quaternion.Normalize(Pose.World[hand] * Quaternion.CreateFromAxisAngle(lower, may - all));
+            Pose.World[fore] = Quaternion.Normalize(Pose.World[fore] * Quaternion.CreateFromAxisAngle(lower, mine - elbow));
+            Pose.Refresh(body, rest, fore);
+            Pose.World[hand] = turned;
+            Pose.Refresh(body, rest, hand);
+        }
+
+        /// <summary>The same up to three quarters of the limit, and from there ever slower towards it.</summary>
+        static float Soft(float v, float limit)
+        {
+            float free = limit * 0.75f, n = MathF.Abs(v);
+            return n <= free ? v : MathF.Sign(v) * (free + (limit - free) * (1 - MathF.Exp(-(n - free) / (limit - free))));
+        }
+
         /// <summary>The turn that takes X to one direction and Z to another at right angles to it.</summary>
         static Quaternion Frame(Vector3 x, Vector3 z)
         {

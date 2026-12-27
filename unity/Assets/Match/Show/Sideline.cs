@@ -29,7 +29,7 @@ namespace Bm.Match
                 foreach (char c in spec.id ?? "") seed += c;
                 float tall = 1.84f + 0.03f * (seed % 4);
                 int build = body.People?.Cast(spec.coachLook, tall, seed + s, 52) ?? 1;
-                var p = new Performer(lib, body, build, tall, false);
+                var p = new Performer(lib, body, build, tall, false) { Jacket = true };
                 Coaches[s] = new Actor
                 {
                     Body = p, Name = "Coach", Near = true, Outfit = Outfit.Coach(seed + s, Shape.Rgb(spec.primary), build).As(body.People?.At(build)),
@@ -54,7 +54,7 @@ namespace Bm.Match
         static Actor Helper(MotionLibrary lib, Skeleton body, TeamSpec spec, StaffSpec who, int luck, int suit, float tall, int age)
         {
             int own = body.People?.Cast(who?.look, tall, luck, age) ?? luck % 2;
-            return new Actor { Body = new Performer(lib, body, own, tall, false), Name = who?.name ?? "Assistant", Outfit = Outfit.Coach(suit, Shape.Rgb(spec.primary), own).As(body.People?.At(own)) };
+            return new Actor { Body = new Performer(lib, body, own, tall, false) { Jacket = true }, Name = who?.name ?? "Assistant", Outfit = Outfit.Coach(suit, Shape.Rgb(spec.primary), own).As(body.People?.At(own)) };
         }
         public const int Assistants = 2;
         static Vector2 Home(int side) => new Vector2((side == 0 ? -1 : 1) * 7.6f, Arena.SidelineZ);

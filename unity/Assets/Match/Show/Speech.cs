@@ -867,7 +867,7 @@ namespace Bm.Match
             }
             else
             {
-                if (talking && !coachHands.Busy(all) && (tone != "ball" || all > ballAt + 0.6f)) Gesturer.Speak(b, all, force, 1);
+                if (talking && !coachHands.Busy(all) && (tone != "ball" || all > ballAt + 0.6f)) Gesturer.Speak(b, force);
                 coachHands.Apply(b, all);
                 if (talking && tone == "back" && speaker != null && Vector2.Distance(c.At, c.Goal) < 0.35f)
                 {
