@@ -181,7 +181,7 @@ namespace Bm.Match
         float guarded;
 
         static Vector3 Flip(Vector3 p, float side) { p.X *= side; return p; }
-        static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;
+        public static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;
 
         /// <summary>One plain bounce, by how far through the beat he is.</summary>
         static Vector3 Pound(float scale, float t, float top, float wide, float ahead, float side, float beat, out float hold, out Stroke s)
@@ -214,7 +214,8 @@ namespace Bm.Match
             }
             if (IsMove(c.Act) && u > -0.25f && u < 1.1f && f.Holder == i)
             {
-                float to = c.Hand * hand, sells = Bump(u, -0.2f, 0.18f, 0.5f), goes = Bump(u, 0.35f, 0.7f, 1.1f), low = Bump(u, -0.2f, 0.45f, 1.1f);
+                float to = c.Hand * hand, sells = Bump(u, -0.2f, 0.18f, 0.5f), goes = Bump(u, 0.35f, 0.7f, 1.1f), low = Bump(u, -0.2f, 0.45f, 1.1f), made = 1 - p.Recorded;
+                sells *= made; goes *= made; low *= made;
                 switch (c.Act)
                 {
                     case Act.Crossover:

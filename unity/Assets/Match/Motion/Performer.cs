@@ -240,7 +240,8 @@ namespace Bm.Match
             stood = 0;
             started = false;
         }
-        float sat, slow;
+        float sat, slow, spun;
+        static float Near0(float a) => a - MathF.Round(a / (MathF.PI * 2)) * MathF.PI * 2;
 
         Clip idleClip;
         Clip Idle()
@@ -278,7 +279,9 @@ namespace Bm.Match
                 {
                     float t = Math.Max(0, Math.Min(1, (into + before) / (before + after)));
                     int a = (int)Math.Max(0, special.Event - before * 30), b = (int)Math.Min(special.Length - 1, special.Event + after * 30), at = (int)Math.Max(a, Math.Min(b, f));
-                    spin = special.Yaw[at] - special.Yaw[a] - (special.Yaw[b] - special.Yaw[a]) * t;
+                    // The match keeps his heading, so he goes all the way round: what the recording is short of a full turn comes evenly.
+                    float all = special.Yaw[b] - special.Yaw[a];
+                    spin = special.Yaw[at] - special.Yaw[a] + (MathF.Sign(all) * MathF.PI * 2 - all) * t;
                 }
                 act = 1;
             }
@@ -291,13 +294,17 @@ namespace Bm.Match
                 act = Math.Max(0, act - dt * 6);
                 laid = on;
             }
+            Recorded = on && (c.Act == Act.Crossover || c.Act == Act.BetweenLegs || c.Act == Act.BehindBack) ? upper ? most * 0.6f : most : 0;
             // Shoes flex far less than bare toes.
             Pose.Local[footL + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footL + 1], 0.35f);
             Pose.Local[footR + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footR + 1], 0.35f);
             if (blend && staged && overlaid > 0.05f) { Array.Copy(topped, shown, shown.Length); odd = true; }
             Settle(dt);
             if (staged) overlaid = 0; else Lay(laid ? special : null, at30, laid ? most : 0, dt, rate);
-            Yaw += spin;
+            // Out of a turn he comes the short way back to where he is going, and never all at once.
+            if (spin == 0) spun = Near0(spun);
+            spun += Math.Max(-16 * dt, Math.Min(16 * dt, spin - spun));
+            Yaw += spun;
             Pose.Solve(body, rest);
             Posture(c, on && !upper, dt);
             Pose.Hips.Y += Lift / Scale;
