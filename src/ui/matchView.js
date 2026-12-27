@@ -68,11 +68,17 @@
       caption: null,
       ask: null,
       sound: true,
+      announcers: true,
       quality: 'auto',
       panels: true,
       drawTimer: 0
     };
     Object.assign(s, readPrefs());
+    s.air = GM.match.createBroadcast(match, {
+      night: GM.match.occasionFor(fixture),
+      on: () => !!s && s.sound && s.announcers && !s.paused && !s.replay,
+      speed: () => s.speed
+    });
     takeSnapshot();
     const host = root();
     host.classList.remove('hidden');
@@ -86,7 +92,10 @@
     document.addEventListener('visibilitychange', onAway);
     const url = GM.match.unityUrl();
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
-    else startLocal();
+    else {
+      startLocal();
+      s.air.welcome();
+    }
     refresh();
     return true;
   }
@@ -94,6 +103,7 @@
   function close() {
     if (!s) return;
     GM.ui.broadcast.drop();
+    s.air.close();
     cancelAnimationFrame(s.raf);
     clearTimeout(s.drawTimer);
     if (s.court) s.court.dispose();
@@ -180,14 +190,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, quality, panels, details };
+      const { camera = 'broadcast', sound = true, announcers = true, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, announcers, quality, panels, details };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality, panels: s.panels, details: s.details }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -203,6 +213,7 @@
       s.unity.send('speed', s.speed);
       s.unity.send('volume', s.sound ? 0.7 : 0);
       s.unity.send('quality', detail());
+      if (s.stage === 'pre' && s.overlay === 'pre') s.air.welcome();
       refresh();
     };
     s.unity = GM.match.createUnityStage({
@@ -225,6 +236,7 @@
         },
         hud(news) {
           hud = { ...news, mode: news.phase === 'Live' ? 'live' : 'idle', cues: [] };
+          s.air.watch(hud);
           drawScore(hud);
         },
         break(news) {
@@ -232,7 +244,11 @@
           hud = { ...hud, q: s.match.q, clock: s.match.clock, score: s.match.sides.map(side => side.score), mode: 'idle' };
           onUnityBreak(news);
         },
-        replay(news) { s.replay = news.on ? news.text || 'Replay' : null; refresh(); },
+        replay(news) {
+          if (news.on) s.air.replay();
+          s.replay = news.on ? news.text || 'Replay' : null;
+          refresh();
+        },
         speed: onSpeed,
         caption: news => showCaption(news),
         badge(news) {
@@ -258,6 +274,7 @@
     s.stage = kind === 'final' ? 'final' : 'break';
     s.scene = s.overlay = kind === 'timeout' ? 'timeout' : 'break';
     takeSnapshot();
+    s.air.stop(kind, side);
     if (kind !== 'final') openQuestions();
     if (kind === 'final' || kind === 'half') toTalk(kind);
     refresh();
@@ -267,9 +284,14 @@
    * The half and the end belong to the locker room, once the cameras are done with the coach. Nothing else is on the
    * screen until then, so no button or key can carry the game past the talk.
    */
+  const LAST_WORD = 4500;
   function toTalk(kind) {
     s.scene = s.overlay = null;
-    interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
+    const mine = s;
+    // The announcers get to say how it stands before the cameras move on.
+    setTimeout(() => {
+      if (s === mine) interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
+    }, !s.left && s.air.speaking() ? LAST_WORD : 0);
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -326,6 +348,7 @@
    */
   function takeSnapshot() {
     const m = s.match;
+    const shown = s.snap ? s.snap.events : m.events.length;
     s.snap = {
       box: JSON.parse(JSON.stringify(m.box)),
       sides: m.sides.map(side => ({
@@ -345,6 +368,7 @@
       q: m.q,
       clock: m.clock
     };
+    s.air.hear(m.events.slice(shown));
   }
 
   function nextTrip() {
@@ -374,6 +398,7 @@
       s.timeoutAsked = false;
       s.talk = null;
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
+      s.air.stop(record.periodEnd, -1);
       if (s.stage === 'break') openQuestions();
       if (s.stage === 'final' || s.match.breakPending?.half) toTalk(s.stage === 'final' ? 'final' : 'half');
       refresh();
@@ -386,6 +411,7 @@
       GM.ui.showToast(result.message);
       if (result.ok) {
         s.overlay = 'timeout';
+        s.air.stop('timeout', s.match.userSide);
         openQuestions();
         refresh();
         return;
@@ -409,6 +435,7 @@
     if (running && s.playback.done) tripFinished();
     if (!s) return;
     const frame = s.playback.update(running && !s.overlay ? real * s.speed : 0);
+    s.air.watch({ ...frame, holder: frame.ball.heldBy });
     s.court.render(frame, { dt: real, selected: s.selected, clockText: clockText(frame.clock) });
     if (frame.cues.length || now - s.hudAt > 120) {
       s.hudAt = now;
@@ -425,9 +452,11 @@
     clearTimeout(s.askTimer);
     s.paused = false;
     s.stage = 'live';
+    if (first) s.air.tip();
+    else s.air.again();
     if (s.unity) {
       s.started = true;
-      if (first) { s.caption = null; hush(); }
+      if (first) { s.caption = null; stopVoice(); }
       s.unity.send(first ? 'start' : 'resume');
       refresh();
       return;
@@ -440,8 +469,8 @@
   function skipTo(target) {
     s.left = target === 'end';
     s.speech = null;
+    s.paused = false;
     if (s.unity) {
-      s.paused = false;
       s.overlay = s.scene = null;
       s.stage = 'live';
       s.unity.send('pause', 0);
@@ -464,6 +493,7 @@
     s.timeoutAsked = false;
     s.talk = null;
     s.stage = s.overlay = m.over ? 'final' : 'break';
+    s.air.stop(m.over ? 'final' : m.breakPending?.half ? 'half' : 'quarter', -1);
     if (m.over || m.breakPending?.half) toTalk(m.over ? 'final' : 'half');
     if (s.court.cut) s.court.cut();
     refresh();
@@ -583,6 +613,7 @@
     if (moment === 'post') {
       s.scene = s.overlay = 'final';
       s.talked = true;
+      s.air.farewell();
     } else if (moment === 'half') {
       resume();
     } else {
@@ -628,6 +659,7 @@
       s.stage = 'live';
       s.overlay = null;
       s.started = true;
+      s.air.tip();
       return refresh();
     }
     s.caption = news;
@@ -637,7 +669,8 @@
 
   /** The arena announcer, with whatever voice this computer has. Silent where there is none. */
   function announce(text) {
-    hush();
+    stopVoice();
+    if (text) s.air.hush();
     if (!text || !s.sound || typeof speechSynthesis === 'undefined') return;
     const line = new SpeechSynthesisUtterance(text);
     line.lang = 'en-US';
@@ -647,7 +680,12 @@
     line.voice = voices.find(v => /^(Alex|Daniel|Fred|Aaron|Microsoft (David|Guy|Mark))/.test(v.name)) || voices[0] || null;
     speechSynthesis.speak(line);
   }
-  const hush = () => { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); };
+  const stopVoice = () => { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); };
+  /** Everybody with a microphone stops talking. */
+  const hush = () => {
+    stopVoice();
+    s.air.hush();
+  };
 
   function captionHtml() {
     const c = s.caption;
@@ -721,6 +759,7 @@
     pause() {
       if (s.overlay || s.stage !== 'live') return;
       s.paused = !s.paused;
+      if (s.paused) s.air.hush();
       if (s.unity) s.unity.send('pause', s.paused ? 1 : 0);
     },
     speed(v) {
@@ -745,8 +784,14 @@
     },
     sound() {
       s.sound = !s.sound;
+      if (!s.sound) s.air.hush();
       savePrefs();
       s.unity.send('volume', s.sound ? 0.7 : 0);
+    },
+    announcers() {
+      s.announcers = !s.announcers;
+      if (!s.announcers) s.air.hush();
+      savePrefs();
     },
     quality(v) {
       s.quality = v;
@@ -844,6 +889,7 @@
       if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();
       s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' ? 'break' : null)) : 'leave';
+      if (s.overlay === 'leave') s.air.hush();
       if (s.unity && s.stage === 'live') s.unity.send('pause', s.overlay || s.paused ? 1 : 0);
     },
     finish() { finish(); }
@@ -852,7 +898,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -988,6 +1034,7 @@
         <span>Watch</span>${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
         ${s.unity ? `<span>Graphics</span><select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <span>Sound</span><button class="mv-btn" data-do="sound">${s.sound ? 'On' : 'Off'}</button>` : `<span>Court</span>${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}`}
+        ${s.sound ? `<span>Announcers</span><button class="mv-btn" data-do="announcers">${s.announcers ? 'On' : 'Off'}</button>` : ''}
         <span>Side panels</span><button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'}</button>
       </div>`;
   }
