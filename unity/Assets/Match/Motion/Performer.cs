@@ -190,7 +190,7 @@ namespace Bm.Match
             grabL = grabR = new Grab { Turned = Quaternion.Identity };
             stood = overlaid = aside = 0; kept = default; Leap = leapt = 0; begun = -99;
             play = default; carried = null; stray = Vector2.Zero; strayYaw = 0; laidL = laidR = default;
-            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = Vector2.Zero; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0;
+            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = weightSpeed = leanDir = Vector2.Zero; brakeDrop = leanAngle = 0; hasYaw = false; lastYaw = pelvisYaw = pelvisYawVel = thoraxYaw = thoraxYawVel = turnLead = stepSink = stepSinkVel = plantDrop = obliquity = obliquityVel = strideYaw = 0; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0;
         }
 
         float landed, landSpeed, lastLift, liftFall;
@@ -338,6 +338,7 @@ namespace Bm.Match
         {
             Remember(handL, ref grabL);
             Remember(handR, ref grabR);
+            if (started && Vector2.Distance(c.At, new Vector2(World.X, World.Z)) > 1.4f) Restart();
             World = new Vector3(c.At.X, 0, c.At.Y);
             aside += Math.Max(-8 * dt, Math.Min(8 * dt, (Aside - aside) * (1 - MathF.Exp(-dt * 14))));
             Aside = 0;
@@ -403,6 +404,7 @@ namespace Bm.Match
             spun += Math.Max(-16 * dt, Math.Min(16 * dt, spin - spun));
             Yaw += spun;
             Pose.Solve(body, rest);
+            PrepareBalance(c, dt);
             Posture(c, on && !upper, dt);
             Pose.Hips.Y += Lift / Scale;
             Land(dt);
@@ -410,9 +412,10 @@ namespace Bm.Match
             Carve(dt);
             Tumble(c, dt);
             Pose.Solve(body, rest);
+            Cascade(c, dt);
             Split();
             Stance(c, dt);
-            Plant(dt);
+            Plant(dt, c.Speed.Length());
             Straighten(c, dt);
             Raise(dt);
             Arms(dt);
@@ -441,13 +444,71 @@ namespace Bm.Match
 
         // ---- physics ------------------------------------------------------------
 
-        Vector2 weight, knock, knockSpeed;
+        Vector2 weight, weightSpeed, leanDir, knock, knockSpeed;
+        float brakeDrop, leanAngle;
         Vector3 swaySpeed, lastHips, hipSpeed;
         bool fresh = true;
+
+        static void Fade2(ref Vector2 x, ref Vector2 v, float quick, float dt)
+        {
+            Vector2 y = v + x * quick;
+            float e = MathF.Exp(-quick * dt);
+            x = (x + y * dt) * e;
+            v = (v - y * (quick * dt)) * e;
+        }
 
         /// <summary>A shove from another body, in metres per second across the floor.</summary>
         public void Shove(Vector2 push) { shoved += push; }
         Vector2 shoved;
+
+        /// <summary>
+        /// Computes anticipatory ground-reaction-force acceleration (including explicit curve centripetal v^2/R),
+        /// braking hip drop, and the ankle-pivoted inverted-pendulum CoM lean angle before Posture runs.
+        /// </summary>
+        void PrepareBalance(Cue c, float dt)
+        {
+            Vector2 aRaw = Vector2.Zero;
+            Vector2 v0 = c.Speed;
+            float speed0 = v0.Length();
+            if (c.Ahead1 != c.At || c.Ahead2 != c.At || v0 != Vector2.Zero)
+            {
+                Vector2 v1 = (c.Ahead1 - c.At) / 0.2f;
+                Vector2 v2 = (c.Ahead2 - c.Ahead1) / 0.2f;
+                Vector2 aNear = (v1 - v0) / 0.20f;
+                Vector2 aAhead = (v2 - v1) / 0.20f;
+                aRaw = 0.45f * aNear + 0.55f * aAhead;
+                float speed1 = v1.Length(), speed2 = v2.Length();
+                if (speed1 > 0.8f && speed2 > 0.5f)
+                {
+                    Vector2 tHat = v1 / speed1, nHat = new Vector2(-tHat.Y, tHat.X);
+                    float dPhi = Wrap(MathF.Atan2(v2.Y, v2.X) - MathF.Atan2(v1.Y, v1.X));
+                    float ac = speed1 * (dPhi / 0.2f);
+                    float aPar = Vector2.Dot(aRaw, tHat), aPerp = Vector2.Dot(aRaw, nHat);
+                    if (ac * aPerp >= 0 && MathF.Abs(ac) > MathF.Abs(aPerp)) aPerp = ac;
+                    aRaw = tHat * aPar + nHat * aPerp;
+                }
+            }
+            float grounded = (1f - 0.75f * act) * (1f - Smooth(Lift / 0.08f)) * (tumble > 0.05f ? 0f : 1f) * (c.Calm ? 0.45f : 1f);
+            float aBrake = 0, aCut = 0;
+            if (speed0 > 0.8f)
+            {
+                Vector2 u0 = v0 / speed0;
+                float along = Vector2.Dot(aRaw, u0);
+                aBrake = Math.Max(0f, -along);
+                aCut = (aRaw - u0 * along).Length();
+            }
+            float wantDrop = grounded * Math.Min(0.10f * Scale, (Math.Max(0f, aBrake - 1.0f) * 0.015f + Math.Max(0f, aCut - 1.4f) * 0.008f) * Scale);
+            brakeDrop += (wantDrop - brakeDrop) * (1f - MathF.Exp(-dt * (wantDrop > brakeDrop ? 18f : 7f)));
+            Vector2 targetA = aRaw * grounded;
+            float tMag = targetA.Length();
+            if (tMag > 16f) targetA *= 16f / tMag;
+            Vector2 gap = weight - targetA;
+            Fade2(ref gap, ref weightSpeed, 11f, dt);
+            weight = targetA + gap;
+            float aMag = weight.Length();
+            leanAngle = Math.Min(0.30f, MathF.Atan2(aMag, 9.81f));
+            leanDir = aMag > 1e-4f ? MotionLibrary.Turn(weight / aMag, Yaw) : Vector2.Zero;
+        }
 
         /// <summary>
         /// Leans into every start, stop and cut as far as the turn needs to stay on its feet, and gives at the
@@ -455,10 +516,6 @@ namespace Bm.Match
         /// </summary>
         void Weigh(Cue c, float dt)
         {
-            Vector2 later = (c.Ahead2 - c.Ahead1) / 0.2f, pull = (later - c.Speed) / 0.2f / 9.81f * (1 - 0.7f * act) * 0.65f;
-            float n = pull.Length();
-            if (n > 0.34f) pull *= 0.34f / n;
-            weight += (pull - weight) * Math.Min(1, dt * 7);
             // A body has mass: even a hard bump takes a few pictures to throw it.
             float hit = shoved.Length(), most = 24 * dt;
             Vector2 felt = hit > most ? shoved * (most / hit) : shoved;
@@ -466,24 +523,28 @@ namespace Bm.Match
             shoved = (shoved - felt) * MathF.Exp(-dt * 12);
             for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
             {
-                float h = Math.Min(left, 0.01f);
-                knockSpeed += (knock * -90 - knockSpeed * 11) * h;
-                knock += knockSpeed * h;
+                float hStep = Math.Min(left, 0.01f);
+                knockSpeed += (knock * -90 - knockSpeed * 11) * hStep;
+                knock += knockSpeed * hStep;
             }
-            n = knock.Length();
+            float n = knock.Length();
             if (n > 0.45f) knock *= 0.45f / n;
-            Vector2 w = MotionLibrary.Turn(weight, Yaw), k = MotionLibrary.Turn(knock, Yaw);
+            Vector2 k = MotionLibrary.Turn(knock, Yaw);
             Quaternion Tip(Vector2 d, float share)
             {
                 float a = d.Length() * share;
                 return a < 1e-4f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(d.Y, 0, -d.X)), a);
             }
-            // The feet stay where they are, so the hips go over them and the legs follow.
-            Pose.Hips += new Vector3(w.X + k.X * 0.25f, 0, w.Y + k.Y * 0.25f) * (Pose.Hips.Y * 0.5f);
-            Pose.Hips.Y -= 0.05f * weight.Length() + 0.08f * knock.Length();
-            Pose.Local[0] = Tip(w, 0.55f) * Pose.Local[0];
-            Pose.Local[1] = Tip(w, 0.25f) * Tip(k, 0.8f) * Pose.Local[1];
-            Pose.Local[2] = Tip(k, 0.7f) * Pose.Local[2];
+            // The feet stay where they are, so the whole CoM leans from the ankles/pelvis and the legs follow.
+            float ankleY = rest[footL].Y;
+            float h = Math.Max(0.2f, Pose.Hips.Y - ankleY);
+            float sinL = MathF.Sin(leanAngle), cosL = MathF.Cos(leanAngle);
+            Pose.Hips += new Vector3(leanDir.X * sinL * h * 0.42f + k.X * 0.14f, 0, leanDir.Y * sinL * h * 0.42f + k.Y * 0.14f);
+            Pose.Hips.Y -= h * (1f - cosL) * 0.85f + brakeDrop / Scale + 0.08f * knock.Length();
+            Vector2 lVec = leanDir * leanAngle;
+            Pose.Local[0] = Tip(lVec, 0.48f) * Pose.Local[0];
+            Pose.Local[1] = Tip(lVec, 0.18f) * Tip(k, 0.8f) * Pose.Local[1];
+            Pose.Local[2] = Tip(lVec, 0.09f) * Tip(k, 0.7f) * Pose.Local[2];
         }
 
         /// <summary>Loose cloth lags whatever the hips do and swings back past them.</summary>
@@ -832,8 +893,47 @@ namespace Bm.Match
             Pose.Hips.Z -= 0.3f * tumble;
         }
 
-        /// <summary>Holds planted feet still on the floor and keeps soles out of it.</summary>
-        void Plant(float dt)
+        bool hasYaw;
+        float lastYaw, pelvisYaw, pelvisYawVel, thoraxYaw, thoraxYawVel, turnLead;
+        float stepSink, stepSinkVel, plantDrop, obliquity, obliquityVel, strideYaw;
+
+        /// <summary>
+        /// Cascades turning through the body instead of spinning as one rigid block: pelvis lags toward the
+        /// stance foot while spine/thorax counter-rotate and anticipate the upcoming heading.
+        /// </summary>
+        void Cascade(Cue c, float dt)
+        {
+            float dYaw = hasYaw && dt > 1e-4f ? Wrap(Yaw - lastYaw) / dt : 0f;
+            lastYaw = Yaw;
+            hasYaw = true;
+            dYaw = Math.Max(-8f, Math.Min(8f, dYaw));
+            float free = (1f - 0.8f * act) * (tumble > 0.05f ? 0f : 1f) * (1f - sat);
+            float wL = Smooth(stepL.Flat), wR = Smooth(stepR.Flat), wSum = wL + wR;
+            float footPull = wSum > 0.05f ? (wL * stepL.Turn + wR * stepR.Turn) / Math.Max(1f, wSum) * 0.28f : 0f;
+            float wantPelvis = Math.Max(-0.20f, Math.Min(0.20f, (-dYaw * 0.028f + footPull) * free));
+            var pGap = new Vector3(pelvisYaw - wantPelvis, 0, 0);
+            var pVel = new Vector3(pelvisYawVel, 0, 0);
+            Fade(ref pGap, ref pVel, 11f, dt);
+            pelvisYaw = Math.Max(-0.20f, Math.Min(0.20f, wantPelvis + pGap.X));
+            pelvisYawVel = pVel.X;
+            float wantThorax = Math.Max(-0.18f, Math.Min(0.18f, Wrap(c.Yaw1 - c.Yaw) * 0.35f * free));
+            var tGap = new Vector3(thoraxYaw - wantThorax, 0, 0);
+            var tVel = new Vector3(thoraxYawVel, 0, 0);
+            Fade(ref tGap, ref tVel, 13f, dt);
+            thoraxYaw = wantThorax + tGap.X;
+            thoraxYawVel = tVel.X;
+            turnLead = Wrap(c.Yaw2 - c.Yaw) * free;
+            if (MathF.Abs(pelvisYaw) > 1e-4f) Unbend(0, Vector3.UnitY, pelvisYaw);
+            float counter = -pelvisYaw + thoraxYaw;
+            if (MathF.Abs(counter) > 1e-4f)
+            {
+                Unbend(1, Vector3.UnitY, counter * 0.45f);
+                Unbend(chest, Vector3.UnitY, counter * 0.55f);
+            }
+        }
+
+        /// <summary>Holds planted feet still on the floor, tilts/drops the pelvis to meet them naturally, and keeps soles out of the floor.</summary>
+        void Plant(float dt, float cSpeed)
         {
             Vector3 l = Pose.Pos[footL], r = Pose.Pos[footR];
             if (dt > 0) { oldFootL = Vector3.Lerp(oldFootL, (l - lastL) / dt, 0.5f); oldFootR = Vector3.Lerp(oldFootR, (r - lastR) / dt, 0.5f); }
@@ -844,8 +944,74 @@ namespace Bm.Match
             // Soles are set level first, so that what is held on the floor is the sole as it is seen.
             Flatten(footL, Smooth(stepL.Flat), floor);
             Flatten(footR, Smooth(stepR.Flat), floor);
-            Hold(footL, ground && (Pose.Contact & 1) != 0, ref stepL, stepR.Away, dt);
-            Hold(footR, ground && (Pose.Contact & 2) != 0, ref stepR, stepL.Away, dt);
+            PlanStep(footL, ground && (Pose.Contact & 1) != 0, ref stepL, stepR.Away, dt, out Vector3 targetL, out Quaternion turnL, out bool landL);
+            PlanStep(footR, ground && (Pose.Contact & 2) != 0, ref stepR, stepL.Away, dt, out Vector3 targetR, out Quaternion turnR, out bool landR);
+            // Step weight-acceptance spring-damper absorbs footstrike impact through the knees and hips.
+            if (landL || landR)
+            {
+                float impact = Math.Min(0.45f, cSpeed * 0.04f + leanAngle * 0.35f) * (1f - sat);
+                stepSinkVel -= impact * 0.30f;
+                if (landL) obliquityVel -= impact * 0.32f;
+                if (landR) obliquityVel += impact * 0.32f;
+            }
+            for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+            {
+                float h = Math.Min(left, 0.01f);
+                stepSinkVel += (-stepSink * 180f - stepSinkVel * 24f) * h;
+                stepSink += stepSinkVel * h;
+            }
+            stepSink = Math.Max(-0.04f, Math.Min(0.008f, stepSink));
+            Pose.Hips.Y += stepSink / Scale;
+            if (ground)
+            {
+                Vector3 bL = ToBody(targetL), bR = ToBody(targetR);
+                float lenL = (rest[footL - 1] - rest[footL - 2]).Length() + (rest[footL] - rest[footL - 1]).Length();
+                float lenR = (rest[footR - 1] - rest[footR - 2]).Length() + (rest[footR] - rest[footR - 1]).Length();
+                Vector3 hipL = Pose.Pos[thighL] + new Vector3(0, stepSink / Scale, 0);
+                Vector3 hipR = Pose.Pos[thighR] + new Vector3(0, stepSink / Scale, 0);
+                float reachL = lenL * 0.985f, reachR = lenR * 0.985f;
+                float flatL = (hipL.X - bL.X) * (hipL.X - bL.X) + (hipL.Z - bL.Z) * (hipL.Z - bL.Z);
+                float flatR = (hipR.X - bR.X) * (hipR.X - bR.X) + (hipR.Z - bR.Z) * (hipR.Z - bR.Z);
+                float wL = Smooth(stepL.Flat), wR = Smooth(stepR.Flat);
+                float dropL = Math.Max(0f, hipL.Y - (bL.Y + MathF.Sqrt(Math.Max(0f, reachL * reachL - flatL)))) * wL;
+                float dropR = Math.Max(0f, hipR.Y - (bR.Y + MathF.Sqrt(Math.Max(0f, reachR * reachR - flatR)))) * wR;
+                float needDrop = Math.Min(0.11f, Math.Max(dropL, dropR));
+                plantDrop += (needDrop - plantDrop) * (1f - MathF.Exp(-dt * (needDrop > plantDrop ? 20f : 8f)));
+                Pose.Hips.Y -= plantDrop;
+                // Frontal hip obliquity and transverse stride swing so legs do not reach from a rigid horizontal bar.
+                float distL = Vector3.Distance(hipL, bL), distR = Vector3.Distance(hipR, bR);
+                float wantObl = (bR.Y - bL.Y) * 0.25f + (distL - distR) * 0.18f + (wL - wR) * 0.015f;
+                wantObl = Math.Max(-0.08f, Math.Min(0.08f, wantObl));
+                for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+                {
+                    float h = Math.Min(left, 0.01f);
+                    obliquityVel += ((wantObl - obliquity) * 160f - obliquityVel * 24f) * h;
+                    obliquity += obliquityVel * h;
+                }
+                obliquity = Math.Max(-0.09f, Math.Min(0.09f, obliquity));
+                float wantStride = Math.Max(-0.07f, Math.Min(0.07f, (bL.Z - bR.Z) * 0.12f)) * (1f - 0.7f * act);
+                strideYaw += (wantStride - strideYaw) * (1f - MathF.Exp(-dt * 12f));
+            }
+            else
+            {
+                plantDrop *= MathF.Exp(-dt * 8f);
+                obliquity *= MathF.Exp(-dt * 8f);
+                obliquityVel *= MathF.Exp(-dt * 8f);
+                strideYaw *= MathF.Exp(-dt * 8f);
+            }
+            Pose.Pos[0] = Pose.Hips;
+            Pose.Refresh(body, rest, 0);
+            if (MathF.Abs(obliquity) > 1e-4f || MathF.Abs(strideYaw) > 1e-4f)
+            {
+                Unbend(0, Vector3.UnitZ, obliquity);
+                Unbend(0, Vector3.UnitY, strideYaw);
+                Unbend(1, Vector3.UnitZ, -0.55f * obliquity);
+                Unbend(chest, Vector3.UnitZ, -0.45f * obliquity);
+                Unbend(1, Vector3.UnitY, -0.55f * strideYaw);
+                Unbend(chest, Vector3.UnitY, -0.45f * strideYaw);
+            }
+            SolveLeg(footL, targetL, turnL);
+            SolveLeg(footR, targetR, turnR);
             for (int k = 0; k < 2; k++)
             {
                 int f = k == 0 ? footL : footR;
@@ -911,7 +1077,7 @@ namespace Bm.Match
 
         float Heads(int foot) { Vector3 toe = Vector3.Transform(rest[foot + 1] - rest[foot], Pose.World[foot]); return MathF.Atan2(toe.X, toe.Z); }
 
-        void Hold(int foot, bool planted, ref Step s, bool otherAway, float dt)
+        void PlanStep(int foot, bool planted, ref Step s, bool otherAway, float dt, out Vector3 target, out Quaternion turn, out bool landing)
         {
             // What stays put is the ball of the foot: the heel comes down after it and goes up before it.
             Vector3 toe = Vector3.Transform(rest[foot + 1] - rest[foot], Pose.World[foot]), now = ToWorld(Pose.Pos[foot] + new Vector3(toe.X, 0, toe.Z));
@@ -920,13 +1086,20 @@ namespace Bm.Match
             s.Was = now;
             float drift = Vector2.Distance(new Vector2(s.Spot.X, s.Spot.Z), new Vector2(now.X, now.Z)), left = new Vector2(s.Off.X, s.Off.Z).Length();
             bool down = s.Down;
-            // Lifted, or left too far behind: the foot comes off and only lands again where the body now is.
+            // Stride-aware release measured at the ankle so ball-of-foot length does not trigger false stance breaks.
+            Vector3 hipWorld = ToWorld(Pose.Pos[foot - 2]);
+            Vector3 ankleSpot = ToWorld(ToBody(s.Spot) - new Vector3(toe.X, 0, toe.Z));
+            Vector3 rel = ToBody(ankleSpot) - Pose.Pos[foot - 2];
+            float legLen = ((rest[foot - 1] - rest[foot - 2]).Length() + (rest[foot] - rest[foot - 1]).Length()) * Scale;
+            bool crossed = foot == footL ? rel.X > 0.10f : rel.X < -0.10f;
+            float maxDrift = settledIn && easy > 0.35f && !otherAway ? 0.06f : (crossed ? 0.25f : 0.35f) * Math.Max(0.95f, Scale);
+            bool stretched = Vector3.Distance(hipWorld, ankleSpot) > legLen * (otherAway ? 1.08f : 1.04f);
             // Whoever has stopped brings the feet back under the hips, one and then the other, and does not stay in half a stride.
-            if (down && (!planted || drift > (settledIn && easy > 0.35f && !otherAway ? 0.06f : 0.36f))) { down = false; s.Away = planted; }
+            if (down && (!planted || drift > maxDrift || stretched)) { down = false; s.Away = planted; }
             else if (!down && planted && (!s.Away || left < 0.03f)) { down = true; s.Away = false; }
             if (!planted) s.Away = false;
             const float Quick = 36;
-            bool landing = down && !s.Down;
+            landing = down && !s.Down;
             if (down != s.Down)
             {
                 // A landing foot runs out in a few centimetres; one that leaves takes its place in the stride over a few pictures.
@@ -949,7 +1122,7 @@ namespace Bm.Match
             if (down)
             {
                 if (landing) s.Face = faces + s.Turn;
-                s.Turn = Math.Max(-0.6f, Math.Min(0.6f, Wrap(s.Face - faces)));
+                s.Turn = Math.Max(-0.72f, Math.Min(0.72f, Wrap(s.Face - faces)));
                 s.Face = faces + s.Turn;
             }
             else s.Turn *= MathF.Exp(-dt * 14);
@@ -963,12 +1136,18 @@ namespace Bm.Match
             if (dt > 1e-4f) s.Speed = Most((at - s.Shown) / dt, 12);
             s.Shown = at;
             // From here on it is the ankle. A leg that is too short for the stride lets the heel come up over the ball of the foot.
-            Quaternion turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, s.Turn) * Pose.World[foot]);
-            at = ToWorld(ToBody(at) - new Vector3(toe.X, 0, toe.Z));
+            turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, s.Turn) * Pose.World[foot]);
+            target = ToWorld(ToBody(at) - new Vector3(toe.X, 0, toe.Z));
+        }
+
+        void SolveLeg(int foot, Vector3 at, Quaternion turn)
+        {
             // Heel to the seat is as far as a leg folds.
             Vector3 hip = ToWorld(Pose.Pos[foot - 2]), below = at - hip;
             float near = 0.34f * Scale, far = below.Length();
             if (far < near) at -= new Vector3(0, near - far, 0);
+            Pose.World[foot] = turn;
+            Pose.Refresh(body, rest, foot);
             Pose.Reach(body, rest, foot - 2, ToBody(at), 1);
             Pose.World[foot] = turn;
             Pose.Refresh(body, rest, foot);
@@ -1074,6 +1253,11 @@ namespace Bm.Match
                     if (far > 1.9f && MathF.Abs(gazeTurn) > 0.1f) wantTurn = MathF.Sign(gazeTurn) * Side;
                     wantTip = Math.Max(-0.45f, Math.Min(sat > 0 ? 1.0f : 0.55f, -MathF.Atan2(to.Y, Math.Max(flat, 0.2f))));
                 }
+            }
+            else if (MathF.Abs(turnLead) > 0.03f)
+            {
+                wantTurn = Math.Max(-0.55f, Math.Min(0.55f, turnLead * 0.65f));
+                wantOn = Smooth((MathF.Abs(turnLead) - 0.03f) / 0.15f) * 0.8f;
             }
             float Toward(float at, float want) => at + Math.Max(-Fastest * dt, Math.Min(Fastest * dt, (want - at) * (1 - MathF.Exp(-dt * Ease))));
             gazeOn = Toward(gazeOn, wantOn);

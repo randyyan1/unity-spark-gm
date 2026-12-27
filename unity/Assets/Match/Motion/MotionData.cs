@@ -394,7 +394,8 @@ namespace Bm.Match
             }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
-            float Give = rest[end].Y < 0.3f ? 0.04f : 0.015f;
+            bool isLeg = rest[end].Y < 0.3f;
+            float Give = isLeg ? 0.04f : 0.015f;
             float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
             if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
             Vector3 dir = Vector3.Normalize(goal - a);
@@ -403,8 +404,15 @@ namespace Bm.Match
             Vector3 pole = b - a;
             if ((c - a).LengthSquared() > 1e-4f) pole = Vector3.Transform(pole, Between(c - a, dir));
             pole -= dir * Vector3.Dot(pole, dir);
-            // A knee that is all but straight has hardly any way to bend, and it is always forwards.
-            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.07f), World[root]);
+            // A knee that is all but straight tracks over the toes with a slight anatomical outward bias.
+            if (isLeg)
+            {
+                float straight = 1f - Math.Min(1f, pole.Length() / 0.16f);
+                Vector3 toeDir = Pos[end + 1] - Pos[end];
+                Vector3 toePole = (toeDir.LengthSquared() > 1e-6f ? Vector3.Normalize(toeDir) * 0.08f : Vector3.Zero)
+                    + Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.02f : 0.02f, 0, 0.05f), World[0]);
+                pole += toePole * (0.35f + 0.65f * straight);
+            }
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);

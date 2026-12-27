@@ -51,7 +51,7 @@ namespace Bm.Match
         readonly Vector2[] room = new Vector2[10];
         readonly Dictionary<Agent, (Vector3 At, Vector3 Speed)> nudges = new Dictionary<Agent, (Vector3, Vector3)>();
         /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height.</summary>
-        const float Personal = 0.28f;
+        const float Personal = 0.295f;
         /// <summary>Where a man's chest is against the spot he goes by: who leans or backs into somebody takes up room there.</summary>
         readonly Vector2[] leans = new Vector2[10];
 
@@ -78,7 +78,7 @@ namespace Bm.Match
                 Performer.Fade(ref lacks, ref nudge.Speed, room[i].LengthSquared() >= nudge.At.LengthSquared() * 0.9f ? 13 : 4, Math.Max(0, dt));
                 nudge.At = want + lacks;
                 float far = nudge.At.Length();
-                if (far > 0.5f) nudge.At *= 0.5f / far;
+                if (far > 0.62f) nudge.At *= 0.62f / far;
                 if (far < 1e-4f && want == Vector3.Zero) { nudges.Remove(who); continue; }
                 nudges[who] = nudge;
                 var n = new Vector2(nudge.At.X, nudge.At.Z);
@@ -112,11 +112,10 @@ namespace Bm.Match
         }
 
         /// <summary>
-        /// Where he is and which way he faces at any time. The tape has ten pictures a second and the match changes a man's speed
-        /// at each of them; a body with weight does not. So he goes along a smooth curve (a cubic B-spline) through places that
-        /// are each averaged with their neighbours: no kink in his speed, and nothing late, because the tape also has what comes.
+        /// Where he is, which way he faces, and how fast he moves at any time. Evaluates an overshoot-guarded C1 cubic Hermite
+        /// curve through the 10 Hz tape knots so explosive plants and cuts stay crisp without double low-pass smoothing.
         /// </summary>
-        void Where(Tape tape, Agent who, int i, float time, out Vector2 at, out float yaw)
+        void Where(Tape tape, Agent who, int i, float time, out Vector2 at, out float yaw, out Vector2 vel)
         {
             int k = tape.IndexAt(time), last = tape.Count - 1;
             // Somebody else has his place by then, or had it before: he goes by the nearest pictures that are his.
@@ -127,41 +126,51 @@ namespace Bm.Match
                 while (home != now && tape[home].Agents[i].Who != who) home += way;
                 if (tape[home].Agents[i].Who != who && home < last) home++;
             }
-            float t = home != k ? home < k ? 1 : 0 : k == last ? 0 : Math.Max(0, Math.Min(1, (time - tape[k].Time) / Math.Max(1e-4f, tape[k + 1].Time - tape[k].Time)));
-            // Nine pictures around it. He is never taken across a cut, where the match puts him somewhere else at once.
-            Span<Vector2> place = stackalloc Vector2[Around];
-            Span<float> turn = stackalloc float[Around];
-            const int Middle = Around / 2;
-            place[Middle] = Metres(tape[home].Agents[i].X, tape[home].Agents[i].Z);
-            turn[Middle] = YawOf(tape[home].Agents[i].Heading);
-            for (int side = -1; side <= 1; side += 2)
-                for (int n = 1; n <= Middle; n++)
-                {
-                    int j = home + side * n, m = Middle + side * n;
-                    bool over = j < 0 || j > last || tape[j].Agents[i].Who != who;
-                    Vector2 p = over ? default : Metres(tape[j].Agents[i].X, tape[j].Agents[i].Z);
-                    if (over || Vector2.Distance(p, place[m - side]) > 1.4f)
-                    {
-                        // The end of the tape, or a cut: he keeps going a little, and stays there.
-                        Vector2 drift = j > last ? Metres(tape[last].Agents[i].VX, tape[last].Agents[i].VZ) * 0.05f : default;
-                        for (; n <= Middle; n++) { m = Middle + side * n; place[m] = place[m - side] + drift; turn[m] = turn[m - side]; drift *= 0.5f; }
-                        break;
-                    }
-                    place[m] = p;
-                    turn[m] = Near(turn[m - side], YawOf(tape[j].Agents[i].Heading));
-                }
-            float t2 = t * t, t3 = t2 * t;
-            at = default;
-            yaw = 0;
-            for (int n = 0; n < 4; n++)
+            ref var a0 = ref tape[home].Agents[i];
+            Vector2 p0 = Metres(a0.X, a0.Z), v0 = Metres(a0.VX, a0.VZ);
+            float psi0 = YawOf(a0.Heading);
+            if (home != k)
             {
-                float w = (n == 0 ? 1 - 3 * t + 3 * t2 - t3 : n == 1 ? 4 - 6 * t2 + 3 * t3 : n == 2 ? 1 + 3 * t + 3 * t2 - 3 * t3 : t3) / 6;
-                int m = Middle - 1 + n;
-                at += w * 0.25f * (place[m - 1] + 2 * place[m] + place[m + 1]);
-                yaw += w * (turn[m - 2] + 4 * turn[m - 1] + 6 * turn[m] + 4 * turn[m + 1] + turn[m + 2]) / 16;
+                at = p0;
+                yaw = psi0;
+                vel = Vector2.Zero;
+                return;
             }
+            if (home >= last)
+            {
+                float over = time - tape[last].Time;
+                at = p0 + v0 * Math.Max(0, Math.Min(0.08f, over));
+                yaw = psi0;
+                vel = over <= 0.08f ? v0 : Vector2.Zero;
+                return;
+            }
+            ref var a1 = ref tape[k + 1].Agents[i];
+            Vector2 p1 = Metres(a1.X, a1.Z);
+            // Never interpolate across a substitution or teleport cut.
+            if (a1.Who != who || Vector2.Distance(p0, p1) > 1.4f)
+            {
+                at = p0;
+                yaw = psi0;
+                vel = Vector2.Zero;
+                return;
+            }
+            float h = Math.Max(1e-4f, tape[k + 1].Time - tape[k].Time);
+            float t = Math.Max(0, Math.Min(1, (time - tape[k].Time) / h));
+            float t2 = t * t, t3 = t2 * t;
+            Vector2 m0 = v0 * h, m1 = Metres(a1.VX, a1.VZ) * h;
+            float span = Vector2.Distance(p0, p1);
+            float cap = span < 1e-3f ? 0.015f : 2.5f * span + 0.035f;
+            float l0 = m0.Length(), l1 = m1.Length();
+            if (l0 > cap) m0 *= cap / l0;
+            if (l1 > cap) m1 *= cap / l1;
+            at = (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
+            vel = ((6 * t2 - 6 * t) * (p0 - p1) + (3 * t2 - 4 * t + 1) * m0 + (3 * t2 - 2 * t) * m1) / h;
+            float psi1 = Near(psi0, YawOf(a1.Heading));
+            float wCap = 2.5f * MathF.Abs(psi1 - psi0) + 0.06f;
+            float w0 = Math.Max(-wCap, Math.Min(wCap, -a0.Turning * h));
+            float w1 = Math.Max(-wCap, Math.Min(wCap, -a1.Turning * h));
+            yaw = (2 * t3 - 3 * t2 + 1) * psi0 + (t3 - 2 * t2 + t) * w0 + (-2 * t3 + 3 * t2) * psi1 + (t3 - t2) * w1;
         }
-        const int Around = 9;
 
         public void Update(Tape tape, float now, float dt)
         {
@@ -187,11 +196,10 @@ namespace Bm.Match
                 var p = OnFloor[i] = For(who);
                 ref var c = ref cues[i];
                 c = new Cue { Now = now, On = -1 };
-                Where(tape, who, i, now, out c.At, out c.Yaw);
-                Where(tape, who, i, now + 0.2f, out c.Ahead1, out c.Yaw1);
-                Where(tape, who, i, now + 0.4f, out c.Ahead2, out c.Yaw2);
-                Where(tape, who, i, now + 0.6f, out c.Ahead3, out c.Yaw3);
-                c.Speed = (c.Ahead1 - c.At) / 0.2f;
+                Where(tape, who, i, now, out c.At, out c.Yaw, out c.Speed);
+                Where(tape, who, i, now + 0.2f, out c.Ahead1, out c.Yaw1, out _);
+                Where(tape, who, i, now + 0.4f, out c.Ahead2, out c.Yaw2, out _);
+                Where(tape, who, i, now + 0.6f, out c.Ahead3, out c.Yaw3, out _);
                 float speed = c.Speed.Length();
                 bool carries = f.Holder == i && f.Dribbling;
                 // Close to the ball a defender sits down in his stance; away from it he stands up and watches.
@@ -229,7 +237,7 @@ namespace Bm.Match
                 Vector3 chest = p.Chest - p.World;
                 Vector2 lean = new Vector2(chest.X, chest.Z);
                 float n = lean.Length();
-                if (n > 0.3f) lean *= 0.3f / n;
+                if (n > 0.45f) lean *= 0.45f / n;
                 leans[i] += (lean - leans[i]) * (1 - MathF.Exp(-Math.Max(dt, 0) * 16));
             }
             Collide(f, dt);

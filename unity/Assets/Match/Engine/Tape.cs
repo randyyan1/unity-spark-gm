@@ -6,7 +6,7 @@ namespace Bm.Match
     public struct AgentFrame
     {
         public Agent Who;
-        public float X, Z, VX, VZ, Heading, ActTime, ActLength;
+        public float X, Z, VX, VZ, Heading, Turning, ActTime, ActLength;
         public Act Act;
         public bool Stance;
         public int How;
@@ -67,7 +67,7 @@ namespace Bm.Match
             for (int i = 0; i < 10; i++)
             {
                 var a = sim.Floor[i];
-                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance, How = a.How, On = a.On == null || !a.On.OnFloor ? -1 : a.On.Team.Index * 5 + a.On.Team.IndexOnFloor(a.On) };
+                f.Agents[i] = new AgentFrame { Who = a, X = a.Pos.x, Z = a.Pos.z, VX = a.Vel.x, VZ = a.Vel.z, Heading = a.Heading, Turning = a.Turning, Act = a.Act, ActTime = a.ActTime, ActLength = a.ActLength, Stance = a.Stance, How = a.How, On = a.On == null || !a.On.OnFloor ? -1 : a.On.Team.Index * 5 + a.On.Team.IndexOnFloor(a.On) };
                 if (a == sim.Ball.Holder) f.Holder = i;
                 if (stop != null && a == stop.Value.shooter) f.Rejected = i;
                 if (stop != null && a == stop.Value.by) f.Rejector = i;

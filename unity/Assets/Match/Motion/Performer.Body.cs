@@ -29,15 +29,18 @@ namespace Bm.Match
             sink += (drop - sink) * k;
             // Slowly, so the rise and fall of every stride stays.
             // A defender near the ball also sits down into his stance when the recording stands taller than that.
-            float deepest = (c.Tags & MotionLibrary.Defend) != 0 ? -0.16f * c.Low : 0;
+            float deepest = (c.Tags & MotionLibrary.Defend) != 0 ? -0.16f * c.Low : 0f;
             float higher = Math.Max(deepest, Math.Min(0.17f, rest[0].Y - sink - Pose.Hips.Y));
+            if (higher > 0f) higher *= 1f - Smooth(brakeDrop / (0.06f * Scale));
             raised = started ? raised + (higher - raised) * (1 - MathF.Exp(-dt * 4)) : higher;
             if (straight < 0.01f) return;
 
             Vector3 l = Pose.Pos[footL], r = Pose.Pos[footR];
             Quaternion turnL = Pose.World[footL], turnR = Pose.World[footR];
-            Vector3 up = Vector3.Transform(Vector3.UnitY, Pose.World[chest]), side = Vector3.Cross(up, Vector3.UnitY);
-            float n = side.Length(), over = MathF.Atan2(n, up.Y) - mayLean;
+            float balA = leanAngle * 0.75f;
+            Vector3 balanceUp = Vector3.Normalize(new Vector3(leanDir.X * MathF.Sin(balA), MathF.Cos(balA), leanDir.Y * MathF.Sin(balA)));
+            Vector3 up = Vector3.Transform(Vector3.UnitY, Pose.World[chest]), side = Vector3.Cross(up, balanceUp);
+            float n = side.Length(), over = MathF.Atan2(n, Vector3.Dot(up, balanceUp)) - mayLean;
             if (over > 0 && n > 1e-3f)
             {
                 side /= n;

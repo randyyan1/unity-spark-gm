@@ -225,6 +225,8 @@ namespace Bm.Match
         /// <summary>Up to this effort he only pushes this share of what his legs can do.</summary>
         static float Unhurried = 0.6f, Gentle = 0.3f;
 
+        static float WrapPi(float a) { while (a > MathF.PI) a -= 2 * MathF.PI; while (a < -MathF.PI) a += 2 * MathF.PI; return a; }
+
         void MoveEveryone(float dt)
         {
             Park();
@@ -256,15 +258,46 @@ namespace Bm.Match
                 float hurry = M.Clamp01((a.Effort - Unhurried) / (1 - Unhurried)), accel = a.Accel * (Gentle + (1 - Gentle) * hurry * hurry) * 0.85f, keen = 2.2f + 2.6f * hurry;
                 if (a.Stance) { accel = MathF.Max(accel, a.Accel * 0.55f); keen = MathF.Max(keen, 3.6f); }
                 float want = dist < 0.35f ? 0 : MathF.Min(MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist)), dist * keen * 0.6f);
-                Vec2 dv = to.Normal * want - a.Vel;
-                // Weight: legs push harder to stop than to start, and no push arrives all at once.
-                float max = accel * (want < a.Vel.Length ? 1.35f : 1);
-                Vec2 push = dv * keen;
-                if (push.Length > max) push *= max / push.Length;
-                a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
+                // Grounded stance cadence and body-frame directional speed/force envelope.
+                a.StanceWeight += ((a.Stance ? 1f : 0f) - a.StanceWeight) * M.Clamp01(dt * 9f);
+                float speed = a.Vel.Length;
+                bool up = a.Act == Act.Rebound && a.ActTime < a.Air * 0.85f;
+                if (!up && !Dunk(a.Act)) a.StepPhase = (a.StepPhase + dt * (1.7f + 0.11f * speed)) % 2f;
+                float contact = speed < 2.5f ? 1f : 0.74f + 0.26f * MathF.Abs(MathF.Sin(a.StepPhase * MathF.PI));
+                Vec2 fwd = new Vec2(MathF.Cos(a.Heading), MathF.Sin(a.Heading)), side = fwd.Side;
+                Vec2 wishDir = dist > 1e-3f ? to * (1f / dist) : fwd;
+                float align = Vec2.Dot(wishDir, fwd);
+                float runCap = 0.81f + 0.19f * align;
+                float stanceCap = 0.85f + 0.09f * MathF.Abs(align) + 0.06f * MathF.Max(0f, align);
+                float dirCap = M.Lerp(runCap, stanceCap, a.StanceWeight);
+                Vec2 wantVel = wishDir * (want * dirCap);
+                Vec2 dv = wantVel - a.Vel;
+                // Decompose thrust along momentum so sharp cuts must brake and plant before redirecting.
+                Vec2 velDir = speed > 0.25f ? a.Vel * (1f / speed) : fwd;
+                Vec2 rawPush = dv * keen;
+                float alongV = Vec2.Dot(rawPush, velDir);
+                Vec2 perpV = rawPush - velDir * alongV;
+                float cut = speed > 6.5f && want > 1f ? M.Clamp01((-Vec2.Dot(wishDir, velDir) + 0.2f) / 0.95f) * M.Clamp01((speed - 6.5f) / 12f) : 0f;
+                float wantPlant = M.Clamp01(cut + (speed > 5f && alongV < -accel * 0.4f ? 0.45f : 0f));
+                a.PlantLoad += (wantPlant - a.PlantLoad) * M.Clamp01(dt * (wantPlant > a.PlantLoad ? 18f : 8f));
+                if (cut > 0.01f)
+                {
+                    perpV *= 1f - 0.50f * cut;
+                    alongV -= accel * 0.42f * cut;
+                    rawPush = velDir * alongV + perpV;
+                }
+                float pf = Vec2.Dot(rawPush, fwd), ps = Vec2.Dot(rawPush, side);
+                bool braking = speed > 1.5f && alongV < 0f;
+                float brakeMult = braking ? 1.40f + 0.18f * M.R(a.Rt.agility) : 1f;
+                float capF = accel * (pf >= 0f || braking ? brakeMult : 0.72f) * contact;
+                float capS = accel * M.Lerp(0.78f, 1.04f, a.StanceWeight) * (braking ? 1.18f : 1f) * contact;
+                float norm = MathF.Sqrt((pf / capF) * (pf / capF) + (ps / capS) * (ps / capS));
+                if (norm > 1f) { pf /= norm; ps /= norm; }
+                Vec2 push = fwd * pf + side * ps;
+                float rate = braking || a.PlantLoad > 0.25f ? 21f : 15f;
+                a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * rate));
                 a.Vel += a.Thrust * dt;
                 // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
-                bool up = a.Act == Act.Rebound && a.ActTime < a.Air * 0.85f;
                 if (up)
                 {
                     a.Thrust = default;
@@ -273,15 +306,24 @@ namespace Bm.Match
                 if (Dunk(a.Act)) Soar(a, dt);
                 if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
-                float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
-                float turn = face - a.Heading;
-                while (turn > MathF.PI) turn -= 2 * MathF.PI;
-                while (turn < -MathF.PI) turn += 2 * MathF.PI;
-                float quick = up ? 2.5f : 8;
-                // Hips and shoulders come round, quicker the further they have to go; the last of it is slow.
-                turn = M.Clamp(turn * (up ? 6 : 7.5f), -quick, quick);
-                a.Turning += M.Clamp(turn - a.Turning, -70 * dt, 70 * dt);
-                a.Heading += a.Turning * dt;
+                float newSpeed = a.Vel.Length;
+                Vec2 lookD = a.Look - a.Pos;
+                lookD = lookD.SqrLength > 1e-4f ? lookD.Normal : fwd;
+                Vec2 moveD = newSpeed > 0.5f ? a.Vel * (1f / newSpeed) : lookD;
+                float S01(float x) { x = M.Clamp01(x); return x * x * (3f - 2f * x); }
+                float runBlend = S01((newSpeed - 4.5f) / 5.5f) * (1f - a.StanceWeight * (1f - 0.5f * S01((newSpeed - 14f) / 6f)));
+                Vec2 aim = Vec2.Lerp(lookD, moveD, runBlend);
+                if (aim.SqrLength < 0.04f) aim += lookD.Side * (0.25f * (a.Turning >= 0f ? 1f : -1f));
+                float face = MathF.Atan2(aim.z, aim.x);
+                float turn = WrapPi(face - a.Heading);
+                // Second-order rotational inertia tied to stance, plant load, speed, and foot contact.
+                float omegaMax = up ? 2.4f : (7.8f + 2.2f * a.PlantLoad + 1.4f * M.R(a.Rt.agility)) / (1f + 0.024f * MathF.Max(0f, newSpeed - 8f));
+                float kTurn = up ? 14f : (38f + 18f * M.R(a.Rt.agility) + 16f * a.PlantLoad) * contact;
+                float cTurn = 1.85f * MathF.Sqrt(kTurn);
+                float alphaMax = up ? 14f : (56f + 20f * M.R(a.Rt.agility)) * contact;
+                float alpha = M.Clamp(kTurn * turn - cTurn * a.Turning, -alphaMax, alphaMax);
+                a.Turning = M.Clamp(a.Turning + alpha * dt, -omegaMax, omegaMax);
+                a.Heading = WrapPi(a.Heading + a.Turning * dt);
             }
             // In play, the lines are a wall for everyone but the man throwing it in.
             foreach (var a in all)
