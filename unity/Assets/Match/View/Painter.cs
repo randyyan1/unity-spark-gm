@@ -22,7 +22,7 @@ namespace Bm.Match.View
         static readonly int wornId = Shader.PropertyToID("_Worn"), gearTint = Shader.PropertyToID("_GearTint"), legTint = Shader.PropertyToID("_LegTint");
         readonly Vector4[] worn = new Vector4[4];
 
-        sealed class Dressed { public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Vector4 Look; }
+        sealed class Dressed { public Dressed Same; public Mesh Body, Hair, NearBody, NearHair, Faint; public MaterialPropertyBlock Block, Mirror; public Texture Print; public Vector4 Look; }
         bool tailored;                      // one detailed body a frame, so a cut to a close view does not stall
 
         readonly Show show;
@@ -36,10 +36,10 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[87];
         readonly Vector4[] matrix = new Vector4[87];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card, flag;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card, flag, wall;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         readonly int footL, footR;
-        Mesh roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh, flagMesh;
+        Mesh roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh, flagMesh, wallMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -70,6 +70,7 @@ namespace Bm.Match.View
             towel = Make("Towel", 2031);
             card = Make("Card", 2035);
             flag = Make("Flag", 2036);
+            wall = Make("Screen", 2037);
             ink = Make("Sign", 2955);
             floor = Make("Floor", 2900);
             paint = Make("Sign", 2950);
@@ -188,8 +189,10 @@ namespace Bm.Match.View
         {
             if (wardrobe.TryGetValue(a, out var d)) return d;
             var o = a.Outfit;
+            // The same man a second time, in the film while he sits in the room: his clothes are made once, only his pose is his own.
+            tailors.TryGetValue(o, out var same);
             Mesh Get(string key, System.Func<PersonMesh> build) { if (!meshes.TryGetValue(key, out var m)) meshes[key] = m = Keep(Convert.Person(build())); return m; }
-            d = new Dressed
+            d = same != null ? new Dressed { Same = same, Body = same.Body, Hair = same.Hair, Faint = same.Faint, Print = same.Print, Look = same.Look, Block = new MaterialPropertyBlock(), Mirror = new MaterialPropertyBlock() } : new Dressed
             {
                 Body = o.Who != null ? Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, o.Who, data.Skeleton, o.Suit, Match.Detail.Light))) : Get(o.Key, () => Outfit.Dress(data, o.Build, o.Suit, o.Headband)),
                 Hair = o.Who != null ? Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, o.Who, data.Skeleton, Match.Detail.Light))) : o.HairMesh == "" ? null : Get(o.Build + o.HairMesh, () => Outfit.HairOf(data, o.Build, o.HairMesh)),
@@ -198,7 +201,7 @@ namespace Bm.Match.View
                 Mirror = new MaterialPropertyBlock(),
                 Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
             };
-            Texture print = Picture(o.Suit && o.Who != null ? "people_wear_" + o.Wear : "suit");
+            Texture print = same != null ? same.Print : Picture(o.Suit && o.Who != null ? "people_wear_" + o.Wear : "suit");
             if (o.Print != null)
             {
                 var t = Keep(new Texture2D(Outfit.PrintSize, Outfit.PrintSize, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 });
@@ -207,6 +210,7 @@ namespace Bm.Match.View
                 print = t;
                 o.Print = null;
             }
+            d.Print = print;
             foreach (var b in new[] { d.Block, d.Mirror })
             {
                 b.SetVector(skinTint, Convert.V4(o.Skin));
@@ -234,9 +238,11 @@ namespace Bm.Match.View
                 b.SetVector(gearTint, new Vector4(o.GearTint.X, o.GearTint.Y, o.GearTint.Z, o.Suit && !o.Open ? 0 : 1));
                 b.SetVector(legTint, Convert.V4(o.LegTint));
             }
+            if (same == null) tailors[o] = d;
             wardrobe[a] = d;
             return d;
         }
+        readonly Dictionary<Outfit, Dressed> tailors = new Dictionary<Outfit, Dressed>();
 
         readonly List<(float size, Actor who)> closest = new List<(float size, Actor who)>();
         readonly HashSet<Actor> detailed = new HashSet<Actor>();
@@ -270,6 +276,7 @@ namespace Bm.Match.View
             head = d.Hair;
             var who = a.Outfit.Who;
             if (who == null || !detailed.Contains(a)) return;
+            d = d.Same ?? d;
             if (d.NearBody == null)
             {
                 if (tailored) return;
@@ -312,13 +319,14 @@ namespace Bm.Match.View
             var intro = show.Intro;
             if (intro.Active && intro.Beam > 0) { centre = new Vector3(intro.Spot.X, 0, intro.Spot.Y); close = true; }
             bool room = show.Indoors != null;
+            if (show.Film != null) Pictures(show.Film);
             if (room) { centre = new Vector3(0, 0, 0.4f); close = true; }
             Shader.SetGlobalFloat("_BmIndoor", room ? 1 : 0);
             var lamp = show.Stands.Lamp;
             Shader.SetGlobalVector(lights, room ? new Vector4(show.RoomLight, 0, 0, 0) : show.Stands.Active ? new Vector4(1, lamp.X, lamp.Y, 0.45f) : new Vector4(intro.Court, intro.Spot.X, intro.Spot.Y, intro.Beam));
             var gap = show.Stands.Gap;
             Shader.SetGlobalVector("_BmGap", new Vector4(gap.X, gap.Y, gap.Z * gap.Z, 0));
-            Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f);
+            Shadows(centre, close ? intro.Active ? 7.5f : 5.5f : 10.5f, show.Actors);
             var mood = show.Crowd.Now;
             Shader.SetGlobalVector("_BmHouse", new Vector4(mood.Lights, -show.Fade * 0.92f, show.Excitement, show.Clock));
             Shader.SetGlobalVector("_BmCrowd", new Vector4(mood.Stand, mood.Towels, mood.Spin, show.Crowd.Uniform));
@@ -376,17 +384,104 @@ namespace Bm.Match.View
         void Room()
         {
             room.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
-            room.SetVector("_RoomLogo", new Vector4(show.RoomLogo, 0, 0, 0));
+            room.SetVector("_RoomLogo", new Vector4(show.RoomLogo, show.Film != null ? 1 : 0, 0, 0));
             if (roomMesh == null) roomMesh = Convert.Fill(null, show.Indoors);
             Draw(roomMesh, room);
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
             scratch.Clear();
             Arena.Shades(scratch, show.Actors, footL, footR);
             Draw(shadeMesh = Convert.Fill(shadeMesh, scratch), shade);
+            if (show.Film != null && show.Film.OnScreen && film != null)
+            {
+                // Whoever watches has x running the other way.
+                N.Vector3 at = Cinema.Screen + new N.Vector3(0, 0, 0.004f), x = new N.Vector3(-Cinema.Wide / 2, 0, 0), y = new N.Vector3(0, Cinema.High / 2, 0);
+                scratch.Clear();
+                scratch.Sheet(at - x - y, at + x - y, at + x + y, at - x + y, new N.Vector2(0, 0), new N.Vector2(1, 0), new N.Vector2(1, 1), new N.Vector2(0, 1), N.Vector4.One);
+                wall.SetTexture(faceTex, film);
+                Draw(wallMesh = Convert.Fill(wallMesh, scratch), wall);
+            }
             if (show.Ink.P.Count > 0) Draw(inkMesh = Convert.Fill(inkMesh, show.Ink), ink);
             scratch.Clear();
             Haze();
             if (scratch.P.Count > 0) Draw(labelMesh = Convert.Fill(labelMesh, scratch), label);
+        }
+
+        // ---- the film on the wall --------------------------------------------------
+
+        RenderTexture film, mural;
+        Mesh reelShade;
+        int filmed;
+
+        /// <summary>The court as the film shows it, and once a full arena for the wall at the back. Both are drawn before the room.</summary>
+        void Pictures(FilmScene f)
+        {
+            if (mural == null)
+            {
+                mural = Keep(new RenderTexture(2048, 576, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 2, useMipMap = true, autoGenerateMips = false, anisoLevel = 4, wrapMode = TextureWrapMode.Clamp, name = "Bm mural" });
+                Shoot(mural, new Eye { At = new N.Vector3(-3, 4.2f, -9.5f), Look = new N.Vector3(0.5f, 4.6f, 12), Fov = 36 }, null);
+                room.SetTexture("_MuralTex", mural);
+            }
+            if (!f.OnScreen || filmed == f.Pictures) return;
+            filmed = f.Pictures;
+            if (film == null) film = Keep(new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = Quality == 0 ? 1 : 2, wrapMode = TextureWrapMode.Clamp, name = "Bm film" });
+            Shoot(film, f.Reel, f.Court);
+        }
+
+        /// <summary>One picture of the arena into a texture. Without people in it, it is a full house on a big night.</summary>
+        void Shoot(RenderTexture into, Eye eye, List<Actor> who)
+        {
+            bool house = who == null;
+            who = who ?? new List<Actor>();
+            Shader.SetGlobalFloat("_BmIndoor", 0);
+            Shader.SetGlobalVector(lights, new Vector4(1, 0, 0, 0));
+            Shader.SetGlobalVector("_BmGap", Vector4.zero);
+            Shader.SetGlobalVector("_BmHouse", new Vector4(house ? 0.75f : show.Crowd.Now.Lights, 0, 0, show.Clock));
+            Shader.SetGlobalVector("_BmCrowd", new Vector4(0, 0, 0, show.Crowd.Uniform));
+            Shader.SetGlobalVector("_BmCrowd2", Vector4.zero);
+            Shader.SetGlobalVector("_BmCrowd3", Vector4.zero);
+            Shadows(new Vector3(Mathf.Clamp(show.Stage.Ball.X, -8, 8), 0, 0), 10.5f, who);
+            Vector3 from = Convert.V(eye.At);
+            Matrix4x4 view = Matrix4x4.TRS(from, Quaternion.LookRotation(Convert.V(eye.Look - eye.At), Vector3.up), new Vector3(1, 1, -1)).inverse;
+            var c = new CommandBuffer { name = "Bm film" };
+            Vector4 rich = Shader.GetGlobalVector("_BmLook");
+            c.SetRenderTarget(into);
+            c.ClearRenderTarget(true, true, new Color(0.01f, 0.011f, 0.014f, 1));
+            c.SetViewProjectionMatrices(view, Matrix4x4.Perspective(eye.Fov, (float)into.width / into.height, 0.3f, 160));
+            c.SetGlobalVector("_WorldSpaceCameraPos", from);
+            c.SetGlobalVector("_BmLook", Vector4.zero);         // this picture gets no finishing pass
+            void Put(Mesh mesh, Material material, MaterialPropertyBlock block = null, int part = 0) { if (mesh != null) c.DrawMesh(mesh, Matrix4x4.identity, material, part, 0, block); }
+            foreach (var a in who)
+            {
+                var d = Dress(a);
+                Put(d.Body, person, d.Block);
+                if (d.Hair != null) Put(d.Hair, hair, d.Block);
+            }
+            Put(setMesh, set);
+            Put(seatMesh, set);
+            Hoops();
+            Put(hoopMesh, set);
+            var turn = show.Stage.BallTurn;
+            if (!house) c.DrawMesh(ballMesh, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one), set, 0, 0);
+            if (house || show.Fans)
+            {
+                Put(crowdMesh, crowd, null, 0);
+                Put(crowdMesh, crowd, null, 1);
+            }
+            Put(courtMesh, floor);
+            Put(paintMesh, paint);
+            if (!house)
+            {
+                scratch.Clear();
+                Arena.Shades(scratch, who, footL, footR);
+                Put(reelShade = Convert.Fill(reelShade, scratch), shade);
+            }
+            Put(glassMesh, glass);
+            Put(netMesh, glass);
+            Put(boardTextMesh, label);
+            c.SetGlobalVector("_BmLook", rich);
+            Graphics.ExecuteCommandBuffer(c);
+            c.Release();
+            if (into.useMipMap) into.GenerateMips();
         }
 
         void Haze()
@@ -399,7 +494,7 @@ namespace Bm.Match.View
             }
         }
 
-        void Shadows(Vector3 centre, float reach)
+        void Shadows(Vector3 centre, float reach, List<Actor> who)
         {
             Vector3 key = new Vector3(-0.35f, 1, -0.42f).normalized;
             Matrix4x4 view = Matrix4x4.TRS(centre + key * 30, Quaternion.LookRotation(-key, Vector3.forward), new Vector3(1, 1, -1)).inverse;
@@ -412,7 +507,7 @@ namespace Bm.Match.View
             shadowDraws.SetRenderTarget(shadowMap);
             shadowDraws.ClearRenderTarget(true, true, Color.white);
             shadowDraws.SetViewProjectionMatrices(view, project);
-            foreach (var a in show.Actors)
+            foreach (var a in who)
             {
                 if (Costumes.Wears(a)) { costumes.Pose(a, a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 2 && Mathf.Abs(a.Body.Chest.Z - centre.z) < reach + 2 ? shadowDraws : null); continue; }
                 var d = Dress(a);
@@ -447,6 +542,13 @@ namespace Bm.Match.View
                 var h = show.Huddle;
                 Draw(boardMesh, set, Matrix4x4.TRS(Convert.V(h.BoardAt), Quaternion.LookRotation(Convert.V(h.BoardUp), Convert.V(h.BoardFace)), Vector3.one));
             }
+            Hoops();
+            Draw(hoopMesh, set);
+            Draw(netMesh, glass);
+        }
+
+        void Hoops()
+        {
             if (!netDrawn || show.Nets[0].Moving || show.Nets[1].Moving)
             {
                 scratch.Clear();
@@ -457,8 +559,6 @@ namespace Bm.Match.View
                 hoopMesh = Convert.Fill(hoopMesh, scratch);
                 netDrawn = true;
             }
-            Draw(hoopMesh, set);
-            Draw(netMesh, glass);
         }
 
         readonly Dictionary<Actor, RenderTexture> portraits = new Dictionary<Actor, RenderTexture>();
@@ -577,7 +677,7 @@ namespace Bm.Match.View
             nearFans?.Dispose();
             costumes?.Dispose();
             foreach (var o in made) if (o != null) Object.Destroy(o);
-            foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh, wallMesh, reelShade }) if (o != null) Object.Destroy(o);
             shadowMap.Release();
             Object.Destroy(shadowMap);
             shadowDraws.Release();

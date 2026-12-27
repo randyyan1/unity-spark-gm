@@ -1,7 +1,7 @@
 // The locker room. Its light was worked out beforehand and lies on the corners; what things are made of is drawn here.
 #include "Light.hlsl"
-sampler2D _LogoTex;
-float4 _TeamA, _TeamB, _RoomLogo;      // _RoomLogo.x: how far the club's logo reaches over the carpet; none in a visitors' room
+sampler2D _LogoTex, _MuralTex;
+float4 _TeamA, _TeamB, _RoomLogo;      // _RoomLogo.x: how far the club's logo reaches over the carpet; none in a visitors' room. y: a film room, whose carpet has stripes
 struct RoomIn { float3 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; float4 col : COLOR; };
 struct RoomOut { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 nrm : TEXCOORD1; float4 col : COLOR; float2 uv : TEXCOORD2; };
 RoomOut RoomVert(RoomIn i)
@@ -90,6 +90,7 @@ float4 RoomFrag(RoomOut i) : SV_Target
         float3 ink = dot(_TeamA.rgb, float3(0.3, 0.6, 0.1)) > 0.5 ? 0.03 : 0.62;
         c = lerp(c, lerp(lerp(_TeamA.rgb, _TeamB.rgb, logo.g) * 0.55 + 0.01, ink * 0.8, logo.r), woven);
         float tuft = Noise(i.world.xz * 170), patch = Noise(i.world.xz * 6) * 0.5 + Noise(i.world.xz * 23) * 0.5;
+        c *= 1 + _RoomLogo.y * 0.9 * smoothstep(0.42, 0.47, abs(frac(i.world.x * 2.4) - 0.5));
         c *= 0.78 + 0.24 * patch + 0.55 * (tuft - 0.5) * near * near + 0.10;
         spec = 0;
     }
@@ -100,7 +101,23 @@ float4 RoomFrag(RoomOut i) : SV_Target
         spec = 0.012;
         sheen = 0.10;
     }
-    else { spec = 0.55; c *= 0.35; }
+    else if (kind < 5.5) { spec = 0.55; c *= 0.35; }
+    else if (kind < 6.5)
+    {
+        // The club's mark on leather or wood, in a round patch of its colours. Its place on the logo came with the colour.
+        float2 spot = c.xy - 0.5;
+        float4 logo = tex2D(_LogoTex, c.xy);
+        clip(0.5 - length(spot));
+        float3 ink = dot(_TeamA.rgb, float3(0.3, 0.6, 0.1)) > 0.5 ? 0.03 : 0.62;
+        c = lerp(lerp(_TeamA.rgb, _TeamB.rgb, logo.g) * 0.7 + 0.008, ink * 0.8, logo.r);
+        spec = 0.03;
+    }
+    else
+    {
+        // A photograph printed on the wall.
+        c = tex2D(_MuralTex, c.xy).rgb * 0.85;
+        spec = 0.02;
+    }
 
     float warm = saturate(-i.uv.y), light = i.col.a;
     // People stand in the light too.

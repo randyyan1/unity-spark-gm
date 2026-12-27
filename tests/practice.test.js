@@ -149,6 +149,44 @@ test('practice sends the Unity court two groups of five in an empty building', (
   assert.strictEqual(state.players.filter(p => practice.groups.flat().some(q => q.id === p.id && q.staff)).length, 0);
 });
 
+test('what the coach does during a drill counts', () => {
+  const { team } = newGame();
+  const practice = GM.sim.openPractice('led');
+  const [us, them] = practice.groups;
+  const ones = call => ({ kind: 'ones', box: {}, sides: [], score: [0, 0], reps: [...Array(10)].map((_, i) => ({ side: i % 2, points: i < 4 ? 2 : 0, by: us[0].id, on: them[0].id, lost: false, fouled: false, call })) });
+  assert.ok(GM.sim.judgeDrill('ones', ones('gap'), practice.groups).mark > GM.sim.judgeDrill('ones', ones('auto'), practice.groups).mark, 'stops are the point once the defender is coached');
+
+  // A call that suits the squad beats one that does not, also without a court.
+  const calls = GM.sim.drillCalls('sets', practice.groups);
+  assert.deepStrictEqual(plain(calls.map(c => c[0])).sort(), ['iso', 'pnr', 'post', 'three']);
+  const worth = call => { const rng = dice(3); return [...Array(60)].reduce(n => n + GM.sim.judgeDrill('sets', GM.sim.simulateDrill('sets', practice.groups, rng, call), practice.groups).mark, 0) / 60; };
+  assert.ok(worth(calls[0][0]) > worth(calls[3][0]) + 2);
+
+  // The assistant's advice moves on once a call is worn out.
+  team.staff.assistantOffense.rating = 99;
+  const first = GM.sim.drillAdvice('sets', practice.groups, '', () => 0);
+  assert.strictEqual(first.call, calls[0][0]);
+  assert.strictEqual(GM.sim.drillAdvice('sets', practice.groups, first.call, () => 0).call, calls[1][0]);
+
+  // A mistake can be coached, and who it is decides how.
+  const p = us[0];
+  const rep = { side: 0, points: 0, by: p.id, on: them[0].id, lost: true };
+  p.morale = 80;
+  Object.assign(GM.core.ensurePersonality(p), { determination: 18, professionalism: 16, temperament: 14 });
+  assert.strictEqual(GM.sim.drillSlip('sets', [rep], practice.groups).right, 'hard');
+  Object.assign(p.personality, { determination: 6, professionalism: 8, temperament: 5 });
+  const slip = GM.sim.drillSlip('sets', [rep], practice.groups);
+  assert.strictEqual(slip.right, 'teach');
+  assert.strictEqual(GM.sim.drillSlip('sets', [{ ...rep, lost: false }], practice.groups), null);
+  assert.strictEqual(GM.sim.answerSlip(practice, slip, 'teach'), true);
+  const result = { ...GM.sim.simulateDrill('sets', practice.groups, dice(5)), worked: { [us[1].id]: [2, 3] } };
+  const plainMark = GM.sim.judgeDrill('sets', result, practice.groups).mark;
+  const entry = GM.sim.closeDrill(practice, 'sets', result, null, null);
+  assert.strictEqual(entry.score, Math.min(95, plainMark + 4));
+  assert.strictEqual(practice.learn[p.id], 0.5);
+  assert.strictEqual(practice.learn[us[1].id], 0.5);
+});
+
 test('staff fill in when a squad cannot make two fives', () => {
   const { state } = newGame();
   state.players.filter(p => p.teamId === state.userTeamId).slice(7).forEach(p => { p.teamId = null; });
