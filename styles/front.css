@@ -23,13 +23,18 @@ body:not(.in-front) #front { display: none; }
 .ds-post { transform-box: fill-box; transform-origin: 50% 100%; animation: ds-post 0.4s 0.64s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .ds-name { display: flex; margin: 0; font: 600 clamp(26px, 4.2vh, 38px)/1 var(--copy); letter-spacing: 0.34em; margin-right: -0.34em; color: #f7f3ee; }
 .ds-name span { animation: ds-letter 0.5s calc(1.08s + var(--n) * 0.045s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* Credits, one quiet block under the name. A name never breaks over two lines. */
+.ds-credits { max-width: 640px; margin: 14px 24px 0; text-wrap: balance; font: 400 14px/1.7 var(--copy); text-align: center; color: #a9a7a4; animation: ds-fade 0.5s 0.9s ease-out both; }
+.ds-credits span { white-space: nowrap; }
+.ds-credits span:nth-child(n + 2):not(:last-child)::after { content: ','; }
+@keyframes ds-fade { from { opacity: 0; } }
 @keyframes ds-drop { from { transform: translateY(-96vh); } to { transform: none; } }
 @keyframes ds-squash { 0% { transform: none; } 34% { transform: scale(1.05, 0.93); } 100% { transform: none; } }
 @keyframes ds-gone { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-90px) rotate(-26deg); } }
 @keyframes ds-post { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes ds-letter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .ds-drop, .ds-post, .ds-name span { animation: none; }
+  .ds-drop, .ds-post, .ds-name span, .ds-credits { animation: none; }
   .ds-gone { animation: none; opacity: 0; }
 }
 

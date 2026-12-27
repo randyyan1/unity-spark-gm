@@ -1142,15 +1142,26 @@ def save(img, name, size=None, quality=86):
 # ---- the sculpt's fine shape: slopes (red, green) and how open each spot is (blue). One hand, larger, stands for both.
 RELIEF = np.asarray(Image.open(HERE / 'sculpt_relief.png').convert('RGB'))
 HAND_FROM, HAND_TO, HAND_BY = (1160, 1636, 1574, 2032), (1351, 600), 1.68
+ARM_AT = 1340, 255
 OPENNESS = np.clip(1 + (RELIEF[..., 2:] / 255. - .75) * .8, .6, 1.08) ** np.array([.94, 1.02, 1.05])  # shade in the creases is warm
 Image.fromarray(np.dstack([RELIEF[..., :2], np.full((2048, 2048), 255, 'u1')])).save(TEX / 'relief.webp', lossless=True, method=4)
 
 
-def with_hand(img):
-    """Puts one hand on the body sheet a second time at a larger size, and lays the sculpt's shade over all of it."""
-    img, (x0, y0, x1, y1), (x, y) = img.copy(), HAND_FROM, HAND_TO
-    w, h = round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)
-    img[y:y + h, x:x + w] = np.stack([ndimage.zoom(img[y0:y1, x0:x1, c], (h / (y1 - y0), w / (x1 - x0)), order=3) for c in range(3)], -1)
+def scanned(name):
+    """Skin of a real man (README, "The scan"), as ratios to his own tone: for light skin on the left, for dark on the right."""
+    a = np.asarray(Image.open(HERE / f'{name}.png')).astype(float) / 255
+    a[..., :3] = a[..., :3] ** 2.2 * 3
+    return np.split(a, 2, 1)
+
+
+def with_hand(img, dark):
+    """Puts the scanned hand and forearms on the body sheet, and lays the sculpt's shade over all of it."""
+    img, (x, y) = img.copy(), HAND_TO
+    hand, arm = scanned('hand_skin')[dark] * MID, scanned('arm_skin')[dark]
+    img[y:y + hand.shape[0], x:x + hand.shape[1]] = hand
+    (h, w), (ax, ay) = arm.shape[:2], ARM_AT
+    for x, a in ((ax, arm), (1574 - ax - w, arm[:, ::-1])):  # the other arm lies mirrored on the sheet
+        img[ay:ay + h, x:x + w] += (a[..., :3] * MID - img[ay:ay + h, x:x + w]) * a[..., 3:]
     return np.clip(img * OPENNESS, 0, 1)
 
 
@@ -1160,7 +1171,7 @@ def skin_sheets(job):
     x0, y0, x1, y1 = CROP
     save(img[y0:y1, x0:x1], f'head_{short}_{ {"young": "young", "middleage": "mid", "old": "old"}[when] }')
     if when != 'middleage':
-        save(with_hand(img), f'body_{short}_{when}', (1024, 1024))
+        save(with_hand(img, short == 'dark'), f'body_{short}_{when}')
 
 
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402

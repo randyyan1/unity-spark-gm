@@ -6,8 +6,8 @@ using System.Numerics;
 namespace Bm.Match
 {
     /// <summary>
-    /// The home side's mascot and dancers, and what they do all night: loosen up with the teams, run out ahead of the starters
-    /// with the club's flag, work the crowd from beside the floor, dance through timeouts and join the party after a win.
+    /// The home side's mascot and dancers, and what they do all night: he strolls past the warm-ups, they run out ahead of the starters
+    /// with the club's flag, work the crowd from beside the floor, dance through timeouts when there are fans to see it, and join the party after a win.
     /// They keep off the court while the ball is live.
     /// </summary>
     public sealed class Spirit
@@ -225,24 +225,12 @@ namespace Bm.Match
 
         // ---- before the tip ----------------------------------------------------------
 
-        /// <summary>Beside the floor while the teams shoot around: the squad marks the routine, he greets the early crowd.</summary>
+        /// <summary>Before the game: he walks along the far side while the teams shoot. The dancers wait for the show; with them there it looked like a practice with cheerleaders.</summary>
         public void WarmUp(float dt, List<Actor> into)
         {
             clock += dt;
-            if (Enter("warmup"))
-            {
-                for (int i = 0; i < Dancers.Length; i++) Put(Dancers[i], new Vector2(-14.4f + i * 1.05f, Apron - 0.2f + i % 2 * 0.5f), MathF.PI);
-                Put(Mascot, new Vector2(-4.6f, Apron), MathF.PI);
-            }
-            float t = clock - sceneAt;
-            for (int i = 0; i < Dancers.Length; i++)
-            {
-                // Half of it, small, the way it is walked through before the doors are full.
-                float up = Dance(Dancers[i].Body, t, i % 2, 0.85f, out float spin);
-                Dancers[i].Walk.Face = MathF.PI + spin;
-                Move(Dancers[i], dt, into, null, up * 0.5f);
-            }
-            Stroll(t, dt, into, -6.5f, 3);
+            if (Enter("warmup")) Put(Mascot, new Vector2(-4.6f, Apron), MathF.PI);
+            Stroll(clock - sceneAt, dt, into, -6.5f, 3);
         }
 
         /// <summary>Up and down the apron, stopping for a turn every few metres.</summary>

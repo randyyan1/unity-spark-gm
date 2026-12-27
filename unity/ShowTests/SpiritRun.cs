@@ -12,11 +12,12 @@ static class SpiritRun
 
     static readonly string[] clubs = ("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS").Split(' ');
 
-    static Show Stage(string home)
+    static Show Stage(string home, string drill = null)
     {
         var bodies = new BodyData(File.ReadAllBytes(Res + "bodies.bytes"));
         bodies.Skeleton.People = new People(File.ReadAllBytes(Res + "people.bytes"), bodies.Skeleton);
         var spec = JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(Res + "sample-match.json"), new JsonSerializerOptions { IncludeFields = true });
+        if (drill != null) spec.practice = new PracticeSpec { drills = new[] { new DrillSpec { id = drill, kind = drill, reps = 4, seconds = 40 } } };
         return new Show(spec, bodies, new MotionLibrary(File.ReadAllBytes(Res + "motion.bytes"), bodies.Skeleton), new Letters(File.ReadAllBytes(Res + "letters.bytes")),
             home == null ? null : File.ReadAllBytes(Res + "Mascots/" + home + ".bytes"), File.ReadAllBytes(Res + "squad.bytes"));
     }
@@ -33,6 +34,7 @@ static class SpiritRun
         check(files.All(f => f.Triangles.Max() < f.P.Length && f.Faint.Concat(f.Furry).All(i => i < f.P.Length) && f.P.All(p => p.Length() < 4) && f.Hold.All(h => h.X < 27 && h.Y < 27 && h.Z >= 0 && h.Z <= 1)), "their files are whole");
         check(files.All(f => f.Triangles.Length / 3 < 22000), $"none is too heavy to draw ({files.Max(f => f.Triangles.Length / 3)} triangles at most)");
 
+        check(Stage("LAL", "scrimmage").Spirit == null, "nobody of them at practice");
         check(Stage(null).Spirit == null, "a match without a mascot goes on without");
         var show = Stage("LAL");
         bool sound = true;
@@ -42,7 +44,7 @@ static class SpiritRun
         }
         int There() => show.Actors.Count(Ours);
         Run(3);
-        check(There() == 9 && show.Spirit.Dancers.Length == 8, "warm-ups: the mascot and eight dancers");
+        check(There() == 1 && show.Actors.All(a => a.Dancer < 0) && show.Spirit.Dancers.Length == 8, "warm-ups: the mascot, and no dancers yet");
         var her = show.Spirit.Dancers[0];
         int near = (her.Squad.Dress(0, Detail.Full).T.Count + her.Squad.HairOf(0, Detail.Full).T.Count) / 3, far = (her.Squad.Dress(0, Detail.Light).T.Count + her.Squad.HairOf(0, Detail.Light).T.Count) / 3;
         int faint = (her.Squad.Dress(0, Detail.Faint).T.Count + her.Squad.HairOf(0, Detail.Faint).T.Count) / 3;
@@ -79,7 +81,10 @@ static class SpiritRun
         show.Command("", "timeout", "", "", "");
         for (int i = 0; i < 2400 && !show.Huddle.Active; i++) Run(1 / 20f);
         Run(8);
-        check(show.Huddle.Active && There() == 9, "timeout: they have the floor");
+        check(show.Huddle.Active && There() == 0, "timeout in front of empty stands: nobody of them");
+        show.Fans = true;
+        Run(8);
+        check(show.Huddle.Active && There() == 9, "timeout with fans: they have the floor");
         float close = 9;
         foreach (var d in show.Actors.Where(Ours)) foreach (var o in show.Actors.Where(a => !Ours(a))) close = MathF.Min(close, Vector3.Distance(d.Body.World, o.Body.World));
         check(close > 0.6f, $"and stay clear of the huddle ({close:F1} m)");

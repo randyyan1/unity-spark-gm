@@ -195,8 +195,9 @@ namespace Bm.Match
             if (Huddle.Active)
             {
                 Huddle.Update(real, Actors, Eye);
-                if (Huddle.Active) Spirit?.Timeout(Math.Min(real, 0.1f), Actors, Huddle.Centre);
-                else AfterBreak();
+                // They dance for the stands. While those are empty the floor stays clear, or it looks like a practice.
+                if (!Huddle.Active) AfterBreak();
+                else if (Fans) Spirit?.Timeout(Math.Min(real, 0.1f), Actors, Huddle.Centre);
                 return;
             }
             if (!Started && Play < 1)

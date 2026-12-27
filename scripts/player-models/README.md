@@ -36,6 +36,14 @@ folders next to their own, `data/` and `out/`, and are kept as a record of how i
 
 Body types (lanky, normal, buff, stocky) are `PHYSIQUES` in `src/core/appearance.js`; `look.cut` is how clearly muscles show.
 
+## The scan
+
+Hands and forearms are a real man's: the free sample scan of Ten24 (https://ten24.info/sample-scan/), "free to use" for commercial and personal work, with a credit wherever it is used. The credit is on the opening screen and in Settings (`CREDITS` in `src/ui/front.js`) and must stay. The scan itself (2 GB) is not in the repo. He wears a sweater, so there are no upper arms.
+
+`scan/` made it, in this order: `load.py` (each OBJ into numbers), `tips.py`, `fit.py` (poses our left hand like his, lets the skin settle on it, takes the pose out; 0.18 mm off on average), `bake.py` (his colour and fine shape on our skin sheet), `pack.py` (into `sculpt.npz`, `sculpt_relief.png`, `hand_skin.png` and `arm_skin.png`). It starts from the sculpt's own `sculpt.npz` and `sculpt_relief.png`, saved as `sculpt-old.npz` and `relief-old.png` (they are in git at 41c6662). The right side is the left one mirrored.
+
+The two skin pictures hold light skin on the left and dark on the right, as ratios to his own tone: darker people get less of his pink, lighter palms and lighter nails. After any change to the hand's shape run `scan/joints.py` and copy its numbers into `unity/Assets/Match/Motion/Hands.cs`, or fingers tear when they bend.
+
 ## Real proportions
 
 The body everything is cut on (`builds` and `athletic` in genes.json) is broader than any player. The `real` section says what each build becomes on a person: about 0.4 of the training, narrower shoulders and wrists, larger hands. Aim, for a player of 2 m: upper arm 36 cm round (42 for the strongest), forearm 32, wrist 19, calf 39, 41 to 43 cm between the shoulder joints, hand 22 cm long. The clothes stay cut on the old body and follow the shapes.
