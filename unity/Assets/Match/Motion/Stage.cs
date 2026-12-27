@@ -51,9 +51,9 @@ namespace Bm.Match
         readonly Vector2[] room = new Vector2[10];
         readonly Dictionary<Agent, (Vector3 At, Vector3 Speed)> nudges = new Dictionary<Agent, (Vector3, Vector3)>();
         /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height.</summary>
-        const float Personal = 0.25f;
+        const float Personal = 0.28f;
         /// <summary>Where a man's chest is against the spot he goes by: who leans or backs into somebody takes up room there.</summary>
-        readonly Vector2[] leans = new Vector2[10], sooner = new Vector2[10];
+        readonly Vector2[] leans = new Vector2[10];
 
         /// <summary>
         /// The engine treats players as points, so two of them can stand in the same spot and their bodies go through
@@ -63,10 +63,10 @@ namespace Bm.Match
         void Separate(Frame f, float dt)
         {
             // He sees the other one coming and steps aside in time: what he will need in a moment counts as well as what he needs now.
+            // Now has the last word, or two men would step into each other to be out of each other's way later.
+            for (int i = 0; i < 10; i++) room[i] = Vector2.Zero;
             Part(f, true);
-            Array.Copy(room, sooner, 10);
             Part(f, false);
-            for (int i = 0; i < 10; i++) if (sooner[i].LengthSquared() > room[i].LengthSquared()) room[i] = sooner[i];
             for (int i = 0; i < 10; i++)
             {
                 var who = f.Agents[i].Who;
@@ -93,7 +93,6 @@ namespace Bm.Match
         /// <summary>How far each one has to go for all ten to have their room, now or a moment from now.</summary>
         void Part(Frame f, bool soon)
         {
-            for (int i = 0; i < 10; i++) room[i] = Vector2.Zero;
             for (int pass = 0; pass < 6; pass++)
                 for (int i = 0; i < 10; i++)
                     for (int j = i + 1; j < 10; j++)
@@ -225,7 +224,7 @@ namespace Bm.Match
                 Vector2 lean = new Vector2(chest.X, chest.Z);
                 float n = lean.Length();
                 if (n > 0.3f) lean *= 0.3f / n;
-                leans[i] += (lean - leans[i]) * (1 - MathF.Exp(-Math.Max(dt, 0) * 7));
+                leans[i] += (lean - leans[i]) * (1 - MathF.Exp(-Math.Max(dt, 0) * 16));
             }
             Collide(f, dt);
             MoveBall(f, next, way, raw, dt);

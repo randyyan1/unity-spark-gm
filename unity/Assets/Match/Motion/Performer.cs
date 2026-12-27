@@ -327,7 +327,8 @@ namespace Bm.Match
             Leave(handR, ref grabR, dt);
             Touch(handL, palmL, ref laidL, ref grabL, dt);
             Touch(handR, palmR, ref laidR, ref grabR, dt);
-            Steady(dt);
+            // Hands that meet somebody else's are timed by the recording.
+            if (show) steadied = 0; else Steady(dt);
             Gaze(dt);
             Trail(dt);
         }
