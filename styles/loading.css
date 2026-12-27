@@ -5,7 +5,7 @@
 .loadbar { display: grid; gap: 12px; }
 .loadbar-text { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; font-size: 15px; font-weight: 500; color: var(--text); }
 .loadbar-track { height: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.12); }
-.loadbar-track i { display: block; height: 100%; background: var(--act); transition: width 0.4s linear; }
+.loadbar-track i { display: block; height: 100%; background: var(--act); transform-origin: 0 50%; transition: transform 0.4s linear; }
 
 /* ---- confirmation --------------------------------------------------------- */
 
