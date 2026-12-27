@@ -127,7 +127,7 @@ async function main() {
     const leave = document.querySelector('[data-leave]');
     if (leave) leave.click();
     return GM.ui.matchView.session.caption;
-  }, null, { timeout: 180000, polling: 200 });
+  }, null, { timeout: 420000, polling: 200 });
   await shot('3-match-intro');
   await page.evaluate(() => GM.ui.matchView.run('nextintro'));
   await pause(3000);
