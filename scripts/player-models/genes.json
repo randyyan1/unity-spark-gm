@@ -17,6 +17,18 @@
       "armslegs/*-upperleg-muscle-incr": 0.5, "armslegs/*-lowerleg-muscle-incr": 0.85
     }
   },
+  "real": {
+    "note": "What the builds turn into on a player, fitted to real measurements (README.md, Real proportions). The builds above stay the body that clothes are cut on. `much` is how much of the training each one has; `all` is added to every one.",
+    "builds": {
+      "slight": {"averagemuscle-averageweight": 0.3, "averagemuscle-minweight": 0.4, "minmuscle-minweight": 0.1, "maxmuscle-minweight": 0.2},
+      "guard": {"averagemuscle-averageweight": 0.45, "averagemuscle-minweight": 0.2, "maxmuscle-minweight": 0.35},
+      "wing": {"averagemuscle-averageweight": 0.5, "averagemuscle-minweight": 0.05, "maxmuscle-averageweight": 0.15, "maxmuscle-minweight": 0.3},
+      "big": {"averagemuscle-averageweight": 0.45, "maxmuscle-averageweight": 0.45, "averagemuscle-maxweight": 0.1},
+      "heavy": {"averagemuscle-averageweight": 0.35, "averagemuscle-maxweight": 0.3, "maxmuscle-averageweight": 0.35}
+    },
+    "much": {"slight": 0.3, "guard": 0.4, "wing": 0.42, "big": 0.45, "heavy": 0.3},
+    "all": {"measure/measure-shoulder-dist-decr": 1.0, "torso/torso-scale-horiz-decr": 0.3, "measure/measure-frontchest-dist-decr": 0.2, "measure/measure-wrist-circ-decr": 0.9, "armslegs/*-hand-scale-incr": 0.35, "armslegs/*-hand-fingers-distance-decr": 0.55, "armslegs/*-lowerleg-muscle-incr": 0.15}
+  },
   "shared": {
     "macrodetails/height/male-young-maxmuscle-averageweight-maxheight": 0.55,
     "macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions": 0.6

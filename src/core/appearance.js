@@ -136,10 +136,10 @@
   // Four kinds of body. Lanky is all arms and legs, normal is a trained man, buff is wide shoulders and big arms, and stocky is
   // short in the leg and thick through the chest. `cut` is how clearly the muscles and tendons show.
   const PHYSIQUES = {
-    lanky: { long: 0.7, thick: -1, broad: -0.15, strong: -0.55, waist: -0.4, hips: -0.65, cut: 0.95, score: ({ tall, power }) => -0.1 + 0.55 * tall - 0.8 * power },
-    normal: { long: 0.05, thick: -0.1, broad: 0.2, strong: 0.15, waist: -0.3, hips: -0.4, cut: 1.05, score: () => 0.7 },
-    buff: { long: 0, thick: 0.55, broad: 0.85, strong: 1.1, waist: -0.2, hips: -0.2, cut: 1.35, score: ({ tall, power }) => 0.05 + 0.1 * tall + 0.95 * power },
-    stocky: { long: -0.75, thick: 0.75, broad: 0.35, strong: 0.35, waist: 0.3, hips: 0.2, cut: 0.9, score: ({ tall, power }) => -0.8 - 0.95 * tall + 0.35 * power }
+    lanky: { long: 0.55, thick: -0.6, broad: -0.15, strong: -0.3, waist: -0.35, hips: -0.5, cut: 0.8, score: ({ tall, power }) => -0.1 + 0.55 * tall - 0.8 * power },
+    normal: { long: 0.1, thick: -0.15, broad: -0.1, strong: 0.05, waist: -0.25, hips: -0.35, cut: 0.85, score: () => 0.7 },
+    buff: { long: 0, thick: 0.2, broad: 0.4, strong: 0.7, waist: -0.15, hips: -0.2, cut: 1.05, score: ({ tall, power }) => 0.05 + 0.1 * tall + 0.95 * power },
+    stocky: { long: -0.55, thick: 0.35, broad: 0.1, strong: 0.1, waist: 0.3, hips: 0.15, cut: 0.7, score: ({ tall, power }) => -0.8 - 0.95 * tall + 0.35 * power }
   };
 
   /**
@@ -163,9 +163,9 @@
       cut: round(clamp(of('cut') + him.power * 0.1 - late * 0.3, 0.6, 1.5)),
       shape: {
         frameLong: keep(of('long') + him.tall * 0.2 + way('long') * 0.35),
-        frameThick: keep(of('thick') + way('thick') * 0.3),
-        frameBroad: keep(of('broad') + way('broad') * 0.35),
-        frameStrong: keep(of('strong') + him.power * 0.2 + way('strong') * 0.25),
+        frameThick: keep(of('thick') + way('thick') * 0.18),
+        frameBroad: keep(of('broad') + way('broad') * 0.25),
+        frameStrong: keep(of('strong') + him.power * 0.1 + way('strong') * 0.2),
         frameWaist: keep(of('waist') + way('waist') * 0.25 + late * roll(p, 'weight') * 0.6),
         frameHips: keep(of('hips') + way('hips') * 0.25)
       }
