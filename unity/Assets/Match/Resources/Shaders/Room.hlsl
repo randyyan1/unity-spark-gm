@@ -54,8 +54,14 @@ float4 RoomFrag(RoomOut i) : SV_Target
         float2 q = float2(g.x + (Noise(float2(g.x * 3 + id * 7, g.y * 0.7)) - 0.5) * 0.045, g.y + tone * 9);
         // Growth rings: narrow dark lines bunched on one side. Then streaks, then pores, which only show close by.
         float ring = frac(q.x * (24 + 16 * tone) + Noise(float2(q.x * 9, q.y * 0.55)) * 1.7), late = smoothstep(0.35, 0.92, ring) * smoothstep(1, 0.95, ring);
-        float streak = Noise(float2(q.x * 90, q.y * 1.3)), fibre = Noise(float2(q.x * 420, q.y * 7)), pore = smoothstep(0.70, 0.86, Noise(float2(q.x * 620, q.y * 16)));
-        float fade = saturate(1.6 - length(_WorldSpaceCameraPos - i.world) * 0.20);
+        float streak = Noise(float2(q.x * 90, q.y * 1.3)), fibre = 0.5, pore = 0;
+        // Fibres and pores are finer than a pixel from the middle of the room, where they would only cost time and shimmer.
+        float fade = saturate(1.6 - length(_WorldSpaceCameraPos - i.world) * 0.32);
+        if (fade > 0)
+        {
+            fibre = Noise(float2(q.x * 420, q.y * 7));
+            pore = smoothstep(0.70, 0.86, Noise(float2(q.x * 620, q.y * 16)));
+        }
         c *= 0.90 + 0.22 * (tone - 0.5) + 0.26 * (streak - 0.5) + 0.20 * (fibre - 0.5) * fade;
         c = lerp(c, c * float3(0.56, 0.50, 0.46), late * 0.62);
         c *= 1 - 0.50 * pore * fade - 0.55 * smoothstep(0.965, 0.995, edge);

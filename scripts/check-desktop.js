@@ -164,7 +164,8 @@ async function main() {
   await talk();
   await shot('4-final-talk');
   await page.evaluate(() => GM.ui.matchView.run('roomout'));
-  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'final', null, { timeout: 120000 });
+  // After a win they celebrate on the way out: about sixty pictures, which takes minutes without a graphics card.
+  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'final', null, { timeout: 420000 });
   await page.evaluate(() => GM.ui.matchView.run('finish'));
   const after = await progress(page);
   assert(after.gamesPlayed > before.gamesPlayed, 'the coached match was not counted');
