@@ -1,0 +1,185 @@
+using System;
+using System.Numerics;
+
+namespace Bm.Match
+{
+    // Which recording goes with what the match says he does, and how high and how long he plays it.
+    public sealed partial class Performer
+    {
+        // Every shooter has one jumper of his own and keeps it; everything else changes from play to play.
+        static readonly string[] jumpers = { "JumpShot", "VideoJumpShot", "SuitJumpShot", "SuitThree" }, quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "VideoJumpShot" },
+            pushes = { "SetShot", "SuitSetShot" }, frees = { "FreeThrow", "SuitFreeThrow" };
+        static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup", "VideoDriveLayup" }, euros = { "SuitLayup", "VideoDriveLayup" }, reverses = { "VideoDriveLayup", "Layup" },
+            floaters = { "VideoRunningHook", "SuitLayup" }, ones = { "Layup", "SuitLayup", "VideoDriveLayup" }, dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2" }, lobs = { "VideoTipIn", "SuitDunk2" };
+        static readonly string[] blocks = { "SuitBlock1", "SuitBlock2", "SuitBlock3" }, contests = { "Contest1", "Contest2", "Contest3" }, swipes = { "Swipe1", "Swipe2" },
+            boards = { "Rebound1", "Rebound2", "Rebound3", "Rebound4" }, tips = { "VideoTipIn", "TipUp" };
+        static readonly string[] chestPasses = { "ChestPass", "SuitChestPass", "SuitRunPass" }, overs = { "OverheadPass", "SuitInbound" };
+
+        /// <summary>Part of a longer recording: where it starts, in seconds.</summary>
+        readonly struct Mood
+        {
+            public readonly string Name;
+            public readonly float From;
+            public Mood(string name, float from) { Name = name; From = from; }
+        }
+        static readonly Mood[] cheers =
+        {
+            new Mood("SuitCheer", 0.6f), new Mood("ArmsWide", 1.7f), new Mood("ArmsWide", 3.3f), new Mood("Flex", 1.1f), new Mood("Flex", 2.1f), new Mood("Clap", 0.3f), new Mood("ClapFast", 0), new Mood("Point", 0.2f)
+        };
+        static readonly Mood[] sulks = { new Mood("Upset", 0.1f), new Mood("HeadDown", 0.1f), new Mood("Shrug", 0), new Mood("HeadDown", 0.5f) };
+        static readonly Mood[] protests = { new Mood("Argue1", 0), new Mood("Argue2", 0.9f), new Mood("What", 0.2f), new Mood("Protest", 0), new Mood("Shrug", 0) };
+        /// <summary>For Act.Frustrated: annoyed with himself, or with the call.</summary>
+        public const int WithHimself = 0, WithTheCall = 1;
+
+        static Clip Pick(MotionLibrary lib, string name, bool mirror) => lib.Named(mirror ? name + "~" : name);
+        static int Of(float start, int count) => (int)((uint)(int)(start * 10) * 2654435761u % (uint)count);
+        /// <summary>One of several recordings of the same move: a different one from play to play, the same one all through a play.</summary>
+        static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror) => Pick(lib, names[Of(start, names.Length)], mirror);
+        string Own(string[] names) => names[(int)((uint)(Build + 1) * 2654435761u % 1009u % (uint)names.Length)];
+
+        float rate = 1, hop;
+        /// <summary>The captured clip for an action, and the moment in it that must land on the match's own clock.</summary>
+        Clip ClipFor(Cue c, out float moment, out float before, out float after, out bool upperOnly)
+        {
+            rate = 1;
+            hop = 0;
+            float s = c.ActStart, release = c.ActStart + Math.Max(0.05f, c.ActLength - 0.5f);
+            upperOnly = false;
+            before = 0.5f;
+            after = 0.45f;
+            moment = release;
+            switch (c.Act)
+            {
+                case Act.JumpShot: case Act.StepbackShot: case Act.Fade:
+                    // A quick release runs the same captured shot faster, a slow one lingers in it.
+                    rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
+                    before = (ran ? 0.45f : 0.62f) / rate;
+                    after = 0.75f / rate;
+                    return Pick(library, Own(c.Form == "push" ? pushes : c.Form == "compact" ? quicks : c.Form == "high" ? highs : jumpers), Lefty);
+                case Act.Hook: before = 0.62f; return Pick(library, "VideoHook", Lefty);
+                case Act.FreeThrow: moment = s + 0.6f; before = 0.7f; after = 0.9f; return Pick(library, Own(frees), Lefty);
+                case Act.Layup when c.How == Moves.Power: before = 0.6f; return Pick(library, "VideoPowerLayup", Lefty);
+                case Act.Layup: before = 0.6f; return Pick(library, layups, s, Lefty);
+                case Act.Euro: before = 0.6f; return Pick(library, euros, s, Lefty);
+                case Act.Reverse: before = 0.6f; return Pick(library, reverses, s, Lefty);
+                case Act.Floater: before = 0.6f; return Pick(library, floaters, s, Lefty);
+                case Act.DunkOne: moment = release + 0.12f; before = 0.7f; return Pick(library, ones, s, Lefty);
+                case Act.DunkTwo: moment = release + 0.12f; before = 0.7f; return Pick(library, dunks, s, Lefty);
+                case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
+                case Act.Block: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
+                case Act.Contest:
+                    moment = s + c.ActLength * 0.5f; before = 0.4f; after = 0.45f; upperOnly = ran;
+                    return Pick(library, contests, s, Lefty);
+                case Act.Reach:
+                    moment = s + c.ActLength * 0.5f; before = 0.45f; after = 0.45f; upperOnly = ran;
+                    return Pick(library, swipes, s, Lefty);
+                case Act.Rebound:
+                    // Down into the knees first, as high as the ball needs and no longer in the air than that takes, and both feet under him before he goes.
+                    var up = Pick(library, boards, s, Lefty);
+                    if (leapt > 0) rate = Math.Max(0.9f, Math.Min(1.35f, MathF.Sqrt(Peak(up) * Scale / leapt)));
+                    moment = s + c.ActLength * 0.55f; before = 0.62f / rate; after = 0.8f / rate;
+                    return up;
+                case Act.Tip: moment = s + c.ActLength * 0.55f; before = 0.4f; after = 0.5f; return Pick(library, tips, s, Lefty);
+                case Act.Pass when c.How == Moves.BackPass: moment = s; before = 0.3f; after = 0.3f; upperOnly = true; return Pick(library, "SuitBackPass", Lefty);
+                case Act.Pass when c.How == Moves.Whip: moment = s; return null;
+                case Act.LobPass: case Act.Pass when c.How == Moves.Over: moment = s; before = 0.3f; after = 0.25f; upperOnly = true; return Pick(library, overs, s, Lefty);
+                case Act.Pass: moment = s; before = 0.28f; after = 0.22f; upperOnly = true; return Pick(library, chestPasses, s, Lefty);
+                case Act.Spin: moment = s + 0.3f; before = 0.35f; after = 0.45f; return Pick(library, "SpinLeft", Lefty != (c.Hand > 0));
+                case Act.Stepback: moment = s + 0.16f; before = 0.2f; after = 0.3f; hop = 0.12f; rate = 1.5f; return Pick(library, "HopBack", Lefty);
+                case Act.Fall:
+                    // He sits down hard and lies there a moment, then rolls over and pushes himself up. With little time he is quicker about it.
+                    float stay = Math.Max(0.8f, c.ActLength - 1.25f), pace = c.ActLength < 1.8f ? 1.9f : 1.5f;
+                    if (c.Now < s + stay) { rate = 1.15f; moment = s + 0.5f; before = 0.5f; after = stay - 0.5f; return Pick(library, "FallBack", Lefty); }
+                    rate = pace; moment = s + stay + 1 / pace; before = 1 / pace; after = 1.05f / pace;
+                    return Pick(library, "GetUp", Lefty);
+                case Act.Stumble:
+                    moment = s + 0.32f; before = 0.32f; after = Math.Max(0.5f, c.ActLength - 0.2f);
+                    return Pick(library, ran ? "StumbleAhead" : "StumbleBack", Lefty);
+                case Act.Celebrate: return Feel(c, cheers, out moment, out before, out after, out upperOnly);
+                case Act.Frustrated: return Feel(c, c.How == WithTheCall ? protests : sulks, out moment, out before, out after, out upperOnly);
+                case Act.Point:
+                    moment = s + 0.45f; before = 0.45f; after = Math.Max(0.4f, c.ActLength - 0.4f); upperOnly = ran;
+                    return Pick(library, "Point", Lefty);
+                default: moment = s; return null;
+            }
+        }
+
+        /// <summary>What he thinks of it: with his whole body when he stands, with arms and shoulders when he is on his way back.</summary>
+        Clip Feel(Cue c, Mood[] moods, out float moment, out float before, out float after, out bool upperOnly)
+        {
+            var m = moods[Of(c.ActStart, moods.Length)];
+            var clip = Pick(library, m.Name, Lefty);
+            moment = c.ActStart + (float)clip.Event / MotionLibrary.Fps - m.From;
+            before = moment - c.ActStart + 0.02f;
+            after = Math.Min(c.ActStart + c.ActLength + 0.2f, moment + (clip.Length - 2f - clip.Event) / MotionLibrary.Fps) - moment;
+            upperOnly = ran;
+            return clip;
+        }
+
+        /// <summary>
+        /// How high the hips have to rise in this jump, in metres. The recording is played that high instead of as high as the
+        /// man in it jumped. Asked for every frame while he is on his way up, and kept until he is down.
+        /// </summary>
+        public float Leap;
+        float leapt, begun = -99;
+        bool ran, aloft;
+        Cue kept;
+
+        /// <summary>
+        /// The recording that plays now. The match lets go of a man when his act is over; the body still has to come down,
+        /// take the landing in the knees or get up from the floor, unless he has to be somewhere else in a hurry.
+        /// </summary>
+        Clip Acting(ref Cue c, out float into, out float before, out float after, out bool upper)
+        {
+            float speed = c.Speed.Length();
+            if (c.Act != Act.None && c.ActStart != begun)
+            {
+                bool same = c.Act == kept.Act && Math.Abs(c.ActStart - begun) < 0.05f;
+                begun = c.ActStart;
+                if (!same) { ran = speed > 1.8f; leapt = 0; }
+            }
+            if (Leap > 0) leapt = Leap;
+            Leap = 0;
+            var clip = ClipFor(c, out float moment, out before, out after, out upper);
+            into = c.Now - moment;
+            if (clip != null && into > -before && into < after)
+            {
+                if (!upper) kept = c;
+                return clip;
+            }
+            if (kept.Act == Act.None || kept.Act == c.Act && kept.ActStart == c.ActStart) return null;
+            var last = c;
+            last.Act = kept.Act; last.How = kept.How; last.ActStart = kept.ActStart; last.ActLength = kept.ActLength; last.Hand = kept.Hand;
+            bool was = ran;
+            ran = false;
+            clip = ClipFor(last, out moment, out before, out after, out upper);
+            ran = was;
+            into = c.Now - moment;
+            if (clip != null && !upper && into > -before && into < after && (aloft || last.Act == Act.Fall || speed < 1.6f && Vector2.Distance(c.Ahead2, c.At) < 0.7f)) { c = last; return clip; }
+            kept = default;
+            aloft = false;
+            return null;
+        }
+
+        /// <summary>The recording his body follows, for tests.</summary>
+        public string Showing => source?.Name;
+
+        /// <summary>How far the hips rise in a recorded jump, for a man of the base height.</summary>
+        float Peak(Clip c)
+        {
+            if (c.Top < 0)
+            {
+                c.Top = 0;
+                for (int f = Math.Max(0, c.Event - 15); f < Math.Min(c.Length, c.Event + 15); f++) c.Top = Math.Max(c.Top, c.Hips[f].Y - rest[0].Y);
+            }
+            return c.Top;
+        }
+
+        void Rise(Clip c, float want)
+        {
+            float over = Pose.Hips.Y - rest[0].Y, peak = Peak(c);
+            aloft = over > 0.08f;
+            if (want > 0 && over > 0 && peak > 0.05f) Pose.Hips.Y = rest[0].Y + over * want / Scale / peak;
+        }
+    }
+}
