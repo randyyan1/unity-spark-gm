@@ -340,7 +340,8 @@ namespace Bm.Match
                 // It closes on the ball over a few pictures.
                 w = g.Grip = Math.Min(w, g.Grip + lastDt * 9);
                 w = Smooth(w);
-                if (w <= 0.01f || away.LengthSquared() < 1e-6f) continue;
+                // Nor before the body has stood anywhere, when all the joints are still in one place.
+                if (w <= 0.01f || away.LengthSquared() < 1e-6f || Vector3.DistanceSquared(Pose.Pos[hand], Pose.Pos[hand - 1]) < 1e-6f) continue;
                 // The palm may stay on the side it is on; if it faces elsewhere, go by where the wrist is.
                 Vector3 u = Vector3.Normalize(Vector3.Normalize(away) + Vector3.Normalize(Pose.Pos[hand] - centre) * 0.6f);
                 // Two hands share a ball: one on each side of it. To shoot, the strong one goes behind and under it.

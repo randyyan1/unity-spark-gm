@@ -302,10 +302,10 @@ namespace Bm.Match
                 case Prep.Ball:
                 {
                     // Turns it over in his hands and feels for the seams.
-                    Vector3 at = b.Chest + f * 0.35f * b.Scale - new Vector3(0, 0.24f, 0);
-                    b.Grasp(at, 0.121f, true, true, 0.25f * MathF.Sin(t * 1.3f));
+                    Vector3 at = Lap(b);
+                    b.Reach(true, at + (b.Lefty ? -r : r) * 0.13f, 1);
+                    b.Reach(false, at - (b.Lefty ? -r : r) * 0.13f, 1);
                     b.LookAt = at;
-                    Cutscenes.Globe(show.Props, at, 0.121f, new Vector3(0.62f, 0.2f, 0.05f));
                     return 0.4f;
                 }
                 case Prep.Socks:
@@ -571,6 +571,12 @@ namespace Bm.Match
                 if (Moment == "half") lean += 0.035f * MathF.Sin(all * 2.6f + s.Job);
                 b.Sit(s.Stall.Seat, s.Stall.Yaw, 0.46f, lean, all, dt);
                 if (getting && Ready(s) == Prep.Music) Headphones(b);
+                if (getting && Ready(s) == Prep.Ball)
+                {
+                    // The hands close on it once the body is where it will be drawn.
+                    b.Grasp(Lap(b), 0.121f, true, true, 0.12f + 0.12f * MathF.Sin(all * 1.3f + s.Job));
+                    Cutscenes.Globe(show.Props, Lap(b), 0.121f, new Vector3(0.62f, 0.2f, 0.05f));
+                }
                 return;
             }
             float lift = 0;
@@ -589,6 +595,9 @@ namespace Bm.Match
             else if (w.There && !s.Hands.Busy(all) && (s != holds || all < ballAt)) Gesturer.Rest(b, all, s.Job);
             w.Update(b, all, dt, lift: lift);
         }
+
+        /// <summary>Where a ball sits in the hands of somebody in a chair.</summary>
+        static Vector3 Lap(Performer b) => b.Chest + b.Forward * (0.35f * b.Scale) - new Vector3(0, 0.24f, 0);
 
         /// <summary>A water bottle squeezed over the pile.</summary>
         void Spray(Performer b, int who)
