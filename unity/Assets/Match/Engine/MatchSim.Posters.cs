@@ -25,8 +25,8 @@ namespace Bm.Match
             {
                 case "Rim Runner": return 1.5f;
                 case "Two-Way Anchor": return 1.05f;
-                case "Shot Creator": return 1;
-                case "3&D Wing": return 0.8f;
+                case "Shot Creator": return 1.3f;
+                case "3&D Wing": return 1f;
                 case "Floor General": return 0.4f;
                 default: return 0.8f;
             }
@@ -41,7 +41,7 @@ namespace Bm.Match
         /// </summary>
         bool WantsPoster(Agent a, Agent by, float contest)
         {
-            if (by == null || contest < InTheWay || a.Rt.dunk < 70 || a.HeightFt < 5.9f || a.Energy < 45) return false;
+            if (by == null || contest < InTheWay || a.Rt.dunk < 70 || a.HeightFt < 6.1f || a.Energy < 45) return false;
             float will = M.Clamp01((Power(a) - 0.5f) * 2.4f) * PosterTaste(a.Archetype) * (0.55f + 0.7f * M.R(a.Rt.swagger)) * (1 + 0.3f * a.Perk("posterizer"));
             // A shot blocker makes him think twice; a smaller man on his heels does not.
             will *= M.Clamp(1.1f + (Power(a) - Wall(by)) * 1.4f, 0.25f, 1.5f);

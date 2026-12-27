@@ -37,6 +37,8 @@ namespace Bm.Match
         public float Heading, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
+        /// <summary>How long he will celebrate once he is off the rim again.</summary>
+        public float Cheers;
         /// <summary>The man he screens or holds off the glass.</summary>
         public Agent On;
         /// <summary>How much of a rebound is the jump; the rest is the landing.</summary>

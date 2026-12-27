@@ -15,6 +15,8 @@ namespace Bm.Match
         public float ActStart, ActLength;
         /// <summary>Which way a pass or a finish is done, the hand the ball is in, and the shape of his jumper.</summary>
         public int How, Hand;
+        /// <summary>Whom he does it to: his place on the tape, one of ten. Filled in by NextAct along with the act.</summary>
+        public int On;
         public string Form;
         /// <summary>How low he has to be, 0 at ease to 1 in a full stance.</summary>
         public float Low;
