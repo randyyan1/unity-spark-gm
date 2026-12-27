@@ -255,6 +255,8 @@
     list.sort((a, b) => b.weight - a.weight).forEach(({ t, p, eyes }) => {
       if (asked.some(q => q.playerId === p.id || q.topic === t.topic)) return;
       const q = { topic: t.topic, playerId: p.id, name: p.name, last: p.last, suggestion: !!t.suggestion, ...t.make(m, p, eyes) };
+      // Nor does a team-mate bring up word for word what the coach has heard from somebody else.
+      if ((heard[q.text] || stop) !== stop) return;
       const learned = p.lessons[t.topic];
       const same = learned && learned.times >= KNOWN_AFTER && q.options.find(o => o.id === learned.answer);
       // Knows this one by now, and does it without asking. The big moments are still worth a word.
@@ -264,7 +266,7 @@
       }
       if (asked.length < room) {
         asked.push(q);
-        heard[`${t.topic}:${p.id}`] = stop;
+        heard[`${t.topic}:${p.id}`] = heard[q.text] = stop;
       }
     });
     return { asked, known };

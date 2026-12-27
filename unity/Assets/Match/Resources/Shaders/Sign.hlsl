@@ -21,6 +21,6 @@ float4 SignFrag(SignOut i) : SV_Target
     if (i.uv.x > 1.5) { float2 q = i.uv - 3; a = pow(saturate(1 - dot(q, q)), 3); }
     float3 c = i.col.rgb;
     if (_SignMode.y > 0.5) c = c * (FloorShadow(i.world) * 1.05 + 0.36) * CourtLight(i.world);
-    else c *= _SignMode.x;
+    else c *= _SignMode.x * saturate(1 + _BmHouse.y * 1.09);     // a dip to black takes the lit boards with it
     return float4(BM_OUT(_SignMode.y > 0.5 ? Film(c) : saturate(c)), a * i.col.a * _SignMode.z);
 }

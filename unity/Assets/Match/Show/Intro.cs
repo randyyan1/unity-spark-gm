@@ -353,6 +353,7 @@ namespace Bm.Match
             var pal = show.ActorOf(greets);
             var lane = new List<Actor>();
             var called = new List<Actor>();
+            Vector2 front = Vector2.UnitX;
             Vector2 way = Vector2.Normalize(new Vector2(0.62f, 1)), side = new Vector2(way.Y, -way.X), meet = new Vector2(-6.4f, -8.75f) + way * 8.2f;
             float yaw = MathF.Atan2(way.X, way.Y);
             const float Off = 0.5f, Alone = 2.6f;
@@ -384,9 +385,12 @@ namespace Bm.Match
                     foreach (var a in home.Roster.Where(a => a != star && a != greets && !order.Take(turn).Contains(a)).Take(8))
                     {
                         int i = lane.Count;
-                        float s = i % 2 == 0 ? 1 : -1;
+                        float s = i % 2 == 0 ? 1 : -1, along = 1.5f + i / 2 * 1.1f;
                         var m = show.ActorOf(a);
-                        Put(m, from + way * (1.5f + i / 2 * 1.1f) + side * s * 1.2f, yaw - s * MathF.PI / 2);
+                        // Where the run is short the lane reaches the greeting, and there its near side would stand in the picture.
+                        bool close = s > 0 && along > Vector2.Dot(meet - from, way) - 2.6f;
+                        Vector2 spot = from + way * (close ? along + 0.55f : along) + side * (close ? -2 : s) * 1.2f, to = meet - spot;
+                        Put(m, spot, close ? MathF.Atan2(to.X, to.Y) : yaw - s * MathF.PI / 2);
                         lane.Add(m);
                     }
                     Vector2 waits = Walker.Before(library, pal.Body, greet, false, meet, yaw, out float face);
@@ -407,8 +411,9 @@ namespace Bm.Match
                         pal.Walk.Leave(q);
                         // The other steps away, and the light is his.
                         // He turns to where nobody stands, which is where the camera is.
-                        him.Walk.Yaw = him.Walk.Face = MathF.Atan2(side.X, side.Y);
-                        pal.Walk.Goal = him.Walk.At - side * 1.2f + way * (Vector2.Dot(pal.Walk.At - him.Walk.At, way) < 0 ? -1.5f : 1.5f);
+                        front = Clear(him.Walk.At, side, lane.Concat(called).Append(pal));
+                        him.Walk.Yaw = him.Walk.Face = MathF.Atan2(front.X, front.Y);
+                        pal.Walk.Goal = him.Walk.At - front * 1.2f + way * (Vector2.Dot(pal.Walk.At - him.Walk.At, way) < 0 ? -1.5f : 1.5f);
                         him.Walk.Play(library, p, dance, clock);
                     }
                     Vector3 w = p.World;
@@ -448,9 +453,30 @@ namespace Bm.Match
                         else eye.Set(V(here + way * ahead + side * (turn % 2 == 0 ? 0.25f : -0.2f), turn % 2 == 0 ? 1.25f : 2.1f), w + new Vector3(0, turn % 2 == 0 ? 1.25f : 1.05f, 0), 48);
                     }
                     else if (t < shaken) eye.Set(V(meet + side * (3.3f - 0.1f * (t - run)) + way * 0.35f, 1.35f), V(meet, 1.25f), 48);
-                    else eye.Set(V(here + side * 3.1f - way * 0.4f, 1.1f), V(here, 1.12f), 50);
+                    else eye.Set(V(here + front * 3.1f, 1.1f), V(here, 1.12f), 50);
                 }
             });
+        }
+
+        /// <summary>The way out from here with nobody in it, as near to the wanted one as there is.</summary>
+        static Vector2 Clear(Vector2 from, Vector2 wanted, IEnumerable<Actor> others)
+        {
+            Vector2 best = wanted;
+            float most = -1;
+            for (int i = 0; i <= 12; i++)
+            {
+                float turn = (i + 1) / 2 * (i % 2 == 0 ? 0.2f : -0.2f), c = MathF.Cos(turn), s = MathF.Sin(turn), room = 9;
+                Vector2 d = new Vector2(wanted.X * c - wanted.Y * s, wanted.X * s + wanted.Y * c);
+                foreach (var o in others)
+                {
+                    Vector2 to = new Vector2(o.Body.World.X, o.Body.World.Z) - from;
+                    float along = Vector2.Dot(to, d);
+                    if (along > 0 && along < 3.6f) room = Math.Min(room, MathF.Abs(to.X * d.Y - to.Y * d.X));
+                }
+                if (room > 0.8f) return d;
+                if (room > most) { most = room; best = d; }
+            }
+            return best;
         }
 
         /// <summary>Hands together in front of him, this far apart right now.</summary>

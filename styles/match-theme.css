@@ -94,6 +94,9 @@
 #match-view #mv-top select option { background: #1b1e21; color: var(--text); }
 #match-view #mv-bottom h4 { text-shadow: 0 1px 4px #000; }
 #match-view .mv-bug { border: 0; background: none; overflow: visible; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); }
+/* A soft shade of its own under the score, for when a bright board passes behind it. */
+#match-view .mv-bug { isolation: isolate; }
+#match-view .mv-bug::before { content: ''; position: absolute; z-index: -1; inset: -34px -70px -26px; background: radial-gradient(closest-side, rgba(6, 8, 11, 0.86), rgba(6, 8, 11, 0.72) 55%, transparent); pointer-events: none; }
 #match-view .mv-team { border-top: 0; box-shadow: inset 0 -2px 0 var(--kit); }
 #match-view .mv-clock { background: none; }
 #match-view .mv-mom { height: 2px; bottom: -2px; background: rgba(255, 255, 255, 0.14); }

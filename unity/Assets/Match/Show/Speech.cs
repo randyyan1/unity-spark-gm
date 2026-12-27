@@ -19,7 +19,7 @@ namespace Bm.Match
             public Actor Who;
             public LockerRoom.Stall Stall;
             public Gesturer Hands = new Gesturer();
-            public float Lean, Nod = -9, NodSize, Up = -1;       // Up: when they got off the bench, below zero while sitting
+            public float Lean, Pace = 1.5f, Nod = -9, NodSize, Up = -1;       // Up: when they got off the bench, below zero while sitting
             public int Job;
             /// <summary>On their feet by the locker instead of in the chair.</summary>
             public bool Stands;
@@ -198,7 +198,10 @@ namespace Bm.Match
             c.Top = 1.5f;
             coachHands.Do(Gesture.Clap, all + 0.2f, 3.4f);
             // Not as one: some are up before the last word, some take a breath first.
-            foreach (var s in seats) if (s.Up < 0) s.Up = all + 0.15f + 1.0f * (float)rng.NextDouble();
+            // Whoever sits by the door goes first, so they file out rather than cross each other.
+            int turn = 0;
+            foreach (var s in seats.OrderBy(s => Vector2.Distance(s.Who.Walk.At, LockerRoom.Door)))
+                if (s.Up < 0) s.Up = all + 0.15f + 0.2f * turn++ + 0.15f * (float)rng.NextDouble();
         }
         public void Skip() => beat = Beat.Done;
 
@@ -559,8 +562,12 @@ namespace Bm.Match
                 w.Via.Add(w.At * 0.78f);
                 w.Via.Add(new Vector2(LockerRoom.Door.X + 0.05f, -1.9f));
                 w.Goal = door;
-                w.Top = 1.40f + 0.25f * (float)rng.NextDouble();
+                s.Pace = 1.40f + 0.25f * (float)rng.NextDouble();
             }
+            // Nobody walks into the back of the one before him.
+            float mine = Vector2.Distance(w.At, door);
+            bool behind = seats.Any(o => o != s && Vector2.Distance(o.Who.Walk.At, w.At) < 0.8f && Vector2.Distance(o.Who.Walk.At, door) < mine - 0.05f);
+            w.Top = behind ? 0.35f : s.Pace;
             if (since < 1.2f && s.Job % 3 == 0 && !s.Hands.Busy(all)) s.Hands.Do(Gesture.Clap, all, 1.1f);
             b.LookAt = Vector2.Distance(w.At, coach.Walk.At) < 1.5f ? coach.Body.Chest + new Vector3(0, 0.3f, 0) : (Vector3?)null;
             w.Update(b, all, dt);
