@@ -157,7 +157,7 @@
   function formerClubs(p) {
     const { teams } = GM.core.getState();
     const first = (p.draft && p.draft.teamId) || of(p).first;
-    const later = (p.history || []).map(h => (teams.find(t => t.short === h.team) || {}).id);
+    const later = GM.records.seasonsOf(p).map(h => (teams.find(t => t.short === h.team) || {}).id);
     return [...new Set([first, ...later, p.arrived && p.arrived.from])].filter(id => id && id !== p.teamId && teams.some(t => t.id === id));
   }
 

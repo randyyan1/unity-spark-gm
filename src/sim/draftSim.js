@@ -678,6 +678,7 @@
       picks: state.draft.order.map(o => entry(o.playerId)),
       undrafted: state.draft.undrafted.map(entry)
     });
+    [...state.draft.order.map(o => o.playerId), ...state.draft.undrafted].forEach(id => GM.records.closeDraftFile(GM.core.findPlayerById(id)));
     state.draftHistory.length = Math.min(state.draftHistory.length, GM.data.DRAFT.HISTORY_YEARS);
     state.draftPicks = state.draftPicks.filter(p => p.year > state.draft.year);
   }

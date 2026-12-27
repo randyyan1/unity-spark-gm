@@ -5,6 +5,7 @@
 
   // Everything a player can do with the ball. Nobody sets these by hand: players find their own style.
   // The match gets the shares as plain lists, so the order here must match unity/Assets/Match/Engine/Moves.cs.
+  // Saved careers know a move by its place too, so new ones go at the end of their list (src/core/shortRecords.js).
   // `needs` are the least ratings a player must have; `likes` say who takes to it from the start.
   const MOVES = {
     dribble: [
