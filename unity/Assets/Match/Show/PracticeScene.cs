@@ -131,10 +131,12 @@ namespace Bm.Match
         {
             Vector3 him = Coach.Body.World, face = him + new Vector3(0, 1.62f, 0);
             foreach (var a in squad) Move(a, dt, into, face);
-            foreach (var a in staff) Move(a, dt, into, face);
+            // Whoever has the picture to himself looks at the players in front of him, not past the camera.
+            int on = (cuts + 5) % 6;
+            foreach (var a in staff) Move(a, dt, into, on == 3 && a == staff[0] ? new Vector3(0.2f, 1.6f, 1.9f) : face);
             var to = heard != null ? heard.Body.World : squad[(int)(clock / 4) % squad.Count].Body.World;
             if (!Hands(Coach).Busy(clock)) Gesturer.Speak(Coach.Body, clock, 0.45f, 1);
-            Move(Coach, dt, into, new Vector3(to.X, 1.6f, to.Z), false);
+            Move(Coach, dt, into, on % 2 == 0 ? new Vector3(Math.Max(0.3f, Math.Min(1.6f, to.X)), 1.6f, 1.6f) : new Vector3(to.X, 1.6f, to.Z), false);
             if (clock < next) return;
             // One still picture after another, and every second one is the coach.
             int n = cuts++ % 6;
@@ -142,7 +144,7 @@ namespace Bm.Match
             if (heard != null && n == 1) stills.Portrait(eye, heard, 1.7f, 33);
             else if (n % 2 == 0) stills.Portrait(eye, Coach, 1.5f, 31);
             else if (n == 1) stills.Group(eye, squad.OrderByDescending(a => a.Walk.Goal.Y - MathF.Abs(a.Walk.Goal.X)).Take(3).ToList(), 2.7f, 40);
-            else if (n == 3 && staff.Count > 0) stills.Portrait(eye, staff[0], 1.8f, 36);
+            else if (n == 3 && staff.Count > 0) stills.Portrait(eye, staff[0], 1.8f, 36, -1);
             else eye.Set(new Vector3(2.4f, 1.95f, -3.7f), new Vector3(-0.35f, 1.25f, 1.1f), 52);
         }
 

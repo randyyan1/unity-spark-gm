@@ -15,10 +15,10 @@ namespace Bm.Match
 
         public static Vector3 Ahead(Actor a) => new Vector3(MathF.Sin(a.Walk.Yaw), 0, MathF.Cos(a.Walk.Yaw));
 
-        /// <summary>One face, from a step to the side of where he looks, left of the middle.</summary>
-        public void Portrait(Eye eye, Actor a, float far, float fov)
+        /// <summary>One face, from a step to the side of where he looks, left of the middle. Side -1 is from his other side.</summary>
+        public void Portrait(Eye eye, Actor a, float far, float fov, int left = 1)
         {
-            Vector3 at = Spot(a), f = Ahead(a), r = new Vector3(f.Z, 0, -f.X), from = at + Vector3.Normalize(f + r * 0.42f) * far + new Vector3(0, 0.03f, 0);
+            Vector3 at = Spot(a), f = Ahead(a), r = new Vector3(f.Z, 0, -f.X), from = at + Vector3.Normalize(f + r * (0.42f * left)) * far + new Vector3(0, 0.03f, 0);
             Vector3 to = Vector3.Normalize(at - from), side = new Vector3(to.Z, 0, -to.X);
             eye.Set(from, at + side * (0.20f * far) - new Vector3(0, 0.17f, 0), fov);
         }
