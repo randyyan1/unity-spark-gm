@@ -279,9 +279,9 @@
   /** The way to the arena goes past the reporters, unless you have already talked to them or `straight` is true. */
   function openMatch(straight = false) {
     GM.ui.closeModal();
-    const toArena = () => GM.ui.matchView.open();
-    GM.interviews.settle(GM.core.getState());
-    const pre = straight === true ? null : GM.interviews.pregame(GM.core.getState());
+    const toArena = () => { if (GM.ui.matchView.open()) GM.interviews.enterArena(GM.core.getState()); };
+    const night = GM.interviews.beginNight(GM.core.getState());
+    const pre = straight === true ? null : night;
     if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
     else toArena();
   }
