@@ -35,6 +35,15 @@ MOVES = [
     ('SuitDribble9', '05_Dribble_04', 544, 604, DRIBBLE), ('SuitDribble10', '06_Dribble_05', 120, 260, DRIBBLE), ('SuitDribble11', '07_Dribble_06', 120, 192, DRIBBLE),
     ('SuitDribble12', '07_Dribble_06', 404, 470, DRIBBLE), ('SuitDribble13', '01_Stationary_Dribble', 140, 240, DRIBBLE),
 ]
+# The ball from one hand to the other: when it hits the floor. All go in from right to left, so those that went from left to right ('turned') are mirrored. Spins turn to his right, off a right-hand dribble.
+HANDLES = [
+    ('SuitCross1', '04_Dribble_03', 90, 130, 109, False), ('SuitCross2', '05_Dribble_04', 46, 86, 64, False), ('SuitCross3', '07_Dribble_06', 44, 82, 63, False),
+    ('SuitCross4', '04_Dribble_03', 184, 222, 202, True), ('SuitCross5', '05_Dribble_04', 112, 150, 129, True), ('SuitCross6', '07_Dribble_06', 126, 164, 143, True),
+    ('SuitLegs1', '02_Dribble_01', 162, 202, 181, True), ('SuitLegs2', '04_Dribble_03', 284, 322, 302, True), ('SuitLegs3', '05_Dribble_04', 190, 228, 208, True),
+    ('SuitLegs4', '06_Dribble_05', 114, 152, 132, True), ('SuitLegs5', '06_Dribble_05', 200, 236, 216, True),
+    ('SuitBehind', '04_Dribble_03', 384, 422, 406, True),
+    ('SuitSpin1', '05_Dribble_04', 546, 596, 566, True), ('SuitSpin2', '04_Dribble_03', 770, 822, 792, True),
+]
 SOURCE = {'Hips': 'Hips', 'Spine': 'Spine2', 'Chest': 'Spine4', 'Neck': 'Neck', 'Head': 'Head'}
 for s, side in (('L', 'Left'), ('R', 'Right')):
     SOURCE.update({'Clavicle' + s: side + 'Shoulder', 'Arm' + s: side + 'Arm', 'Forearm' + s: side + 'ForeArm', 'Hand' + s: side + 'Hand', 'Fingers' + s: side + 'Hand',
@@ -100,11 +109,16 @@ def action(name, hips, rot, down, moment):
     return vm.finish(name, vm.ACTION, hips, rot, down, event)
 
 
+def handle(name, clip, floor, turned):
+    return vm.finish(name, vm.ACTION, *(mirror(*clip) if turned else clip), floor)
+
+
 def main():
     folder, _, motion, out = map(Path, sys.argv[1:5])
-    files = {f: sm.fit(*load(folder / (f + '.fbx')), SOURCE, TIP) for f in sorted({c[1] for c in ACTIONS + MOVES})}
+    files = {f: sm.fit(*load(folder / (f + '.fbx')), SOURCE, TIP) for f in sorted({c[1] for c in ACTIONS + MOVES + HANDLES})}
     clips = [action(name, *(x[a:b] for x in files[file]), moment) for name, file, a, b, moment in ACTIONS]
     clips += [vm.finish(name, tags, *(x[a:b] for x in files[file]), -1) for name, file, a, b, tags in MOVES]
+    clips += [handle(name, [x[a:b] for x in files[file]], floor - a, turned) for name, file, a, b, floor, turned in HANDLES]
     vm.add(clips, motion, out)
 
 

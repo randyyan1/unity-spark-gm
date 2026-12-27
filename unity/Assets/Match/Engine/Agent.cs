@@ -37,6 +37,8 @@ namespace Bm.Match
         public float Heading, Effort = 0.6f, Height;
         public Act Act;
         public float ActTime, ActLength;
+        /// <summary>How long he will celebrate once he is off the rim again.</summary>
+        public float Cheers;
         /// <summary>The man he screens or holds off the glass.</summary>
         public Agent On;
         /// <summary>How much of a rebound is the jump; the rest is the landing.</summary>
@@ -56,6 +58,8 @@ namespace Bm.Match
         public float Energy, Confidence, HoldUntil;
         public bool FouledOut;
         public float Vision;
+        /// <summary>Dunks he went up for with a man in the way tonight, and those that went in on top of him.</summary>
+        public int PosterTries, Posters;
         public string Brief = "";
         public bool BriefFits;
 

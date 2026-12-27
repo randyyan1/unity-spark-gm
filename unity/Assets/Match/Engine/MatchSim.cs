@@ -228,7 +228,7 @@ namespace Bm.Match
                 if (a.Act != Act.None)
                 {
                     a.ActTime += dt;
-                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); }
+                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); if (a.Cheers > 0 && a.Act == Act.None) a.Do(Act.Celebrate, a.Cheers); a.Cheers = 0; }
                 }
                 a.Height = JumpHeight(a);
                 float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);

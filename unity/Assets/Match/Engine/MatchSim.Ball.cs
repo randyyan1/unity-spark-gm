@@ -17,6 +17,8 @@ namespace Bm.Match
             public int How;
             public bool Three, Made, Fouled, OffCatch, Settled;
             public Agent Fouler, Blocker, Contester;
+            /// <summary>The man he dunks on.</summary>
+            public Agent Under;
         }
 
         ShotPlan pendingShot, flying, rejected;
@@ -67,7 +69,7 @@ namespace Bm.Match
             switch (act)
             {
                 case Act.DunkOne: case Act.DunkTwo: case Act.AlleyOop:
-                    p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - (0.34f - a.Perk("posterizer") * 0.03f) * contest);
+                    p = (0.82f + 0.14f * a.Skill(act == Act.DunkTwo ? MathF.Max(a.Rt.standDunk, a.Rt.dunk) : a.Rt.dunk)) * (1 - PosterCost(a, contest > 0 ? InFront(a, from) : null, contest));
                     break;
                 case Act.Layup: case Act.Euro: case Act.Reverse:
                     p = (0.535f + 0.37f * a.Skill(a.Rt.layup) + (act == Act.Euro ? 0.02f : 0)) * (1 - (0.47f - 0.035f * a.Perk("acrobat")) * contest);
@@ -121,7 +123,7 @@ namespace Bm.Match
             {
                 bool rise = a.Rt.dunk >= 72 && a.HeightFt > 6 && a.Energy > 35;
                 float urge = M.R(a.Rt.dunk) * (1.1f - contest) + a.Perk("posterizer") * 0.1f + (a.Archetype == "Rim Runner" ? 0.15f : 0);
-                if (moving && rise && urge > 0.56f) return a.Rt.dunk > 74 && Whim(a) > TwoHanded(a) * 0.6f ? Act.DunkOne : Act.DunkTwo;
+                if (moving && rise && (contest < InTheWay ? urge > 0.56f : WantsPoster(a, InFront(a, a.Pos), contest))) return a.Rt.dunk > 74 && Whim(a) > TwoHanded(a) * 0.6f ? Act.DunkOne : Act.DunkTwo;
                 if (!moving && dist < 4.2f && a.HeightFt > 6.4f && M.R(a.Rt.standDunk) * (1.15f - contest) > 0.6f) return Act.DunkTwo;
                 if (!moving && a.Big && a.Rt.post > 62 && (play == "post" && a == playMan || dist > 4 && Whim(a) < 2 * Moves.Share(a.Style, Moves.Shot, 4))) return Act.Hook;
                 if (a.Rt.handle > 60 && contest > 0.25f && Whim(a) < 2.5f * Moves.Share(a.Style, Moves.Finish, Moves.Euro)) return Act.Euro;
@@ -157,6 +159,7 @@ namespace Bm.Match
             else a.Target = a.Pos;
             pendingShot = p;
             drive = null;
+            MeetAtRim(p);
             // Whoever is close goes up with the shooter.
             foreach (var def in Sides[1 - a.Team.Index].Five)
                 if (Vec2.Distance(def.Pos, a.Pos) < 6.5f && !def.Busy)
@@ -179,7 +182,7 @@ namespace Bm.Match
             p.OffCatch = movesSinceCatch == 0 && Time - caughtAt < 1.8f;
             p.Chance = MakeChance(a, p.Act, a.Pos, contest);
             var def = Sides[1 - a.Team.Index];
-            bool dunk = p.Act == Act.DunkOne || p.Act == Act.DunkTwo || p.Act == Act.AlleyOop;
+            bool dunk = Dunk(p.Act);
 
             if (by != null && contest > 0.12f)
             {
@@ -216,7 +219,7 @@ namespace Bm.Match
             pendingShot = null;
             if (!p.Settled) SettleShot(p);
             var a = p.Shooter;
-            bool dunk = p.Act == Act.DunkOne || p.Act == Act.DunkTwo || p.Act == Act.AlleyOop;
+            bool dunk = Dunk(p.Act);
             flying = p;
             lastShooter = a;
             Vec2 rim = Rim(a.Team.Index);
@@ -303,7 +306,7 @@ namespace Bm.Match
             flying = null;
             var a = p.Shooter;
             var side = a.Team;
-            string kind = p.Three ? "three" : p.Act == Act.DunkOne || p.Act == Act.DunkTwo || p.Act == Act.AlleyOop ? "dunk"
+            string kind = p.Three ? "three" : Dunk(p.Act) ? "dunk"
                 : p.Act == Act.Floater ? "floater" : p.Act == Act.Hook ? "hook" : p.Zone == "rim" ? "layup"
                 : p.Act == Act.Fade ? "fadeaway" : p.Act == Act.StepbackShot ? "step-back" : "jumper";
             bool counts = p.Made || !p.Fouled;
@@ -326,17 +329,17 @@ namespace Bm.Match
                 if (a.Confidence > 80) Show(a, "microwave");
                 bool assisted = lastPasser != null && lastPasser != a && lastPasser.Team == side && assistLive;
                 if (assisted) lastPasser.Box.ast++;
-                string text = kind == "dunk" ? $"{a.Spec.name} throws it down" : p.Three ? $"{a.Spec.name} hits the three" : $"{a.Spec.name} scores on a {kind}";
+                string text = p.Under != null ? $"{a.Spec.name} dunks on {p.Under.Last}" : kind == "dunk" ? $"{a.Spec.name} throws it down" : p.Three ? $"{a.Spec.name} hits the three" : $"{a.Spec.name} scores on a {kind}";
                 if (assisted) text += $", from {lastPasser.Last}";
                 Log("score", $"{text}. {Sides[0].Spec.shortName} {Sides[0].Score}-{Sides[1].Score} {Sides[1].Spec.shortName}.", side, a, pts);
                 CreditBadge(p, kind == "dunk", assisted);
                 if (Clock <= 0) Mark("Buzzer beater");
-                if (kind == "dunk") Mark(p.Contester != null && a.Perk("posterizer") > 0 ? "Poster" : "Dunk");
+                if (kind == "dunk") { if (p.Under != null) Posterized(p); Mark(p.Under != null ? "Poster" : "Dunk"); }
                 if (p.Fouled) Mark("And one");
                 if (p.Three && (side.Run >= 6 || p.Chance < 0.3f)) Mark("Big three");
                 if (calledPlay) Mark("Called play");
-                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance(0.4f + a.Rt.swagger * 0.005f)) a.Do(Act.Celebrate, 1.3f);
-                if (assisted && a.Act != Act.Celebrate && rng.Chance(0.35f)) a.Do(Act.Point, 1.2f);
+                if (p.Three || kind == "dunk" || p.Fouled) if (rng.Chance((p.Under != null ? 0.6f : 0.4f) + a.Rt.swagger * 0.005f)) { if (Dunk(a.Act)) a.Cheers = 1.3f; else a.Do(Act.Celebrate, 1.3f); }
+                if (assisted && a.Act != Act.Celebrate && !Dunk(a.Act) && rng.Chance(0.35f)) a.Do(Act.Point, 1.2f);
                 if (p.Fouled && rng.Chance(0.5f)) Gripe(p.Fouler);
             }
             else if (counts)
