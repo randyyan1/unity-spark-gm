@@ -10,6 +10,8 @@ namespace Bm.Match
     {
         public string Name;
         public int Tags, Event, Length;
+        /// <summary>How far the hips rise around the event, once somebody has looked; minus before that.</summary>
+        public float Top = -1;
         public Vector2[] Root;
         public float[] Yaw;
         public Vector3[] Hips;
@@ -374,7 +376,7 @@ namespace Bm.Match
             if ((c - a).LengthSquared() > 1e-4f) pole = Vector3.Transform(pole, Between(c - a, dir));
             pole -= dir * Vector3.Dot(pole, dir);
             // A knee that is all but straight has hardly any way to bend, and it is always forwards.
-            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.04f), World[root]);
+            if (rest[end].Y < 0.3f) pole += Vector3.Transform(new Vector3(0, 0, 0.07f), World[root]);
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);

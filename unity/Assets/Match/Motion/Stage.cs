@@ -117,7 +117,10 @@ namespace Bm.Match
                 int j = tape.IndexAt(when);
                 var x = tape[j];
                 var y = tape[Math.Min(tape.Count - 1, j + 1)];
-                if (x.Agents[i].Who != who || y.Agents[i].Who != who) return ya;
+                // Somebody else has his place by then, or had it before: he goes by the nearest picture that is his.
+                while (x.Agents[i].Who != who && tape[j].Time > time && j > 0) { x = tape[--j]; y = x; }
+                if (x.Agents[i].Who != who) return ya;
+                if (y.Agents[i].Who != who) y = x;
                 float from = YawOf(x.Agents[i].Heading), part = Math.Max(0, Math.Min(1, (when - x.Time) / Math.Max(1e-4f, y.Time - x.Time)));
                 return Near(ya, from + (Near(from, YawOf(y.Agents[i].Heading)) - from) * part);
             }
@@ -293,9 +296,6 @@ namespace Bm.Match
                         }
                         if (into > hit) { p.Shape(true, HandShape.Fist); if (both) p.Shape(false, HandShape.Fist); }
                     }
-                    break;
-                case Act.Celebrate:
-                    p.Reach(true, p.World + new Vector3(0, 2.2f * p.Scale + 0.06f * MathF.Sin(into * 16), 0) + p.Forward * 0.25f, w);
                     break;
                 case Act.Reach:
                     p.Reach(true, Ball, w * 0.9f);

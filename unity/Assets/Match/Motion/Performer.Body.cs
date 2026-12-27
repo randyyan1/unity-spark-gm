@@ -244,7 +244,7 @@ namespace Bm.Match
             g.Turned = Quaternion.Slerp(Quaternion.Identity, g.Turned, keep);
             if (g.Stays.LengthSquared() > 1e-6f)
             {
-                Pose.Reach(body, rest, hand - 2, g.Free + g.Stays, 1);
+                Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, g.Free + g.Stays), 1);
                 Pose.World[hand] = Quaternion.Normalize(g.Turned * g.FreeTurn);
                 Pose.Refresh(body, rest, hand);
             }
@@ -287,7 +287,7 @@ namespace Bm.Match
                 var turn = Quaternion.Normalize(Frame(dir, -u) * Quaternion.Conjugate(Frame(f.Along, f.Out)));
                 turn = Quaternion.Normalize(Quaternion.Slerp(Pose.World[hand], turn, w));
                 Vector3 wrist = centre + u * (r + 0.004f) - Vector3.Transform(f.Palm, turn);
-                Pose.Reach(body, rest, hand - 2, wrist, w);
+                Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, wrist), w);
                 Elbow(hand - 2, w);
                 Steer(hand - 2, ref g.Pole, 1, lastDt);
                 Pose.World[hand] = turn;
