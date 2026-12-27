@@ -68,7 +68,7 @@
       caption: null,
       ask: null,
       sound: true,
-      announcers: true,
+      announcers: false, // off until the voices are chosen
       quality: 'auto',
       panels: true,
       drawTimer: 0
@@ -190,7 +190,7 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, announcers = true, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
       return { camera, sound, announcers, quality, panels, details };
     } catch {
       return {};
