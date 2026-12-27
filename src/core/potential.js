@@ -5,7 +5,15 @@
   // The truth is `p.arc.ceiling` for anyone who came through a draft here, and `p.pa` for everyone else.
   // `p.pa` is what the public expects, which can be wrong. Scouting moves your view from the public one to the truth.
 
+  // Until some day between 22 and 25 nobody knows what a young player will become, so the view of him keeps moving.
   const LAST_GROWTH_AGE = 30;
+  const FIRST_SETTLED_AGE = 22;
+  const SETTLED_AGES = 4;
+  // The most anyone can be said to know about a player who is still changing, once he is in the league.
+  const YOUNG_LIMIT = 90;
+  const MOOD_DAYS = 24;
+  // A young player this good has shown what he is, so there is nothing left to guess.
+  const PROVEN = 82;
   const BLOOMER_GAP = 9;
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -34,9 +42,37 @@
     return p.arc ? Math.min(p.pa, Math.max(p.arc.ceiling, p.overall)) : p.pa;
   }
 
+  /** The age at which a player's potential stops being a guess. Each player has his own, from 22 to 25. */
+  const settledAge = p => FIRST_SETTLED_AGE + Math.floor(GM.core.hash01(`${p.id}:settled`) * SETTLED_AGES);
+  const proven = p => isLeague(p) && p.overall >= PROVEN;
+  const settled = p => proven(p) || p.age >= settledAge(p);
+
+  /** 1 for a raw teenager, falling towards 0 with age and with every step towards being a good player. */
+  const youth = p => (settled(p) ? 0 : clamp((settledAge(p) - p.age) / 5, 0.3, 1) * clamp((PROVEN - p.overall) / 10, 0.3, 1));
+
+  /** How far opinion on a young player has swung today: it drifts over weeks, and a hot or cold spell in the league pulls it along. */
+  function swing(state, p) {
+    if (settled(p)) return 0;
+    const at = ((state.season || 1) * 200 + (state.dayOfYear || 1)) / MOOD_DAYS;
+    const mood = i => GM.core.hash01(`${p.id}:mood:${i}`) * 2 - 1;
+    const from = Math.floor(at);
+    const drift = mood(from) + (mood(from + 1) - mood(from)) * (at - from);
+    const spell = isLeague(p) ? clamp(((p.form == null ? 74 : p.form) - 74) * 0.12, -1.5, 1.5) : 0;
+    return (drift * 4 + spell) * youth(p);
+  }
+
+  /**
+   * How much better or worse than his rating a young player plays, 0 for anyone who has settled. Room to grow shows a little,
+   * and being underrated or overrated by the media shows a lot, so the numbers tell where the label is wrong.
+   */
+  function promise(p) {
+    if (!p.age || settled(p)) return 0;
+    return clamp((truth(p) - p.overall) * 0.4 + truth(p) - hype(p), -8, 16);
+  }
+
   /** What anyone can tell from watching league games: little about a rookie, nearly everything about a veteran. */
   function publicKnowledge(p) {
-    return p.age >= LAST_GROWTH_AGE ? 100 : clamp(10 + (Math.floor(p.age) - 19) * 9, 10, 90);
+    return p.age >= LAST_GROWTH_AGE || proven(p) ? 100 : clamp(10 + (Math.floor(p.age) - 19) * 9, 10, 90);
   }
 
   /** How much of a player's potential your club has seen, 0 to 100. */
@@ -54,14 +90,37 @@
     return isLeague(p) ? p.potKnown : p.scoutKnowledge;
   }
 
-  /** Call before a prospect joins the league, so what your scouts saw is kept and what they missed stays hidden. */
+  /**
+   * Call before a prospect joins the league, so what your scouts saw is kept and what they missed stays hidden.
+   * `unseen` is how much of the rating itself is still a guess. It goes down day by day, see `watch`.
+   */
   function keepScouting(p) {
-    if (!isLeague(p)) p.potKnown = p.scoutKnowledge || 0;
+    if (isLeague(p)) return;
+    const known = p.scoutKnowledge || 0;
+    p.potKnown = settled(p) ? known : Math.min(YOUNG_LIMIT, known);
+    if (known < 100) p.unseen = Math.round(100 - known);
+  }
+
+  /** A day of seeing a newcomer play. Your staff work with your own players, so they know them soonest. */
+  function watch(p, mine) {
+    if (!p.unseen) return;
+    p.unseen -= mine ? 2.5 : 1;
+    if (p.unseen <= 0) delete p.unseen;
+  }
+
+  /** The rating as far as your club knows it, as a range. Both ends are the same once it is certain. */
+  function rating(state, p) {
+    const now = Math.round(p.overall);
+    const err = state.fogMode === false ? 0 : Math.ceil((p.unseen || 0) / 25);
+    if (!err) return [now, now];
+    const off = Math.round((GM.core.hash01(`${p.id}:rating`) * 2 - 1) * (err - 1));
+    return [Math.max(50, now - err + off), Math.min(99, now + err + off)];
   }
 
   /**
    * Your club's view of a player's potential: the class, how sure you are, and the range it could be.
-   * Early looks lean on the public view. Only a full report shows the real number, which is how late bloomers are found.
+   * Early looks lean on the public view, and heavy scouting moves it to the truth, which is how late bloomers are found.
+   * A young player's reading still swings, however well he is scouted. The real number shows once he has settled.
    */
   function read(state, p) {
     const known = knowledge(state, p) / 100;
@@ -70,9 +129,10 @@
     const seen = hype(p);
     // Nobody has heard of an overseas player until a scout has been to a game.
     const unheard = !isLeague(p) && p.league !== 'DRAFT' && known < 0.2;
-    const level = unheard ? 0 : POTENTIAL_ACCURACY.findLastIndex(a => known >= a.from);
+    const sure = settled(p) || state.fogMode === false;
+    const level = unheard ? 0 : Math.min(sure ? 4 : 3, POTENTIAL_ACCURACY.findLastIndex(a => known >= a.from));
     const accuracy = POTENTIAL_ACCURACY[level];
-    const base = { known, level, accuracy, media: classOf(seen) };
+    const base = { known, settled: sure, level, accuracy, media: classOf(seen) };
     if (!level) return { ...base, cls: null, range: null, mid: 0, gap: 0, bloomer: false };
 
     let mid = truth(p);
@@ -81,11 +141,12 @@
       const skill = GM.draftClass.scoutingSkill(state);
       const trust = Math.pow(known, 1.2) * (0.8 + skill * 0.2);
       const lean = (GM.core.hash01(`${p.id}:${state.userTeamId}:read`) - 0.5) * 9 * (1 - skill * 0.5) * 4 * known * (1 - known);
-      const err = 1 + (1 - known) * 8 + (1 - skill) * 2;
+      const calm = 1 - known * 0.45;
+      const err = 1 + (1 - known) * 6 + (1 - skill) * 2 + youth(p) * 2 * calm;
       // A prospect's rating is a scouts' opinion too, so only league players set a real lower limit.
       const floor = isLeague(p) ? p.overall : 55;
       const top = isLeague(p) ? within(p, 99) : 99;
-      mid = clamp(seen + (mid - seen) * trust + lean, floor, top);
+      mid = clamp(seen + (mid - seen) * trust + lean + swing(state, p) * calm, floor, top);
       range = [Math.round(clamp(mid - err, floor, top)), Math.round(clamp(mid + err, floor, top))];
     }
     const gap = mid - seen;
@@ -118,5 +179,5 @@
     return r.level === 4 ? `around age ${at}` : `between ${Math.max(Math.floor(p.age), at - 1)} and ${at + 1}`;
   }
 
-  GM.potential = { classOf, classIndex, truth, hype, trainingCap, knowledge, learn, keepScouting, read, span, say, stride };
+  GM.potential = { classOf, classIndex, truth, hype, settled, settledAge, promise, trainingCap, knowledge, learn, keepScouting, watch, rating, read, span, say, stride };
 })(window.GM = window.GM || {});

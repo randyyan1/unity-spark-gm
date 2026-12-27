@@ -233,6 +233,9 @@
   function questions(m) {
     if (m.userSide < 0 || m.over) return { asked: [], known: [] };
     const side = m.sides[m.userSide];
+    // Nobody asks the same thing at two stops of one match, answered or not.
+    const heard = m.heard || (m.heard = {});
+    const stop = `${m.q}:${Math.round(m.clock)}`;
     const asked = [];
     const known = [];
     const list = [];
@@ -240,7 +243,7 @@
       const eyes = eyesOf(m, p);
       TOPICS.forEach(t => {
         const weight = t.when(m, p, eyes);
-        if (!weight || (m.asked || []).includes(`${t.topic}:${p.id}`)) return;
+        if (!weight || (m.asked || []).includes(`${t.topic}:${p.id}`) || (heard[`${t.topic}:${p.id}`] || stop) !== stop) return;
         const lesson = (m.taught[p.id]?.topics || []).find(x => x.topic === t.topic);
         if (lesson) return;
         list.push({ t, p, eyes, weight: weight + rollOf(m, p.id, t.topic) * 22 });
@@ -257,7 +260,10 @@
         if (known.length < 2 && !known.some(k => k.playerId === p.id)) known.push({ ...q, answer: same });
         return;
       }
-      if (asked.length < room) asked.push(q);
+      if (asked.length < room) {
+        asked.push(q);
+        heard[`${t.topic}:${p.id}`] = stop;
+      }
     });
     return { asked, known };
   }

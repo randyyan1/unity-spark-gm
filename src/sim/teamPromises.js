@@ -52,6 +52,7 @@
     pr.season = GM.core.getState().season;
     team.ownerPatience = GM.core.clamp(team.ownerPatience + (kept ? pr.lift || 3 : -(pr.lift || 3) - 1), 2, 99);
     GM.bonds.boss(kept ? 7 : -10, kept ? 'You kept a promise' : 'You broke a promise');
+    GM.fans.promise(GM.core.getState(), pr.title, kept);
     GM.core.pushInbox({
       category: 'board',
       title: kept ? 'You kept a promise' : 'You broke a promise',

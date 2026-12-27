@@ -51,7 +51,7 @@
   function badgeCounts(state) {
     return {
       draft: state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : 0,
-      unread: state.socials.filter(s => s.unread).length,
+      unread: state.socials.filter(s => s.unread).length + GM.fans.unread(state),
       inbox: (state.inbox || []).filter(s => s.unread).length,
       promises: state.promises.filter(p => p.status === 'Active').length,
       concerns: (state.concerns || []).filter(c => c.status === 'open').length
@@ -121,6 +121,7 @@
     const header = document.getElementById('top-header');
     if (!header) return;
     const next = GM.sim.nextUserMatch(state);
+    const go = GM.ui.nextUp(state);
     const games = state.phaseIndex === 6 ? `${GM.core.seasonName()} is over`
       : state.phaseIndex >= 4 && state.playoffs ? (next ? next.label : state.playoffs.name)
         : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
@@ -138,9 +139,7 @@
       <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>${games}</span></div>
       ${nextGame(state, next)}
       <div class="go">
-        ${next ? '<button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>' : ''}
-        <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
-        <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
+        <button class="btn btn-go" onclick="${go.call}"><span>${go.label}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
     `;
   }

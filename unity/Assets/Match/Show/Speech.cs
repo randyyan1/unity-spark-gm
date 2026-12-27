@@ -32,6 +32,7 @@ namespace Bm.Match
         readonly Letters letters;
         readonly Random rng = new Random(31);
         readonly List<Seat> seats = new List<Seat>();
+        List<Agent> lockers;
         readonly List<Shot> shots = new List<Shot>();
         readonly Gesturer coachHands = new Gesturer(), aside = new Gesturer();
         readonly List<Helper> staff = new List<Helper>();
@@ -61,7 +62,9 @@ namespace Bm.Match
         {
             var side = show.Sim.Sides[Math.Max(0, show.Sim.UserSide)];
             var squad = side.Five.Concat(side.Roster.Where(a => !side.Five.Contains(a)).OrderByDescending(a => a.Spec.targetMin)).ToList();
-            if (Room == null) Room = new LockerRoom(side.Spec, show.Sim.Sides[0].Spec, squad, letters);
+            // Everyone keeps the locker with his name on it all night, whoever is on the floor by then.
+            if (Room == null) { Room = new LockerRoom(side.Spec, show.Sim.Sides[0].Spec, squad, letters); lockers = squad; }
+            else squad = lockers;
             coach = head = show.Sideline.Coaches[side.Index];
             Moment = moment;
             won = victory;
@@ -88,7 +91,7 @@ namespace Bm.Match
             tone = "calm";
             force = forceTo = 0.3f;
             toneAt = said = -99;
-            star = seats.Take(5).OrderByDescending(s => s.Who.Player.Spec.overall).First();
+            star = seats.Where(s => side.Five.Contains(s.Who.Player)).OrderByDescending(s => s.Who.Player.Spec.overall).First();
             speaker = holds = null;
             Place(coach, new Vector2(LockerRoom.Door.X, -4.3f), 0);
             shots.Clear();
@@ -290,7 +293,7 @@ namespace Bm.Match
                 Look = (t, eye) => eye.Set(new Vector3(-2.4f + 0.3f * t, 1.75f + 0.05f * MathF.Sin(t * 5), -2.6f), new Vector3(0.1f, 1.35f, 0.5f), 58)
             });
             Close(star, 2.4f, 1.5f, 40);
-            shots[1].Look = (t, eye) => eye.Set(new Vector3(0.75f - 0.1f * t, 2.55f, -1.15f), star.Who.Body.Chest + new Vector3(0, 0.12f, 0), 50);
+            shots[1].Look = (t, eye) => eye.Set(new Vector3(1.75f - 0.12f * t, 2.62f, -2.15f), star.Who.Body.Chest + new Vector3(0, 0.16f, 0), 36);
         }
 
         void Quiet()

@@ -24,6 +24,7 @@
 
   function hurt(state, p) {
     p.injury = rollInjury();
+    if (p.teamId === state.userTeamId) GM.fans.hurt(state, p, p.injury.daysLeft);
     p.buckets.physical = GM.core.clamp(p.buckets.physical - p.injury.capHit);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
     if (p.teamId === state.userTeamId) {

@@ -1398,7 +1398,7 @@
           <h4>${esc(h.name)}</h4>${boxHtml(0)}
           <h4>${esc(a.name)}</h4>${boxHtml(1)}
         </div>
-        <footer>${s.talked ? '' : '<button class="mv-btn" data-do="room">Talk to the team</button>'}<button class="mv-btn go" data-do="finish">Save result and continue</button></footer>
+        <footer>${s.talked ? '' : '<button class="mv-btn" data-do="room">Talk to the team</button>'}<button class="mv-btn go" data-do="finish">Continue</button></footer>
       </div>`;
   }
 
