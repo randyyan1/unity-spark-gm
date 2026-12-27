@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json;
 using Bm.Match;
 
@@ -52,21 +53,38 @@ static class FilmRun
         for (int i = 0; i < 3; i++)
         {
             Say("clip", i.ToString(), i == 0 ? "1" : "");
-            check(Wait("\"on\":true", 6) != null && show.Indoors == null, $"clip {i + 1} runs on the court");
+            check(Wait("\"on\":true", 6) != null && show.Indoors != null && show.Film.OnScreen, $"clip {i + 1} runs on the screen in the room");
+            Vector3 at = show.Eye.At, look = show.Eye.Look;
+            int before = show.Film.Pictures;
+            Wait("nothing", 1);
+            check(show.Eye.At == at && show.Eye.Look == look && show.Film.Pictures > before + 8, "the camera stands still while the film runs");
+            check(show.Film.Court.Count == 10 && show.Film.Court.All(a => a.Body.World.Y < 0.3f && !show.Actors.Contains(a)), "nobody has to be in the film and in the room at once");
             var rep = show.Sim.Reps.Last();
             check(i == 0 ? rep.Points == 0 : rep.Points > 0, $"clip {i + 1} shows what it is about ({rep.Points} points)");
             Say("back"); Say("speed", "0.5"); Say("speed", "1");
-            check(show.Actors.All(a => a.Player == null || a.Body.World.Y < 0.3f), "nobody hangs in the air as the clip starts");
+            if (i == 1)
+            {
+                Say("full", "1");
+                Wait("nothing", 0.3f);
+                check(show.Indoors == null && show.Actors.Count(a => a.Player != null && a.Body.World.Y < 0.3f) >= 10, "the film can fill the picture");
+                Say("full", "0");
+                Wait("nothing", 0.3f);
+                check(show.Indoors != null && show.Actors.Any(a => a.Body.World.Y > 0.5f), "and go back on the wall");
+            }
             check(Wait("\"on\":false", 60) != null && show.Indoors != null, $"clip {i + 1} ends and the room comes back");
         }
         Say("again");
         check(Wait("\"on\":true", 2) != null, "a clip can be watched again");
         Say("skip");
         check(Wait("\"on\":false", 2) != null, "and cut short");
-        foreach (var (name, a, b) in new[] { ("speak", "1", ""), ("speak", "0", ""), ("ask", mine, ""), ("answer", "1", ""), ("single", mine, "criticize:0"), ("single", mine, "praise:1"), ("single", "0", "praise:1"), ("single", "nobody", "praise:1"), ("watch", "", "") })
+        foreach (var (name, a, b) in new[] { ("speak", "1", ""), ("speak", "0", ""), ("ask", mine, ""), ("answer", "1", ""), ("ask", mine, ""), ("answer", "1", "1"), ("helper", "0", ""), ("single", mine, "criticize:0"), ("single", mine, "praise:1"), ("single", "0", "praise:1"), ("single", "nobody", "praise:1"), ("watch", "", "") })
         {
             Say(name, a, b);
             Wait("nothing", 2.5f);
+            int cuts = 0;
+            Vector3 eye = show.Eye.At;
+            for (int k = 0; k < 8; k++) { Wait("nothing", 1); if (show.Eye.At != eye) { cuts++; eye = show.Eye.At; } }
+            check(cuts >= 1, "the picture cuts to another angle");
             check(Whole() && show.Indoors != null, $"{name} {(a == mine ? "a player" : a)} {b}".Trim());
         }
     }

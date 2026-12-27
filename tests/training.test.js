@@ -168,7 +168,7 @@ test('film: players ask, and the numbers beside the question hold the answer', (
     assert.notStrictEqual(film.asks[0].playerId, film.asks[1].playerId);
     film.asks.forEach(q => {
       seen.add(q.id);
-      assert.ok(q.facts.length && q.options.some(o => o[0] === q.right) && q.options.at(-1)[0] === 'later', q.id);
+      assert.ok(q.facts.length && q.options.some(o => o[0] === q.right) && q.options.at(-1)[0] === (q.helper ? 'staff' : 'later'), q.id);
       assert.strictEqual(GM.core.findPlayerById(q.playerId).teamId, state.userTeamId);
     });
     GM.sim.advanceDay();
@@ -182,7 +182,27 @@ test('film: players ask, and the numbers beside the question hold the answer', (
     GM.sim.finishFilm(film);
     return GM.core.getState().film.score;
   };
-  assert.ok(marked(q => q.right) > marked(() => 'later'));
+  assert.ok(marked(q => q.right) > marked(q => q.options.find(o => o[0] !== q.right)[0]));
+});
+
+test('film: assistants read clips and take questions, and good ones are right more often', () => {
+  const { team } = newGame();
+  const film = GM.sim.openFilm('led');
+  const share = rating => {
+    ['assistantOffense', 'assistantDefense'].forEach(post => { team.staff[post].rating = rating; });
+    const dice = [...Array(200).keys()].map(i => (i + 0.5) / 200);
+    return film.clips.reduce((n, clip) => n + dice.filter(d => GM.sim.filmTake(clip, () => d).pick === clip.right).length, 0) / (200 * film.clips.length);
+  };
+  assert.ok(share(92) > share(62) + 0.2);
+  const take = GM.sim.filmTake(film.clips[0]);
+  assert.ok(GM.match.crewInRoom(team)[take.index].name.endsWith(take.name));
+  const q = film.asks[0];
+  q.helper.sees = 1;
+  assert.strictEqual(GM.sim.answerQuestion(film, q, 'staff').right, true);
+  assert.strictEqual(film.lift, 2, 'worth less than the coach getting it right');
+  team.staff.assistantOffense = team.staff.assistantDefense = null;
+  assert.strictEqual(GM.sim.filmTake(film.clips[0]), null);
+  assert.ok(GM.sim.openFilm('led').asks.every(x => x.options.at(-1)[0] === 'later'));
 });
 
 test('film: praise and criticism suit some people and not others, twice a session', () => {

@@ -4,14 +4,16 @@
   GM.ui = GM.ui || {};
 
   /**
-   * Leading the film session. The Unity picture is the club's cinema: each clip is played on the court, then the coach
-   * says what to take from it, players ask, and the coach can turn to anybody in the room or add a clip. Copies without
+   * Leading the film session. The Unity picture is the club's film room: each clip runs on the screen on its wall, or
+   * fills the picture for whoever wants that. Then an assistant says what he sees, the coach says what to take from it,
+   * players ask, and the coach can turn to anybody in the room or add a clip. Copies without
    * that picture run the same session with drawings on a flat page.
    * The model is src/sim/filmSim.js and filmTalk.js, the drawings are in src/data/filmData.js, and it wears
    * styles/practice.css.
    */
 
   const RUN = 2600;
+  const FULL = 'bm-film-full';
   const AWAY = ['focus', 'blur'];
   let s = null;
   const el = id => document.getElementById(id);
@@ -21,7 +23,8 @@
     if (s || document.getElementById('practice-view')) return;
     const bar = GM.sim.filmBar(GM.core.getState());
     if (bar) { GM.ui.showToast(bar); return; }
-    s = { film: GM.sim.openFilm('led'), at: 0, stage: 'clip', back: '', heard: null, who: null, frame: 0, room: null, showing: null, loaded: 0, paused: false, slow: false, pace: 0 };
+    s = { film: GM.sim.openFilm('led'), at: 0, stage: 'clip', back: '', heard: null, who: null, frame: 0, room: null, showing: null, loaded: 0, paused: false, slow: false, walls: false, full: localStorage.getItem(FULL) === '1', pace: 0 };
+    listen();
     const host = document.createElement('div');
     host.id = 'practice-view';
     host.className = 'paper film';
@@ -80,10 +83,13 @@
           if (news.clips) {
             s.loaded = 1;
             s.showing.ready = true;
+            // Earlier builds have no screen in the room and always cut to the court.
+            s.walls = !!news.room;
+            if (s.walls) send('full', s.full ? 1 : 0);
             send('volume', prefs.sound === false ? 0 : 0.7);
             send('quality', !prefs.quality || prefs.quality === 'auto' ? 'medium' : prefs.quality);
             roll();
-          } else if (!news.on && s.stage === 'watch') { s.stage = 'clip'; draw(); }
+          } else if (!news.on && s.stage === 'watch') { s.stage = 'clip'; explain(); draw(); }
         },
         // An older court only knows matches, and says so by starting one.
         state: () => { if (s.loaded < 1) onPaper(); },
@@ -102,6 +108,16 @@
     if (s.stage === 'watch') s.stage = 'clip';
     el('practice-view').classList.add('paper');
     draw();
+  }
+
+  /** An assistant looks at each clip first. In the room he steps up to the screen. */
+  function listen() {
+    const clip = clipNow();
+    if (!('take' in clip)) clip.take = GM.sim.filmTake(clip);
+  }
+  function explain() {
+    const { take } = clipNow();
+    if (s.walls && take && take.index >= 0) send('helper', take.index);
   }
 
   /** Runs the clip that is on, after a look at the room the first time. */
@@ -158,6 +174,12 @@
     again() { if (s.room) { s.stage = 'watch'; send('again'); draw(); } else play(); },
     pause() { s.paused = !s.paused; send('pause', s.paused ? 1 : 0); onAway(); draw(); },
     slow() { s.slow = !s.slow; send('speed', s.slow ? 0.4 : 1); draw(); },
+    full() {
+      s.full = !s.full;
+      localStorage.setItem(FULL, s.full ? '1' : '0');
+      send('full', s.full ? 1 : 0);
+      draw();
+    },
     back: () => send('back'),
     skip: () => { if (s.paused) COMMANDS.pause(); send('skip'); },
     say(id) {
@@ -173,6 +195,7 @@
         show('ask');
       } else if (s.film.marks.length < s.film.clips.length) {
         s.at = s.film.marks.length;
+        listen();
         if (s.room) roll(); else show('clip');
       } else {
         GM.sim.finishFilm(s.film);
@@ -182,7 +205,7 @@
     },
     answer(id) {
       s.heard = GM.sim.answerQuestion(s.film, s.q, id);
-      send('answer', s.heard.right ? 1 : 0);
+      send('answer', s.heard.right ? 1 : 0, s.heard.helper ?? '');
       show('asked');
     },
     // Turning to somebody, or adding a clip, comes back to where the session was.
@@ -295,7 +318,7 @@
       const clip = clipNow();
       return `<h3>${clip.title}</h3>
         ${s.room || clip.board || clip.playerId ? factsHtml(clip.facts) : ''}
-        ${choices('say', clip.options)}
+        ${choices('say', clip.options.map(o => (clip.take?.pick === o[0] ? [...o.slice(0, 2), clip.take.name] : o)))}
         ${s.room ? `<footer>${button('again', 'Watch again')}</footer>` : ''}`;
     },
     why() {
@@ -346,7 +369,7 @@
     const talk = waiting ? `<section class="film-talk"><h3>Opening the film room</h3>${s.loaded < 1 ? `<div class="loadbar-track"><i style="width:${Math.round(s.loaded * 100)}%"></i></div>` : ''}</section>`
       : ended ? endHtml() : TALK[s.stage]() && `<section class="film-talk">${TALK[s.stage]()}</section>`;
     const drawn = put('film-room', !s.room && !ended ? `<section class="film-side">${sideHtml(clipNow())}</section>${talk}` : talk);
-    put('pv-bottom', s.room && s.stage === 'watch' && !waiting ? `<div>${button('pause', s.paused ? 'Play on' : 'Pause')}${button('slow', s.slow ? 'Full speed' : 'Slow motion')}${button('back', 'Back 3 seconds')}</div><div>${button('skip', 'Skip')}</div>` : '');
+    put('pv-bottom', s.room && s.stage === 'watch' && !waiting ? `<div>${button('pause', s.paused ? 'Play on' : 'Pause')}${button('slow', s.slow ? 'Full speed' : 'Slow motion')}${button('back', 'Back 3 seconds')}</div><div>${s.walls ? button('full', s.full ? 'Back to the room' : 'Full screen') : ''}${button('skip', 'Skip')}</div>` : '');
     if (!drawn) return;
     el('film-room').querySelector('.btn-go')?.focus({ preventScroll: true });
     if (!s.room && s.stage === 'clip') play();

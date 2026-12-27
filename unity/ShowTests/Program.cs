@@ -38,6 +38,7 @@ static class Program
         if (args.Length > 0 && args[0] == "fans") return Fans(args);
         if (args.Length > 0 && args[0] == "spirit") { SpiritRun.Checks(Check); return failed > 0 ? 1 : 0; }
         if (args.Length > 1 && args[0] == "practice") return PracticeRun.Measure(args);
+        if (args.Length > 0 && args[0] == "calls") { PracticeRun.Checks(Check); PracticeRun.Calls(Check); return failed; }
         if (args.Length > 0 && args[0] == "film") { FilmRun.Checks(Check); return failed; }
         Console.WriteLine("Pregame");
         var c = new Crowd(Spec());
@@ -127,6 +128,7 @@ static class Program
         Check(fans >= 17000 && fans <= 21000, $"an NBA-size crowd: {fans:N0} fans (real arenas seat 17,000 to 21,000)");
 
         PracticeRun.Checks(Check);
+        PracticeRun.Calls(Check);
         SpiritRun.Checks(Check);
         FilmRun.Checks(Check);
         Console.WriteLine($"{passed} passed, {failed} failed");
