@@ -114,7 +114,7 @@ test('nobody uses a move they are not good enough for, and bad results are ignor
 test('styles change over seasons without anyone being told to, and looks change at most once a year', () => {
   const { GM } = start();
   // A look is settled at the end of a player's first season with results.
-  const look = () => new Map(GM.core.getState().players.filter(p => p.moves?.look).map(p => [p.id, ['handle', 'form'].map(k => GM.moves.favourite(p, k))]));
+  const look = () => new Map(GM.core.getState().players.filter(p => GM.records.openMoves(p)?.look).map(p => [p.id, ['handle', 'form'].map(k => GM.moves.favourite(p, k))]));
   let last = look();
   for (let season = 0; season < 3; season++) {
     const { season: now } = GM.core.getState();
@@ -127,7 +127,7 @@ test('styles change over seasons without anyone being told to, and looks change 
     last = next;
   }
   const { players } = GM.core.getState();
-  const changed = players.filter(p => p.moves?.log.length).length;
+  const changed = players.filter(p => GM.records.openMoves(p)?.log.length).length;
   assert(changed > 60 && changed < players.length, `${changed} of ${players.length} players changed something`);
   players.filter(p => p.moves).forEach(p => GM.moves.KINDS.forEach(kind => assert(Object.values(GM.moves.odds(p, kind)).every(v => v >= 0 && v <= 1))));
 });

@@ -81,7 +81,7 @@
    */
   function bestStats(state, p, count = 3) {
     if (!p.gp) {
-      const last = (p.history || [])[0];
+      const last = GM.records.seasonsOf(p)[0];
       return last && last.gp ? ['pts', 'reb', 'ast'].map(key => ({ key, label: STAT_WORDS[key], value: last[key], last: true })) : [];
     }
     const regulars = eligible(state, 1).filter(o => perGame(o).min >= 15).map(statLine);
@@ -263,9 +263,9 @@
 
   /** Great careers go into the Hall of Fame when they end, not while the player is still active. */
   function recordRetirement(state, p) {
-    const peak = Math.max(p.peakOverall || 0, p.overall || 0, ...(p.history || []).map(h => h.ovr || 0));
+    const peak = Math.max(p.peakOverall || 0, p.overall || 0, ...GM.records.seasonsOf(p).map(h => h.ovr || 0));
     const inducted = hallCase(p) >= HALL_LINE || peak >= HALL_PEAK;
-    const club = state.teams.find(t => t.id === p.teamId)?.name || (p.history || [])[0]?.team || 'Free agent';
+    const club = state.teams.find(t => t.id === p.teamId)?.name || GM.records.seasonsOf(p)[0]?.team || 'Free agent';
     if (inducted) state.hallOfFame.unshift({ id: p.id, name: p.name, team: club, season: state.season });
     if (inducted || (p.honours || []).length) GM.sim.leagueNews(state, `${p.name} retired at ${Math.floor(p.age)}${inducted ? ' and goes into the Hall of Fame' : ''}.`);
     if (p.teamId === state.userTeamId) {
@@ -450,9 +450,7 @@
     state.players.forEach(p => {
       if (p.gp) {
         const s = perGame(p);
-        p.history = p.history || [];
-        p.history.unshift({ season: state.season, team: state.teams.find(t => t.id === p.teamId)?.short || 'FA', gp: p.gp, pts: Number(s.pts.toFixed(1)), reb: Number(s.reb.toFixed(1)), ast: Number(s.ast.toFixed(1)), ovr: p.overall });
-        p.history = p.history.slice(0, 15);
+        GM.records.addSeason(p, { season: state.season, team: state.teams.find(t => t.id === p.teamId)?.short || 'FA', gp: p.gp, pts: Number(s.pts.toFixed(1)), reb: Number(s.reb.toFixed(1)), ast: Number(s.ast.toFixed(1)), ovr: p.overall });
       }
       p.gp = 0;
       p.minTotal = 0;
