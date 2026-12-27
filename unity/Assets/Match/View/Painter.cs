@@ -36,10 +36,10 @@ namespace Bm.Match.View
         readonly N.Vector4[] rows = new N.Vector4[87];
         readonly Vector4[] matrix = new Vector4[87];
 
-        readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
+        readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card, flag;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         readonly int footL, footR;
-        Mesh roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
+        Mesh roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh, flagMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -69,6 +69,7 @@ namespace Bm.Match.View
             crowd = Make("Crowd", 2030);
             towel = Make("Towel", 2031);
             card = Make("Card", 2035);
+            flag = Make("Flag", 2036);
             ink = Make("Sign", 2955);
             floor = Make("Floor", 2900);
             paint = Make("Sign", 2950);
@@ -93,7 +94,7 @@ namespace Bm.Match.View
             crowd.SetTexture("_CrowdMask", Picture("crowd_mask"));
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
-            floor.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
+            foreach (var m in new[] { floor, flag }) m.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
             Shader.SetGlobalTexture("_ReliefTex", Picture("people_relief"));
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
             var a = show.Arena;
@@ -435,6 +436,7 @@ namespace Bm.Match.View
         {
             var turn = show.Stage.BallTurn;
             if (show.Props.P.Count > 0) Draw(propMesh = Convert.Fill(propMesh, show.Props), set);
+            if (show.Cloth.P.Count > 0) Draw(flagMesh = Convert.Fill(flagMesh, show.Cloth), flag);
             if (!show.Huddle.Active) stools = -1;                // the next timeout is somewhere else
             if (show.Intro.Active || show.Stands.Active) { }
             else if (!show.Huddle.Active) Draw(ballMesh, set, Matrix4x4.TRS(Convert.V(show.Stage.Ball), new Quaternion(turn.X, turn.Y, turn.Z, turn.W), Vector3.one));

@@ -61,6 +61,30 @@ namespace Bm.Match
             FaintFurry = Hairy(Faint);
         }
 
+        /// <summary>How far out the arms were turned when the suit was made; spread() in Tools/build_mascots.py.</summary>
+        public const float Out = 13 * MathF.PI / 180;
+
+        /// <summary>His mitts bend once more, in the middle of the fingers, or he could not hold a thing.</summary>
+        public Costume Fingers(Skeleton s, Vector3[] rest)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                int fingers = s.Find(k == 0 ? "FingersL" : "FingersR"), tips = s.Find(k == 0 ? "TipsL" : "TipsR");
+                if (tips < 0) continue;
+                Vector3 way = Vector3.Normalize(rest[tips] - rest[fingers]), root = rest[s.Find(k == 0 ? "ArmL" : "ArmR")];
+                var closed = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, k == 0 ? Out : -Out);
+                for (int i = 0; i < P.Length; i++)
+                {
+                    if ((int)Hold[i].X != fingers) continue;
+                    float t = (Vector3.Dot(root + Vector3.Transform(P[i] - root, closed) - rest[tips], way) + 0.012f) / 0.03f;
+                    if (t <= 0) continue;
+                    t = Math.Min(1, t);
+                    Hold[i] = new Vector4(tips, fingers, t * t * (3 - 2 * t), Hold[i].W);
+                }
+            }
+            return this;
+        }
+
         int[] Hairy(int[] from)
         {
             var hairy = new List<int>(from.Length);

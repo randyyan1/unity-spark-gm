@@ -47,6 +47,8 @@ namespace Bm.Match
         public readonly List<Pop> Pops = new List<Pop>();
         /// <summary>Things made fresh for this frame: solid ones, lettering on them, and smoke or light in the air.</summary>
         public readonly Shape Props = new Shape(), Ink = new Shape();
+        /// <summary>The mascot's flag, when he has it out.</summary>
+        public readonly Shape Cloth = new Shape();
         public readonly List<(Vector3 at, float size, Vector4 col)> Haze = new List<(Vector3, float, Vector4)>();
 
         readonly Letters letters;
@@ -169,6 +171,7 @@ namespace Bm.Match
             Actors.Clear();
             Props.Clear();
             Ink.Clear();
+            Cloth.Clear();
             Haze.Clear();
             Clock += real;
             lastReal = real;
@@ -258,6 +261,7 @@ namespace Bm.Match
             Actors.Clear();
             Props.Clear();
             Ink.Clear();
+            Cloth.Clear();
             Haze.Clear();
             Sideline.Place();
             Cut();

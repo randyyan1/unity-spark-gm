@@ -98,13 +98,37 @@ namespace Bm.Match
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
             for (int i = 0; i < Pose.World.Length; i++)
             {
-                var q = turn * Pose.World[i];
+                var q = Pose.World[i];
+                Vector3 off = Pose.Pos[i] - Vector3.Transform(rest[i], q);
+                if (Suit > 0) Padded(i, ref q, ref off);
+                q = turn * q;
                 Vector3 x = Vector3.Transform(Vector3.UnitX, q) * Scale, y = Vector3.Transform(Vector3.UnitY, q) * Scale, z = Vector3.Transform(Vector3.UnitZ, q) * Scale;
-                Vector3 j = rest[i], at = ToWorld(Pose.Pos[i]) - (x * j.X + y * j.Y + z * j.Z);
+                Vector3 at = ToWorld(off);
                 into[i * 3] = new Vector4(x.X, y.X, z.X, at.X);
                 into[i * 3 + 1] = new Vector4(x.Y, y.Y, z.Y, at.Y);
                 into[i * 3 + 2] = new Vector4(x.Z, y.Z, z.Z, at.Z);
             }
+        }
+
+        /// <summary>How far out, in radians, the arms of a padded suit were made. A suit is wider than the man in it.</summary>
+        public float Suit;
+
+        /// <summary>
+        /// The arms of a suit hang further out than his own, turned at the shoulder all in one piece, so every joint bends where it
+        /// should. As a hand takes hold of something they close in, until the mitt is where his hand is.
+        /// </summary>
+        void Padded(int bone, ref Quaternion q, ref Vector3 off)
+        {
+            int arm = -1;
+            for (int b = bone; b >= 0 && arm < 0; b = body.Parents[b]) if (b == armL || b == armR) arm = b;
+            if (arm < 0) return;
+            bool right = arm == armR;
+            float way = right ? 1 : -1, now = Suit * (1 - (right ? grabR.Have : grabL.Have));
+            Quaternion made = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -Suit * way), mine = Pose.World[arm];
+            Quaternion out1 = mine * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, now * way) * Quaternion.Conjugate(mine);
+            Vector3 root = rest[arm], at = Pose.Pos[arm];
+            off = at + Vector3.Transform(off + Vector3.Transform(root - Vector3.Transform(root, made), q) - at, out1);
+            q = Quaternion.Normalize(out1 * q * made);
         }
 
         public Vector3 Joint(int i) => ToWorld(Pose.Pos[i]);
@@ -116,6 +140,14 @@ namespace Bm.Match
             int h = shooting != Lefty ? handR : handL;
             return ToWorld(Pose.Pos[h] + Vector3.Transform((h == handR ? palmR : palmL).Palm, Pose.World[h]));
         }
+        /// <summary>A place in his hand, in metres from the wrist: along it, towards the thumb, and out of the palm.</summary>
+        public Vector3 InHand(bool shooting, Vector3 v)
+        {
+            int h = shooting != Lefty ? handR : handL;
+            return ToWorld(Pose.Pos[h] + Vector3.Transform((h == handR ? palmR : palmL).Offset(v), Pose.World[h]));
+        }
+        /// <summary>The joints of his build at rest.</summary>
+        public Vector3[] AtRest => rest;
         public Vector3 Chest => Joint(chest);
         public Vector3 Foot(bool right) => Joint(right ? footR : footL);
 

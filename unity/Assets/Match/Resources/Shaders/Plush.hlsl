@@ -101,9 +101,9 @@ float4 PlushFrag(PlushOut i) : SV_Target
     if (what == 1 || what == 8)
     {
         // The club's road uniform, big enough to go over the suit.
-        float seam = i.col.r * 0.25, hem = i.col.g, px = max(fwidth(hem), 0.0004), ps = max(fwidth(seam), 0.0004);
+        float seam = i.col.r, hem = i.col.g, px = max(fwidth(hem), 0.0004), ps = max(fwidth(seam), 0.0004);
         float4 kit = tex2D(_KitTex, i.uv);
-        float stripe = 1 - smoothstep(0.030 - ps, 0.030 + ps, seam), line2 = 1 - smoothstep(0.0035 - ps, 0.0035 + ps, abs(seam - 0.042));
+        float stripe = 1 - smoothstep(0.12 - ps, 0.12 + ps, seam), line2 = 1 - smoothstep(0.014 - ps, 0.014 + ps, abs(seam - 0.168));
         // Down the outside only: not between the legs, not over the shoulder.
         float outside = what == 8 ? step(0.13, abs(i.rest.x)) : step(i.rest.y, 1.66);
         c = lerp(_Kit.rgb, _Trim.rgb, max(stripe, line2) * outside);

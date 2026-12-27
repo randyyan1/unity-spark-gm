@@ -66,6 +66,36 @@ static class SpiritRun
         float close = 9;
         foreach (var d in show.Actors.Where(Ours)) foreach (var o in show.Actors.Where(a => !Ours(a))) close = MathF.Min(close, Vector3.Distance(d.Body.World, o.Body.World));
         check(close > 0.6f, $"and stay clear of the huddle ({close:F1} m)");
+        Flag(check);
         check(sound, "every joint stays where a joint can be");
+    }
+
+    /// <summary>The flag is cloth: it streams when it is carried, hangs when it is not, and never stretches or gets away.</summary>
+    static void Flag(Action<bool, string> check)
+    {
+        var flag = new Banner();
+        Vector3 far = new Vector3(0, 50, 0);
+        float worst = 0, quick = 0;
+        void Carry(float seconds, float frame, Func<float, (Vector3 foot, Vector3 up)> how)
+        {
+            Vector3 was = default;
+            for (float t = 0; t < seconds; t += frame)
+            {
+                var (foot, up) = how(t);
+                flag.Step(frame, foot, Vector3.Normalize(up), far, 0.1f, far, 0.1f);
+                worst = MathF.Max(worst, flag.Stretch);
+                if (t > 0) quick = MathF.Max(quick, Vector3.Distance(was, flag.Corner(1, 1)) / frame);
+                was = flag.Corner(1, 1);
+            }
+        }
+        Vector3 Trail() => flag.Corner(1, 0) - flag.Corner(0, 0);
+        Carry(6, 1 / 30f, t => (Vector3.UnitY, Vector3.UnitY));
+        Vector3 still = Trail();
+        Carry(4, 1 / 30f, t => (new Vector3(t * 3.9f, 1, 0), Vector3.UnitY));
+        Vector3 run = Trail();
+        check(still.Y < -1.0f, $"held still, the flag hangs ({-still.Y:F2} m down)");
+        check(run.X < -0.9f && run.Y > still.Y, $"on the run it streams behind him ({-run.X:F2} m)");
+        foreach (float frame in new[] { 1 / 60f, 1 / 30f, 1 / 8f }) { flag.Restart(); Carry(8, frame, t => (Vector3.UnitY, new Vector3(MathF.Sin(t * 2.5f), 1, 0.4f))); }
+        check(worst < 0.25f && quick < 16, $"waved, no thread gives more than a little ({worst * 100:F0} % for a moment) and nothing flies off ({quick:F0} m/s)");
     }
 }
