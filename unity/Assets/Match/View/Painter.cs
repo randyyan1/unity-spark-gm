@@ -215,7 +215,7 @@ namespace Bm.Match.View
                 b.SetVector(cut, new Vector4(o.Cut.X, o.Cut.Y, o.Cut.Z, o.Cut.W));
                 b.SetTexture(markTex, Logo(o.Club));
                 b.SetVector(shoe, Convert.V4(o.Shoe));
-                b.SetVector(shoeAccent, Convert.V4(o.ShoeTex == null ? o.Trim : o.ShoeAccent));
+                b.SetVector(shoeAccent, Convert.V4(o.ShoeTex == null && !o.Suit ? o.Trim : o.ShoeAccent));
                 b.SetVector(shoeSole, Convert.V4(o.ShoeSole));
                 b.SetVector(sockId, new Vector4(o.Sock.X, o.Sock.Y, o.Sock.Z, o.ShoeCut));
                 b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, o.Muscle));
