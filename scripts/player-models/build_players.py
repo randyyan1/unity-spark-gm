@@ -934,17 +934,27 @@ def finer_where(tris, ref, w, pos, nrm, most):
     return np.array(out), np.array(ref), np.array(w), np.array(pos), np.array(nrm), np.array(came)
 
 
+# The skin sheet is cut along the jaw. A refined patch has one place on the sheet per point, so points on the cut take the
+# head's, and the neck's faces along it stay with the coarser skin, which knows both.
+sheet_of = np.zeros((NV, 2))
+body_v, body_t = FV[in_group('body')], UV[FUV[in_group('body')]]
+on_head = (body_t.mean(1)[:, 0] * 2048 > 1296) & (np.abs((1 - body_t.mean(1)[:, 1]) * 2048 - 1056) < 704)
+for go in (~on_head, on_head):
+    sheet_of[body_v[go].ravel()] = body_t[go].reshape(-1, 2)
+torn = np.abs(sheet_of[body_v] - body_t).max((1, 2)) > 1e-6
+
+
 def patch(name, select, extra, others=None, most=None):
     """Finer skin over the chosen points. What `others` already covers goes last, after `shown` triangles, because it is
     needed for the hair but must not be drawn as skin twice."""
-    quads = BODY[select[BODY].all(1)]
-    twice = others[quads].all(1) if others is not None else np.zeros(len(quads), bool)
+    quads = body_v[select[body_v].all(1)]
+    twice = torn[select[body_v].all(1)]
+    if others is not None:
+        twice = twice | others[quads].all(1)
     used, inv = np.unique(quads, return_inverse=True)
     quads = inv.reshape(-1, 4)
     ref, w = direct(used)
     pos, nrm = REST[used], skin_n[used]
-    uv_of = np.zeros((NV, 2))
-    uv_of[FV[in_group('body')].ravel()] = UV[FUV[in_group('body')].ravel()]
     quads, ref, w, pos = curve(quads, ref, w, pos, nrm)
     tris, twice = quads_to_tris(quads), np.tile(np.repeat(twice, 4), 2)
     if most:
@@ -956,7 +966,7 @@ def patch(name, select, extra, others=None, most=None):
     f = at(np.stack([FIELDS[k] for k in extra], 1))
     exact = growth(pos, (ear[ref] * w).sum(1))  # worked out afresh, so the edges are curves rather than the corners of the body's mesh
     f = np.stack([exact.get(k, f[:, i]) for i, k in enumerate(extra)], 1)
-    part = Part(name, ref, w, pos - base, at(uv_of), tris, {k: f[:, i] for i, k in enumerate(extra)})
+    part = Part(name, ref, w, pos - base, at(sheet_of), tris, {k: f[:, i] for i, k in enumerate(extra)})
     part.shown = int((~twice).sum())
     return part
 
@@ -967,7 +977,7 @@ on_scalp, on_chin = (hair_edge > -.28) & (Y > -1.2), (beard_edge > -.16) & (Y < 
 scalp = patch('Scalp', on_scalp, SKIN_EXTRA, most=.17)
 chin = patch('Chin', on_chin, SKIN_EXTRA, others=on_scalp)
 # The coarser skin is not drawn where these two take over.
-covered_ = np.tile(on_scalp[FV[skin_q]].all(1) | on_chin[FV[skin_q]].all(1), 2)
+covered_ = np.tile((on_scalp[FV[skin_q]].all(1) | on_chin[FV[skin_q]].all(1)) & ~torn[skin_q[in_group('body')]], 2)
 skin_tris = split(FV[skin_q], FUV[skin_q], UV)[2]
 assert len(covered_) == len(skin_tris) == len(tris)
 tris = np.concatenate([tris[~covered_], tris[covered_]])
@@ -1080,6 +1090,7 @@ far, (ny, nx) = ndimage.distance_transform_edt(np.isnan(hair_map), return_indice
 hair_map = np.where(far < 14, hair_map[ny, nx], -9)
 ear_map = ndimage.gaussian_filter(np.nan_to_num(paint(ear_skin, (FV[near_head], FUV[near_head]))), 5)
 drawn = np.isfinite(paint(np.ones(NV), (FV[skin_q], FUV[skin_q])))
+solid = ndimage.binary_erosion(ndimage.binary_fill_holes(drawn), iterations=22)  # the paint gets thin and pale at the rim of the head
 drawn |= hair_map > -8
 drawn = ndimage.binary_dilation(drawn, iterations=10)
 neck_ring = np.nan_to_num(paint(np.where((REST[:, 1] > neck[1] - .2) & (REST[:, 1] < neck[1] + .5), 1.0, 0.0), (FV[near_head], FUV[near_head]))) > .5
@@ -1108,7 +1119,7 @@ def level(name, painted_hair):
     x0, y0, x1, y1 = CROP
     spot = np.s_[y0:y1, x0:x1]
     hole = hair_map[spot] > (-.42 if painted_hair else -.2)
-    head = fill(ratio[spot], hole | ~drawn[spot])
+    head = fill(ratio[spot], hole | ~solid[spot])
     grain = ndimage.gaussian_filter(np.random.default_rng(3).normal(size=hole.shape), 1.4) * .06
     soft = ndimage.gaussian_filter(np.where(hole, 1.0, 0.0), 26)[..., None]
     soft = np.where(hole[..., None], 1, smoothstep(0, .5, soft))  # no line where the painted-over scalp meets the face

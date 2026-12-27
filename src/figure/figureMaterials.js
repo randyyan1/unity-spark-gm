@@ -218,8 +218,9 @@
         diffuseColor.rgb = mix(diffuseColor.rgb, uTone * mix(vec3(0.62, 0.46, 0.46), vec3(0.80, 0.56, 0.55), pale) * mix(vec3(1.0), vec3(1.35, 1.2, 1.2), smoothstep(1.1545, 1.149, f.y)) * (0.8 + 0.2 * sheet), lips * 0.75);
         float inHair = hairInside(vGrow, vRest);
         float follicle = even(noise3(vRest * seen(vec3(1500.0))), 1500.0);
-        float cover = smoothstep(-0.005, 0.008, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uHairTone, vec3(0.42), uGrey * step(follicle, 0.5)), clamp(cover, 0.0, 0.94));
+        float shaved = smoothstep(0.3, 0.12, uStubble);  // a shaved head has no line where the hair would start
+        float cover = smoothstep(-0.005 - 0.03 * shaved, 0.008 + 0.05 * shaved, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uHairTone, vec3(0.42), uGrey * smoothstep(0.8, 0.2, follicle)), clamp(cover, 0.0, 0.94));
         underHair = clamp(cover * 1.3, 0.0, 1.0);
         float jaw = smoothstep(-0.007, mix(0.026, 0.009, smoothstep(0.55, 0.7, uBeardShade)), vBeard.x + (follicle - 0.5) * 0.005) * uBeardShade;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.45, 0.22, uBeardShade) + uHairTone * mix(0.3, 0.7, uBeardShade), clamp(jaw * (0.5 + 0.6 * follicle), 0.0, 0.9));
