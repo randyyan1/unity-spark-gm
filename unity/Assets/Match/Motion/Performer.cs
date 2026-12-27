@@ -182,6 +182,7 @@ namespace Bm.Match
             stepL.Live = stepR.Live = false;
             grabL = grabR = new Grab { Turned = Quaternion.Identity };
             stood = overlaid = aside = 0;
+            play = default; carried = null; stray = Vector2.Zero; strayYaw = 0; laidL = laidR = default;
             started = settled = staged = false; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = Vector2.Zero; fresh = true; landed = landSpeed = lastLift = liftFall = 0;
         }
 
@@ -295,21 +296,25 @@ namespace Bm.Match
             aside += Math.Max(-8 * dt, Math.Min(8 * dt, (Aside - aside) * (1 - MathF.Exp(-dt * 14))));
             Aside = 0;
             Yaw = c.Yaw += aside;
+            bool show = Staged(c, dt, out float showFrame);
             if (sat > 0) { sat = 0; slow = 1; Blend(); }
             slow = Math.Max(0, slow - dt / 1.1f);
             var special = ClipFor(c, out float moment, out float before, out float after, out bool upper);
             float into = c.Now - moment;
             bool on = special != null && into > -before && into < after;
+            float at30 = special == null ? 0 : special.Event + into * MotionLibrary.Fps, most = on ? Smooth(Math.Min((into + before) / 0.14f, (after - into) / 0.16f)) : 0;
+            if (show) { special = play.Clip; on = true; upper = play.Upper; at30 = showFrame; rate = play.Rate; most = 1; }
             float spin = 0;
             bool laid = false;
             if (on && !upper)
             {
-                float f = special.Event + into * MotionLibrary.Fps * rate;
+                float f = show ? showFrame : special.Event + into * MotionLibrary.Fps * rate;
                 // Also when one act runs into the next, or its moment turns out to be another.
                 if (!staged || special != source || MathF.Abs(f - sourceFrame - dt * MotionLibrary.Fps * rate) > 1.5f) { Blend(); staged = true; }
                 Pose.Sample(special, f);
                 Shown(special, f, rate);
-                if (c.Act == Act.Spin)
+                if (show) Greet(c, f);
+                else if (c.Act == Act.Spin)
                 {
                     float t = Math.Max(0, Math.Min(1, (into + before) / (before + after)));
                     int a = (int)Math.Max(0, special.Event - before * 30), b = (int)Math.Min(special.Length - 1, special.Event + after * 30), at = (int)Math.Max(a, Math.Min(b, f));
@@ -331,7 +336,7 @@ namespace Bm.Match
             Pose.Local[footR + 1] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[footR + 1], 0.35f);
             if (blend && staged && overlaid > 0.05f) { Array.Copy(topped, shown, shown.Length); odd = true; }
             Settle(dt);
-            if (staged) overlaid = 0; else Lay(laid ? special : null, special == null ? 0 : special.Event + into * MotionLibrary.Fps, laid ? Smooth(Math.Min((into + before) / 0.14f, (after - into) / 0.16f)) : 0, dt);
+            if (staged) overlaid = 0; else Lay(laid ? special : null, at30, laid ? most : 0, dt, rate);
             Yaw += spin;
             Pose.Solve(body, rest);
             Posture(c, on && !upper, dt);
@@ -350,6 +355,8 @@ namespace Bm.Match
             Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
+            Touch(handL, palmL, ref laidL, ref grabL, dt);
+            Touch(handR, palmR, ref laidR, ref grabR, dt);
             Gaze(dt);
             Trail(dt);
         }
@@ -521,10 +528,10 @@ namespace Bm.Match
         Clip overlay;
         readonly Quaternion[] topped;
         /// <summary>The arms and shoulders of a pass over whatever the legs do. One pass that runs into the next lets go of the first one first.</summary>
-        void Lay(Clip c, float f, float want, float dt)
+        void Lay(Clip c, float f, float want, float dt, float rate)
         {
-            bool same = c != null && (overlaid < 0.02f || c == overlay && MathF.Abs(f - overlayFrame - dt * MotionLibrary.Fps) < 1.5f);
-            if (same) { overlay = c; overlayFrame = f; } else { want = 0; overlayFrame += dt * MotionLibrary.Fps; }
+            bool same = c != null && (overlaid < 0.02f || c == overlay && MathF.Abs(f - overlayFrame - dt * MotionLibrary.Fps * rate) < 1.5f);
+            if (same) { overlay = c; overlayFrame = f; } else { want = 0; overlayFrame += dt * MotionLibrary.Fps * rate; }
             overlaid += Math.Max(-9 * dt, Math.Min(9 * dt, want - overlaid));
             if (overlaid <= 0.001f || overlay == null) return;
             over.Sample(overlay, overlayFrame);
@@ -798,6 +805,7 @@ namespace Bm.Match
             Arm(armL, fromL is Vector3 l ? From(l) : reachL, wantL, ref grabL, dt);
             Arm(armR, fromR is Vector3 r ? From(r) : reachR, wantR, ref grabR, dt);
             wantL = wantR = 0;
+            greeting = false;
         }
 
         /// <summary>
@@ -807,14 +815,29 @@ namespace Bm.Match
         void Arm(int arm, Vector3 target, float want, ref Grab g, float dt)
         {
             const float Quick = 24, Hardest = 150;
-            Vector3 goal = ToBody(target);
-            if (want <= 0) goal = g.Goal;       // nothing asked for: let go from where it is
-            else if (g.Have < 0.02f) { g.At = g.Goal = goal; g.Speed = g.GoalSpeed = g.Off = g.OffSpeed = Vector3.Zero; g.Fresh = true; }
+            Vector3 goal = want > 0 ? Outside(ToBody(target)) : g.Goal;       // nothing asked for: let go from where it is
+            if (want > 0 && g.Have < 0.02f) { g.At = g.Goal = goal; g.Speed = g.GoalSpeed = g.Off = g.OffSpeed = Vector3.Zero; g.Fresh = true; }
+            float had = g.Have, hadSpeed = g.HaveSpeed;
             var gap = new Vector3(g.Have - want, 0, 0);
             var close = new Vector3(g.HaveSpeed, 0, 0);
             Fade(ref gap, ref close, Quick, dt);
             g.Have = Math.Max(0, Math.Min(1, want + gap.X));
             g.HaveSpeed = close.X;
+            // Two hands that meet are timed by the recording.
+            if (greeting && arm == (play.Mirrored ? armL : armR))
+            {
+                var late = new Vector3(had - want, 0, 0);
+                var closing = new Vector3(hadSpeed, 0, 0);
+                Fade(ref late, ref closing, 45, dt);
+                g.Have = Math.Max(0, Math.Min(1, want + late.X));
+                g.HaveSpeed = closing.X;
+                g.At = g.Goal = goal;
+                g.Speed = g.GoalSpeed = g.Off = g.OffSpeed = Vector3.Zero;
+                g.Fresh = true;
+                Pose.Reach(body, rest, arm, g.At, g.Have);
+                Elbow(arm, g.Have);
+                return;
+            }
             if (dt > 1e-4f)
             {
                 Vector3 v = (goal - g.Goal) / dt;

@@ -113,6 +113,28 @@ namespace Bm.Match
         }
 
         public Clip Named(string name) => Clips[named[name]];
+        public bool Has(string name) => named.ContainsKey(name);
+
+        /// <summary>How long a recording lasts, in seconds at its own pace.</summary>
+        public float Seconds(string name) => (Named(name).Length - 1f) / Fps;
+        /// <summary>When in a recording the thing it is about happens, such as two hands that meet. Takes the name that Performer.Meet takes, too.</summary>
+        public float Moment(string name) => (float)Named(Has(name) ? name : name + "A").Event / Fps;
+
+        /// <summary>Where a recording has the body after so many seconds, for a cue at `at` that faces `yaw`, and which way it faces there.</summary>
+        public Vector2 Where(string name, float seconds, Vector2 at, float yaw, float scale, bool mirrored, out float turned)
+        {
+            Vector2 p = Along(Named(mirrored ? name + "~" : name), seconds * Fps, out float turn);
+            turned = yaw + turn;
+            return at + Turn(p, -yaw) * scale;
+        }
+
+        internal static Vector2 Along(Clip c, float frame, out float yaw)
+        {
+            float f = Math.Max(0, Math.Min(c.Length - 1, frame));
+            int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
+            yaw = c.Yaw[a] + (c.Yaw[b] - c.Yaw[a]) * (f - a);
+            return Vector2.Lerp(c.Root[a], c.Root[b], f - a);
+        }
 
         /// <summary>A place to start standing about, different for every seed. Skips crouches and wide stances.</summary>
         public int Stand(int seed, out int frame)

@@ -100,6 +100,31 @@ static class Program
         Console.WriteLine($"planted foot movement per frame: {slide / Math.Max(1, slideN) * 1000:0.00} mm, slips over 12 mm: {slips} of {slideN}");
         Console.WriteLine($"jumps of a joint, over 3 m/s there and back in three pictures: {jumps} ({jumps / (frames / 60f):0.0} a second for all ten), worst {worst:0.0} m/s");
         Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
-        return nan > 0 ? 1 : 0;
+        return nan > 0 | !Greetings(lib, bodies.Skeleton) ? 1 : 0;
+    }
+
+    /// <summary>A guard and a centre greet each other every way there is: their palms have to meet and their bodies must not.</summary>
+    static bool Greetings(MotionLibrary lib, Skeleton body)
+    {
+        bool good = true;
+        int small = body.People.Cast(null, 1.83f, 3, 25), tall = body.People.Cast(null, 2.13f, 17, 25);
+        foreach (string name in new[] { "HighFive", "LowFive", "Shake", "FiveRunning", "ShakeWalkUp", "FiveAround", "SlapBack" })
+        {
+            Performer a = new Performer(lib, body, small, 1.83f, false), b = new Performer(lib, body, tall, 2.13f, false);
+            Performer.Meet(a, b, name, 0);
+            float palms = 9, chests = 9;
+            for (float t = 0; a.Busy(t); t += 1f / 60)
+            {
+                Cue At(float yaw) => new Cue { Now = t, Yaw = yaw, Yaw1 = yaw, Yaw2 = yaw, Yaw3 = yaw, Tags = MotionLibrary.Idle };
+                a.Update(At(0), 1f / 60);
+                b.Update(At(MathF.PI), 1f / 60);
+                if (MathF.Abs(t - lib.Moment(name)) < 0.2f) palms = Math.Min(palms, Vector3.Distance(a.Palm(true), b.Palm(true)));
+                chests = Math.Min(chests, Vector3.Distance(a.Chest, b.Chest));
+            }
+            bool ok = palms < 0.12f && chests > 0.45f;
+            good &= ok;
+            Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {name}: palms {palms * 100:0.0} cm apart, chests {chests:0.00} m");
+        }
+        return good;
     }
 }

@@ -97,7 +97,7 @@ namespace Bm.Match
             if (has.LengthSquared() < 1e-5f || want.LengthSquared() < 1e-3f) return;
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), line), Vector3.Dot(has, want));
             // Only as far as it is wrong: an elbow anywhere near is left as it was captured.
-            float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle) * Math.Min(1, (MathF.PI - MathF.Abs(angle)) / 0.4f);
+            float off = Math.Max(0, MathF.Abs(angle) - 0.35f) * MathF.Sign(angle);
             // On an arm that is nearly straight there is no telling which way the elbow points.
             off *= Smooth(has.Length() / 0.08f);
             if (off != 0) Swing(arm, line, off * weight);

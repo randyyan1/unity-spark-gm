@@ -78,7 +78,8 @@ def fit(names, offsets, turns, places, source, tip):
     toes, down = touching()
     rot = vm.feet_flat(rot, down)
     toes, down = touching()
-    hips[:, 1] += floor - np.median(toes[..., 1][down])
+    # In a sprint no foot ever stands still for long.
+    hips[:, 1] += floor - (np.median(toes[..., 1][down]) if down.any() else np.percentile(toes[..., 1], 5))
     hips, rot = vm.pin(hips, rot, down)
     return hips, rot, down
 
