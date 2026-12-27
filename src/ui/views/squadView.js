@@ -15,7 +15,7 @@
         ${playerCard(p, { rating: GM.ui.knownRating(p), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : GM.ui.gem(p.overall).label })}
         <div class="spot-actions">
           ${button('Player page', `GM.actions.openPlayerModal('${p.id}')`, 'primary')}
-          ${button(p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA', `GM.actions.toggleLeagueAssign('${p.id}')`)}
+          ${p.league === 'NBA' && p.overall >= 80 ? '' : button(p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA', `GM.actions.toggleLeagueAssign('${p.id}')`)}
           ${button('New contract', `GM.actions.openContractTalks('${p.id}')`)}
         </div>
         <div class="spot-groups">

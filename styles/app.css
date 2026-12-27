@@ -108,6 +108,7 @@ h2, h3, h4 { font-family: var(--copy); }
 .club-tile:disabled { cursor: default; opacity: 0.55; }
 .club-tile b { font: 600 28px/1.15 var(--copy); }
 .club-tile span { font-weight: 600; }
+body small { font-size: 13px; }
 .club-tile small { font-size: 13px; color: rgba(255, 255, 255, 0.8); }
 
 /* Every club by conference and division: one row of tiles for each division. */
