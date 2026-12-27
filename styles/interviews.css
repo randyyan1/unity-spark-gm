@@ -14,7 +14,7 @@
 .game-day .link { text-align: left; }
 
 /* ---- the press room ---- */
-#press-room { position: fixed; inset: 0; z-index: 56; display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 46%); background: var(--bg); color: var(--text); }
+#press-room { position: fixed; inset: 0; z-index: 56; display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 38%); background: var(--bg); color: var(--text); }
 .pr-stage { position: relative; overflow: hidden; background: #1a1c1f; }
 .pr-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s var(--ease); z-index: 1; }
 .pr-stage canvas.ready { opacity: 1; }
@@ -52,7 +52,7 @@
 .pr-answers button.on { background: var(--on); box-shadow: inset 3px 0 0 var(--act); }
 
 @media (max-width: 1180px) {
-  #press-room { grid-template-columns: minmax(0, 1fr) minmax(500px, 54%); }
+  #press-room { grid-template-columns: minmax(0, 1fr) minmax(440px, 46%); }
   .pr-body { padding: 24px 24px 16px; }
   .pr-foot { padding: 12px 24px 16px; }
 }
