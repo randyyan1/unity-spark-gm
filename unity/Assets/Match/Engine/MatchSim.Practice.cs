@@ -123,7 +123,7 @@ namespace Bm.Match
                 s.ByQuarter.Clear();
                 // A zone has no man to beat one on one.
                 s.Tactics.defense = Pairs ? "Drop Coverage" : shells[s.Index];
-                foreach (var a in s.Roster) { a.Box.pf = 0; a.FouledOut = false; a.Act = Act.None; a.Height = 0; a.Vel = a.Thrust = new Vec2(0, 0); a.StunUntil = 0; }
+                foreach (var a in s.Roster) { a.Box.pf = 0; a.FouledOut = false; a.Act = Act.None; a.Height = 0; a.Vel = a.Thrust = new Vec2(0, 0); a.Turning = a.StepPhase = a.PlantLoad = a.StanceWeight = 0; a.StunUntil = 0; }
             }
             RefreshFloor();
             Q = 1;
