@@ -133,25 +133,42 @@
     return mix;
   }
 
+  // Four kinds of body. Lanky is all arms and legs, normal is a trained man, buff is wide shoulders and big arms, and stocky is
+  // short in the leg and thick through the chest. `cut` is how clearly the muscles and tendons show.
+  const PHYSIQUES = {
+    lanky: { long: 0.7, thick: -1, broad: -0.15, strong: -0.55, waist: -0.4, hips: -0.65, cut: 0.95, score: ({ tall, power }) => -0.1 + 0.55 * tall - 0.8 * power },
+    normal: { long: 0.05, thick: -0.1, broad: 0.2, strong: 0.15, waist: -0.3, hips: -0.4, cut: 1.05, score: () => 0.7 },
+    buff: { long: 0, thick: 0.55, broad: 0.85, strong: 1.1, waist: -0.2, hips: -0.2, cut: 1.35, score: ({ tall, power }) => 0.05 + 0.1 * tall + 0.95 * power },
+    stocky: { long: -0.75, thick: 0.75, broad: 0.35, strong: 0.35, waist: 0.3, hips: 0.2, cut: 0.9, score: ({ tall, power }) => -0.8 - 0.95 * tall + 0.35 * power }
+  };
+
   /**
-   * The frame he was born with and what he made of it. No two men are built alike: a seven-footer can be all arms and legs, a
-   * small guard short in the leg and thick through the chest, a forward as wide as he is strong. From -1.3 to 1.3 each.
+   * The frame he was born with and what he made of it: one of the bodies above, or somewhere on the way between two as he gains
+   * muscle, with a little of his own on top. Teenagers are lanky first and fill out by their mid-twenties. From -1.3 to 1.3 each.
    */
   function frameOf(p, age) {
     const way = trait => (roll(p, `${trait}a`) + roll(p, `${trait}b`)) - 1;
-    const tall = clamp(((p.heightCm || 200) - 200) / 14, -1.6, 1.8);
-    const power = (((p.buckets && p.buckets.physical) || 75) - 76) / 16;
-    const grown = ease(18, 25, age), late = ease(30, 40, age);
-    const long = tall * 0.42 + way('long') * 0.85;
-    const thick = -tall * 0.34 + power * 0.3 + way('thick') * 0.95 - (1 - grown) * 0.4;
+    const him = { tall: clamp(((p.heightCm || 200) - 200) / 14, -1.6, 1.8), power: (((p.buckets && p.buckets.physical) || 75) - 76) / 16 };
+    const grown = 0.4 + 0.6 * ease(18, 25, age), late = ease(30, 40, age);
+    // His own luck is part of each score, so a body changes slowly with his strength instead of from one day to the next.
+    const luck = k => -Math.log(-Math.log(clamp(roll(p, `body${k}`), 0.001, 0.999)));
+    const share = {};
+    Object.entries(PHYSIQUES).forEach(([k, b]) => { share[k] = Math.exp((b.score(him) + luck(k) * 0.85) / 0.22); });
+    const all = Object.values(share).reduce((a, b) => a + b, 0);
+    Object.keys(share).forEach(k => { share[k] = (share[k] / all) * grown + (k === 'lanky' ? 1 - grown : 0); });
+    const of = part => Object.entries(PHYSIQUES).reduce((sum, [k, b]) => sum + b[part] * share[k], 0);
     const keep = v => round(clamp(v, -1.3, 1.3));
     return {
-      frameLong: keep(long),
-      frameThick: keep(thick),
-      frameBroad: keep(way('broad') * 0.8 + thick * 0.3 + power * 0.2 - Math.max(0, tall) * 0.12),
-      frameStrong: keep(power * 0.55 + way('strong') * 0.6 + thick * 0.2 - (1 - grown) * 0.35),
-      frameWaist: keep(way('waist') * 0.45 + late * roll(p, 'weight') * 0.6 - 0.05),
-      frameHips: keep(way('hips') * 0.75 + thick * 0.15)
+      type: Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a)),
+      cut: round(clamp(of('cut') + him.power * 0.1 - late * 0.3, 0.6, 1.5)),
+      shape: {
+        frameLong: keep(of('long') + him.tall * 0.2 + way('long') * 0.35),
+        frameThick: keep(of('thick') + way('thick') * 0.3),
+        frameBroad: keep(of('broad') + way('broad') * 0.35),
+        frameStrong: keep(of('strong') + him.power * 0.2 + way('strong') * 0.25),
+        frameWaist: keep(of('waist') + way('waist') * 0.25 + late * roll(p, 'weight') * 0.6),
+        frameHips: keep(of('hips') + way('hips') * 0.25)
+      }
     };
   }
 
@@ -229,7 +246,7 @@
     const build = buildAt(p, age);
     Object.keys(build).forEach(k => { build[k] = round(build[k]); });
     const metres = (p.heightCm || 200) / 100;
-    const frame = frameOf(p, age);
+    const { type: physique, cut, shape: frame } = frameOf(p, age);
     const bmi = Object.entries(build).reduce((s, [k, w]) => s + BMI[k] * w, 0) / Object.values(build).reduce((a, b) => a + b, 0)
       + frame.frameThick * 1.7 + frame.frameStrong + frame.frameWaist * 0.6 + frame.frameHips * 0.4 - frame.frameLong * 0.5;
 
@@ -259,6 +276,8 @@
       aged: { bags: round(wear * (0.35 + r('bags') * 0.75)), jowls: round(wear * Math.max(0, r('jowls') * 1.3 - 0.3)), hollow: round(wear * Math.max(0, r('hollow') * 1.3 - 0.3)) },
       build,
       frame,
+      physique,
+      cut,
       heightCm: p.heightCm || 200,
       weightKg: Math.round(bmi * metres * metres),
       headband: r('headband') < 0.17,

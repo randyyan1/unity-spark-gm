@@ -7,6 +7,7 @@ body, so everything a person wears follows him. Writes people.bytes, which Asset
 Metres, left-handed, Y up, facing +Z, feet on the floor.
 """
 import runpy
+import shutil
 import struct
 import sys
 import tempfile
@@ -103,16 +104,23 @@ HEAD_W, HEAD_H = Y1 - Y0, X1 - X0       # 1408 by 752
 SIDE = W - HEAD_W
 
 
-def sheet(uv, tris):
-    """Moves texture places onto the new picture. Corners shared by both halves are doubled."""
+HAND_AT, HAND_BY = (HEAD_W + 4, SIDE + 2), .96   # one hand at nearly full size below the body, for both of his
+PALM = {i for i in np.where(BW[:, [ix[n + s] for n in ('Hand', 'Fingers') for s in 'LR']].sum(1) > .02)[0]}
+
+
+def sheet(uv, tris, src):
+    """Moves texture places onto the new picture. Corners shared by two parts of it are doubled."""
     px = np.stack([uv[:, 0] * 2048, (1 - uv[:, 1]) * 2048], 1)
     inside = (px[:, 0] >= X0 - .5) & (px[:, 1] >= Y0 - .5) & (px[:, 1] <= Y1 + .5)
     head = inside[tris].all(1)
-    key = tris + len(uv) * head[:, None]
+    grip = (np.isin(src, list(PALM)) & (px[:, 1] > 1610) & (px[:, 0] > 680) & (px[:, 0] < 1600))[tris].all(1)
+    key = tris + len(uv) * (head + 2 * grip)[:, None]
     uniq, inv = np.unique(key, return_inverse=True)
-    src, on_head = uniq % len(uv), uniq >= len(uv)
+    src, on_head, on_hand = uniq % len(uv), uniq // len(uv) == 1, uniq // len(uv) == 2
     q = px[src]
+    left = np.where(q[:, :1] < 1150, [[2302.8, 0]] + q * [-1, 1], q)
     a = np.where(on_head[:, None], np.stack([q[:, 1] - Y0, HEAD_H - (q[:, 0] - X0)], 1), np.stack([HEAD_W + 2 + q[:, 0] / 2048 * (SIDE - 4), 2 + q[:, 1] / 2048 * (SIDE - 4)], 1))
+    a = np.where(on_hand[:, None], (left - G['HAND_FROM'][:2]) * HAND_BY + HAND_AT, a)
     return src, np.stack([a[:, 0] / W, 1 - a[:, 1] / H], 1), inv.reshape(-1, 3)
 
 
@@ -123,7 +131,7 @@ of = lambda v, *names_: v[:, [ix[n + s] for n in names_ for s in 'LR']].sum(1)
 def skin(name, keep):
     quads = in_group('body') & keep[FV].any(1)
     src, uv, tris = split(FV[quads], FUV[quads], UV)
-    more, uv, tris = sheet(uv, tris)
+    more, uv, tris = sheet(uv, tris, src)
     src = src[more]
     ref, w = direct(src)
     off = np.zeros((len(src), 3))
@@ -224,7 +232,7 @@ def opened(pos, tris, free):
 
 def far_skin(name, source):
     p = tie(source)
-    src, uv, tris = sheet(p.uv, p.tris)
+    src, uv, tris = sheet(p.uv, p.tris, p.ref[:, 0])
     q = Part(name, p.ref[src], p.w[src], p.off[src], uv, tris)
     q.extra = {k: (FIELDS[k][q.ref] * q.w).sum(1) for k in SKIN}
     q.packed = tuple(x[src] for x in p.packed)
@@ -364,6 +372,11 @@ for tone in ('dark', 'light'):
         head = Image.open(TEX / f'head_{tone}_{age}.webp').convert('RGB').resize((X1 - X0, Y1 - Y0), Image.LANCZOS)
         page.paste(head.transpose(Image.ROTATE_90), (0, 0))
         page.paste(Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB').resize((SIDE, SIDE), Image.LANCZOS), (HEAD_W, 0))
+        hand = Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB')
+        (hx, hy), by, (x0, y0, x1, y1) = G['HAND_TO'], G['HAND_BY'], G['HAND_FROM']
+        half = [v / 2 for v in (hx, hy, hx + (x1 - x0) * by, hy + (y1 - y0) * by)]
+        page.paste(hand.resize((round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)), Image.LANCZOS, box=half), HAND_AT)
         zones(page, where, tone == 'light').save(PIC / f'people_{tone}_{age}.jpg', quality=90)
+shutil.copyfile(MODELS.parent / 'sculpt_relief.png', PIC / 'people_relief.png')
 for iris in ('brown', 'brownlight', 'blue', 'green', 'grey'):
     Image.open(TEX / f'eye_{iris}.webp').convert('RGB').resize((256, 256), Image.LANCZOS).save(PIC / f'people_eye_{iris}.jpg', quality=92)

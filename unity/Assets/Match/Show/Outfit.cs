@@ -17,6 +17,8 @@ namespace Bm.Match
     public sealed class Outfit
     {
         public Vector3 Skin = Vector3.One, Hair, Kit = Vector3.One, Trim, Shoe = Vector3.One;
+        /// <summary>How clearly muscles and tendons show.</summary>
+        public float Muscle = 1;
         public string SkinTex = "skin_mid", HairMesh = "", OldTex, EyeTex;
         public Vector4 Age, Style;          // lines, grey, grey beard, contrast; curl, rows, comb, beard curl
         public Person Who;                  // null for the plain bodies

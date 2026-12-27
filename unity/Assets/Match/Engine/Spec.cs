@@ -231,6 +231,7 @@ namespace Bm.Match
         public string beardStyle = "";      // none, stubble, goatee, short, full
         public float beardAmount, beardGrey, grey, hairline, old, lines;
         public bool tight;                  // tight curls
+        public float cut = 1;               // how clearly his muscles and tendons show
         public float fuzz;                  // hair on the forearms and shins
         public string iris = "brown";
         public int brows;

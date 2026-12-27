@@ -70,6 +70,7 @@ namespace Bm.Match
             if (!o.Suit) o.Sleeve = 0;
             o.Bands = 0;
             o.Cut.W = l.fuzz;
+            o.Muscle = l.cut;
             o.Headband = l.headband;
             o.Worn = Gear.Of(o.Suit ? null : l.gear);
             o.GearTint = Gear.Tint(l.gear?.tint, o.Trim);

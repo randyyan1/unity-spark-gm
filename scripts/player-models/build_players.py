@@ -73,6 +73,11 @@ def bodies():
     return build, mix(GENES['shared']), {a: target(f'{MACRO}{a}-male-young') for a in ANCESTRY}
 
 
+# A sculptor's body on top of MakeHuman's: muscles, knees, feet and above all hands. It moves the skin and what is tied to it,
+# never the joints of the big bones, so the skeleton and every movement made for it stay as they are (README.md, "The sculpt").
+SCULPT = np.load(HERE / 'sculpt.npz')['move'].astype(float)
+BASE = BASE + SCULPT
+
 # The rest body everything is fitted on: a wing of mixed ancestry.
 rest_of = lambda b, s, a: BASE + s + b['wing'] + a['african'] * .6 + a['caucasian'] * .4
 
@@ -130,7 +135,7 @@ def curled(rest):
 
 
 OPEN = rest_of(*bodies())  # before the fingers are curled
-PLAIN = OPEN - mix(GENES['athletic']['of']) * GENES['athletic']['much']['wing']  # and before training, as unity/Tools/build_bodies.py knows him
+PLAIN = OPEN - SCULPT - mix(GENES['athletic']['of']) * GENES['athletic']['much']['wing']  # and before training, as unity/Tools/build_bodies.py knows him
 curl = curled(OPEN)
 open_hand = one
 one = lambda name: curl(open_hand(name))
@@ -633,7 +638,7 @@ vest = make_jersey()
 
 # ---- shorts: gathered under an elastic band, then straight and wide down to an open hem --
 band = WAIST - .3
-LEG_TOP, LEG_HEM = 8.3, 8.0  # round one leg, at the fork and at the hem
+LEG_TOP, LEG_HEM = 7.5, 6.9  # round one leg, at the fork and at the hem
 
 
 def make_shorts():
@@ -647,8 +652,8 @@ def make_shorts():
     legs_at = np.interp(low, [HEM, crotch], [LEG_HEM, LEG_TOP])
 
     def room(p):
-        legs, hips = np.interp(p[:, 1], low, legs_at / leg), np.interp(p[:, 1], high, seat.max() * 1.08 / seat)
-        between_ = np.interp(p[:, 1], [low[-1], high[0]], [legs_at[-1] / leg[-1], seat.max() * 1.08 / seat[0]])
+        legs, hips = np.interp(p[:, 1], low, legs_at / leg), np.interp(p[:, 1], high, seat.max() * 1.03 / seat)
+        between_ = np.interp(p[:, 1], [low[-1], high[0]], [legs_at[-1] / leg[-1], seat.max() * 1.03 / seat[0]])
         return np.where(p[:, 1] > band, 1, np.where(p[:, 1] > high[0], hips, np.where(p[:, 1] < low[-1], legs, between_)))
 
     def waistband(now, was):
@@ -1121,13 +1126,28 @@ def save(img, name, size=None, quality=86):
     im.save(TEX / f'{name}.webp', quality=quality, method=4)
 
 
+# ---- the sculpt's fine shape: slopes (red, green) and how open each spot is (blue). One hand, larger, stands for both.
+RELIEF = np.asarray(Image.open(HERE / 'sculpt_relief.png').convert('RGB'))
+HAND_FROM, HAND_TO, HAND_BY = (1160, 1636, 1574, 2032), (1351, 600), 1.68
+OPENNESS = np.clip(1 + (RELIEF[..., 2:] / 255. - .75) * .8, .6, 1.08) ** np.array([.94, 1.02, 1.05])  # shade in the creases is warm
+Image.fromarray(np.dstack([RELIEF[..., :2], np.full((2048, 2048), 255, 'u1')])).save(TEX / 'relief.webp', lossless=True, method=4)
+
+
+def with_hand(img):
+    """Puts one hand on the body sheet a second time at a larger size, and lays the sculpt's shade over all of it."""
+    img, (x0, y0, x1, y1), (x, y) = img.copy(), HAND_FROM, HAND_TO
+    w, h = round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)
+    img[y:y + h, x:x + w] = np.stack([ndimage.zoom(img[y0:y1, x0:x1, c], (h / (y1 - y0), w / (x1 - x0)), order=3) for c in range(3)], -1)
+    return np.clip(img * OPENNESS, 0, 1)
+
+
 def skin_sheets(job):
     short, when = job
     img = level(f'{when}_{short}skinned_male_diffuse', short == 'dark' or when == 'old')
     x0, y0, x1, y1 = CROP
     save(img[y0:y1, x0:x1], f'head_{short}_{ {"young": "young", "middleage": "mid", "old": "old"}[when] }')
     if when != 'middleage':
-        save(img, f'body_{short}_{when}', (1024, 1024))
+        save(with_hand(img), f'body_{short}_{when}', (1024, 1024))
 
 
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402

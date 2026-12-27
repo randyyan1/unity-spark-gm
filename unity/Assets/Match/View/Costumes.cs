@@ -30,8 +30,8 @@ namespace Bm.Match.View
         readonly List<Object> made = new List<Object>();
         readonly Dictionary<Actor, Worn> worn = new Dictionary<Actor, Worn>();
         readonly Dictionary<Outfit, Texture2D> prints = new Dictionary<Outfit, Texture2D>();
-        readonly N.Vector4[] rows = new N.Vector4[81];
-        readonly Vector4[] matrix = new Vector4[81];
+        readonly N.Vector4[] rows = new N.Vector4[87];
+        readonly Vector4[] matrix = new Vector4[87];
         readonly Material plush, plushMirror, plushShadow, squad, squadMirror, squadShadow, hair, hairMirror;
         static readonly Bounds everywhere = new Bounds(Vector3.zero, Vector3.one * 400);
         bool tailored;
@@ -151,7 +151,7 @@ namespace Bm.Match.View
         {
             var w = Dress(a);
             a.Body.Rows(rows);
-            for (int i = 0; i < 81; i++) matrix[i] = All(rows[i]);
+            for (int i = 0; i < 87; i++) matrix[i] = All(rows[i]);
             Vector4 cloth = Convert.V4(a.Body.Sway);
             void Set(MaterialPropertyBlock b) { b.SetVectorArray(bones, matrix); b.SetVector(sway, cloth); }
             Set(w.Block);

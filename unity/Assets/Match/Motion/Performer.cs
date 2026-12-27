@@ -80,7 +80,7 @@ namespace Bm.Match
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
             footL = body.Find("FootL"); footR = body.Find("FootR");
-            tipsL = body.Find("TipsL"); tipsR = body.Find("TipsR");
+            tipsL = body.Find("TipsL"); tipsR = body.Find("TipsR"); littleL = body.Find("LittleL"); littleR = body.Find("LittleR");
             palmL = new Hands.Frame(rest, handL); palmR = new Hands.Frame(rest, handR);
             head = body.Find("Head"); neck = body.Find("Neck"); chest = body.Find("Chest");
         }

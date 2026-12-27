@@ -17,17 +17,19 @@ namespace Bm.Match
 
     /// <summary>
     /// Gives each hand the joints the files leave out. They have one bone for the four fingers and none for the thumb, which
-    /// makes every hand a stiff paddle. This adds the middle joint of the fingers and the thumb, and shares out the skin between them.
+    /// makes every hand a stiff paddle. This adds the middle joint of the fingers, one of its own for the little finger, which is much shorter, and the thumb, and shares out the skin between them.
     /// Distances are for a hand 9.64 cm from wrist to middle knuckle, along it, across it towards the thumb, and out of the palm.
     /// </summary>
     public static class Hands
     {
         const float Size = 0.0964f;
-        static readonly Vector3 middle = new Vector3(0.1195f, -0.004f, 0.001f), thumbRoot = new Vector3(0.049f, 0.037f, 0.021f), thumbTip = new Vector3(0.0982f, 0.066f, 0.0461f), thumbHeel = new Vector3(0.0333f, 0.0219f, 0.0138f);
+        static readonly Vector3 middle = new Vector3(0.1189f, -0.0020f, 0.0142f), little = new Vector3(0.0997f, -0.0414f, 0.0162f), littleTip = new Vector3(0.1051f, -0.0422f, 0.0559f), ringTip = new Vector3(0.1310f, -0.0261f, 0.0591f), thumbRoot = new Vector3(0.0542f, 0.0400f, 0.0278f), thumbTip = new Vector3(0.1081f, 0.0393f, 0.0533f);
         /// <summary>The middle of the palm, on the skin.</summary>
         static readonly Vector3 palm = new Vector3(0.082f, 0.002f, 0.017f);
-        // Where the middle joint of each finger is, from the little finger to the first.
-        static readonly float[] across = { -0.0442f, -0.0266f, -0.0036f, 0.0287f }, along = { 0.1011f, 0.1171f, 0.128f, 0.1216f };
+        // The middle joint of each finger, from the little finger to the first, and which way the finger runs through it. The hand
+        // hangs a little curled at rest, so the skin has to be shared out along the finger. Cut straight across, fingertips tore.
+        static readonly Vector3[] joint = { new Vector3(0.0997f, -0.0414f, 0.0162f), new Vector3(0.1162f, -0.0244f, 0.0137f), new Vector3(0.1222f, -0.0039f, 0.0153f), new Vector3(0.1183f, 0.0223f, 0.0135f) };
+        static readonly Vector2[] runs = { new Vector2(0.541f, 0.841f), new Vector2(0.676f, 0.737f), new Vector2(0.717f, 0.697f), new Vector2(0.785f, 0.620f) };
 
         /// <summary>A hand's own directions with the body at rest: along the fingers, towards the thumb, and out of the palm.</summary>
         public readonly struct Frame
@@ -57,8 +59,8 @@ namespace Bm.Match
         public static void Grow(Skeleton s)
         {
             int n = s.Names.Length;
-            Array.Resize(ref s.Names, n + 4);
-            Array.Resize(ref s.Parents, n + 4);
+            Array.Resize(ref s.Names, n + 6);
+            Array.Resize(ref s.Parents, n + 6);
             for (int k = 0; k < 2; k++)
             {
                 string side = k == 0 ? "L" : "R";
@@ -67,6 +69,8 @@ namespace Bm.Match
                 s.Parents[n + k * 2] = hand + 1;
                 s.Names[n + k * 2 + 1] = "Thumb" + side;
                 s.Parents[n + k * 2 + 1] = hand;
+                s.Names[n + 4 + k] = "Little" + side;
+                s.Parents[n + 4 + k] = hand + 1;
             }
             for (int b = 0; b < s.Rest.Length; b++) s.Rest[b] = Joints(s, s.Rest[b]);
         }
@@ -82,6 +86,7 @@ namespace Bm.Match
                 var f = new Frame(rest, s.Find(k == 0 ? "HandL" : "HandR"));
                 rest[n + k * 2] = f.Place(middle);
                 rest[n + k * 2 + 1] = f.Place(thumbRoot);
+                rest[n + 4 + k] = f.Place(little);
             }
             return rest;
         }
@@ -91,7 +96,7 @@ namespace Bm.Match
         {
             for (int k = 0; k < 2; k++)
             {
-                int hand = s.Find(k == 0 ? "HandL" : "HandR"), tips = s.Find(k == 0 ? "TipsL" : "TipsR"), thumb = tips + 1;
+                int hand = s.Find(k == 0 ? "HandL" : "HandR"), tips = s.Find(k == 0 ? "TipsL" : "TipsR"), thumb = tips + 1, small = s.Find(k == 0 ? "LittleL" : "LittleR");
                 var f = new Frame(joints, hand);
                 for (int i = 0; i < at.Length; i++)
                 {
@@ -101,16 +106,21 @@ namespace Bm.Match
                     if (!near) continue;
                     Vector3 p = f.Find(at[i]);
                     int a = 0;
-                    while (a < 2 && p.Y > across[a + 1]) a++;
-                    float t = Math.Max(0, Math.Min(1, (p.Y - across[a]) / (across[a + 1] - across[a]))), joint = along[a] + (along[a + 1] - along[a]) * t;
-                    Give(bones, weights, o, hand + 1, tips, Ease((p.X - joint + 0.007f) / 0.014f));
+                    while (a < 2 && p.Y > joint[a + 1].Y) a++;
+                    float t = Math.Max(0, Math.Min(1, (p.Y - joint[a].Y) / (joint[a + 1].Y - joint[a].Y)));
+                    Vector3 bend = Vector3.Lerp(joint[a], joint[a + 1], t);
+                    Vector2 run = Vector2.Normalize(Vector2.Lerp(runs[a], runs[a + 1], t));
+                    Give(bones, weights, o, hand + 1, Off(p, joint[0], littleTip) < Off(p, joint[1], ringTip) ? small : tips, Ease(((p.X - bend.X) * run.X + (p.Z - bend.Z) * run.Y + 0.007f) / 0.014f));
                     // The thumb is what lies along its own line, clear of the palm.
-                    Vector3 line = thumbTip - thumbHeel, d = p - thumbHeel;
-                    float u = Vector3.Dot(d, line) / line.LengthSquared(), off = (d - line * u).Length(), root = Vector3.Dot(thumbRoot - thumbHeel, line) / line.LengthSquared();
-                    Give(bones, weights, o, hand, thumb, Ease((u - root + 0.16f) / 0.32f) * Ease((0.024f - off) / 0.006f) * Ease((p.Y - 0.022f) / 0.014f));
+                    Vector3 line = thumbTip - thumbRoot, d = p - thumbRoot;
+                    float u = Vector3.Dot(d, line) / line.LengthSquared(), off = Off(p, thumbRoot, thumbTip);
+                    Give(bones, weights, o, hand, thumb, Ease((u + 0.16f) / 0.32f) * Ease((0.026f - off) / 0.006f));
                 }
             }
         }
+
+        /// <summary>How far a point is from the line between two others.</summary>
+        static float Off(Vector3 p, Vector3 a, Vector3 b) => (p - a - (b - a) * Math.Max(0, Math.Min(1, Vector3.Dot(p - a, b - a) / (b - a).LengthSquared()))).Length();
 
         static float Ease(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
 

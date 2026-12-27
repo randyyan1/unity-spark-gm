@@ -28,9 +28,9 @@
       add(`child:${k}`, w * l.child);
     });
     [l.frame || {}, l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
-    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear, fuzz, shoe } = l;
+    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear, fuzz, cut, shoe } = l;
     return {
-      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear, fuzz, shoe,
+      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear, fuzz, cut, shoe,
       beard: !['none', 'stubble'].includes(l.beard.style),
       beardStyle: l.beard.style,
       beardAmount: l.beard.amount
