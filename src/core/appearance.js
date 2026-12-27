@@ -62,9 +62,9 @@
   const SIZE_BY_POS = { PG: 0.08, SG: 0.24, SF: 0.45, PF: 0.72, C: 0.94 };
   const BMI = { slight: 22, guard: 23.7, wing: 24.8, big: 26.8, heavy: 29 };
 
-  // How far the features and the skin have aged, by the age he looks. Slow at first, then quicker from 30 and again from 35.
-  const OLD = [[25, 0], [30, 0.24], [35, 0.62], [40, 1.05], [46, 1.3]];
-  const LINES = [[22, 0], [27, 0.12], [30, 0.32], [35, 0.62], [40, 0.88], [44, 1]];
+  // How far the features and the skin have aged, by the age he looks. Slow through a whole career, quicker after 40.
+  const OLD = [[25, 0], [30, 0.2], [35, 0.4], [40, 0.7], [46, 1.1], [52, 1.3]];
+  const LINES = [[22, 0], [27, 0.12], [30, 0.27], [35, 0.42], [40, 0.62], [46, 0.88], [52, 1]];
 
   const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
   const ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -98,7 +98,7 @@
     for (let era = 0; era <= ERAS.length && (!era || age >= ERAS[era - 1]); era++) {
       if (cut && roll(p, `keepcut${era}`) < 0.5) continue;
       cut = pick(tight ? TIGHT_CUTS : LOOSE_CUTS, roll(p, `cut${era}`));
-      if (roll(p, `shaved${era}`) < 0.01 + era * 0.04) return 'bald'; // once he shaves it off, it stays off
+      if (roll(p, `shaved${era}`) < 0.01 + era * 0.025) return 'bald'; // once he shaves it off, it stays off
     }
     // A thinning man cuts it short, then shaves it off.
     if (hairline > 0.72) return 'bald';
@@ -217,7 +217,7 @@
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}`;
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
@@ -230,8 +230,11 @@
     // Some men look older than they are, some younger.
     const seen = age <= 24 ? age : age + (r('wear') - 0.45) * 5 * ease(24, 32, age);
     const wear = along(OLD, seen);
-    const hairline = clamp(Math.pow(r('bald'), 1.7) * 1.25 * ease(22 + r('baldstart') * 7, 41, age));
-    const greyFrom = 28 + r('grey') * 13;
+    const hairline = clamp(Math.pow(r('bald'), 1.7) * 1.25 * ease(22 + r('baldstart') * 7, 46, age));
+    // The first grey hairs come between 35 and 49, a few at a time. A coach's body ages slowly here, but his hair goes by his real age.
+    const greyFrom = 35 + r('grey') * 14;
+    const greyAge = p.years || age;
+    const greySlow = p.years ? 22 : 16;
     const style = hairAt(p, age, tight, hairline);
     const face = {};
     Object.entries(GENES).forEach(([gene, reach]) => {
@@ -259,9 +262,9 @@
       hairstyle: style,
       tight,
       hairline: round(hairline),
-      grey: round(clamp((age - greyFrom) / 15) * 0.9),
+      grey: round(clamp((greyAge - greyFrom) / greySlow) * 0.9),
       beard: beardAt(p, age),
-      beardGrey: round(clamp((age - greyFrom + 2.5) / 12)),
+      beardGrey: round(clamp((greyAge - greyFrom + 1) / (greySlow - 2))),
       // Hair on the forearms and shins. Some men have next to none.
       fuzz: round(((people === 'asian' ? 0.15 : people === 'european' ? 0.4 : 0.28) + r('fuzz') * 0.5) * ease(16, 22, age)),
       brows: Math.floor(r('brows') * 6),

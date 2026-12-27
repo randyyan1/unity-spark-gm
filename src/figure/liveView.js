@@ -3,11 +3,9 @@
 
   GM.figure = GM.figure || {};
 
-  // The moving 3D models on Home and in a player's profile: they breathe, turn when dragged, and the profile can show
-  // any age. They are drawn by the same studio as the pictures and copied into their own canvas.
+  // The moving 3D models on Home and in a player's profile: they breathe, and turn when dragged. They are
+  // drawn by the same studio as the pictures and copied into their own canvas.
 
-  const YOUNGEST = 18;
-  const OLDEST = 40;
   const SHARP = 1.35;
   const REST = 15000; // without a key, a click or a mouse move for this long, everyone stands still
   const live = new Set();
@@ -27,23 +25,13 @@
     return `<div class="figure-stage" data-figure="${p.id}">${GM.ui.portrait(p)}<canvas tabindex="0" role="img" aria-label="3D model of ${GM.core.escapeHtml(p.name)}. Drag or use the arrow keys to turn it."></canvas></div>`;
   }
 
-  function controls(p) {
-    const now = Math.floor(p.age);
+  function controls() {
     return `
       <div class="figure-tools">
         <div class="figure-views" role="group" aria-label="View">
           <button class="on" data-view="bust">Face</button><button data-view="full">Full body</button>
         </div>
-        <label class="figure-years"><span>Through the years</span><input type="range" min="${Math.min(YOUNGEST, now)}" max="${Math.max(OLDEST, now)}" value="${now}" /></label>
-        <p class="figure-note" aria-live="polite">${note(p, now)}</p>
       </div>`;
-  }
-
-  function note(p, age) {
-    const now = Math.floor(p.age);
-    const weight = GM.core.formatWeight(GM.core.lookOf(p, age).weightKg);
-    const gap = Math.abs(age - now), years = `${gap} ${gap === 1 ? 'year' : 'years'}`;
-    return `Age ${age}, ${!gap ? 'today' : age < now ? `${years} ago` : `in ${years}`}. ${weight}`;
   }
 
   class Live {
@@ -59,7 +47,7 @@
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
 
-    /** Builds him again, at the age on the slider. */
+    /** Builds him as he looks at his age. */
     async dress() {
       this.dressing = true;
       const old = this.figure;
@@ -127,10 +115,6 @@
           o.setAttribute('aria-pressed', o === b);
         });
       }));
-      this.tools.querySelector('input').addEventListener('input', e => {
-        this.next = Number(e.target.value);
-        this.tools.querySelector('.figure-note').textContent = note(this.p, this.next);
-      });
     }
 
     tick(time) {
@@ -160,19 +144,12 @@
       if (resized === 'still going') return true;
       if (resized) this.dirty = true;
       const goal = this.view === 'full' ? 1 : 0;
-      const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
+      const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty;
       if (!moving && (this.still || !watched())) return false;
       // Breathing does not need every frame; a hand on the model does.
       const gap = time - this.last;
       if (gap < (moving ? 15 : 40)) return true;
       this.last = time;
-      if (this.next != null && !this.dressing) {
-        if (this.next !== this.age) {
-          this.age = this.next;
-          this.dress();
-        }
-        this.next = null;
-      }
       const step = Math.min(gap, 60) / 1000;
       this.clock += step; // stops while he rests, so he goes on from the same breath
       this.zoom += (goal - this.zoom) * Math.min(1, step * 7);

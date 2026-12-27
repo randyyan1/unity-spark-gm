@@ -116,18 +116,18 @@ async function main() {
   };
   await page.evaluate(() => GM.ui.matchView.run('intro'));
   // The locker room: scenes, then what the coach says, then out to the show.
-  await page.waitForFunction(() => GM.ui.matchView.session.speech, null, { timeout: 60000 });
+  // Some nights the courtside camera is waiting before it.
+  await page.waitForFunction(() => {
+    const leave = document.querySelector('[data-leave]');
+    if (leave) leave.click();
+    return GM.ui.matchView.session.speech;
+  }, null, { timeout: 60000, polling: 200 });
   await pause(4000);
   await shot('3-match-locker-room');
   await talk();
   await shot('3-match-pregame-talk');
   await page.evaluate(() => GM.ui.matchView.run('roomout'));
-  // Some nights the courtside camera is waiting on the way out.
-  await page.waitForFunction(() => {
-    const leave = document.querySelector('[data-leave]');
-    if (leave) leave.click();
-    return GM.ui.matchView.session.caption;
-  }, null, { timeout: 420000, polling: 200 });
+  await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 420000, polling: 200 });
   await shot('3-match-intro');
   await page.evaluate(() => GM.ui.matchView.run('nextintro'));
   await pause(3000);

@@ -58,7 +58,7 @@
   const BMI = { slight: 21.5, guard: 23.7, wing: 25, big: 27.5, heavy: 31 };
 
   /** The natural look of one of the faces at an age, before anyone changes it. */
-  const natural = ({ people, seed }, age, heightCm = 188) => GM.core.lookOf({ id: `coach:${people}:${seed}`, people, nationality: 'USA', pos: 'SG', heightCm, number: 0 }, looksLike(age));
+  const natural = ({ people, seed }, age, heightCm = 188) => GM.core.lookOf({ id: `coach:${people}:${seed}`, people, nationality: 'USA', pos: 'SG', heightCm, number: 0, years: Math.floor(age) }, looksLike(age));
 
   const nearestTone = hex => {
     const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

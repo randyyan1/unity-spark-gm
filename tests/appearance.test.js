@@ -36,7 +36,9 @@ test('years show on every player', () => {
   assert.ok(average(19, l => l.weightKg) + 5 < average(27, l => l.weightKg));
   const bearded = age => average(age, l => (['short', 'full'].includes(l.beard.style) ? 1 : 0));
   assert.ok(bearded(19) < 0.05 && bearded(30) > 0.3);
-  assert.ok(average(38, l => (l.grey > 0.2 ? 1 : 0)) > 0.15);
+  // At 36 hardly anyone has grey hair. It comes later, and not for everybody at once.
+  assert.ok(average(36, l => (l.grey > 0 ? 1 : 0)) < 0.1 && Math.max(...crowd.map(p => lookOf(p, 36).grey)) < 0.1);
+  assert.ok(average(42, l => (l.grey > 0.2 ? 1 : 0)) > 0.15 && average(42, l => (l.grey === 0 ? 1 : 0)) > 0.3);
 });
 
 test('a bald man stays bald', () => {

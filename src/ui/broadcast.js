@@ -200,7 +200,7 @@
       <div class="tv-shade"></div>
       <div class="tv-bug">${bug(slot, match)}</div>
       <div class="tv-live"><i></i><b>${GM.data.INTERVIEWS.NETWORK}</b><span>Live</span></div>
-      <button class="tv-leave" data-leave>${slot === 'tvPre' ? 'Skip to the game' : 'Walk past the camera'}</button>
+      <button class="tv-leave" data-leave>Walk past the camera</button>
       <div class="tv-low"><div class="tv-strap"></div><div class="tv-words" aria-live="polite"></div>${ticker(state)}</div>
       <div class="tv-sting"><b>${GM.data.INTERVIEWS.NETWORK}</b><span>${conf.label}</span></div>`;
     el.classList.remove('hidden');
