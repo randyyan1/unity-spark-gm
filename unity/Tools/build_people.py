@@ -102,6 +102,7 @@ def sheet(uv, tris, src):
     inside = (px[:, 0] >= X0 - .5) & (px[:, 1] >= Y0 - .5) & (px[:, 1] <= Y1 + .5)
     head = inside[tris].all(1)
     grip = (np.isin(src, list(PALM)) & (px[:, 1] > 1610) & (px[:, 0] > 680) & (px[:, 0] < 1600))[tris].all(1)
+    head &= ~grip  # the middle of the left palm lies inside the head's part of the sheet
     key = tris + len(uv) * (head + 2 * grip)[:, None]
     uniq, inv = np.unique(key, return_inverse=True)
     src, on_head, on_hand = uniq % len(uv), uniq // len(uv) == 1, uniq // len(uv) == 2
@@ -385,8 +386,8 @@ for tone in ('dark', 'light'):
         page.paste(Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB').resize((SIDE, SIDE), Image.LANCZOS), (HEAD_W, 0))
         hand = Image.open(TEX / f'body_{tone}_{age}.webp').convert('RGB')
         (hx, hy), by, (x0, y0, x1, y1) = G['HAND_TO'], G['HAND_BY'], G['HAND_FROM']
-        half = [v / 2 for v in (hx, hy, hx + (x1 - x0) * by, hy + (y1 - y0) * by)]
-        page.paste(hand.resize((round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)), Image.LANCZOS, box=half), HAND_AT)
+        spot = (hx, hy, hx + (x1 - x0) * by, hy + (y1 - y0) * by)
+        page.paste(hand.resize((round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)), Image.LANCZOS, box=spot), HAND_AT)
         zones(page, where, tone == 'light').save(PIC / f'people_{tone}_{age}.jpg', quality=90)
 shutil.copyfile(MODELS.parent / 'sculpt_relief.png', PIC / 'people_relief.png')
 for name in ('suit', 'shirt', 'zip'):  # amounts, not colours: shade, tie, shirt

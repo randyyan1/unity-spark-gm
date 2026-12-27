@@ -86,7 +86,7 @@
 
   /** Plays the studio's name. Resolves when it is over, or as soon as a key or button is pressed. */
   function playIdent() {
-    show('ident', `<div class="ds">${MARK}<p class="ds-name" aria-hidden="true">${[...'D STUDIOS'].map((c, i) => `<span style="--n:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</p></div>`);
+    show('ident', `<div class="ds">${MARK}<p class="ds-name" aria-hidden="true">${[...'D STUDIOS'].map((c, i) => `<span style="--n:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</p><p class="ds-credits"><span>With work by</span> ${CREDITS.map(c => `<span>${c[2]}</span>`).join(' ')}</p></div>`);
     return new Promise(next => {
       const over = () => {
         window.removeEventListener('keydown', over);
@@ -369,13 +369,15 @@
   const setScreen = kind => (kind === 'full' ? document.documentElement.requestFullscreen() : document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => null);
 
   // Free work the game is built with. The licences of the shot videos and the logo shapes ask for these names.
+  // What it is, who made it, and the short name for the opening. Ten24 asks for a credit wherever its scan is used.
   const CREDITS = [
-    ['Movement', 'CMU Graphics Lab Motion Capture Database'],
-    ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted'],
-    ['Dunks, blocks and dribbles', 'Anderson Rohr, Free Mocap Pack 09: Basketball'],
-    ['Footwork', 'Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0, adapted'],
-    ['Bodies', 'MakeHuman Community'],
-    ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted'],
+    ['Movement', 'CMU Graphics Lab Motion Capture Database', 'CMU Graphics Lab'],
+    ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted', 'Erčulj and Štrumbelj'],
+    ['Dunks, blocks and dribbles', 'Anderson Rohr, Free Mocap Pack 09: Basketball', 'Anderson Rohr'],
+    ['Footwork', 'Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0, adapted', '100STYLE'],
+    ['Bodies', 'MakeHuman Community', 'MakeHuman'],
+    ['Hands and forearms', 'Ten24, 3D scan, ten24.info, adapted', 'Ten24'],
+    ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted', 'game-icons.net'],
   ];
   const credits = () => GM.ui.card('Credits', CREDITS.map(([what, who]) => `<p><b>${what}</b> ${who}</p>`).join(''));
 
