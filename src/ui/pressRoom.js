@@ -127,8 +127,9 @@
   // ---- the lobby -----------------------------------------------------------------------------
 
   /** Opens the room. `then` is where you were going: it gets its own button, and runs when you are done here. */
-  function openPressConference({ then = null } = {}) {
+  function openPressConference({ then = null, pregame = false } = {}) {
     if (room) closePressRoom(true);
+    if (pregame) GM.interviews.settle(state());
     GM.ui.closeModal();
     room = { step: 'lobby', conf: null, chosen: null, seat: undefined, seated: null, then, set: null };
     frame();

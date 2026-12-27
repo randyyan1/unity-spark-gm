@@ -152,10 +152,10 @@
     const big = crisis || facts.margin >= 20 || (run.n >= 5 && run.n % 3 === 0) || facts.isPlayoff;
     press.pending = { type: crisis ? 'crisis' : 'postmatch', big, coached: facts.coached, key: facts.key, season: state.season, day: facts.day };
     // The routine ones do not fill the inbox.
-    if (big) letter(TYPE_LABELS[press.pending.type], 'The media are waiting in the press room. If you do not go, your head coach will.');
+    if (big) letter(TYPE_LABELS[press.pending.type], 'The media are waiting in the press room. If you do not go, an assistant will.');
   }
 
-  /** Closes a postgame conference nobody went to. The head coach takes the ones that matter, the rest are forgotten. */
+  /** Closes a postgame conference nobody went to, at the latest when the next game day's interview or match opens. An assistant takes the ones that matter, the rest are forgotten. */
   function settle(state) {
     const { pending } = ensurePress(state);
     if (!pending) return;
@@ -804,6 +804,7 @@
     frontRow,
     tvReporter,
     pregame,
+    settle,
     invitation,
     gameDay,
     noteResult,

@@ -64,10 +64,11 @@
     if (!rival) return '';
     const [ours, theirs] = GM.core.planPoints(team, rival);
     const total = Math.round((ours - theirs) * 10) / 10;
+    const missing = GM.core.squadBalance(GM.core.planOf(team).ratings).short.slice(0, 2).map(j => j.label).join(' and ');
     const how = v => (Math.abs(v) < 0.75 ? 'about even' : `${Math.abs(v).toFixed(1)} points ${v > 0 ? 'to you' : 'to them'}`);
     return GM.ui.card('What your plan is worth', `
       <p class="plan-worth ${total >= 0.75 ? 'good' : total <= -0.75 ? 'bad' : ''}">${total >= 0.75 ? `${total.toFixed(1)} points better` : total <= -0.75 ? `${Math.abs(total).toFixed(1)} points worse` : 'Even'}</p>
-      <p class="note">With the ball: ${how(ours)}. Without it: ${how(-theirs)}. It grows with sets that fit your players, sets that beat theirs, and a squad that knows what you want.</p>`, `Against ${rival.name}`);
+      <p class="note">With the ball: ${how(ours)}. Without it: ${how(-theirs)}. ${missing ? `Your five are short of ${missing}.` : 'Your five cover every job.'}</p>`, `Against ${rival.name}`);
   }
 
   function planTab(state, team) {
@@ -83,8 +84,9 @@
     const ratings = starters.map(p => GM.core.attributesFor(p));
     const next = GM.sim.nextUserMatch(state);
     const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    const even = rival ? GM.core.evenness(GM.core.levelOf(team), GM.core.levelOf(rival)) : 1;
     const press = field => v => `onclick="GM.actions.${field === 'pace' ? `setPace(${v})` : `setTactic('${field}', '${v}')`}"`;
-    const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s) });
+    const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s), even });
     const chosen = { ...team.tactics, ...plan };
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 

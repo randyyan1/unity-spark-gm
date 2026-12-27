@@ -239,6 +239,7 @@ namespace Bm.Match
                 bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
                 if (Time < a.StunUntil) top *= 0.28f;
                 if (a.Act == Act.Screen || rooted) top = 0;
+                if (a.Act == Act.Rebound && a.ActTime > a.Air * 0.85f) top *= 0.35f;
                 if (a.Act == Act.Pass || a.Act == Act.Catch || a.Act == Act.Contest) top *= 0.6f;
                 Vec2 to = a.Target - a.Pos;
                 float dist = to.Length;
@@ -251,11 +252,11 @@ namespace Bm.Match
                 a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * 15));
                 a.Vel += a.Thrust * dt;
                 // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
-                bool up = a.Act == Act.Rebound && a.ActTime < a.ActLength * 0.85f;
+                bool up = a.Act == Act.Rebound && a.ActTime < a.Air * 0.85f;
                 if (up)
                 {
                     a.Thrust = default;
-                    a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.ActLength * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
+                    a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.Air * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
                 }
                 if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
@@ -314,7 +315,7 @@ namespace Bm.Match
                 default: return 0;
             }
             peak *= 0.75f + 0.5f * M.R(a.Rt.vertical);
-            float t = M.Clamp01((a.ActTime / a.ActLength - 0.25f) / 0.6f);
+            float t = M.Clamp01((a.ActTime / (a.Act == Act.Rebound ? a.Air : a.ActLength) - 0.25f) / 0.6f);
             return peak * 4 * t * (1 - t);
         }
 

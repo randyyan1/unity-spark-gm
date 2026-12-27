@@ -18,12 +18,14 @@ namespace Bm.Match
         sealed class Puff { public Vector3 At, Speed; public float Born, Size; }
 
         readonly Show show;
+        readonly MotionLibrary library;
         readonly List<Scene> scenes = new List<Scene>();
         readonly Actor singer;
         readonly Random rng = new Random(23);
         readonly Dictionary<Actor, Gesturer> hands = new Dictionary<Actor, Gesturer>();
         readonly List<Puff> chalk = new List<Puff>();
         readonly Side home, away;
+        static readonly bool[] both = { true, false };
         int at = -1;
         float clock, puffAt;
 
@@ -38,6 +40,7 @@ namespace Bm.Match
         public Intro(Show show, MotionLibrary library, Skeleton body)
         {
             this.show = show;
+            this.library = library;
             home = show.Sim.Sides[0];
             away = show.Sim.Sides[1];
             int build = body.People?.Cast(null, 1.77f, home.Spec.name.Length * 13 + 5, 34) ?? 1;
@@ -114,6 +117,7 @@ namespace Bm.Match
             w.Speed = Vector2.Zero;
             w.Yaw = w.Face = yaw;
             w.Via.Clear();
+            w.Clear();
             a.Body.Restart();
         }
 
@@ -202,21 +206,9 @@ namespace Bm.Match
                     for (int i = 0; i < all.Count; i++)
                     {
                         var p = all[i].Body;
-                        Vector3 f = p.Forward;
-                        // Most put a hand flat on their heart; a few stand with both behind their back. Both are measured from
-                        // the chest, far enough out for the deepest one, so no hand sinks into a body.
-                        if (i % 4 != 3)
-                        {
-                            Greetings.Hand(p, true, -0.085f, 0.125f, 0.205f);
-                            Greetings.Shape(p, true, HandShape.Flat);
-                            Greetings.Palm(p, true, -f);
-                            Greetings.Hand(p, false, -0.27f, -0.56f, 0.04f, 0.8f);
-                        }
-                        else
-                        {
-                            Greetings.Hand(p, true, 0.05f, -0.45f, -0.20f);
-                            Greetings.Hand(p, false, -0.05f, -0.47f, -0.22f);
-                        }
+                        // Most put a hand flat on their heart; the others stand with both folded, in front or behind their back.
+                        if (i % 4 != 3) p.Rest(!p.Lefty, Rests.Heart);
+                        else foreach (bool hand in both) p.Rest(hand, i % 8 == 3 ? Rests.Back : Rests.Front);
                         Move(all[i], dt, into, flag);
                     }
                     var s = singer.Body;
@@ -346,15 +338,14 @@ namespace Bm.Match
 
         int introduced;
         /// <summary>
-        /// Called one by one: up from the bench, through a lane of team-mates, a handshake of their own with the man waiting at
-        /// the end of it, and a moment in the light. Nobody does it like the one before him.
+        /// Called one by one: up from the bench his own way, through a lane of team-mates, a greeting with the man waiting at the
+        /// end of it, and a moment in the light. Nobody does it like the one before him.
         /// </summary>
         void Introduce(Agent star)
         {
-            int turn = introduced++, own = 0;
-            foreach (char c in home.Spec.name) own = own * 31 + c;
-            own = (own & 0x7fff) + turn;
-            int enter = own % Greetings.Entrances, shake = own % Greetings.Shakes, dance = (own + own / 7 % 3 * 2) % Greetings.Dances;
+            int turn = introduced++, club = 0;
+            foreach (char c in home.Spec.name) club = club * 31 + c;
+            var (dash, greet, dance) = Greetings.Of(club & 0x7fff, turn);
             var him = show.ActorOf(star);
             // The man at the end of the lane: a reserve for the first, whoever was called before him for the rest.
             var order = home.Five.OrderBy(a => a.Spec.overall).ToList();
@@ -362,9 +353,13 @@ namespace Bm.Match
             var pal = show.ActorOf(greets);
             var lane = new List<Actor>();
             var called = new List<Actor>();
-            Vector2 from = new Vector2(-6.4f, -8.75f), way = Vector2.Normalize(new Vector2(0.62f, 1)), side = new Vector2(way.Y, -way.X), meet = from + way * 8.6f;
-            float yaw = MathF.Atan2(way.X, way.Y), run = 8.6f / Greetings.Entrance[enter].speed + 1.3f, shaken = run + Greetings.ShakeLength[shake];
-            const float Alone = 2.1f;
+            Vector2 way = Vector2.Normalize(new Vector2(0.62f, 1)), side = new Vector2(way.Y, -way.X), meet = new Vector2(-6.4f, -8.75f) + way * 8.2f;
+            float yaw = MathF.Atan2(way.X, way.Y);
+            const float Off = 0.5f, Alone = 2.6f;
+            // Worked back from where their hands meet: where he starts the greeting, and where he has to come from for that.
+            Vector2 start = Walker.Before(library, him.Body, greet, true, meet, yaw, out _);
+            float run = Off + Greetings.Usable(library, dash, him.Body.Scale, out float far), shaken = run + library.Seconds(library.Has(greet) ? greet : greet + "A") - 0.1f;
+            Vector2 from = start - way * far;
             scenes.Add(new Scene
             {
                 Step = "starter",
@@ -382,8 +377,8 @@ namespace Bm.Match
                         if (order[i] == greets) continue;
                         var m = show.ActorOf(order[i]);
                         // On the far side, so nobody stands between the camera and the greeting.
-                        Vector2 spot = meet - side * (1.7f + 0.35f * (i % 2)) + way * (1.7f - 0.75f * called.Count), look = meet - spot;
-                        Put(m, spot, MathF.Atan2(look.X, look.Y));
+                        Vector2 spot = meet - side * (2.3f + 0.35f * (i % 2)) + way * (1.7f - 0.75f * called.Count), to = meet - spot;
+                        Put(m, spot, MathF.Atan2(to.X, to.Y));
                         called.Add(m);
                     }
                     foreach (var a in home.Roster.Where(a => a != star && a != greets && !order.Take(turn).Contains(a)).Take(8))
@@ -391,93 +386,78 @@ namespace Bm.Match
                         int i = lane.Count;
                         float s = i % 2 == 0 ? 1 : -1;
                         var m = show.ActorOf(a);
-                        Put(m, from + way * (1.7f + i / 2 * 1.15f) + side * s * 1.15f, yaw - s * MathF.PI / 2);
+                        Put(m, from + way * (1.5f + i / 2 * 1.1f) + side * s * 1.2f, yaw - s * MathF.PI / 2);
                         lane.Add(m);
                     }
-                    Put(pal, meet + way * Greetings.Apart, yaw + MathF.PI);
+                    Vector2 waits = Walker.Before(library, pal.Body, greet, false, meet, yaw, out float face);
+                    Put(pal, waits, face);
                     Put(him, from, yaw);
-                    float weave = Greetings.Entrance[enter].weave;
-                    if (weave > 0) for (int k = 1; k < 5; k++) him.Walk.Via.Add(from + way * (k * 1.7f) + side * (k % 2 == 0 ? weave : -weave));
-                    him.Walk.Goal = weave > 0 ? meet : from;
-                    him.Walk.Face = yaw;
-                    him.Walk.Top = Greetings.Entrance[enter].speed;
                     Say("player", star.Spec.name, $"{star.Spec.number}|{star.Spec.pos}|{Tall(star.Spec.heightCm, false)}|{star.Spec.archetype}", $"{Place(star.Spec.pos)}, {Tall(star.Spec.heightCm, true)}, number {star.Spec.number}, {star.Spec.name}!");
                 },
                 Play = (t, dt, into, eye) =>
                 {
                     Performer p = him.Body, q = pal.Body;
+                    bool Now(float moment) => t >= moment && t - dt < moment;
                     // A beat in front of the bench while his name goes up, then he is off.
-                    if (t > 0.45f) him.Walk.Goal = meet;
+                    if (Now(Off)) him.Walk.Play(library, p, dash, clock);
+                    if (Now(run)) Walker.Meet(library, him, pal, greet, meet, yaw, clock);
+                    if (Now(shaken))
+                    {
+                        him.Walk.Leave(p);
+                        pal.Walk.Leave(q);
+                        // The other steps away, and the light is his.
+                        // He turns to where nobody stands, which is where the camera is.
+                        him.Walk.Yaw = him.Walk.Face = MathF.Atan2(side.X, side.Y);
+                        pal.Walk.Goal = him.Walk.At - side * 1.2f + way * (Vector2.Dot(pal.Walk.At - him.Walk.At, way) < 0 ? -1.5f : 1.5f);
+                        him.Walk.Play(library, p, dance, clock);
+                    }
                     Vector3 w = p.World;
-                    float left = Vector2.Distance(him.Walk.At, meet), s = t - run, up = 0, palUp = 0;
+                    var here = new Vector2(w.X, w.Z);
                     for (int i = 0; i < lane.Count; i++)
                     {
                         var b = lane[i].Body;
                         float near = Vector3.Distance(b.World, w), beat = MathF.Sin(t * 11 + i * 1.7f), hop = 0;
                         Vector3 f = b.Forward;
                         bool right = i % 2 == 1;
-                        if (near < 1.55f && enter != 3) b.Reach(right != b.Lefty, Vector3.Lerp(b.Chest + f * 0.5f, p.Chest, 0.3f) - new Vector3(0, 0.10f, 0), 1);
-                        else if (i % 4 != 2)
-                        {
-                            float gap = 0.05f + 0.10f * MathF.Abs(beat);
-                            Greetings.Hand(b, true, gap, 0.02f, 0.36f);
-                            Greetings.Hand(b, false, -gap, 0.02f, 0.36f);
-                        }
+                        if (near < 1.6f && t > Off) b.Reach(right != b.Lefty, Vector3.Lerp(b.Chest + f * 0.5f, p.Chest, 0.3f) - new Vector3(0, 0.10f, 0), 1);
+                        else if (i % 4 != 2) Clap(b, 0.05f + 0.10f * MathF.Abs(beat));
                         else { Greetings.Hand(b, true, 0.24f, 0.62f + 0.07f * beat, 0.14f); Greetings.Shape(b, true, HandShape.Fist); hop = 0.08f * Math.Max(0, beat); }
                         Move(lane[i], dt, into, p.Chest + new Vector3(0, 0.3f, 0), hop);
                     }
                     for (int i = 0; i < called.Count; i++)
                     {
-                        float gap = 0.05f + 0.10f * MathF.Abs(MathF.Sin(t * 9 + i));
-                        Greetings.Hand(called[i].Body, true, gap, 0.0f, 0.36f);
-                        Greetings.Hand(called[i].Body, false, -gap, 0.0f, 0.36f);
+                        Clap(called[i].Body, 0.05f + 0.10f * MathF.Abs(MathF.Sin(t * 9 + i)));
                         Move(called[i], dt, into, p.Chest + new Vector3(0, 0.3f, 0));
                     }
-                    if (s < 0)
+                    if (t > shaken)
                     {
-                        up = Greetings.Enter(enter, t, p) * Smooth(left / 1.5f);
-                        // Palms out to both sides of the lane, for those who come with their hands free.
-                        float along = Vector2.Dot(him.Walk.At - from, way);
-                        if ((enter == 0 || enter == 5) && along > 0.9f && along < 6)
-                        {
-                            Greetings.Hand(p, false, -0.52f, -0.08f, 0.16f, 0.9f);
-                            if (enter == 0) Greetings.Hand(p, true, 0.52f, -0.08f, 0.16f, 0.9f);
-                        }
-                        Greetings.Hand(q, true, 0.20f, 0.05f, 0.30f, Smooth((s + 0.6f) / 0.5f));
+                        pal.Walk.Face = MathF.Atan2(here.X - pal.Walk.At.X, here.Y - pal.Walk.At.Y);
+                        if (t > shaken + 0.6f) Clap(q, 0.05f + 0.10f * MathF.Abs(MathF.Sin(t * 9)));
                     }
-                    else if (t < shaken)
-                    {
-                        up = Greetings.Shake(shake, s, p, q);
-                        palUp = Greetings.Shake(shake, s, q, p);
-                        float turned = Greetings.Turn(shake, s);
-                        him.Walk.Yaw = him.Walk.Face = yaw + turned;
-                        pal.Walk.Yaw = pal.Walk.Face = yaw + MathF.PI + turned;
-                    }
-                    else
-                    {
-                        // The other steps away, and the light is his.
-                        pal.Walk.Goal = meet + way * 1.9f + side * 0.9f;
-                        pal.Walk.Face = yaw + MathF.PI;
-                        him.Walk.Face = yaw + MathF.PI * 0.5f;
-                        up = Greetings.Dance(dance, t - shaken - 0.2f, p, Alone);
-                        Hands(pal).Do(Gesture.Clap, clock - 0.5f, 2);
-                    }
-                    Move(pal, dt, into, p.Chest + new Vector3(0, 0.32f, 0), palUp);
-                    Move(him, dt, into, s > -0.8f && t < shaken ? q.Chest + new Vector3(0, 0.32f, 0) : (Vector3?)null, up);
-                    Spot = new Vector2(w.X, w.Z);
+                    Move(pal, dt, into, p.Chest + new Vector3(0, 0.32f, 0));
+                    Move(him, dt, into, t > run - 0.8f && t < shaken ? q.Chest + new Vector3(0, 0.32f, 0) : (Vector3?)null);
+                    Spot = here;
                     Beam = 1.15f;
                     Vector3 V(Vector2 at, float y) => new Vector3(at.X, y, at.Y);
-                    if (s < 0)
+                    float left = Vector2.Distance(here, meet);
+                    if (t < run)
                     {
+                        // In front of him down the lane, from low or from above it, and from the side once he is through.
                         float ahead = 3.6f - 0.7f * Smooth(t / run);
-                        if (left < 3.6f) { var m = Vector2.Lerp(him.Walk.At, meet, 0.6f); eye.Set(V(m + side * 3.9f + way * 0.5f, 1.3f), V(m, 1.25f), 48); }
-                        else if (turn % 2 == 0) eye.Set(V(him.Walk.At + way * ahead + side * 0.25f, 1.25f), w + new Vector3(0, 1.25f, 0), 48);
-                        else eye.Set(V(him.Walk.At + way * 2.6f - side * 2.9f, 2.2f), w + new Vector3(0, 1.1f, 0), 46);
+                        if (left < 3.6f) { var m = Vector2.Lerp(here, meet, 0.5f); eye.Set(V(m + side * 4.1f + way * 0.5f, 1.3f), V(m, 1.25f), 50); }
+                        else eye.Set(V(here + way * ahead + side * (turn % 2 == 0 ? 0.25f : -0.2f), turn % 2 == 0 ? 1.25f : 2.1f), w + new Vector3(0, turn % 2 == 0 ? 1.25f : 1.05f, 0), 48);
                     }
-                    else if (t < shaken) { Vector2 m = meet + way * Greetings.Apart / 2; eye.Set(V(m + side * (2.75f - 0.1f * s) + way * 0.35f, 1.35f), V(m, 1.32f), 46); }
-                    else eye.Set(V(meet + side * 2.7f - way * 0.4f, 1.15f), V(meet, 1.18f), 50);
+                    else if (t < shaken) eye.Set(V(meet + side * (3.3f - 0.1f * (t - run)) + way * 0.35f, 1.35f), V(meet, 1.25f), 48);
+                    else eye.Set(V(here + side * 3.1f - way * 0.4f, 1.1f), V(here, 1.12f), 50);
                 }
             });
+        }
+
+        /// <summary>Hands together in front of him, this far apart right now.</summary>
+        static void Clap(Performer p, float gap)
+        {
+            Greetings.Hand(p, true, gap, 0.02f, 0.36f);
+            Greetings.Hand(p, false, -gap, 0.02f, 0.36f);
         }
 
         void Ritual(Agent star)
@@ -600,6 +580,7 @@ namespace Bm.Match
             var ours = home.Five.OrderByDescending(a => a.HeightFt).Select(show.ActorOf).ToList();
             var theirs = away.Five.OrderByDescending(a => a.HeightFt).Select(show.ActorOf).ToList();
             var at = new[] { new Vector2(-0.46f, 0), new Vector2(-1.5f, 2.1f), new Vector2(-1.5f, -2.1f), new Vector2(-3.3f, 1.2f), new Vector2(-3.3f, -1.2f) };
+            string[] shakes = { "Shake", "LowFive", "Shake" };
             scenes.Add(new Scene
             {
                 Step = "tip",
@@ -615,8 +596,10 @@ namespace Bm.Match
                             var a = (k == 0 ? ours : theirs)[i];
                             // Across the line from each other, one step apart.
                             float x = k == 0 ? 1 : -1;
-                            var to = i < 3 ? new Vector2(-0.46f * x + (i == 0 ? 0 : 0), at[i].Y) : new Vector2(at[i].X * x, at[i].Y);
+                            float face = x * MathF.PI / 2;
+                            var to = i < 3 ? Walker.Before(library, a.Body, shakes[i], k == 0, new Vector2(0, at[i].Y), MathF.PI / 2, out face) : new Vector2(at[i].X * x, at[i].Y);
                             Put(a, to + new Vector2(-1.9f * x, 0.3f * (i - 2)), x * MathF.PI / 2);
+                            a.Walk.Face = face;
                             a.Walk.Goal = to;
                             a.Walk.Top = 1.5f;
                         }
@@ -629,9 +612,8 @@ namespace Bm.Match
                     {
                         float s = t - 1.9f - 0.25f * i;
                         Performer p = ours[i].Body, q = theirs[i].Body;
-                        int kind = i == 0 ? 1 : 2;
-                        if (i < 3 && s > 0 && s < Greetings.ShakeLength[kind]) { Greetings.Shake(kind, s, p, q); Greetings.Shake(kind, s, q, p); }
-                        else
+                        if (i < 3 && s >= 0 && s - dt < 0) Walker.Meet(library, ours[i], theirs[i], shakes[i], new Vector2(0, at[i].Y), MathF.PI / 2, clock);
+                        if (i > 2 || s < 0 || !p.Busy(clock))
                         {
                             if (ours[i].Walk.There) Gesturer.Rest(p, clock, i * 3 + 1);
                             if (theirs[i].Walk.There) Gesturer.Rest(q, clock, i * 3 + 2);

@@ -189,7 +189,7 @@ namespace Bm.Match
             float high = top * scale - BallRadius, y = Pounding(t, high, 1 / beat, out s);
             hold = s.Way == 0 ? 1 : Smooth01(1 - 2.5f * (s.Way < 0 ? s.Part : 1 - s.Part));
             s.Floor = new Vector3(wide * side, 0, ahead);
-            s.Hand = new Vector3(wide * side, (high * 0.72f + BallRadius) / scale, ahead);
+            s.Hand = new Vector3(wide * side, (high * (s.Way < 0 ? Given : Taken) + BallRadius) / scale, ahead);
             return new Vector3(wide * side, (y + BallRadius) / scale, ahead);
         }
 

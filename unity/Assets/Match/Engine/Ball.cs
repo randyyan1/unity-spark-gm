@@ -13,7 +13,19 @@ namespace Bm.Match
         /// <summary>Feet per second, every second.</summary>
         public const float Gravity = 32.2f;
 
-        /// <summary>One stretch of free flight: where it ends, what it meets there, and how long it takes. Gravity decides the arc.</summary>
+        /// <summary>
+        /// The share of its speed a ball keeps off the floor. The rules decide it: dropped from 1.8 m it has to come back up
+        /// between 1.035 and 1.085 m.
+        /// </summary>
+        public const float Bounce = 0.77f;
+
+        /// <summary>
+        /// What the air takes, per foot flown: half of air density times the ball's cross-section times a drag coefficient of
+        /// 0.54, over its mass. A long shot comes down slower and steeper than it went up.
+        /// </summary>
+        const float Air = 0.0073f;
+
+        /// <summary>One stretch of free flight: where it ends, what it meets there, and how long it takes. Gravity and the air decide the arc.</summary>
         public struct Leg
         {
             public float X, Y, Z, Seconds;
@@ -29,11 +41,19 @@ namespace Bm.Match
             /// <summary>Match time it began.</summary>
             public float Began;
             public readonly Leg[] Legs;
+            readonly float[] slowing;
 
             public Flight(BallState kind, float x, float y, float z, Leg[] legs)
             {
                 Kind = kind; X = x; Y = y; Z = z; Legs = legs;
-                foreach (var l in legs) Length += l.Seconds;
+                slowing = new float[legs.Length];
+                for (int i = 0; i < legs.Length; i++)
+                {
+                    float t = legs[i].Seconds, dx = legs[i].X - x, dy = legs[i].Y - y, dz = legs[i].Z - z, fall = Gravity * t / 4;
+                    slowing[i] = Air * MathF.Sqrt((dx * dx + dy * dy + dz * dz) / (t * t) + fall * fall);
+                    Length += t;
+                    x = legs[i].X; y = legs[i].Y; z = legs[i].Z;
+                }
             }
 
             /// <summary>Which leg it is on after this long, and how far into it.</summary>
@@ -51,10 +71,19 @@ namespace Bm.Match
                 var l = Legs[i];
                 float ax = i == 0 ? X : Legs[i - 1].X, ay = i == 0 ? Y : Legs[i - 1].Y, az = i == 0 ? Z : Legs[i - 1].Z;
                 s = MathF.Min(s, l.Seconds);
-                float t = s / l.Seconds;
-                x = M.Lerp(ax, l.X, t);
-                z = M.Lerp(az, l.Z, t);
-                y = M.Lerp(ay, l.Y, t) + Gravity / 2 * s * (l.Seconds - s);
+                float k = slowing[i], t = l.Seconds;
+                // Too short to feel the air, and the sums below would divide by nothing.
+                if (k * t < 0.004f)
+                {
+                    x = M.Lerp(ax, l.X, s / t);
+                    z = M.Lerp(az, l.Z, s / t);
+                    y = M.Lerp(ay, l.Y, s / t) + Gravity / 2 * s * (t - s);
+                    return;
+                }
+                double gone = (1 - Math.Exp(-k * (double)s)) / (1 - Math.Exp(-k * (double)t));
+                x = M.Lerp(ax, l.X, (float)gone);
+                z = M.Lerp(az, l.Z, (float)gone);
+                y = (float)(ay + (l.Y - ay + Gravity / k * (double)t) * gone - Gravity / k * (double)s);
             }
         }
 

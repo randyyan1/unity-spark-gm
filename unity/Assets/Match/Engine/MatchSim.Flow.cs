@@ -20,6 +20,8 @@ namespace Bm.Match
         Agent lastPasser, lastShooter;
         float caughtAt;
         int movesSinceCatch;
+        int tripSide = -1;
+        float tripFrom;
 
         Agent Handler(Side s) => s.Five.OrderByDescending(a => a.Playmaking).First();
 
@@ -27,6 +29,9 @@ namespace Bm.Match
         void StartTrip(string how)
         {
             Trip++;
+            if (tripSide >= 0 && (Q < 4 || Clock > 120)) Sides[tripSide].TripLength = M.Lerp(Sides[tripSide].TripLength, M.Clamp(Elapsed - tripFrom, 3, 26), 0.14f);
+            tripSide = Offense;
+            tripFrom = Elapsed;
             tripAt = Time;
             tripHow = how;
             Highlight = how == "tip" ? "Tip-off" : "";
@@ -48,10 +53,14 @@ namespace Bm.Match
             TakeBall(a);
         }
 
+        /// <summary>The shot is settled: nobody has to be held off the glass any more.</summary>
+        void LetGo() { foreach (var d in all) if (d.Act == Act.BoxOut) d.Do(Act.None, 0); }
+
         void TakeBall(Agent a)
         {
             Ball.State = BallState.Held;
             Ball.Holder = a;
+            LetGo();
             caughtAt = Time;
             movesSinceCatch = 0;
             drive = null;
@@ -176,10 +185,19 @@ namespace Bm.Match
                 fouler.FouledOut = true;
                 Log("foulout", $"{fouler.Spec.name} fouls out.", def, fouler);
             }
+            if (!andOne && !onPurpose && rng.Chance(0.45f)) Gripe(fouler);
             if (shots == 0 && def.Fouls >= Bonus) shots = 2;
             if (shots > 0 && Drill != null) PlayOn(on, andOne);
             else if (shots > 0) StartFreeThrows(on, shots);
             else Restart("side", Offense, ClampToSide(Ball.Floor), true);
+        }
+
+        /// <summary>He did not touch him. Ask anyone.</summary>
+        static void Gripe(Agent fouler)
+        {
+            if (fouler == null || fouler.Busy) return;
+            fouler.Do(Act.Frustrated, 1.6f);
+            fouler.How = 1;
         }
 
         void StartFreeThrows(Agent shooter, int count)
@@ -255,6 +273,7 @@ namespace Bm.Match
             var other = Sides[1 - side.Index];
             while (side.ByQuarter.Count < Q) side.ByQuarter.Add(0);
             while (other.ByQuarter.Count < Q) other.ByQuarter.Add(0);
+            LetGo();
             side.Score += pts;
             side.ByQuarter[Q - 1] += pts;
             a.Box.pts += pts;
@@ -288,6 +307,7 @@ namespace Bm.Match
                 thief.Confidence = M.Clamp(thief.Confidence + 3, 5, 95);
                 Mark("Steal");
             }
+            else if (rng.Chance(0.6f)) loser.Do(Act.Frustrated, 1.6f);
             Log("turnover", text, loser.Team, loser);
         }
 

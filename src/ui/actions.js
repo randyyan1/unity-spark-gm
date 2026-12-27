@@ -280,6 +280,7 @@
   function openMatch(straight = false) {
     GM.ui.closeModal();
     const toArena = () => GM.ui.matchView.open();
+    GM.interviews.settle(GM.core.getState());
     const pre = straight === true ? null : GM.interviews.pregame(GM.core.getState());
     if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
     else toArena();

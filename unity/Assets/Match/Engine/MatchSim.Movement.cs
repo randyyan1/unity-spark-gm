@@ -178,7 +178,7 @@ namespace Bm.Match
                 // The shooter sets his man up with a step the other way.
                 if (Vec2.Distance(s.Pos, to) > 3) return;
                 offStage = 1;
-                s.Do(Act.Screen, 0.9f);
+                s.Do(Act.Screen, 0.9f, Nearest(s.Pos, Sides[1 - Offense]));
                 s.ScreenUntil = Time + 0.9f;
                 ScreenContact(d, s, false);
                 Vec2 place = r.Spot;
@@ -218,7 +218,7 @@ namespace Bm.Match
             Vec2 left = h.Spot;
             ThrowPass(h, r, true);
             lastPasser = h;
-            h.Do(Act.Screen, 0.55f);
+            h.Do(Act.Screen, 0.55f, Guarding(r));
             h.ScreenUntil = Time + 0.55f;
             h.CutUntil = 0;
             Go(h, h.Big ? new Vec2(37, (left.z >= 0 ? 1 : -1) * 8) : r.Spot, 0.8f);

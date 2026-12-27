@@ -210,7 +210,7 @@ namespace Bm.Match
                 h.Box.pf++;
                 Log("foul", $"Charge on {h.Spec.name}. {man.Last} stood in.", h.Team, h);
                 if (h.Box.pf >= FoulLimit) { h.FouledOut = true; Log("foulout", $"{h.Spec.name} fouls out.", h.Team, h); }
-                man.Do(Act.Fall, 1.2f);
+                man.Do(Act.Fall, 2.2f);
                 Turnover(h, null, $"{h.Last} turns it over on the charge.");
                 Restart("side", 1 - Offense, ClampToSide(Ball.Floor));
                 return;

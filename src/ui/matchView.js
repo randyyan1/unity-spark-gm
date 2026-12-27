@@ -1115,7 +1115,7 @@
     const press = field => v => `data-do="tactic:${field}:${v}"`;
     const list = (field, now, items) => `<div class="mv-picks">${items.map(([v, label, hint]) => `<button ${press(field)(v)} class="${v === now ? 'on' : ''}" aria-pressed="${v === now}"><b>${label}</b><small>${hint}</small></button>`).join('')}</div>`;
     const said = (field, options) => list(field, t[field], options.map(o => [o, o, SAY[field][o]]));
-    const sets = side => GM.ui.planSets({ side, current: t[side], five, theirs: them.tactics[side === 'offense' ? 'defense' : 'offense'], known: us.known[side], press: press(side) });
+    const sets = side => GM.ui.planSets({ side, current: t[side], five, theirs: them.tactics[side === 'offense' ? 'defense' : 'offense'], known: us.known[side], press: press(side), even: s.match.even });
     const style = PHILOSOPHIES.find(p => ['offense', 'defense', 'threeVolume', 'defIntensity', 'crashBoards'].every(k => p[k] === t[k]) && p.pace === pace);
     const choices = {
       style: () => GM.ui.planStyles(t, id => `data-do="style:${id}"`),

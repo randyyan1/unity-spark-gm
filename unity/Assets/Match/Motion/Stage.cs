@@ -23,6 +23,8 @@ namespace Bm.Match
 
         int lastHolder = -1;
         Vector3 offset;
+        Performer stander;
+        bool passed;
         BallState lastState = BallState.Dead;
 
         public Stage(MotionLibrary library, Skeleton body) { this.library = library; this.body = body; }
@@ -275,7 +277,7 @@ namespace Bm.Match
             if (man == null) return;
             Vector3 to = man.World - p.World;
             float gap = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
-            if (gap > 1.15f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
+            if (gap > 1.15f || gap < 0.05f || Vector3.Dot(to, fwd) < 0.4f * gap) return;
             // One forearm on the hip, the other hand low and wide to bother the dribble.
             Vector3 hip = man.World + new Vector3(0, 1.08f * man.Scale, 0) - Vector3.Normalize(new Vector3(to.X, 0, to.Z)) * 0.2f;
             float w = Math.Min(1, (1.15f - gap) / 0.25f);
@@ -308,7 +310,7 @@ namespace Bm.Match
             for (int d = i < 5 ? 5 : 0, n = 0; n < 5; n++, d++)
             {
                 var act = f.Agents[d].Act;
-                if (act != Act.BoxOut && act != Act.Screen || OnFloor[d] == null) continue;
+                if (act != Act.BoxOut && act != Act.Screen || OnFloor[d] == null || f.Agents[d].On >= 0 && f.Agents[d].On != i) continue;
                 float far = Vector3.Distance(OnFloor[d].World, OnFloor[i].World);
                 if (far >= near) continue;
                 near = far;
@@ -348,6 +350,8 @@ namespace Bm.Match
                     Vector3 rim = new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 3.05f, 0);
                     p.Lift = Math.Max(0, 3.2f - 2.95f * p.Scale) * MathF.Exp(-MathF.Pow((into - hit) / 0.24f, 2));
                     Vector3 grab = rim + new Vector3(-MathF.Sign(rim.X) * 0.12f, 0.08f, 0);
+                    var hoop = Hoops[rim.X > 0 ? 0 : 1];
+                    if (into > hit) grab = hoop.Place(grab);
                     // Met in the air, the hand never gets to the rim.
                     if (i == f.Rejected) grab += new Vector3(-MathF.Sign(rim.X) * 0.5f, -0.12f, 0);
                     if (Vector3.Distance(p.World + new Vector3(0, 2.6f, 0), grab) < 1.9f)
@@ -371,6 +375,8 @@ namespace Bm.Match
                             p.Reach(true, Vector3.Lerp(p.From(cock + behind), grab, last), go);
                             if (both) p.Reach(false, Vector3.Lerp(p.From(cock + other), grab + new Vector3(0, 0, 0.15f), last), go);
                         }
+                        // His weight pulls it down until he lets go.
+                        if (into > hit && into < hit + 0.32f && i != f.Rejected) hoop.Hang(both ? 1 : 0.8f);
                         if (into > hit) { p.Shape(true, HandShape.Fist); if (both) p.Shape(false, HandShape.Fist); }
                     }
                     break;
@@ -399,6 +405,7 @@ namespace Bm.Match
             Vector3 want = raw;
             Bounced = false;
             Touched.Clear();
+            foreach (var hoop in Hoops) hoop.Step(dt);
             var h = f.Holder >= 0 ? OnFloor[f.Holder] : null;
             bool held = f.Ball == BallState.Held && h != null;
             if (held)
@@ -441,6 +448,8 @@ namespace Bm.Match
                     float d = Vector2.Distance(new Vector2(OnFloor[i].World.X, OnFloor[i].World.Z), new Vector2(raw.X, raw.Z));
                     if (d < best) { best = d; near = OnFloor[i]; }
                 }
+                // Picked up or handed on, it goes over to him instead of being there.
+                if (near != stander) { stander = near; passed = true; }
                 if (near != null)
                 {
                     bool line = f.Phase == Phase.FreeThrows && AtLine(f, near);
@@ -473,6 +482,8 @@ namespace Bm.Match
                     if (speed.Length() > 9) speed *= 9 / speed.Length();
                 }
             }
+            if (passed && !held && !loose) offset = Ball - want;
+            passed = false;
             Vector3 was = Ball;
             if (way != flight && way != null) loose = false;
             if (f.Ball == BallState.Held) { loose = false; flight = null; }
@@ -485,7 +496,9 @@ namespace Bm.Match
             }
             else
             {
-                offset *= MathF.Exp(-dt * (held ? 13 : 5));
+                // Never quicker than somebody could throw it.
+                float gap = offset.Length(), shut = Math.Min(gap * (1 - MathF.Exp(-dt * (held ? 13 : 5))), 11 * dt);
+                if (gap > 1e-4f) offset *= 1 - shut / gap;
                 Ball = want + offset;
                 if (dt > 0.001f) speed = (Ball - was) / dt;
             }
