@@ -17,11 +17,15 @@ namespace Bm.Match
     public sealed class Outfit
     {
         public Vector3 Skin = Vector3.One, Hair, Kit = Vector3.One, Trim, Shoe = Vector3.One;
+        /// <summary>How clearly muscles and tendons show.</summary>
+        public float Muscle = 1;
         public string SkinTex = "skin_mid", HairMesh = "", OldTex, EyeTex;
         public Vector4 Age, Style;          // lines, grey, grey beard, contrast; curl, rows, comb, beard curl
         public Person Who;                  // null for the plain bodies
         public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
+        public string Wear;                 // for a suit on a person of their own: suit, shirt or zip
+        public bool Open;                   // the suit's shirt without a tie
         public Vector4[] Worn = new Vector4[4];         // sleeves and tights, see Gear.Reach
         public Vector3 GearTint, LegTint;
         public int Build;
@@ -73,6 +77,7 @@ namespace Bm.Match
         public Outfit As(Person who)
         {
             Who = who;
+            if (who != null && Suit) { Cloth(who.Look); who.Wear = Wear; }
             if (who != null) Likeness.Colours(this, who.Look);
             return this;
         }
@@ -152,6 +157,35 @@ namespace Bm.Match
             ShoeCut = s.cut == "high" ? 0.963f : s.cut == "mid" ? 0.953f : 0;
         }
 
+        /// <summary>The clothes a coach was given in the menus. Whoever has none keeps the colours he came with, as a club top and slacks.</summary>
+        void Cloth(LookSpec l)
+        {
+            Vector3 main = Trim, legs = new Vector3(0.012f, 0.0125f, 0.015f);
+            Wear = string.IsNullOrEmpty(l.outfit) ? Wear ?? "zip" : l.outfit;
+            if (string.IsNullOrEmpty(l.outfit))
+            {
+                Vector3 light = Shape.Light(main) > 0.3f ? new Vector3(0.012f) : new Vector3(0.8f);
+                if (Wear == "zip") { Kit = main; Trim = light; GearTint = light; }
+                else GearTint = Kit;
+                LegTint = legs;
+                ShoeSole = legs;
+            }
+            else
+            {
+                Kit = S(l.cloth, "#33353b");
+                GearTint = S(l.shirt, "#eceef2");
+                Trim = S(l.tie, "#eceef2");
+                LegTint = S(l.trousers, "#1e1f24");
+                ShoeSole = S(l.shoes, "#121214");
+                Open = l.open;
+            }
+            if (Wear != "zip") return;
+            Shoe = new Vector3(0.72f);
+            ShoeAccent = legs;
+            Sock = legs;
+            ShoeSole = new Vector3(0.72f);
+        }
+
         public static Outfit Coach(int seed, Vector3 tie, int build)
         {
             string[] skin = { "#e0ac85", "#8d5a3b", "#5c3a26", "#c98f68" }, hair = { "#6b6763", "#1a1411", "#14100e", "#3a2618" }, style = { "swept", "fade", "buzz", "fade" };
@@ -169,6 +203,7 @@ namespace Bm.Match
             o.Kit = new Vector3(0.21f, 0.22f, 0.24f);
             o.Shoe = new Vector3(0.012f);
             o.Sleeve = 1;
+            o.Wear = "shirt";
             return o;
         }
 

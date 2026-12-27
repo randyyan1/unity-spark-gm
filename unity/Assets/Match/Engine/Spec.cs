@@ -235,10 +235,16 @@ namespace Bm.Match
         public string beardStyle = "";      // none, stubble, goatee, short, full
         public float beardAmount, beardGrey, grey, hairline, old, lines;
         public bool tight;                  // tight curls
+        public float cut = 1;               // how clearly his muscles and tendons show
         public float fuzz;                  // hair on the forearms and shins
         public string iris = "brown";
         public int brows;
         public string[] shapes = new string[0];
         public float[] amounts = new float[0];
+
+        // What a coach has on, the same as in the menus. Players leave it empty.
+        public string outfit = "";          // suit, shirt, zip
+        public string cloth = "", shirt = "", tie = "", trousers = "", shoes = "";
+        public bool open;                   // a suit without a tie
     }
 }

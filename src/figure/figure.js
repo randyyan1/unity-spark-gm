@@ -34,7 +34,7 @@
   function picture(T, model, name) {
     if (!textures.has(name)) {
       const t = new T.Texture(model.images[name]);
-      if (!name.startsWith('shoes')) t.colorSpace = T.SRGBColorSpace; // that one holds amounts, not colours
+      if (!name.startsWith('shoes') && name !== 'relief') t.colorSpace = T.SRGBColorSpace; // those hold amounts, not colours
       t.anisotropy = 4;
       t.needsUpdate = true;
       textures.set(name, t);
@@ -428,6 +428,8 @@
       uHead2: { value: picture(T, model, `head_${dark}_old`) },
       uBody0: { value: picture(T, model, `body_${dark}_young`) },
       uBody1: { value: picture(T, model, `body_${dark}_old`) },
+      uRelief: { value: picture(T, model, 'relief') },
+      uCut: { value: look.cut || 1 },
       uTone: { value: colour(look.skin).multiplyScalar(look.tight ? 1 : 0.8) },
       uLines: { value: look.lines },
       uStubble: { value: cut.stubble || 0 },

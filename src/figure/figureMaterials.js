@@ -128,7 +128,7 @@
           transformed += normal * step(-0.02, hem) * (piece.z * clamp((hem + 0.02) / 0.04, 0.0, 1.0) + piece.w * 0.011 * smoothstep(0.45, 0.85, over) * (1.0 - smoothstep(0.45, 1.15, abs(aLimb.y - 1.0) / 0.17)));
         }`,
       head: `${SKIN_VARYINGS}
-        uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1;
+        uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1, uRelief; uniform float uCut;
         uniform vec3 uTone, uHairTone; uniform float uLines, uOld, uStubble, uBeardShade, uGrey, uContrast, uYouth;
         uniform vec4 uWorn[4]; uniform vec3 uGearTint, uLegTint; varying vec2 vLimb; uniform float uFuzz; float worn, gathered;
         ${HAIRLINE}
@@ -161,13 +161,33 @@
             float grows = leg ? smoothstep(0.55, 1.2, down) : smoothstep(0.7, 1.1, down) * smoothstep(2.02, 1.85, down);
             return vec3(dot(q, way), atan(dot(q, e2), dot(q, e1)) * (leg ? 0.052 : 0.040), grows * (0.75 + 0.5 * noise3(rest * 31.0)));
         }
+        // Where a spot lies on the skin sheet, in pixels. Both hands share one larger picture, in the room the head leaves free.
+        bool onHand() { return vLimb.x > 0.98 && vLimb.x < 2.02 && vSheet.y < 0.2138; }
+        vec2 skinSpot() {
+          vec2 px = vec2(vSheet.x, 1.0 - vSheet.y) * 2048.0;
+          if (!onHand()) return px;
+          if (px.x < 1150.0) px.x = 2302.8 - px.x;
+          return (px - vec2(1160.0, 1636.0)) * 1.68 + vec2(1351.0, 600.0);
+        }
+        // The sculpt's muscles, tendons, creases and nails: slopes along the sheet, turned into the way the surface faces.
+        vec3 sculpted(vec3 n, vec3 at, float much) {
+          vec2 px = skinSpot();
+          vec3 s = texture2D(uRelief, px / 2048.0).xyz * 2.0 - 1.0;
+          vec2 slope = s.xy / max(sqrt(max(0.0, 1.0 - dot(s.xy, s.xy))), 0.3) * much;
+          vec2 a = vec2(dFdx(px.x), -dFdx(px.y)), b = vec2(dFdy(px.x), -dFdy(px.y));
+          vec3 c1 = cross(dFdy(at), n), c2 = cross(n, dFdx(at));
+          vec3 t = c1 * a.x + c2 * b.x, u = c1 * a.y + c2 * b.y;
+          float k = inversesqrt(max(max(dot(t, t), dot(u, u)), 1e-20));
+          return normalize(n + (t * slope.x + u * slope.y) * k * (gl_FrontFacing ? 1.0 : -1.0));
+        }
         vec3 sheetAt(vec2 at) {
-          vec2 px = vec2(at.x, 1.0 - at.y) * 2048.0;
+          vec2 px = skinSpot();
           vec2 h = (px - vec2(1296.0, 352.0)) / vec2(752.0, 1408.0);
           vec3 headTone = mix(mix(texture2D(uHead0, h).rgb, texture2D(uHead1, h).rgb, min(1.0, uLines * 2.0)), texture2D(uHead2, h).rgb, max(0.0, uLines * 2.0 - 1.0));
           // Folds and shadows under the eyes deepen with the years.
           headTone = 0.4 * pow(max(headTone / 0.4, vec3(0.001)), vec3(1.0 + 0.5 * uLines));
-          vec3 bodyTone = mix(texture2D(uBody0, vec2(at.x, 1.0 - at.y)).rgb, texture2D(uBody1, vec2(at.x, 1.0 - at.y)).rgb, uLines * 0.6);
+          vec3 bodyTone = mix(texture2D(uBody0, px / 2048.0).rgb, texture2D(uBody1, px / 2048.0).rgb, uLines * 0.6);
+          if (onHand()) return bodyTone;
           vec2 inside = step(vec2(0.0), h) * step(h, vec2(1.0));
           return mix(bodyTone, headTone, inside.x * inside.y);
         }
@@ -198,15 +218,16 @@
         diffuseColor.rgb = mix(diffuseColor.rgb, uTone * mix(vec3(0.62, 0.46, 0.46), vec3(0.80, 0.56, 0.55), pale) * mix(vec3(1.0), vec3(1.35, 1.2, 1.2), smoothstep(1.1545, 1.149, f.y)) * (0.8 + 0.2 * sheet), lips * 0.75);
         float inHair = hairInside(vGrow, vRest);
         float follicle = even(noise3(vRest * seen(vec3(1500.0))), 1500.0);
-        float cover = smoothstep(-0.005, 0.008, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uHairTone, vec3(0.42), uGrey * step(follicle, 0.5)), clamp(cover, 0.0, 0.94));
+        float shaved = smoothstep(0.3, 0.12, uStubble);  // a shaved head has no line where the hair would start
+        float cover = smoothstep(-0.005 - 0.03 * shaved, 0.008 + 0.05 * shaved, inHair - (follicle - 0.5) * 0.004) * crownLeft(vGrow) * uStubble * mix(0.5, 1.0, smoothstep(0.0, 0.4, vGrow.w)) * (0.72 + 0.4 * follicle);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uHairTone, vec3(0.42), uGrey * smoothstep(0.8, 0.2, follicle)), clamp(cover, 0.0, 0.94));
         underHair = clamp(cover * 1.3, 0.0, 1.0);
         float jaw = smoothstep(-0.007, mix(0.026, 0.009, smoothstep(0.55, 0.7, uBeardShade)), vBeard.x + (follicle - 0.5) * 0.005) * uBeardShade;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.45, 0.22, uBeardShade) + uHairTone * mix(0.3, 0.7, uBeardShade), clamp(jaw * (0.5 + 0.6 * follicle), 0.0, 0.9));
         float hollow = mix(1.0, max(vBeard.w, 0.55), 0.85);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(hollow, hollow * hollow, hollow * hollow) , 0.45);
         diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(-0.012, 0.004, vCloth);
-        if (vLimb.x > 0.98 && uFuzz > 0.0) {
+        if (vLimb.x > 0.98 && uFuzz > 0.0 && !onHand()) {
           vec3 fuzz = hairAt(vRest, vLimb.x, vLimb.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.25 + uHairTone * 0.35, hairs(fuzz.xy, length(fwidth(vRest))) * sat(fuzz.z) * uFuzz * 0.8);
         }
@@ -249,6 +270,7 @@
         float bendX = dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12), bendY = dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12);
         float hollowed = smoothstep(4.0, 45.0, -(bendX + bendY) * 0.5);
         diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
+        normal = sculpted(normal, -vViewPosition, uCut * (1.0 - worn) * smoothstep(1.13, 1.06, vRest.y));
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         // Skin is grained at every size. The coarse grain is what breaks up a shine seen from across the room.
         float grain = noise3(vRest * 420.0) * 0.00016 + noise3(vRest * 190.0 + 2.0) * 0.00022 + noise3(vRest * vec3(330.0, 1100.0, 330.0)) * 0.00006 * lips;

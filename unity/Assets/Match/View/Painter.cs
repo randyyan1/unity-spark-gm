@@ -33,8 +33,8 @@ namespace Bm.Match.View
         readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
         readonly Dictionary<Actor, Dressed> wardrobe = new Dictionary<Actor, Dressed>();
         readonly List<Object> made = new List<Object>();
-        readonly N.Vector4[] rows = new N.Vector4[81];
-        readonly Vector4[] matrix = new Vector4[81];
+        readonly N.Vector4[] rows = new N.Vector4[87];
+        readonly Vector4[] matrix = new Vector4[87];
 
         readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
@@ -94,6 +94,7 @@ namespace Bm.Match.View
             floor.SetTexture("_WoodTex", Picture("wood"));
             floor.SetTexture("_CourtTex", PaintCourt());
             floor.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
+            Shader.SetGlobalTexture("_ReliefTex", Picture("people_relief"));
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
             var a = show.Arena;
             var spec = show.Sim.Sides[0].Spec;
@@ -196,7 +197,7 @@ namespace Bm.Match.View
                 Mirror = new MaterialPropertyBlock(),
                 Look = new Vector4(o.Beard, o.Sleeve, o.Scalp, 0)
             };
-            Texture print = Picture("suit");
+            Texture print = Picture(o.Suit && o.Who != null ? "people_wear_" + o.Wear : "suit");
             if (o.Print != null)
             {
                 var t = Keep(new Texture2D(Outfit.PrintSize, Outfit.PrintSize, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 });
@@ -217,10 +218,10 @@ namespace Bm.Match.View
                 b.SetVector(shoeAccent, Convert.V4(o.ShoeTex == null ? o.Trim : o.ShoeAccent));
                 b.SetVector(shoeSole, Convert.V4(o.ShoeSole));
                 b.SetVector(sockId, new Vector4(o.Sock.X, o.Sock.Y, o.Sock.Z, o.ShoeCut));
-                b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, 0));
+                b.SetVector(pass, new Vector4(b == d.Mirror ? 1 : 0, o.Bands, 0.45f, o.Muscle));
                 b.SetTexture(skinTex, Picture(o.SkinTex));
                 b.SetTexture(kitTex, print);
-                b.SetTexture(shoeTex, Picture(o.Suit ? "dress_shoes" : o.Who != null ? o.ShoeTex ?? "people_shoe" : "shoes"));
+                b.SetTexture(shoeTex, Picture(o.Suit && o.Wear != "zip" ? "dress_shoes" : o.Who != null ? o.ShoeTex ?? "people_shoe" : "shoes"));
                 if (d.Hair != null) b.SetTexture(hairTex, Picture(o.Who != null ? "people_hair" : "hair_" + o.HairMesh));
                 if (o.Who == null) continue;
                 b.SetTexture(oldTex, Picture(o.OldTex));
@@ -229,7 +230,7 @@ namespace Bm.Match.View
                 b.SetVector(style, new Vector4(o.Style.X, o.Style.Y, o.Style.Z, o.Style.W));
                 for (int i = 0; i < 4; i++) worn[i] = new Vector4(o.Worn[i].X, o.Worn[i].Y, o.Worn[i].Z, o.Worn[i].W);
                 b.SetVectorArray(wornId, worn);
-                b.SetVector(gearTint, Convert.V4(o.GearTint));
+                b.SetVector(gearTint, new Vector4(o.GearTint.X, o.GearTint.Y, o.GearTint.Z, o.Suit && !o.Open ? 0 : 1));
                 b.SetVector(legTint, Convert.V4(o.LegTint));
             }
             wardrobe[a] = d;
@@ -415,7 +416,7 @@ namespace Bm.Match.View
                 if (Costumes.Wears(a)) { costumes.Pose(a, a.Near && Mathf.Abs(a.Body.Chest.X - centre.x) < reach + 2 && Mathf.Abs(a.Body.Chest.Z - centre.z) < reach + 2 ? shadowDraws : null); continue; }
                 var d = Dress(a);
                 a.Body.Rows(rows);
-                for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+                for (int i = 0; i < 87; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
                 d.Look.w = a.Player == null ? 0 : 1 - a.Player.Energy / 100;
                 d.Block.SetVectorArray(bones, matrix);
                 d.Mirror.SetVectorArray(bones, matrix);
@@ -483,7 +484,7 @@ namespace Bm.Match.View
             Mesh body = who == null ? d.Body : Keep(Convert.Person(Likeness.Dress(data.Skeleton.People, who, data.Skeleton, a.Outfit.Suit, Match.Detail.Full))),
                 head = who == null ? d.Hair : Keep(Convert.Person(Likeness.HairOf(data.Skeleton.People, who, data.Skeleton, Match.Detail.Full)));
             pose.Rows(rows);
-            for (int i = 0; i < 81; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
+            for (int i = 0; i < 87; i++) matrix[i] = new Vector4(rows[i].X, rows[i].Y, rows[i].Z, rows[i].W);
             d.Block.SetVectorArray(bones, matrix);
             Vector3 face = Convert.V(pose.Joint(data.Skeleton.Find("Head"))) + new Vector3(0, 0.045f, 0.02f), from = face + Convert.V(pose.Forward) * 2.2f;
             Matrix4x4 view = Matrix4x4.TRS(from, Quaternion.LookRotation(face - from, Vector3.up), new Vector3(1, 1, -1)).inverse;

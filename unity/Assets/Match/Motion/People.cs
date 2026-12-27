@@ -12,6 +12,7 @@ namespace Bm.Match
         public Vector3[] Body, Joints;
         public float HeadSize = 1;
         public int Build;
+        public string Wear;         // in a coach's clothes: suit, shirt or zip
     }
 
     public enum Detail { Full, Light, Faint }

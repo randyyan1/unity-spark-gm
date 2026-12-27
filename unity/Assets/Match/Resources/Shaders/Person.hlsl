@@ -1,10 +1,10 @@
 // Skinned people. One mesh holds the whole outfit; a part number on each corner picks its surface.
 #include "Light.hlsl"
 
-float4 _Bones[81];
+float4 _Bones[87];
 float4 _SkinTint, _HairTint, _Kit, _Trim, _Shoe;
 float4 _Look;               // beard, sleeve, clipped scalp, sweat
-float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut
+float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut, how clearly muscles show
 float4 _Sway;               // how far loose cloth trails, in world space
 float4 _Age;                // for people with a face of their own: lines, grey hair, grey beard, contrast
 float4 _Worn[4];            // left arm, right arm, left leg, right leg: from, to, thickness, padded
@@ -13,7 +13,7 @@ float4 _Style;              // curl, cornrows, comb, beard curl
 float4 _ShoeAccent, _ShoeSole, _Sock;     // sock: colour, and how far up it the shoe's knit collar runs
 float4 _Cut;                // collar, side panels, whether the club's logo is on the shorts, body hair
 sampler2D _MarkTex;
-sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex;
+sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex, _ReliefTex;
 
 float Hash3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
 float Noise3(float3 p)
@@ -38,6 +38,23 @@ float3 Bumped(float3 n, float3 at, float h)
     float3 sx = ddx(at), sy = ddy(at), r1 = cross(sy, n), r2 = cross(n, sx);
     float det = dot(sx, r1);
     return normalize(abs(det) * n - sign(det) * (ddx(h) * r1 + ddy(h) * r2));
+}
+
+/// The sculpt's muscles, tendons, creases and nails (scripts/player-models/README.md): slopes along the skin sheet, turned into
+/// the way the surface faces. The page of the match holds the body small and one hand large; the relief has its own places for both.
+float3 Sculpted(float3 n, float3 at, float2 uv, float much)
+{
+    float2 p = float2(uv.x, 1 - uv.y) * float2(2048, 1024);
+    p = p.y > 641 ? (p - float2(1412, 642)) * 1.75 + float2(1351, 600) : (p - float2(1410, 2)) * 3.22013;
+    float4 t = tex2D(_ReliefTex, float2(p.x, 2048 - p.y) / 2048);
+    t.x *= t.w;                 // Unity may keep the first slope in the alpha
+    float2 s = t.xy * 2 - 1;
+    s *= much / max(sqrt(saturate(1 - dot(s, s))), 0.3);
+    float3 sx = ddx(at), sy = ddy(at), r1 = cross(sy, n), r2 = cross(n, sx);
+    float2 a = ddx(p) * float2(1, -1), b = ddy(p) * float2(1, -1);
+    float3 along = r1 * a.x + r2 * b.x, up = r1 * a.y + r2 * b.y;
+    float k = rsqrt(max(max(dot(along, along), dot(up, up)), 1e-20)) * sign(dot(sx, r1));
+    return normalize(n + (along * s.x + up * s.y) * k);
 }
 
 /// How sharply a surface curves in. Creases and hollows catch less light; without that a body reads as one smooth lump.
@@ -75,7 +92,7 @@ struct PersonOut
 };
 
 /// Plaits and locks hang on the head alone. Their other three weights say which way the hairs run.
-bool OneBone(float part) { return (part > 11.5 && part < 12.5) || part > 17.5; }
+bool OneBone(float part) { return (part > 11.5 && part < 12.5) || (part > 17.5 && part < 18.5); }
 
 void Skin(PersonIn i, out float3 world, out float3 nrm)
 {
@@ -116,7 +133,7 @@ PersonOut PersonVert(PersonIn i)
     if (_Pass.x > 0.5) { o.world.y = -o.world.y; o.nrm.y = -o.nrm.y; o.way.y = -o.way.y; }
     o.pos = mul(UNITY_MATRIX_VP, float4(o.world, 1));
     // A person's own long hair and kit win from the skin just under them, whatever the shape of the body.
-    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || i.part.x > 17.5 || (i.part.x > 13.5 && i.part.x < 15.5))
+    if ((i.part.x > 8.5 && i.part.x < 9.5 && i.part.z > 0.5 && i.part.y > -0.01) || (i.part.x > 17.5 && i.part.x < 18.5) || (i.part.x > 13.5 && i.part.x < 15.5))
     {
         float4 nearer = mul(UNITY_MATRIX_VP, float4(o.world + normalize(_WorldSpaceCameraPos * float3(1, _Pass.x > 0.5 ? -1 : 1, 1) - o.world) * 0.007, 1));
         o.pos.z = nearer.z / nearer.w * o.pos.w;
@@ -231,7 +248,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
-        if (i.part.y < -4.02 && _Cut.w > 0)
+        if (i.part.y < -4.02 && _Cut.w > 0 && (i.uv.y > 0.374 || i.uv.x < 0.6876))
         {
             // On dark skin the same hair hardly shows, as in life.
             float3 fuzz = HairAt(i.rest, i.part.z, -4 - i.part.y);
@@ -267,6 +284,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         }
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
+        if (i.uv.x > 0.6876) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * smoothstep(1.97, 1.90, i.rest.y));
         float oily = 0;
         if (close > 0)
         {
@@ -391,6 +409,27 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         // Wool, not leather: no gloss, and even black wool gives a little light back.
         c += 0.007 * (0.6 + 0.8 * falls);
         rough = 0.95; spec = 0.02;
+    }
+    else if (part == 20)
+    {
+        // A coach's clothes, as tailored() in src/figure/figureMaterials.js draws them. The picture holds shade, tie and shirt; the corner whether it is below the belt, and wool or cotton.
+        float lower = step(0.5, i.part.y), wool = i.part.z, leg = lower * smoothstep(0.98, 0.83, i.rest.y);
+        float3 cut = kit.rgb;
+        cut.gb = smoothstep(0.1, 0.62, cut.gb);
+        cut.r = lerp(min(cut.r, 0.53), cut.r, max(1 - wool, min(1, 2 * max(cut.g, cut.b))));
+        cut = lerp(cut, float3(0.5, 0, 0), max(leg, lower * wool));
+        // Without a tie the shirt buttons up where the tie would be.
+        float placket = 1 - 0.22 * (1 - smoothstep(0.0006, 0.0018, abs(i.rest.x + 0.013)));
+        cut = lerp(cut, float3(0.5 * placket, 0, 1), step(0.5, cut.g * _GearTint.w));
+        c = lerp(lerp(lerp(_Kit.rgb, _LegTint.rgb, lower), _GearTint.rgb, cut.b), _Trim.rgb, cut.g);
+        float width = length(fwidth(i.rest));
+        float falls = Noise3(float3(i.rest.x * 34, i.rest.y * 3, i.rest.z * 34)), gathers = Noise3(float3(i.rest.x * 9, i.rest.y * 52 + i.rest.z * 14, i.rest.z * 9)) * smoothstep(0.36, 0.2, i.rest.y);
+        float folds = Noise3(i.rest * float3(26, 11, 26) + 5) * 0.7 + Noise3(i.rest * float3(60, 26, 60)) * 0.3, weave = Grain(i.rest * float3(900, 260, 900), width * 900) * 0.5 + Grain(i.rest * float3(260, 900, 260), width * 900) * 0.5;
+        c *= pow(max(cut.r * 2, 0.02), 1.5) * (1 + (weave - 0.5) * 0.3 * wool) * (1 + leg * ((falls - 0.5) * 0.3 + (gathers - 0.3) * 0.16 * smoothstep(0.36, 0.26, i.rest.y)));
+        if (inside) c *= 0.4;
+        c = min(c, 0.78) + 0.004 * wool;
+        n = normalize(lerp(n, Bumped(n, i.world, folds * 0.0022 + cut.r * 0.006 * (1 - wool) + leg * (falls * 0.005 + gathers * 0.003)), saturate(1.5 - width * 160)));
+        rough = lerp(0.92, 0.55, cut.g); spec = lerp(0.03, 0.12, cut.g);
     }
     else if (part == 8) { c = min(shoe * 0.4, 0.035); rough = 0.44; spec = 0.14; }
     else

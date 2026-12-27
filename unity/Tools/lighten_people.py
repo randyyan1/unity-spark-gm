@@ -16,8 +16,11 @@ import numpy as np
 
 # Share of the triangles kept: up close, then people in the wide view, then shadows and reflections.
 FULL = {'Jersey': 0.26, 'Shorts': 0.26, 'Shoes': 0.25}
-LIGHT = {'Jersey': 0.07, 'Shorts': 0.07, 'Suit': 0.22, 'Shoes': 0.08, 'DressShoes': 0.2, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
-FAINT = {'Jersey': 0.0185, 'Shorts': 0.019, 'Suit': 0.06, 'Shoes': 0.022, 'DressShoes': 0.05, 'Eyes': 0.02, 'FarSkin': 0.45, 'FarSkinHands': 0.45}
+LIGHT = {'Skin': 0.2, 'SkinHands': 0.2, 'Jersey': 0.07, 'Shorts': 0.07, 'Shoes': 0.08, 'DressShoes': 0.2, 'Jacket': 0.25, 'Trousers': 0.4, 'Shirt': 0.22, 'ZipTop': 0.25, 'Eyes': 0.3, 'Scalp': 0.45, 'Chin': 0.45}
+FAINT = {'Skin': 0.06, 'SkinHands': 0.06, 'Jersey': 0.0185, 'Shorts': 0.019, 'Shoes': 0.022, 'DressShoes': 0.05, 'Jacket': 0.07, 'Trousers': 0.12, 'Shirt': 0.06, 'ZipTop': 0.07, 'Eyes': 0.02}
+
+
+HAIR, BEARD = 0, 4        # Motion/People.cs names what each corner of the skin carries
 
 
 def pieces(d):
@@ -73,6 +76,10 @@ def reduce(name, at, tris, extra, share):
         np.maximum.at(keep, spot, np.where(np.abs(extra[0]) < 0.012, 25, 1))
         painted = np.zeros((len(spots), 3))
         painted[spot] = np.stack([np.clip(e, 0, most) for e, most in zip(extra, (0.02, 0.05, 0.04))], 1)
+        space = np.concatenate([where, painted], 1)
+    if name.startswith('Skin'):     # the hairline and the beard's edge
+        painted = np.zeros((len(spots), 2))
+        painted[spot] = np.stack([np.clip(extra[HAIR], -0.008, 0.016), np.clip(extra[BEARD], -0.006, 0.012)], 1)
         space = np.concatenate([where, painted], 1)
     dims = space.shape[1]
     q = np.zeros((len(spots), dims + 1, dims + 1))

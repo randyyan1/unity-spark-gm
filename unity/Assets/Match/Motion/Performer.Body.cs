@@ -201,7 +201,7 @@ namespace Bm.Match
         HandShape shapeL = HandShape.Loose, shapeR = HandShape.Loose, askL, askR;
         bool askedL, askedR;
         Hands.Frame palmL, palmR;
-        int tipsL, tipsR;
+        int tipsL, tipsR, littleL, littleR;
 
         /// <summary>Ask for a hand to be held in some way this frame. Without asking, it hangs loose.</summary>
         public void Shape(bool shootingHand, HandShape s)
@@ -267,7 +267,7 @@ namespace Bm.Match
         {
             Vector3 axis = Vector3.Cross(f.Along, f.Out);
             Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles);
-            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
+            Pose.Local[tips] = Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
             Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = s.Thumb < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -s.Thumb) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), s.Thumb);
             Pose.Local[tips + 1] = Bm.Match.Pose.Between(f.Thumb, Vector3.Normalize(f.Along * to.X + f.Across * to.Y + f.Out * to.Z));
             Pose.Refresh(body, rest, hand);

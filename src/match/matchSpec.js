@@ -28,28 +28,39 @@
       add(`child:${k}`, w * l.child);
     });
     [l.frame || {}, l.face, l.aged, l.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
-    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear, fuzz, shoe } = l;
+    const { skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, gear, fuzz, cut, shoe } = l;
     return {
-      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear, fuzz, shoe,
+      skin, hair, hairstyle, headband, sleeve, lefty, beardGrey, grey, hairline, old, lines, tight, iris, brows, shapes, amounts, gear, fuzz, cut, shoe,
       beard: !['none', 'stubble'].includes(l.beard.style),
       beardStyle: l.beard.style,
       beardAmount: l.beard.amount
     };
   }
 
-  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
-  const WILD = ['hightop', 'dreads', 'braids', 'afro'];
+  /** What a coach has on, by the names Unity reads: the same clothes he wears in the menus. */
+  function dressed(clothes, teamId) {
+    const { outfit } = GM.core.coachKit({ clothes }, teamId);
+    return { outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, shoes: outfit.shoes, open: outfit.open };
+  }
 
+  // Most coaches wear a club top these days, some still a suit.
+  const RIVALS = [['zip', '#1e1f24'], ['zip', '#33353b'], ['suit', '#24304a'], ['suit', '#1e1f24'], ['shirt', '#33353b']];
+
+  /** The user's coach comes from the coach editor. The others have no page of their own, so their look comes from their name and club. */
   function coachLook(teamId, coach) {
     const state = GM.core.getState();
     if (teamId === state.userTeamId && state.manager?.look) {
       const me = GM.core.coachPerson(state);
-      const { outfit } = GM.core.coachKit(me.look, teamId);
-      // What the present Unity build does not know it leaves alone: it dresses every coach in a suit of its own choice.
-      return { ...lookFor(me), outfit: outfit.type, cloth: outfit.main, shirt: outfit.shirt, tie: outfit.tie, trousers: outfit.trousers, glasses: me.look.clothes.glasses };
+      return { ...lookFor(me), ...dressed(me.look.clothes, teamId), glasses: me.look.clothes.glasses };
     }
-    const look = lookFor({ id: `coach_${teamId}_${coach?.name || ''}`, nationality: 'USA', pos: 'SG', heightCm: 188, number: 0 }, coach?.age || 50);
-    return { ...look, headband: false, sleeve: false, gear: null, hairstyle: WILD.includes(look.hairstyle) ? 'fade' : look.hairstyle };
+    // A coach's body, not a player's: nobody on a sideline has a player's shoulders under his suit.
+    const id = `coach_${teamId}_${coach?.name || ''}`;
+    const luck = what => GM.core.hash01(`${id}:${what}`);
+    const age = coach?.age || 50;
+    const [type, main] = RIVALS[Math.floor(luck('clothes') * RIVALS.length)];
+    const clothes = { type, main, trousers: main, shirt: '#eceef2', tie: 'club', shoes: '#121214', glasses: 'none' };
+    const look = GM.core.lookFrom(GM.core.peopleOf({ id, nationality: 'USA' }), id, age, { heightCm: 178 + Math.floor(luck('height') * 18), build: 0.25 + luck('build') * 0.55, clothes });
+    return { ...lookFor({ isCoach: true, id, look, age }), ...dressed(clothes, teamId) };
   }
 
   // Who walks in behind you: both assistants, then one from each of these jobs, then whoever else is there. Unity has room for five.
@@ -69,7 +80,7 @@
     if (team.id !== GM.core.getState().userTeamId) return undefined;
     return crewInRoom(team).map(p => {
       const who = GM.staff.person(p, team);
-      return { name: p.name, role: p.role, heightCm: who.look.heightCm, look: lookFor(who) };
+      return { name: p.name, role: p.role, heightCm: who.look.heightCm, look: { ...lookFor(who), ...dressed(who.look.clothes, team.id) } };
     });
   }
 
