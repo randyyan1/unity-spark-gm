@@ -7,13 +7,15 @@
   // Only who said which line is saved, with the names the lines need, so a chat costs about 250 characters.
 
   const STANCES = { u: 'up', m: 'mid', d: 'down' };
-  const REPLIES = { b: 'back', s: 'same' };
+  const REPLIES = { b: 'back', s: 'same', r: 'retort' };
   // Chats kept per group. Games and quotes come every day, so they make way sooner than trades do.
-  const GROUPS = { win: 'game', loss: 'game', talk: 'talk', buzz: 'buzz' };
-  const KEEP = { game: 14, talk: 6, buzz: 3, news: 24 };
+  const GROUPS = { win: 'game', loss: 'game', talk: 'talk', buzz: 'buzz', eve: 'eve' };
+  const KEEP = { game: 14, talk: 6, buzz: 3, eve: 2, topic: 6, news: 32 };
+  // The order of a day in the list: what matters most is on top.
+  const ORDER = ['news', 'game', 'talk', 'buzz', 'eve', 'topic'];
   const STAR = 86;
 
-  const groupOf = kind => GROUPS[kind] || 'news';
+  const groupOf = kind => GROUPS[kind] || (kind.startsWith('t_') ? 'topic' : 'news');
   const { clamp } = GM.core;
   const chance = p => Math.random() < p;
 
@@ -29,8 +31,11 @@
     state.fanTalk = { team: team.id, chats: [], at: {}, run: [state.season, 0], price: team.ticketPrice || null, seen: '' };
     // Fan posts lived among the mail before they had a chat of their own.
     state.socials = (state.socials || []).filter(s => s.type !== 'fan');
-    if (moved || !state.gamesPlayed) react(state, 'start', { title: `You take over the ${GM.core.nickname(team)}`, tone: 0, size: 5 });
+    if (moved || !state.gamesPlayed) react(state, 'start', { title: `You take over the ${GM.core.nickname(team)}`, tone: 0, size: 9 });
     else buzz(state);
+    // So the place is alive on the first day.
+    topic(state);
+    topic(state);
     return state.fanTalk;
   }
 
@@ -77,26 +82,36 @@
     return chance(clamp(0.5 + tone * 0.21 + (state.fanApproval - 60) / 320, 0.05, 0.95)) ? 'u' : 'd';
   }
 
-  /** Who says what, as "3u5": the fan, how they see it, and the line. A "b" or "s" in between answers the message before. */
-  function write(state, talk, kind, { tone, vars, on, size, first }) {
+  /** A saved message, "3bu5": the fan, whether it answers the one before, how they see it, and the line. */
+  const read = code => {
+    const [, who, bank, stance, at] = code.match(/^(\d+)([bsr]?)([umd])(\d+)$/) || [];
+    return { who: Number(who), bank, stance, at: Number(at) };
+  };
+
+  /**
+   * Who says what. A message can go against the one before ("b") or agree with it ("s"),
+   * and whoever was contradicted sometimes comes back for more ("r").
+   */
+  function write(state, talk, kind, { tone, vars, on, size, host }) {
     const said = [];
     const used = new Set();
-    // Whoever opened the chat with a post is one of them, and has spoken.
-    const spoken = new Set(first ? [GM.data.FAN_CAST.findIndex(f => f.name === first[0])] : []);
+    // Whoever started the chat has had their say.
+    const spoken = new Set([host]);
     let last = null;
     for (let tries = 0; said.length < size && tries < size * 4; tries++) {
       const opening = !said.length;
-      const stance = opening && tone ? (tone > 0 ? 'u' : 'd') : stanceFor(state, tone);
+      const hurtPride = last && last.answer === 'b' && last.target && chance(0.45) ? last.target : null;
+      const stance = hurtPride ? hurtPride.stance : opening && tone ? (tone > 0 ? 'u' : 'd') : stanceFor(state, tone);
       const answers = last && !last.answer && said.length > 1 && (last.stance !== 'm' || stance === 'm') && chance(0.4);
-      const bank = answers ? (last.stance === stance ? 's' : 'b') : '';
-      const who = speaker(stance, spoken);
+      const bank = hurtPride ? 'r' : answers ? (last.stance === stance ? 's' : 'b') : '';
+      const who = hurtPride ? hurtPride.who : speaker(stance, spoken);
       const words = bank ? { to: GM.data.FAN_CAST[last.who].name } : vars;
       let line = opening && chance(0.6) ? nextLine(talk, kind, stance, words, on, used, true) : -1;
       if (line < 0) line = nextLine(talk, bank ? REPLIES[bank] : kind, stance, words, on, used);
       if (line < 0) continue;
       said.push(`${who}${bank}${stance}${line}`);
       spoken.add(who);
-      last = { who, stance, answer: !!bank };
+      last = { who, stance, answer: bank, target: bank === 'b' ? last : null };
     }
     return said;
   }
@@ -106,8 +121,8 @@
     const { FAN_CAST, FAN_LINES } = GM.data;
     const list = chat.first ? [{ name: chat.first[0], text: chat.first[1] }] : [];
     chat.say.forEach(code => {
-      const [, who, bank, stance, at] = code.match(/^(\d+)([bs]?)([umd])(\d+)$/) || [];
-      const line = who && FAN_CAST[who] && FAN_LINES[REPLIES[bank] || chat.k]?.[STANCES[stance]][at];
+      const { who, bank, stance, at } = read(code);
+      const line = FAN_CAST[who] && FAN_LINES[REPLIES[bank] || chat.k]?.[STANCES[stance]][at];
       if (!line) return;
       const words = bank ? { to: list[list.length - 1]?.name } : chat.v;
       list.push({ name: FAN_CAST[who].name, text: split(line)[1].replace(/\{(\w+)\}/g, (m, w) => words[w] ?? '') });
@@ -119,18 +134,18 @@
 
   /**
    * Something happened and the fans talk about it.
-   * `vars` are the words for the lines, `on` what is true about it, `lift` what it does to fan approval.
+   * `vars` are the words for the lines, `host` the fan who started it, `on` what is true about it, `lift` what it does to fan approval.
    */
-  function react(state, kind, { title, note = '', tone = 0, vars = {}, on = {}, size = 6, lift = 0, first = null }) {
+  function react(state, kind, { title, note = '', tone = 0, vars = {}, on = {}, size = 9, lift = 0, first = null, host = -1 }) {
     if (state.job?.status === 'fired') return null;
     const talk = ensure(state);
     const team = GM.core.clubOf(state);
     const known = { city: team.city, nick: GM.core.nickname(team), star: squad(state)[0]?.name, record: team.w + team.l ? `${team.w}-${team.l}` : null, ...vars };
     const t = clamp(Math.round(tone), -2, 2);
-    const say = write(state, talk, kind, { tone: t, vars: known, on, size, first });
+    const say = write(state, talk, kind, { tone: t, vars: known, on, size, host: first ? GM.data.FAN_CAST.findIndex(f => f.name === first[0]) : host });
     // Only the words that were used are kept.
     const used = new Set(say.flatMap(code => {
-      const [, bank, stance, at] = code.match(/^\d+([bs]?)([umd])(\d+)$/);
+      const { bank, stance, at } = read(code);
       return bank ? [] : wordsIn(GM.data.FAN_LINES[kind][STANCES[stance]][at]);
     }));
     const chat = { id: GM.core.nextId(), k: kind, day: state.dayOfYear || 1, season: state.season, tone: t, title, say, v: Object.fromEntries([...used].map(w => [w, known[w]])), unread: true };
@@ -144,7 +159,11 @@
     const group = groupOf(kind);
     // Yesterday's game is old news, so it stops counting as unread.
     if (group !== 'news') talk.chats.forEach(c => { if (groupOf(c.k) === group) c.unread = false; });
-    talk.chats.unshift(chat);
+    // Small talk is there to read, not to be cleared.
+    if (['eve', 'topic'].includes(group)) chat.unread = false;
+    const rank = c => ORDER.indexOf(groupOf(c.k));
+    const later = talk.chats.findIndex(c => c.day !== chat.day || c.season !== chat.season || rank(c) >= rank(chat));
+    talk.chats.splice(later < 0 ? talk.chats.length : later, 0, chat);
     let left = KEEP[group];
     talk.chats = talk.chats.filter(c => groupOf(c.k) !== group || left-- > 0);
     return chat;
@@ -154,8 +173,8 @@
 
   /** What today was about for the fans: big news first, then the game, then the rest. */
   function today(state) {
-    const now = (state.fanTalk?.chats || []).filter(c => c.day === state.dayOfYear && c.season === state.season);
-    return ['news', 'game', 'talk', 'buzz'].map(g => now.find(c => groupOf(c.k) === g)).find(Boolean) || null;
+    const [top] = state.fanTalk?.chats || [];
+    return top && top.day === state.dayOfYear && top.season === state.season ? top : null;
   }
 
   // ---- what they talk about ---------------------------------------------------------------------
@@ -172,7 +191,7 @@
       tone: pct >= 0.62 ? 1 : pct <= 0.4 ? -1 : 0,
       vars: { kid: kid && kid.name },
       first: [post.author, post.body],
-      size: 4
+      size: 7
     });
   }
 
@@ -215,7 +234,29 @@
         ...(fresh ? { fresh: fresh.p.name, freshPts: fresh.pts } : {}),
         ...(quiet ? { cold: leader.name, coldPts: lines[leader.id].pts } : {})
       },
-      size: strong ? 8 : 6
+      size: strong ? 14 : 10
+    });
+    if (best) bigNight(state, findPlayerById(bestId), best, opp, won);
+    if (kid && kid.pts >= 25) bigNight(state, kid.p, lines[kid.p.id], opp, won);
+    if ([5, 8, 11, 15].includes(Math.abs(run))) {
+      react(state, 'streak', { title: `${Math.abs(run)} ${run > 0 ? 'wins' : 'losses'} in a row`, tone: run > 0 ? 2 : -2, on: { hot: run > 0, cold: run < 0 }, vars: { streak: Math.abs(run) }, size: 10 });
+    }
+  }
+
+  /** One player's night, when it was the kind people talk about the next day. */
+  function bigNight(state, p, line, opp, won) {
+    const triple = line.pts >= 10 && line.reb >= 10 && line.ast >= 10;
+    const young = p.age <= 22 && line.pts >= 25;
+    if (!p || !(triple || young || line.pts >= 38)) return;
+    // A star does this most weeks, so it takes something bigger to start the same chat again soon.
+    const lately = state.fanTalk.chats.some(c => c.k === 'show' && c.season === state.season && state.dayOfYear - c.day < 10 && c.title.startsWith(p.name));
+    if (lately && line.pts < 45) return;
+    react(state, 'show', {
+      title: `${p.name}: ${triple ? 'triple-double' : `${line.pts} points`}`,
+      tone: 2,
+      on: { triple, young, huge: line.pts >= 38, lostIt: !won },
+      vars: { who: p.name, pts: line.pts, age: Math.floor(p.age), opp: GM.core.nickname(opp), line: GM.sim.lineText(line) },
+      size: 10
     });
   }
 
@@ -248,7 +289,7 @@
         young: got.best?.age <= 23, old: got.best?.age >= 33, dump: tone > 0 && out.best && !fav && out.best.overall < 80
       },
       vars: { opp: nickname(partner), in: got.best?.name, inAge: got.best && Math.floor(got.best.age), out: out.best?.name },
-      size: fav || got.best?.overall >= STAR ? 10 : 7,
+      size: fav || got.best?.overall >= STAR ? 18 : 13,
       lift: tone * 1.5
     });
   }
@@ -262,7 +303,8 @@
       title: `${p.name} at No. ${no}`,
       tone: gap >= 8 ? 2 : gap >= 0 ? 1 : gap >= -6 ? 0 : -1,
       on: { steal: gap >= 8, reach: gap <= -7, top: no <= 10, late: no > 30, need: needs(state, p) },
-      vars: { kid: p.name, no, rank, pos: p.pos }
+      vars: { kid: p.name, no, rank, pos: p.pos },
+      size: no <= 14 ? 12 : 9
     });
   }
 
@@ -279,7 +321,7 @@
       tone: (place < 3 ? 2 : 1) - (pricey ? 1 : 0) - (age >= 34 ? 1 : 0),
       on: { big: p.overall >= STAR, fav: own && place < 2, pricey, cheap: p.salary < market * 0.9, old: age >= 33, need: needs(state, p) },
       vars: { in: p.name, inAge: age, wage: p.salary, years: GM.core.plural(p.contractYears, 'year'), pos: p.pos },
-      size: place < 3 ? 7 : 5
+      size: place < 3 ? 11 : 8
     });
   }
 
@@ -287,7 +329,7 @@
   function left(state, p) {
     const place = squad(state).indexOf(p);
     if (place < 0 || place > 7) return;
-    react(state, 'left', { title: `${p.name} leaves`, tone: place < 3 ? -2 : -1, on: { fav: place < 2 }, vars: { out: p.name, pos: p.pos }, size: place < 3 ? 7 : 5 });
+    react(state, 'left', { title: `${p.name} leaves`, tone: place < 3 ? -2 : -1, on: { fav: place < 2 }, vars: { out: p.name, pos: p.pos }, size: place < 3 ? 11 : 8 });
   }
 
   /** You were interviewed. One chat a day is enough, however many microphones there were. */
@@ -301,7 +343,7 @@
       note: after ? 'You, after the game' : 'You, before the game',
       tone: clamp(Math.sign(liked), -1, 1),
       on: { [`said_${answer}`]: true, lost },
-      size: 5
+      size: 8
     });
   }
 
@@ -310,11 +352,11 @@
     const place = squad(state).indexOf(p);
     if (place < 0 || place > 4 || days < 4) return;
     const out = GM.core.plural(days, 'day');
-    react(state, 'hurt', { title: `${p.name} is out for ${out}`, tone: days >= 20 || place < 2 ? -2 : -1, on: { long: days >= 20 }, vars: { who: p.name, days: out }, size: 5 });
+    react(state, 'hurt', { title: `${p.name} is out for ${out}`, tone: days >= 20 || place < 2 ? -2 : -1, on: { long: days >= 20 }, vars: { who: p.name, days: out }, size: 8 });
   }
 
   function promise(state, title, kept) {
-    react(state, kept ? 'kept' : 'broke', { title: `${kept ? 'Promise kept' : 'Promise broken'}: ${title}`, tone: kept ? 1 : -2, vars: { promise: title }, size: 4, lift: kept ? 2 : -3 });
+    react(state, kept ? 'kept' : 'broke', { title: `${kept ? 'Promise kept' : 'Promise broken'}: ${title}`, tone: kept ? 1 : -2, vars: { promise: title }, size: 6, lift: kept ? 2 : -3 });
   }
 
   function ticketNews(state, talk) {
@@ -322,7 +364,7 @@
     const change = price - (talk.price || price);
     talk.price = price;
     if (!change) return;
-    react(state, change > 0 ? 'dearer' : 'cheaper', { title: `Tickets now $${price}`, tone: change > 0 ? (change >= 20 ? -2 : -1) : 1, vars: { price }, size: 5 });
+    react(state, change > 0 ? 'dearer' : 'cheaper', { title: `Tickets now $${price}`, tone: change > 0 ? (change >= 20 ? -2 : -1) : 1, vars: { price }, size: 7 });
   }
 
   /** The end of a series, of the season, or the title. Each is told once. */
@@ -347,9 +389,122 @@
     const score = `${Math.max(s.aw, s.bw)}-${Math.min(s.aw, s.bw)}`;
     if (s.playIn) {
       if (!won && s.playIn !== 'seventh') missed('Out in the play-in', -1);
-    } else if (po.champion === me) react(state, 'title', { title: 'Champions', note: `Beat the ${opp} ${score}`, tone: 2, size: 12, lift: 6 });
-    else if (won) react(state, 'through', { title: `Through, ${score} against the ${opp}`, tone: 2, on: { final: done.filter(x => !x.playIn).length === GM.sim.playoffRounds(state) - 1 }, vars: { opp }, size: 7 });
-    else react(state, 'out', { title: `Out to the ${opp}, ${score}`, tone: 0, on: { gone: true }, vars: { opp }, size: 7 });
+    } else if (po.champion === me) react(state, 'title', { title: 'Champions', note: `Beat the ${opp} ${score}`, tone: 2, size: 20, lift: 6 });
+    else if (won) react(state, 'through', { title: `Through, ${score} against the ${opp}`, tone: 2, on: { final: done.filter(x => !x.playIn).length === GM.sim.playoffRounds(state) - 1 }, vars: { opp }, size: 12 });
+    else react(state, 'out', { title: `Out to the ${opp}, ${score}`, tone: 0, on: { gone: true }, vars: { opp }, size: 13 });
+  }
+
+  /** Word of an offer gets out. */
+  function rumor(state, partner, mine, theirs) {
+    const fav = squad(state).slice(0, 2).includes(mine);
+    const edge = (fame(theirs) - fame(mine)) / (fame(theirs) + fame(mine));
+    react(state, 'rumor', {
+      title: `The ${GM.core.nickname(partner)} want ${mine.name}`,
+      note: `Said to offer ${theirs.name}`,
+      tone: clamp((edge > 0.2 ? 1 : edge < -0.1 ? -1 : 0) - (fav ? 1 : 0), -2, 2),
+      on: { fav },
+      vars: { out: mine.name, in: theirs.name, opp: GM.core.nickname(partner) },
+      size: 9
+    });
+  }
+
+  function wantsOut(state, p) {
+    const place = squad(state).indexOf(p);
+    if (place < 0 || place > 8) return;
+    react(state, 'wants', { title: `${p.name} asks for a trade`, tone: place < 4 ? -2 : -1, on: { fav: place < 2 }, vars: { who: p.name }, size: 10 });
+  }
+
+  /** All-Star day can honour several of yours at once, and the first of them starts the chat. */
+  function award(state, p, label) {
+    if (ensure(state).chats.some(c => c.k === 'award' && c.day === state.dayOfYear && c.season === state.season && c.note === label)) return;
+    react(state, 'award', { title: `${p.name} honored`, note: label, tone: 2, vars: { who: p.name, award: label.replace(/ \(.*/, '') }, size: 9 });
+  }
+
+  /** A good player changes clubs elsewhere. One such chat a day is plenty. */
+  function leagueMove(state, p, club) {
+    if (p.overall < STAR || club.id === state.userTeamId) return;
+    if (ensure(state).chats.some(c => c.k === 'league' && c.season === state.season && state.dayOfYear - c.day < 3)) return;
+    const name = GM.core.nickname(club);
+    react(state, 'league', { title: `${p.name} joins the ${name}`, on: { near: club.conf === GM.core.clubOf(state).conf }, vars: { who: p.name, club: name }, size: 8 });
+  }
+
+  const PLACES = [[1, 'first'], [6, 'top'], [10, 'edge'], [99, 'below']];
+
+  /** First place, the safe six and the play-in line are the places in the standings that people watch. */
+  function standingsNews(state, talk) {
+    if (state.phaseIndex > 3 || state.gamesPlayed < 12) return;
+    const team = GM.core.clubOf(state);
+    const at = GM.sim.seeding(state, GM.core.hasConferences(state) ? team.conf : undefined).indexOf(team) + 1;
+    const band = PLACES.findIndex(([last]) => at <= last);
+    const was = talk.band;
+    // Clubs swap places every night in a tight race, so it is news once in a while.
+    if (was != null && (was === band || state.gamesPlayed - (talk.bandAt || 0) < 9)) return;
+    Object.assign(talk, { band, bandAt: state.gamesPlayed });
+    if (was == null) return;
+    const up = band < was;
+    const place = GM.core.hasConferences(state) ? `${GM.core.ordinal(at)} in the ${team.conf}` : GM.core.ordinal(at);
+    react(state, 'race', { title: `Now ${place}`, tone: band === 0 ? 2 : up ? 1 : -1, on: { first: band === 0, climb: up && band > 0, slip: !up }, vars: { place }, size: 8 });
+  }
+
+  /** The night before: always for a rival and in the playoffs, now and then for the rest. */
+  function eve(state, talk) {
+    const next = GM.sim.nextUserMatch(state);
+    if (!next) return;
+    const team = GM.core.clubOf(state);
+    const home = next.homeId === team.id;
+    const opp = GM.core.getTeam(home ? next.awayId : next.homeId);
+    const rivalry = !!GM.match?.isRival?.(team.id, opp.id);
+    if (!rivalry && !next.series && !chance(0.4)) return;
+    const met = GM.sim.userResults(state).filter(r => r.oppId === opp.id).pop();
+    const pct = t => (t.w + t.l >= 10 ? t.w / (t.w + t.l) : 0.5);
+    const star = state.players.filter(p => p.teamId === opp.id && p.league === 'NBA' && !p.injury).sort((a, b) => b.overall - a.overall)[0];
+    const run = talk.run[0] === state.season ? talk.run[1] : 0;
+    react(state, 'eve', {
+      title: `${home ? 'The' : 'At the'} ${GM.core.nickname(opp)} next`,
+      tone: Math.sign(Math.round((pct(team) - pct(opp)) * 3)),
+      on: { rivalry, revenge: !!met && !met.won, homeNext: home, awayNext: !home, weak: pct(opp) <= 0.38, strong: pct(opp) >= 0.62, streaky: run >= 3, skidding: run <= -3 },
+      vars: {
+        opp: GM.core.nickname(opp), oppRecord: `${opp.w}-${opp.l}`,
+        ...(star && star.overall >= STAR ? { theirStar: star.name } : {}),
+        ...(run >= 3 ? { streak: run, plus: run + 1 } : {})
+      },
+      size: rivalry || next.series ? 11 : 8
+    });
+  }
+
+  /** Someone throws a question into the group. They take turns, and only what fits the season comes up. */
+  function topic(state) {
+    const talk = state.fanTalk;
+    const { FAN_TOPICS, FAN_CAST } = GM.data;
+    const team = GM.core.clubOf(state);
+    const roster = squad(state);
+    const pct = team.w + team.l >= 15 ? team.w / (team.w + team.l) : null;
+    const left = state.phaseIndex <= 3 ? GM.sim.DEADLINE_GAME - (state.gamesPlayed || 0) : -1;
+    const star = roster[0];
+    const kid = roster.slice(5, 11).find(p => p.age <= 22);
+    const vet = roster.slice(0, 12).filter(p => p.age >= 33).sort((a, b) => b.age - a.age)[0];
+    const others = state.teams.filter(t => t !== team);
+    const enemy = others.find(t => GM.match?.isRival?.(team.id, t.id)) || others.find(t => t.div && t.div === team.div);
+    const count = pos => roster.filter(p => p.pos === pos).length;
+    const on = {
+      good: pct >= 0.6, poor: pct != null && pct <= 0.4 && state.phaseIndex <= 3, deadline: left > 0 && left <= 6, settled: pct != null,
+      elite: !!star && state.players.filter(p => p.league === 'NBA' && p.overall > star.overall).length < 8
+    };
+    const vars = {
+      star: star?.name, second: roster[1]?.name, bench: roster[5]?.name, kid: kid?.name,
+      thin: ['PG', 'SG', 'SF', 'PF', 'C'].sort((a, b) => count(a) - count(b))[0],
+      vet: vet?.name, vetAge: vet && Math.floor(vet.age), rivalClub: enemy && GM.core.nickname(enemy),
+      prospect: state.draftClass?.[0]?.name, left: GM.core.plural(left, 'game')
+    };
+    const ready = t => (!t.when || on[t.when]) && wordsIn(t.ask).every(w => vars[w] != null) && !talk.chats.some(c => c.k === t.k);
+    const from = talk.at.topic ?? Math.floor(Math.random() * FAN_TOPICS.length);
+    const at = FAN_TOPICS.map((t, i) => (from + i) % FAN_TOPICS.length).find(i => ready(FAN_TOPICS[i]));
+    if (at == null) return;
+    talk.at.topic = (at + 1) % FAN_TOPICS.length;
+    const { k, ask } = FAN_TOPICS[at];
+    const title = ask.replace(/\{(\w+)\}/g, (m, w) => vars[w]);
+    const asker = Math.floor(Math.random() * FAN_CAST.length);
+    react(state, k, { title, note: `${FAN_CAST[asker].name} asks`, tone: 0, on, vars, size: 9, host: asker });
   }
 
   /** Once a day, for what has no moment of its own. */
@@ -357,7 +512,10 @@
     const talk = ensure(state);
     ticketNews(state, talk);
     playoffNews(state, talk);
+    standingsNews(state, talk);
+    if (state.phaseIndex < 6) eve(state, talk);
+    if (chance(0.4)) topic(state);
   }
 
-  GM.fans = { ensure, messages, unread, today, buzz, game, weigh, trade, drafted, signed, left, talked, hurt, promise, runFanDay };
+  GM.fans = { ensure, messages, unread, today, buzz, game, weigh, trade, drafted, signed, left, talked, hurt, promise, rumor, wantsOut, award, leagueMove, runFanDay };
 })(window.GM = window.GM || {});
