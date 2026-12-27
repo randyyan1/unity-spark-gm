@@ -1,8 +1,9 @@
-"""Adds what players do in a game to motion.bytes: rebounds, contests, steals, falls, stumbles, complaints, celebrations, starts and stops.
+"""Adds what players do in a game to motion.bytes: rebounds, contests, steals, falls, stumbles, complaints and celebrations.
 
     python3 play_motion.py <folder of .bvh files> <bodies.bytes> <motion.bytes> <out motion.bytes>
 
 The same recordings from mocap.cs.cmu.edu as show_motion.py. Run steady_motion.py afterwards.
+Their sprints and cuts (127, 128, 104, 143) were tried as footwork too: planted feet slid more with them than without.
 """
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ from scipy.ndimage import gaussian_filter1d, minimum_filter1d
 import show_motion as show
 import video_motion as vm
 
-RUN, IDLE, ACTION = 1, 8, 16
+ACTION = 16
 # How thick the body is around each joint, so that a man who lies down rests on the floor and not in it.
 THICK = {'Hips': .11, 'Spine': .11, 'Chest': .12, 'Neck': .07, 'Head': .1, 'Arm': .06, 'Forearm': .05, 'Hand': .03, 'Fingers': .02, 'Thigh': .09, 'Shin': .06}
 
@@ -31,12 +32,6 @@ ACTIONS = [  # name, file, first and last frame, the frame that lands on the mat
     # What he thinks of it.
     ('Upset', '79_74', 97, 140, 121), ('HeadDown', '79_71', 38, 112, 77), ('Argue1', '80_48', 90, 160, 103), ('Argue2', '80_48', 160, 252, 213), ('What', '18_10', 26, 92, 54),
     ('Protest', '18_10', 372, 414, 396), ('Shrug', '141_21', 10, 44, 27), ('Point', '13_27', 528, 576, 556), ('Clap', '80_43', 22, 150, 40), ('ClapFast', '80_43', 126, 226, 150),
-]
-MOVES = [  # name, file, first and last frame, what it is for
-    ('RunHard1', '127_07', 2, 37, RUN), ('RunRight1', '127_09', 2, 48, RUN), ('RunLeft1', '127_11', 2, 50, RUN), ('SideLeft', '127_13', 2, 46, RUN), ('SideRight', '127_14', 2, 37, RUN),
-    ('CutLeft', '127_15', 2, 40, RUN), ('CutRight', '127_16', 2, None, RUN), ('StopGo1', '127_17', 2, 95, RUN), ('StopGo2', '127_20', 2, 90, RUN), ('RunBendLeft', '128_02', 2, 41, RUN),
-    ('RunBendRight', '128_03', 2, None, RUN), ('StartRun1', '104_53', 24, 74, RUN), ('StartRun2', '104_54', 24, None, RUN), ('StartRun3', '143_03', 28, 59, RUN),
-    ('RunStop1', '104_56', 2, 70, RUN), ('RunStop2', '104_57', 2, 70, RUN), ('RunStop3', '143_02', 2, 44, RUN),
 ]
 
 
@@ -64,7 +59,7 @@ def facing(hips, rot):
 
 def main():
     folder, _, motion, out = map(Path, sys.argv[1:5])
-    files = {f: show.retarget(folder / (f + '.bvh')) for f in sorted({c[1] for c in ACTIONS + MOVES})}
+    files = {f: show.retarget(folder / (f + '.bvh')) for f in sorted({c[1] for c in ACTIONS})}
     clips = []
     for name, file, a, b, event, *how in ACTIONS:
         hips, rot, down = (x[a:b] for x in files[file])
@@ -76,7 +71,6 @@ def main():
         if 'back' in how:
             hips, rot, down, event = hips[::-1], rot[::-1], down[::-1], len(hips) - 1 - event
         clips.append(vm.finish(name, ACTION, hips, rot, down, event, way))
-    clips += [vm.finish(name, tags, *(x[a:b] for x in files[file]), -1) for name, file, a, b, tags in MOVES]
     vm.add(clips, motion, out)
 
 

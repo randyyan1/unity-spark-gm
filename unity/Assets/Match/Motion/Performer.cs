@@ -585,10 +585,12 @@ namespace Bm.Match
         /// step, minus for the left foot). Asked for afresh every frame; it eases in and out by itself.
         /// </summary>
         public float Crouch, Bend, Tip, Twist, Stagger, Kick;
+        /// <summary>Feet further apart than he would have them, 0 to 1: to hold his ground against somebody.</summary>
+        public float Wide;
         /// <summary>How far he turns away from his heading, radians: towards the man he passes to.</summary>
         public float Aside;
         float aside;
-        float crouch, bend, tip, twist, split, splitWay = 1, kick;
+        float crouch, bend, tip, twist, split, splitWay = 1, kick, wide;
 
         void Carve(float dt)
         {
@@ -599,8 +601,9 @@ namespace Bm.Match
             twist += (Twist - twist) * k;
             split += (MathF.Abs(Stagger) - split) * k;
             kick += (Kick - kick) * k;
+            wide += (Wide - wide) * (1 - MathF.Exp(-dt * 9));
             if (Stagger != 0 && split < 0.3f) splitWay = MathF.Sign(Stagger);
-            Crouch = Bend = Tip = Twist = Stagger = Kick = 0;
+            Crouch = Bend = Tip = Twist = Stagger = Kick = Wide = 0;
             Pose.Hips.Y -= crouch;
             Pose.Hips.X += tip * 0.18f;
             Quaternion Turned(float share) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, twist * share) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -tip * share) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, bend * share);
@@ -617,6 +620,17 @@ namespace Bm.Match
         /// <summary>One foot ahead of the other with room between them, for a ball that goes through the legs.</summary>
         void Split()
         {
+            if (wide > 0.02f)
+                for (int foot = footL; ; foot = footR)
+                {
+                    Quaternion had = Pose.World[foot];
+                    Vector3 at = Pose.Pos[foot];
+                    float most = 0.34f, side = foot == footL ? -1 : 1, x = side * at.X;
+                    Pose.Reach(body, rest, foot - 2, new Vector3(side * (x + Math.Max(0, most - x) * wide), at.Y, at.Z), 1);
+                    Pose.World[foot] = had;
+                    Pose.Refresh(body, rest, foot);
+                    if (foot == footR) break;
+                }
             if (split < 0.02f) return;
             for (int k = 0; k < 2; k++)
             {
