@@ -505,7 +505,7 @@ namespace Bm.Match
                     if (f.Holder == i && f.Ball == BallState.Held) break;
                     Vector3 meet = p.Chest + p.Forward * (0.45f * p.Scale) - new Vector3(0, 0.1f * p.Scale, 0);
                     float near = Vector3.Distance(Ball, p.Chest);
-                    if (near < 1.8f) meet = Vector3.Lerp(meet, Ball, 0.75f * Math.Max(0, Math.Min(1, (1.8f - near) / 0.8f)));
+                    if (near < 1.8f) meet = Vector3.Lerp(meet, Ball, 0.35f * Math.Max(0, Math.Min(1, (1.8f - near) / 0.8f)));
                     p.Shape(true, HandShape.Ready);
                     p.Shape(false, HandShape.Ready);
                     Vector3 across = new Vector3(p.Forward.Z, 0, -p.Forward.X) * 0.13f;
@@ -558,7 +558,7 @@ namespace Bm.Match
                 {
                     // The hands go where the ball really is, which is still on its way in for a moment after a
                     // catch, so the ball does not float into empty hands.
-                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = want + (f.Holder == lastHolder ? offset + closing * 0.03f : Vector3.Zero);
+                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X) * 0.13f, there = lastGrip == 1 && f.Holder == lastHolder && f.Ball == lastState ? want + offset + closing * 0.03f : Vector3.Distance(Ball, want) < 1 ? Ball : want;
                     h.Reach(!h.Lefty, there + side, 0.95f);
                     h.Reach(h.Lefty, there - side, 0.95f);
                 }

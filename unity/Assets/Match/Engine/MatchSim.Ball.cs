@@ -646,6 +646,9 @@ namespace Bm.Match
             {
                 Vec2.ToSegment(Ball.Thief.Pos, from.Pos, lead, out float along);
                 Vec2 cut = from.Pos + (lead - from.Pos) * along;
+                // He jumps the lane, and the throw was never better than where his hands can be by then.
+                float wait = dist * along / speed, off = Vec2.Distance(Ball.Thief.Pos, cut), there = 2.6f + 13 * wait;
+                if (off > there) cut += (Ball.Thief.Pos - cut).Normal * (off - there);
                 Ball.Thief.Do(Act.Reach, 0.5f);
                 Ball.Fly(BallState.Pass, cut.x, 5, cut.z, dist * along / speed);
             }

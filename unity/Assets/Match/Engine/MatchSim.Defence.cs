@@ -82,6 +82,7 @@ namespace Bm.Match
                 d.Stance = InFrontcourt(d.Pos, Offense) || press;
                 d.Effort = 0.88f + 0.12f * M.R(d.Rt.motor);
 
+                if (d == Ball.Thief && Ball.State == BallState.Pass) { d.Target = new Vec2(Ball.ToX, Ball.ToZ); d.Effort = 1; d.Stance = false; continue; }
                 if (d == doubler) { d.Target = h.Pos + (rim - h.Pos).Normal.Side * 2.2f; d.Effort = 1; continue; }
                 if (Time < d.HelpUntil && h != null) { d.Target = Vec2.Lerp(h.Pos, rim, 0.45f); d.Effort = 1; continue; }
 

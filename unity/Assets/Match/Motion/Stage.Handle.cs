@@ -339,9 +339,15 @@ namespace Bm.Match
                 float way = Near(0, MathF.Atan2(d.X, d.Y) - c.Yaw);
                 // Straight behind him left and right are the same, so he keeps to the side he began on.
                 if (into > -0.26f && MathF.Abs(way) > 1.6f && ways.TryGetValue(p, out float began) && began * way < 0) way = -way;
-                return ways[p] = Math.Max(-2.4f, Math.Min(2.4f, way));
+                return Swing(p, into, Math.Max(-2.4f, Math.Min(2.4f, way)));
             }
-            return ways[p] = 0;
+            return Swing(p, into, 0);
+        }
+        /// <summary>Once the arms are under way they come round to a new side no faster than arms can.</summary>
+        float Swing(Performer p, float into, float way)
+        {
+            if (into > -0.27f && ways.TryGetValue(p, out float was)) way = was + Math.Max(-9 * step, Math.Min(9 * step, way - was));
+            return ways[p] = way;
         }
         readonly Dictionary<Performer, float> ways = new Dictionary<Performer, float>();
 

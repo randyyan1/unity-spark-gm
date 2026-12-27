@@ -201,6 +201,8 @@ namespace Bm.Match
             if (looseFor > 0.45f && far < 0.7f || looseFor > 4) { loose = false; offset = Ball - want; return; }
             bool sent = looseFor > (netted != null ? 0.75f : 0.5f);
             if (sent && toss <= 0) toss = Math.Max(0.4f, far / 8.5f);
+            // Somebody else is to have it now, further off: it takes the time a throw takes.
+            else toss = Math.Max(toss, far / 13);
             if (!sent) toss = 0;
             for (float left = Math.Min(dt, 0.1f); left > 1e-5f; left -= 0.008f)
             {
