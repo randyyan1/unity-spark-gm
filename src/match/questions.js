@@ -69,13 +69,16 @@
       suggestion: true,
       make(m, p, e) {
         const sets = GM.core.bestSet('offense', e.five.map(x => x.ratings), e.them.tactics.defense, m.even);
-        const ranked = sets.filter(o => o.name !== e.us.tactics.offense);
+        // A set the coach has already left tonight is not brought up again.
+        const ranked = sets.filter(o => !m.ran.includes(o.name));
+        if (!ranked.length) return null;
         // A player with a high basketball IQ sees the right set. Others sometimes just want their favourite.
         const sees = rollOf(m, p.id, 'set') < (e.iq + e.vision - 70) / 100;
         const idea = sees ? ranked[0] : ranked[Math.min(ranked.length - 1, 2)];
         const now = sets.find(o => o.name === e.us.tactics.offense);
         const better = !now || idea.worth > now.worth;
         return {
+          about: e.them.tactics.defense,
           text: `They're sitting in ${e.them.tactics.defense}. Can I call ${idea.name} instead?`,
           options: [
             { id: 'switch', label: `Good eye. Run ${idea.name}.`, hint: 'Changes the offense', brief: 'feed', orders: [['setTactic', 'offense', idea.name]], right: better },
@@ -238,6 +241,8 @@
     // Nobody asks the same thing at two stops of one match, answered or not.
     const heard = m.heard || (m.heard = {});
     const stop = `${m.q}:${Math.round(m.clock)}`;
+    const ran = m.ran || (m.ran = []);
+    if (!ran.includes(side.tactics.offense)) ran.push(side.tactics.offense);
     const asked = [];
     const known = [];
     const list = [];
@@ -254,7 +259,12 @@
     const room = crucial(m) ? 3 : 2;
     list.sort((a, b) => b.weight - a.weight).forEach(({ t, p, eyes }) => {
       if (asked.some(q => q.playerId === p.id || q.topic === t.topic)) return;
-      const q = { topic: t.topic, playerId: p.id, name: p.name, last: p.last, suggestion: !!t.suggestion, ...t.make(m, p, eyes) };
+      const made = t.make(m, p, eyes);
+      if (!made) return;
+      const q = { topic: t.topic, playerId: p.id, name: p.name, last: p.last, suggestion: !!t.suggestion, ...made };
+      // One idea about the whole team is heard once, from one player, until what it answers has changed.
+      const idea = q.about && `${t.topic}:${q.about}`;
+      if (idea && (heard[idea] || `${stop}:${p.id}`) !== `${stop}:${p.id}`) return;
       // Nor does a team-mate bring up word for word what the coach has heard from somebody else.
       if ((heard[q.text] || stop) !== stop) return;
       const learned = p.lessons[t.topic];
@@ -267,6 +277,7 @@
       if (asked.length < room) {
         asked.push(q);
         heard[`${t.topic}:${p.id}`] = heard[q.text] = stop;
+        if (idea) heard[idea] = `${stop}:${p.id}`;
       }
     });
     return { asked, known };

@@ -103,6 +103,8 @@
 #match-view .mv-timeout { background: rgba(20, 22, 25, 0.6); }
 .mv-more { position: relative; }
 #mv-top .mv-tools { position: relative; z-index: 1; }
+/* The same shade as under the score, behind the buttons on both sides. */
+#mv-top .mv-tools::before { content: ''; position: absolute; z-index: -1; inset: -34px -80px -26px; background: radial-gradient(closest-side, rgba(6, 8, 11, 0.8), rgba(6, 8, 11, 0.66) 60%, transparent); pointer-events: none; }
 .mv-menu { position: absolute; top: calc(100% + 8px); left: 0; display: grid; grid-template-columns: auto auto; gap: 10px 14px; align-items: center; justify-items: start; width: max-content; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: #1b1e21; }
 .mv-menu > span { color: var(--dim); font-weight: 500; }
 @media (max-width: 1240px) {
