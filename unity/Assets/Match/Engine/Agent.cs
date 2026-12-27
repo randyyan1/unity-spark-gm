@@ -139,6 +139,8 @@ namespace Bm.Match
 
         public bool Ai;
         public int Score, Fouls, Timeouts = 7, Run;
+        /// <summary>Seconds of game clock a trip of theirs has lasted lately.</summary>
+        public float TripLength = MatchSim.UsualTrip;
         public float Momentum, EffortBoost, Calm, EffectUntil, ShoutReadyAt, LastTimeoutAt = -999;
         public string FocusId = "", DoubleId = "", PlayType = "auto", PlayTargetId = "";
         public bool KeepPlay;

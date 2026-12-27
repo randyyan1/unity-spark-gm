@@ -414,10 +414,10 @@ namespace Bm.Match
         /// <summary>How fast a ball is coming down when it reaches the floor, this far below and this long after.</summary>
         static float FallSpeed(float high, float seconds) => high / seconds + Ball.Gravity / 2 * seconds;
 
-        /// <summary>Off the floor to a pair of hands, keeping three quarters of the speed: on the way up, or on the way down again if it is high enough.</summary>
+        /// <summary>Off the floor to a pair of hands, keeping the share of its speed that a court gives back: on the way up, or on the way down again if it is high enough.</summary>
         static Ball.Leg Up(Vec2 to, float hard, float high)
         {
-            float up = hard * 0.76f, room = up * up / (2 * Ball.Gravity);
+            float up = hard * Ball.Bounce, room = up * up / (2 * Ball.Gravity);
             high = MathF.Min(high, 0.4f + room * 0.92f);
             float t = (up + MathF.Sqrt(MathF.Max(0, up * up - 2 * Ball.Gravity * (high - 0.4f)))) / Ball.Gravity;
             return new Ball.Leg(to.x, high, to.z, t);
@@ -435,7 +435,7 @@ namespace Bm.Match
             landing = new Vec2(M.Clamp(landing.x, -46, 46), M.Clamp(landing.z, -24, 24));
             // Slapped down onto the floor, and up off it into somebody's hands.
             Vec2 on = Vec2.Lerp(from, landing, 0.62f);
-            float fall = rng.Range(0.34f, 0.46f), up = FallSpeed(Ball.Y - 0.4f, fall) * 0.7f;
+            float fall = rng.Range(0.34f, 0.46f), up = FallSpeed(Ball.Y - 0.4f, fall) * Ball.Bounce;
             float t = (up - MathF.Sqrt(MathF.Max(0, up * up - 2 * Ball.Gravity * 3.4f))) / Ball.Gravity;
             Ball.Fly(BallState.Loose, Ball.Late, new Ball.Leg(on.x, 0.4f, on.z, fall, Hit.Floor), new Ball.Leg(landing.x, 3.8f, landing.z, t));
         }

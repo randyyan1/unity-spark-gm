@@ -20,6 +20,8 @@ namespace Bm.Match
         Agent lastPasser, lastShooter;
         float caughtAt;
         int movesSinceCatch;
+        int tripSide = -1;
+        float tripFrom;
 
         Agent Handler(Side s) => s.Five.OrderByDescending(a => a.Playmaking).First();
 
@@ -27,6 +29,9 @@ namespace Bm.Match
         void StartTrip(string how)
         {
             Trip++;
+            if (tripSide >= 0 && (Q < 4 || Clock > 120)) Sides[tripSide].TripLength = M.Lerp(Sides[tripSide].TripLength, M.Clamp(Elapsed - tripFrom, 3, 26), 0.14f);
+            tripSide = Offense;
+            tripFrom = Elapsed;
             tripAt = Time;
             tripHow = how;
             Highlight = how == "tip" ? "Tip-off" : "";

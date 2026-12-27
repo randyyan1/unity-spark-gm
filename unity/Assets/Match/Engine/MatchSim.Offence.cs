@@ -379,6 +379,11 @@ namespace Bm.Match
         /// <summary>What the possession is still worth if nobody shoots now. It falls as the shot clock runs.</summary>
         const float PatientWorth = 1.54f;
 
+        const float Rhythm = 0.06f;
+
+        /// <summary>Seconds in an ordinary trip at a pace of 100.</summary>
+        public const float UsualTrip = 14.7f;
+
         float WorthWaiting()
         {
             float sc = MathF.Min(ShotClock, Clock);
@@ -387,6 +392,9 @@ namespace Bm.Match
             if (sc > 7)
             {
                 v -= (s.Tactics.pace - 100) * 0.007f;
+                // A side that gets a look every time down starts to wait for a better one, and a side that gets none takes what is there.
+                float usual = UsualTrip * (1 - (s.Tactics.pace - 100) * 0.006f);
+                v += M.Clamp((usual - s.TripLength) * Rhythm, -0.2f, 0.2f);
                 if (Milking(Offense)) v += 0.25f;
                 if (Hurrying(Offense)) v -= 0.3f;
             }

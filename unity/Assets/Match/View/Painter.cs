@@ -39,7 +39,7 @@ namespace Bm.Match.View
         readonly Material person, mirror, hair, hairMirror, shadow, set, room, glass, floor, crowd, towel, paint, shade, sign, label, ink, card;
         readonly Mesh setMesh, seatMesh, boardTextMesh, rigMesh, glassMesh, courtMesh, paintMesh, crowdMesh, towelMesh, bannerMesh, ballMesh, boardMesh;
         readonly int footL, footR;
-        Mesh roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
+        Mesh roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh;
         readonly Shape scratch = new Shape();
         readonly RenderTexture shadowMap;
         readonly CommandBuffer shadowDraws = new CommandBuffer { name = "Bm shadows" };
@@ -449,8 +449,12 @@ namespace Bm.Match.View
                 scratch.Clear();
                 foreach (var n in show.Nets) n.Draw(scratch);
                 netMesh = Convert.Fill(netMesh, scratch);
+                scratch.Clear();
+                foreach (var n in show.Nets) n.DrawRim(scratch);
+                hoopMesh = Convert.Fill(hoopMesh, scratch);
                 netDrawn = true;
             }
+            Draw(hoopMesh, set);
             Draw(netMesh, glass);
         }
 
@@ -570,7 +574,7 @@ namespace Bm.Match.View
             nearFans?.Dispose();
             costumes?.Dispose();
             foreach (var o in made) if (o != null) Object.Destroy(o);
-            foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
+            foreach (var o in new Object[] { roomMesh, shadeMesh, netMesh, hoopMesh, scoreMesh, stoolMesh, labelMesh, propMesh, inkMesh, cardMesh }) if (o != null) Object.Destroy(o);
             shadowMap.Release();
             Object.Destroy(shadowMap);
             shadowDraws.Release();

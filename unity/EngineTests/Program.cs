@@ -77,6 +77,9 @@ static class Program
         Console.WriteLine($"{games} games in {watch.Elapsed.TotalSeconds:0.0}s, finished {sims.Count(s => s.Phase == Phase.Over)}");
         Console.WriteLine($"PTS {Avg(b => b.pts):0.0}  FG {Avg(b => b.fgm):0.0}/{fga:0.0} {Avg(b => b.fgm) / fga:P1}  3P {Avg(b => b.tpm):0.0}/{tpa:0.0} {Avg(b => b.tpm) / tpa:P1}  FT {Avg(b => b.ftm):0.0}/{Avg(b => b.fta):0.0} {Avg(b => b.ftm) / Avg(b => b.fta):P1}");
         Console.WriteLine($"OREB {Avg(b => b.oreb):0.0}  DREB {Avg(b => b.dreb):0.0}  AST {Avg(b => b.ast):0.0}  STL {Avg(b => b.stl):0.0}  BLK {Avg(b => b.blk):0.0}  TO {Avg(b => b.to):0.0}  PF {Avg(b => b.pf):0.0}  trips {sims.Average(s => s.Trip) / 2:0.0}  OT {sims.Count(s => s.Q > 4) * 100.0 / games:0}%");
+        var totals = sims.SelectMany(s => s.Sides.Select(t => (double)t.Score)).OrderBy(x => x).ToList();
+        double middle = totals.Average();
+        Console.WriteLine($"spread {Math.Sqrt(totals.Average(x => (x - middle) * (x - middle))):0.0}, from {totals[0]:0} to {totals[^1]:0}, one in twenty over {totals[totals.Count * 19 / 20]:0}, trips from {sims.Min(s => s.Trip) / 2} to {sims.Max(s => s.Trip) / 2}");
         foreach (var z in new[] { "rim", "mid", "three" })
         {
             var l = sims.SelectMany(s => s.Shots).Where(s => s.zone == z).ToList();
