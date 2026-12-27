@@ -126,12 +126,13 @@
   const clock = min => `${((Math.floor(min / 60) + 11) % 12) + 1}:${String(min % 60).padStart(2, '0')} ${min % 1440 >= 720 ? 'PM' : 'AM'}`;
   const TIPS = [19 * 60, 19 * 60, 19 * 60 + 30, 19 * 60 + 30, 19 * 60 + 30, 20 * 60, 20 * 60, 15 * 60 + 30];
 
-  /** The day of the next game by the clock. The sit-down is four hours before the tip. */
+  /** The day of the next game by the clock. The sit-down is four hours before the tip, and an early game moves the morning up. */
   function gameDay(state) {
     const next = GM.interviews.nextGame(state);
     if (!next) return null;
     const tip = next.isPlayoff ? 20 * 60 + 30 * (hash(next.key) % 2) : TIPS[hash(next.key) % TIPS.length];
-    return { key: next.key, press: clock(tip - 240), air: clock(tip - 15), tip: clock(tip), after: clock(tip + 170) };
+    const press = tip - 240;
+    return { key: next.key, practice: clock(Math.min(10 * 60 + 30, press - 120)), film: clock(Math.min(12 * 60 + 30, press - 60)), press: clock(press), air: clock(tip - 15), tip: clock(tip), after: clock(tip + 170) };
   }
 
   function letter(title, body) {

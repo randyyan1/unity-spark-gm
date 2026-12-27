@@ -49,3 +49,19 @@ test('every stylesheet of the page is packed into the app', () => {
   const sheets = [...read('index.html').matchAll(/href="(styles\/[^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(sheets.filter(s => !files.includes(s)), []);
 });
+
+test('the day runs in order by the clock, also when the game is in the afternoon', () => {
+  const GM = loadGame();
+  GM.core.resetState();
+  const minutes = text => { const [, h, m, half] = text.match(/(\d+):(\d+) (AM|PM)/); return (h % 12) * 60 + Number(m) + (half === 'PM' ? 720 : 0); };
+  const state = GM.core.getState();
+  const tips = new Set();
+  for (let i = 0; i < 25; i++) {
+    const day = GM.interviews.gameDay(state);
+    const times = ['practice', 'film', 'press', 'air', 'tip', 'after'].map(k => minutes(day[k]));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b), JSON.stringify(day));
+    tips.add(day.tip);
+    GM.sim.advanceDay();
+  }
+  assert.ok(tips.has('3:30 PM'), 'no afternoon game was checked');
+});
