@@ -791,6 +791,8 @@ namespace Bm.Match
             {
                 // A landing foot runs out in a few centimetres; one that leaves takes its place in the stride over a few pictures.
                 if (down) s.Spot = s.Shown + Most(new Vector3(s.Speed.X, 0, s.Speed.Z) / Quick, 0.07f);
+                // At few pictures a second the body has gone on since the last one, and the foot lands under it, not where it was.
+                if (down && dt > 1 / 30f) s.Spot += new Vector3(speed.X, 0, speed.Z) * (dt - 1 / 30f);
                 Vector3 to = down ? s.Spot : now - speed * dt;
                 s.Off = s.Shown - to;
                 s.OffSpeed = s.Speed - (down ? Vector3.Zero : Most(speed, 9));
