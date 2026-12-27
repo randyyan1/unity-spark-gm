@@ -123,8 +123,8 @@
     const next = GM.sim.nextUserMatch(state);
     const go = GM.ui.nextUp(state);
     const games = state.phaseIndex === 6 ? `${GM.core.seasonName()} is over`
-      : state.phaseIndex >= 4 && state.playoffs ? (next ? next.label : state.playoffs.name)
-        : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
+      : next ? next.label
+        : state.phaseIndex >= 4 && state.playoffs ? state.playoffs.name : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 
     header.innerHTML = `
       <button class="icon-btn menu-btn" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">${ARROW('M4 7h16M4 12h16M4 17h16')}</button>

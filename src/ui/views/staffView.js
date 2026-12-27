@@ -85,6 +85,25 @@
     `;
   }
 
+  /** How everyone feels about you, and the last thing that changed it. */
+  function bondsTab(state, team) {
+    const { card, row, playerCell, bondWord } = GM.ui;
+    const { bonds } = GM;
+    const why = (kind, who) => { const e = bonds.last(kind, who); return e ? `<small class="${e.up ? 'up' : 'down'}">${GM.core.escapeHtml(e.why)}</small>` : ''; };
+    const line = (kind, who, name) => row(name, `<span class="bond">${bondWord(kind, who)}${why(kind, who)}</span>`);
+    const list = (kind, people, name) => people.slice().sort((a, b) => bonds.of(kind, b) - bonds.of(kind, a)).map(p => line(kind, p, name(p))).join('');
+    const boss = bonds.owner(team);
+    return `
+      <div class="split top">
+        <div class="stack">
+          ${card('Owner', line('owner', team, `<div><b>${boss.name}</b><small class="under">${boss.type.label}</small></div>`))}
+          ${card('Reporters', list('reporter', GM.interviews.ensurePress(state).journalists, j => `<div><b>${j.name}</b><small class="under">${j.outlet}, ${GM.data.PRESS.JOURNALIST_STYLES[j.style].label.toLowerCase()}</small></div>`))}
+          ${card('Staff', list('staff', bonds.staffOf(team), p => `<button class="person" onclick="GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`))}
+        </div>
+        ${card('Players', list('player', GM.core.getTeamPlayers(team.id, 'NBA'), p => playerCell(p)))}
+      </div>`;
+  }
+
   GM.actions = GM.actions || {};
   GM.actions.openStaffMember = openStaffMember;
 
@@ -96,10 +115,11 @@
       staff: () => staffTab(team),
       room: () => GM.tabs.dressingRoom(state, team),
       leaders: () => GM.tabs.hierarchy(team) + GM.tabs.socialGroups(team),
+      bonds: () => bondsTab(state, team),
       market: () => marketTab(state, team),
       duties: () => dutiesTab(state, team)
     };
     const tab = bodies[state.ui.staffTab] ? state.ui.staffTab : 'staff';
-    return GM.ui.page('Staff & Chemistry', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
+    return GM.ui.page('Staff & Chemistry', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['bonds', 'Relationships'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
   };
 })(window.GM = window.GM || {});

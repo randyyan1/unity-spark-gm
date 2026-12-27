@@ -57,7 +57,7 @@
   function rating(team, post, work = null) {
     const list = people(team, post);
     if (!list.length) return EMPTY;
-    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0) + wordFor(p);
+    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0) + wordFor(p) + GM.bonds.effort(p);
     const best = Math.max(...list.map(worth));
     const help = list.reduce((sum, p) => sum + Math.max(0, p.rating - EMPTY) * HELP, 0) - Math.max(0, list[0].rating - EMPTY) * HELP;
     return Math.min(99, best + help);
