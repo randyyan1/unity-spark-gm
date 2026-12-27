@@ -81,11 +81,12 @@
     const { fit } = shared();
     fit[key] = traits.map((x, i) => Number(clamp((fit[key]?.[i] || 0) + NET_RATE * Math.min(tried, 10) * miss * x, -0.3, 0.3).toFixed(4)));
 
-    p.moves = p.moves || { was: Object.fromEntries(KINDS.map(k => [k, favourite(p, k)])), log: [] };
-    const mine = (p.moves[kind] = p.moves[kind] || {});
+    const moves = GM.records.openMoves(p) || { was: Object.fromEntries(KINDS.map(k => [k, favourite(p, k)])), log: [] };
+    const mine = (moves[kind] = moves[kind] || {});
     const [had, n] = mine[id] || [0, 0];
     const keep = n > MEMORY ? 0.6 : 1;
     mine[id] = [Number((had * keep + gain).toFixed(1)), Math.round(n * keep) + tried];
+    GM.records.keepMoves(p, moves);
   }
 
   /** Adds results to a player. `made` of `tried` came off. */
@@ -100,7 +101,7 @@
   /** How often a player goes to each move of a kind, as shares that add up to 1. */
   function odds(p, kind) {
     const start = GM.moveStart.odds(p, kind);
-    const mine = p.moves?.[kind];
+    const mine = GM.records.openMoves(p)?.[kind];
     if (!mine) return start;
     const traits = traitsOf(p);
     // Whether it is a dunk is settled before the kind of finish, so dunks are only weighed against dunks.
@@ -123,7 +124,7 @@
   /** The move a player goes to first, or how the player looks: dribble style and jump shot, which change at most once a season. */
   function favourite(p, kind) {
     if (!LOOKS.includes(kind)) return top(odds(p, kind));
-    return p.moves?.look?.[kind] || GM.moveStart.favourite(p, kind);
+    return GM.records.openMoves(p)?.look?.[kind] || GM.moveStart.favourite(p, kind);
   }
 
   // ---- games ------------------------------------------------------------------
@@ -172,8 +173,8 @@
   // ---- the end of a season ----------------------------------------------------
 
   /** At most one of the two looks changes in a summer, and only when another fits clearly better by now. */
-  function settleLook(p) {
-    const look = (p.moves.look = p.moves.look || Object.fromEntries(LOOKS.map(k => [k, GM.moveStart.favourite(p, k)])));
+  function settleLook(p, moves) {
+    const look = (moves.look = moves.look || Object.fromEntries(LOOKS.map(k => [k, GM.moveStart.favourite(p, k)])));
     for (const kind of LOOKS) {
       const { from } = LOOK_FROM[kind];
       const now = odds(p, from);
@@ -203,18 +204,20 @@
   function endSeason(state) {
     const news = [];
     state.players.forEach(p => {
-      if (!p.moves) return;
-      const changed = KINDS.map(kind => [kind, favourite(p, kind)]).filter(([kind, id]) => p.moves.was[kind] !== id);
-      changed.forEach(([kind, id]) => { p.moves.was[kind] = id; });
-      const look = settleLook(p);
+      const moves = GM.records.openMoves(p);
+      if (!moves) return;
+      const changed = KINDS.map(kind => [kind, favourite(p, kind)]).filter(([kind, id]) => moves.was[kind] !== id);
+      changed.forEach(([kind, id]) => { moves.was[kind] = id; });
+      const look = settleLook(p, moves);
       if (look) changed.push(look);
       // A handful of tries says next to nothing, and hundreds of players each carrying a dozen of those swell the save, so only the moves used most stay.
       KINDS.forEach(kind => {
-        const kept = Object.entries(p.moves[kind] || {}).filter(([, [, n]]) => n >= LEAST_TRIES).sort((a, b) => b[1][1] - a[1][1]).slice(0, MOST_ROWS);
-        if (kept.length) p.moves[kind] = Object.fromEntries(kept);
-        else delete p.moves[kind];
+        const kept = Object.entries(moves[kind] || {}).filter(([, [, n]]) => n >= LEAST_TRIES).sort((a, b) => b[1][1] - a[1][1]).slice(0, MOST_ROWS);
+        if (kept.length) moves[kind] = Object.fromEntries(kept);
+        else delete moves[kind];
       });
-      p.moves.log = [...changed.map(([kind, id]) => [state.season, kind, id]), ...p.moves.log].slice(0, LOG_SIZE);
+      moves.log = [...changed.map(([kind, id]) => [state.season, kind, id]), ...moves.log].slice(0, LOG_SIZE);
+      GM.records.keepMoves(p, moves);
       if (changed.length && p.teamId === state.userTeamId && p.league === 'NBA') news.push([p, changed[0]]);
     });
     if (!news.length) return;

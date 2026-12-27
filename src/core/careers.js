@@ -103,6 +103,21 @@
     }
   }
 
+  const originalOf = id => `before:${id}`;
+
+  /**
+   * Opening a career from an older version changes how it is stored. This puts the first text it came as on the shelf, where
+   * no list shows it, so it can be brought back if something was lost. Must be called before the career is changed.
+   */
+  async function keepOriginal(state, text) {
+    if (!GM.records.isLong(state)) return;
+    state.careerId = state.careerId || newId();
+    const key = originalOf(state.careerId);
+    await onShelf('readwrite', async careers => {
+      if (!(await answer(careers.get(key)))) careers.put(text, key);
+    }).catch(err => console.warn('Original career not kept:', err));
+  }
+
   /** Swaps to a career from the shelf, and keeps the one that was being played. */
   async function openCareer(id) {
     const now = currentCareer();
@@ -110,7 +125,9 @@
     const text = await onShelf('readonly', careers => answer(careers.get(id))).catch(() => null);
     if (!text) return { ok: false, message: 'That career could not be read.' };
     if (!(await shelveCareer())) return { ok: false, message: 'Your present career could not be put aside, so nothing was changed.' };
-    GM.core.setState(JSON.parse(text));
+    const next = JSON.parse(text);
+    await keepOriginal(next, text);
+    GM.core.setState(next);
     GM.core.migrateState(GM.core.getState());
     GM.core.saveState();
     return { ok: true };
@@ -122,6 +139,7 @@
     if (now && now.id === id) GM.core.dropState();
     await onShelf('readwrite', (careers, cards) => {
       careers.delete(id);
+      careers.delete(originalOf(id));
       cards.delete(id);
     }).catch(() => null);
   }
@@ -160,5 +178,5 @@
     }
   }
 
-  Object.assign(GM.core, { currentCareer, listCareers, openCareer, deleteCareer, beginCareer, rememberCoach, lastCoach });
+  Object.assign(GM.core, { currentCareer, listCareers, openCareer, deleteCareer, keepOriginal, beginCareer, rememberCoach, lastCoach });
 })(window.GM = window.GM || {});
