@@ -134,3 +134,22 @@ test('a conference nobody held makes way for the next pregame interview', () => 
   assert.equal(GM.interviews.invitation(state).slot, 'pressPre');
   assert.equal(GM.interviews.pregame(state).status, 'open');
 });
+
+test('a match night that was given up starts over in the press room', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const talk = () => { const conf = GM.interviews.startConference(); while (!conf.done) GM.interviews.answerQuestion(conf, 'calm'); };
+  assert.equal(GM.interviews.beginNight(state).status, 'open');
+  talk();
+  // Talking in the afternoon and then going to the match does not ask you twice.
+  assert.equal(GM.interviews.beginNight(state).status, 'done');
+  GM.interviews.enterArena(state);
+  GM.interviews.markAired(state, 'tvPre', true);
+  assert.equal(GM.interviews.beginNight(state).status, 'open');
+  assert.ok(GM.interviews.onAirDue(state, 'tvPre'));
+  // Saves from before this was kept only know that the television was there.
+  talk();
+  GM.interviews.markAired(state, 'tvPre', true);
+  delete state.press.pre.started;
+  assert.equal(GM.interviews.beginNight(state).status, 'open');
+});
