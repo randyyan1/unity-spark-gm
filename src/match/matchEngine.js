@@ -60,8 +60,8 @@
     'Drop Coverage': { rim: -0.035, mid: 0.025, three: 0.015, to: 0, foul: 0, drain: 1 },
     'Switch Everything': { rim: 0.035, mid: -0.015, three: -0.02, to: 0, foul: 0, drain: 1.05 },
     'Ice Side P&R': { rim: -0.015, mid: -0.01, three: 0.01, to: 0.005, foul: 0, drain: 1 },
-    '2-3 Zone': { rim: -0.055, mid: -0.01, three: 0.03, to: 0.003, foul: -0.02, drain: 0.88 },
-    'Full-Court Press': { rim: 0.045, mid: 0.01, three: 0.01, to: 0.045, foul: 0.03, drain: 1.35 }
+    '2-3 Zone': { rim: -0.04, mid: 0, three: 0.045, to: 0.003, foul: -0.02, drain: 0.88 },
+    'Full-Court Press': { rim: 0.032, mid: 0, three: 0, to: 0.045, foul: 0.03, drain: 1.35 }
   };
   const INTENSITY = {
     Conservative: { make: 0.01, to: -0.008, foul: -0.035, drain: 0.88 },
@@ -177,6 +177,8 @@
     }
 
     const sides = [buildSide(homeId), buildSide(awayId)];
+    // Set against set decides more between level squads than when one is far better.
+    const even = GM.core.evenness(...[homeId, awayId].map(id => GM.core.levelOf(getTeam(id))));
     const userSide = sides.findIndex(s => s.id === userTeamId);
     const box = {};
     sides.forEach(side => Object.values(side.players).forEach(p => {
@@ -187,6 +189,7 @@
     }));
 
     const m = {
+      even,
       homeId, awayId, isPlayoff, label, sides, userSide, box,
       q: 1,
       clock: QUARTER,
@@ -481,7 +484,15 @@
     function planWorth(side, kind, counter) {
       const five = onFloor(side);
       const vision = five.reduce((sum, p) => sum + p.vision, 0) / five.length;
-      return GM.core.planEdge(GM.core.setFits(kind, five.map(p => p.ratings))[side.tactics[kind]] || 0, counter, side.known[kind][side.tactics[kind]] ?? 25, vision, side.coach);
+      const ratings = five.map(p => p.ratings);
+      return GM.core.planEdge({
+        fit: GM.core.setFits(kind, ratings)[side.tactics[kind]] || 0,
+        balance: GM.core.squadBalance(ratings).worth,
+        counter,
+        known: side.known[kind][side.tactics[kind]] ?? 25,
+        vision,
+        coach: side.coach
+      });
     }
 
     /** A player told what to do does more of it, and does it better when it suits him. */
@@ -512,7 +523,7 @@
       p += (offSide.chemistry - defSide.chemistry) * 0.0025;
       p += clamp(offSide.momentum - defSide.momentum, -100, 100) * 0.0002;
       p += (sides[0] === offSide ? 0.009 : -0.009);
-      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense)) - planWorth(defSide, 'defense', 0)) * 0.034;
+      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense) * even) - planWorth(defSide, 'defense', 0)) * 0.034;
       p += briefed(shooter, zone) - (['clamp', 'anchor'].includes(defender.brief.kind) ? (defender.brief.fits ? 0.02 : 0.005) : 0);
       p += (effort(offSide).effort - effort(defSide).effort) * 0.012;
       if (transition) p += zone === 'rim' ? 0.1 : 0.02;

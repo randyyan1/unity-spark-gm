@@ -12,6 +12,7 @@ using Bm.Match;
 //        dotnet run -c Release -- <spec.json> flow [games]     how much the players move, pass and work for a shot
 //        dotnet run -c Release -- <spec.json> stars [rounds]   what the biggest scorers average
 //        dotnet run -c Release -- <spec.json> check [games]    ratings, archetypes and orders all have to matter
+//        dotnet run -c Release -- <spec.json> sets [games] [raw]   whether every set can beat every other, on twin squads
 // The spec comes from the game itself (see scripts/export-match-specs.js), so the balance is checked on real rosters.
 static class Program
 {
@@ -53,6 +54,11 @@ static class Program
         {
             var pool = Load(args[0]);
             return Checks.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 100);
+        }
+        if (args.Length > 1 && args[1] == "sets")
+        {
+            var pool = Load(args[0]);
+            return Sets.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 200, args.Contains("raw"));
         }
         if (args.Length > 1 && args[1] == "flow") return Flow.Run(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24);
         if (args.Length > 1 && args[1] == "windows") return Windows(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24, args.Length > 3);
