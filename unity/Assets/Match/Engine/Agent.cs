@@ -56,6 +56,8 @@ namespace Bm.Match
         public float Energy, Confidence, HoldUntil;
         public bool FouledOut;
         public float Vision;
+        /// <summary>Dunks he went up for with a man in the way tonight, and those that went in on top of him.</summary>
+        public int PosterTries, Posters;
         public string Brief = "";
         public bool BriefFits;
 

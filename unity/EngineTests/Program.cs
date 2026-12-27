@@ -11,6 +11,7 @@ using Bm.Match;
 //        dotnet run -c Release -- <spec.json> windows [games] [alone]  baskets in each two minutes, on the game clock and on a watch
 //        dotnet run -c Release -- <spec.json> flow [games]     how much the players move, pass and work for a shot
 //        dotnet run -c Release -- <spec.json> stars [rounds]   what the biggest scorers average
+//        dotnet run -c Release -- <spec.json> posters [rounds] who dunks on people, by archetype and by dunk rating
 //        dotnet run -c Release -- <spec.json> check [games]    ratings, archetypes and orders all have to matter
 //        dotnet run -c Release -- <spec.json> sets [games] [raw]   whether every set can beat every other, on twin squads
 // The spec comes from the game itself (see scripts/export-match-specs.js), so the balance is checked on real rosters.
@@ -63,6 +64,7 @@ static class Program
         if (args.Length > 1 && args[1] == "flow") return Flow.Run(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24);
         if (args.Length > 1 && args[1] == "windows") return Windows(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24, args.Length > 3);
         if (args.Length > 1 && args[1] == "stars") return Stars(Load(args[0]), args.Length > 2 ? int.Parse(args[2]) : 12);
+        if (args.Length > 1 && args[1] == "posters") return Posters(Load(args[0]), args.Length > 2 ? int.Parse(args[2]) : 5);
         int games = args.Length > 1 ? int.Parse(args[1]) : 60;
         int count = Load(args[0]).Length;
         var watch = Stopwatch.StartNew();
@@ -122,6 +124,32 @@ static class Program
             .Select(g => (who: g.First(), pts: g.Average(a => a.Box.pts), fga: g.Average(a => a.Box.fga), min: g.Average(a => a.Box.min), ast: g.Average(a => a.Box.ast))).OrderByDescending(r => r.pts).ToList();
         foreach (var r in rows.Take(8)) Console.WriteLine($"{r.who.Spec.pos} {r.who.Spec.overall} {r.who.Archetype,-15} {r.pts,5:0.0} points on {r.fga:0.0} shots, {r.ast:0.0} assists in {r.min:0} minutes");
         Console.WriteLine($"players at 30 or more: {rows.Count(r => r.pts >= 30)}, 25 or more: {rows.Count(r => r.pts >= 25)}, 20 or more: {rows.Count(r => r.pts >= 20)}");
+        return 0;
+    }
+
+    /// <summary>Dunks on somebody: a couple a game at most, nearly all by those who are built for it.</summary>
+    static int Posters(MatchSpec[] pool, int rounds)
+    {
+        var sims = new MatchSim[pool.Length * rounds];
+        Parallel.For(0, sims.Length, i =>
+        {
+            var spec = Copy(pool[i % pool.Length]);
+            spec.seed = i + 1;
+            sims[i] = new MatchSim(spec) { AutoCoach = true };
+            sims[i].SimToEnd();
+        });
+        var men = sims.SelectMany(s => s.Sides.SelectMany(t => t.Roster)).Where(a => a.Box.min > 4).ToList();
+        double games = sims.Length, all = sims.Sum(s => s.Events.Count(e => e.type == "score" && (e.text.Contains("throws it down") || e.text.Contains("dunks on"))));
+        Console.WriteLine($"a game, both sides: {all / games:0.0} dunks, {men.Sum(a => a.PosterTries) / games:0.00} tries over a man, {men.Sum(a => a.Posters) / games:0.00} of them in");
+        void Row(string name, IEnumerable<Agent> who)
+        {
+            double min = who.Sum(a => a.Box.min) / 36, tries = who.Sum(a => a.PosterTries), made = who.Sum(a => a.Posters);
+            if (min > 0) Console.WriteLine($"  {name,-16}{tries / min,6:0.00} tries{made / min,6:0.00} in per 36 minutes, {made / Math.Max(1, tries):P0}");
+        }
+        foreach (var g in men.GroupBy(a => a.Archetype)) Row(g.Key, g);
+        foreach (var g in men.GroupBy(a => Math.Min(9, (int)(a.Rt.dunk / 10))).OrderBy(g => g.Key)) Row($"dunk {g.Key * 10}s", g);
+        Row("with the badge", men.Where(a => a.Badge("posterizer") > 0));
+        foreach (var g in men.GroupBy(a => a.Spec.id).OrderByDescending(g => g.Sum(a => a.Posters)).Take(5)) Console.WriteLine($"  {g.First().Spec.pos} {g.First().Archetype}, {g.First().HeightFt:0.0} ft, dunk {g.First().Rt.dunk:0}: {g.Average(a => a.Posters):0.00} a game");
         return 0;
     }
 

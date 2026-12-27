@@ -163,6 +163,15 @@ namespace Bm.Match
         }
         List<(int, int)> stands;
 
+        /// <summary>How far on a place from Stand still is quiet standing.</summary>
+        public int StandsTo(int clip, int frame)
+        {
+            var c = Clips[clip];
+            int to = Math.Min(c.Length - 1, frame + 12);
+            while (to + 1 < c.Length && to < frame + 150 && c.Hips[to + 1].Y > 1.14f && apart[clip][to + 1] < 0.42f && Vector2.Distance(c.Root[to + 1], c.Root[frame]) < 0.15f && Math.Abs(c.Yaw[to + 1] - c.Yaw[frame]) < 0.35f) to++;
+            return to;
+        }
+
         static Clip Mirror(Clip c, Skeleton body)
         {
             var m = new Clip { Name = c.Name + "~", Tags = c.Tags, Event = c.Event, Length = c.Length, Root = new Vector2[c.Length], Yaw = new float[c.Length], Hips = new Vector3[c.Length], Bones = new Quaternion[c.Bones.Length], Contact = new byte[c.Length] };
@@ -273,9 +282,9 @@ namespace Bm.Match
 
         /// <summary>
         /// Finds the best frame for a path and a pose. Carrying on with the current frame gets a head start, so a
-        /// body only jumps when somewhere else is clearly better. Upright is how much crouching counts against a frame.
+        /// body only jumps when somewhere else is clearly better, and right after a jump much better: a man does not change his mind twice in a step. Upright is how much crouching counts against a frame.
         /// </summary>
-        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0)
+        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0, float since = 9)
         {
             Span<float> q = stackalloc float[Features];
             for (int j = 0; j < Features; j++) q[j] = query[j] * scale[j];
@@ -296,7 +305,7 @@ namespace Bm.Match
             }
             clip = at < 0 ? nowClip : frameClip[at];
             frame = at < 0 ? nowFrame : frameIndex[at];
-            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.8f - 0.15f;
+            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.8f - 0.15f - 1.6f * MathF.Exp(-since / 0.35f);
         }
     }
 
@@ -366,7 +375,7 @@ namespace Bm.Match
             }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
-            const float Give = 0.015f;
+            float Give = rest[end].Y < 0.3f ? 0.04f : 0.015f;
             float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
             if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
             Vector3 dir = Vector3.Normalize(goal - a);
