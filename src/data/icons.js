@@ -32,6 +32,7 @@
     { id: 'socials', label: 'Social', badge: 'unread', icon: SVG_ICONS.mail },
     { id: 'squad', label: 'Squad & G League', icon: SVG_ICONS.users },
     { id: 'tactics', label: 'Tactics', icon: SVG_ICONS.clipboard },
+    { id: 'rotation', label: 'Rotation', icon: SVG_ICONS.users },
     { id: 'training', label: 'Training & Med', icon: SVG_ICONS.activity },
     { id: 'promises', label: 'Promises', badge: 'promises', icon: SVG_ICONS.shield },
     { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
@@ -46,7 +47,7 @@
   const NAV_GROUPS = [
     { id: 'home', label: 'Home', note: 'Inbox, social', icon: SVG_ICONS.home, screens: ['home', 'inbox', 'socials'] },
     { id: 'squad', label: 'Squad', note: 'Training, staff', icon: SVG_ICONS.users, screens: ['squad', 'training', 'staff'] },
-    { id: 'tactics', label: 'Tactics', note: 'Rotation, match plan', icon: SVG_ICONS.clipboard, screens: ['tactics'] },
+    { id: 'tactics', label: 'Tactics', note: 'Rotation, match plan', icon: SVG_ICONS.clipboard, screens: ['tactics', 'rotation'] },
     { id: 'season', label: 'Season', note: 'Calendar, competitions', icon: SVG_ICONS.trophy, screens: ['calendar', 'competitions'] },
     { id: 'recruitment', label: 'Recruitment', note: 'Scouting, draft, trades', icon: SVG_ICONS.search, screens: ['scouting', 'draft', 'frontoffice'] },
     { id: 'club', label: 'Club', note: 'Career, promises', icon: SVG_ICONS.building, screens: ['club', 'promises'] }
