@@ -114,6 +114,7 @@
     p.honours.unshift(`${label}, ${GM.core.seasonName()}`);
     p.morale = GM.core.clamp((p.morale || 75) + 3, 1, 100);
     if (p.teamId === state.userTeamId) {
+      GM.fans.award(state, p, label);
       GM.core.pushInbox({ category: 'awards', title: `${p.name}: ${label}`, body: detail || `${p.name} was recognised by the league.`, entityType: 'player', entityId: p.id });
     }
   }
