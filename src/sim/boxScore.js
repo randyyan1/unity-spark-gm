@@ -31,9 +31,9 @@
     return {
       a,
       lift,
-      pts: lift * exp((skill - 80) / 13) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
+      pts: lift * exp((skill - 80) / 13) * (1 + Math.max(0, (p.overall || 0) - 84) * 0.025) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
       reb: lift * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
-      ast: lift * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13) * badgeLift(p, id => ASSIST_BADGES.includes(id))
+      ast: lift * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 10) * badgeLift(p, id => ASSIST_BADGES.includes(id))
     };
   }
 
@@ -81,9 +81,29 @@
     capLoad(usage, mins);
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
-    const pts = share('pts', score, 0.3);
+    // A franchise player has the odd night nobody forgets: a 60-point game, once in a rare while 70.
+    const star = players.reduce((best, p, i) => ((p.overall || 0) > (players[best].overall || 0) ? i : best), 0);
+    const ovr = players[star].overall || 0;
+    const monster = ovr >= 85 && random() < (ovr - 82) * 0.0016 + (ovr >= 92 ? 0.004 : 0) ? (random() < 0.12 ? 11 : 6) : 0;
+    const weights = usage.map((u, i) => u.pts * mins[i] * Math.max(0.15, 1 + gauss() * (i === star ? 0.16 : 0.3)) * (i === star && monster ? monster : 1));
+    const pts = split(score, weights);
     const reb = share('reb', round(43 + gauss() * 5), 0.32);
-    const ast = share('ast', round(score * 0.235 + gauss() * 3), 0.35);
+    const ast = share('ast', round(score * 0.3 + gauss() * 3.5), 0.35);
+    // Stars sometimes fill every column: pull a few boards and dimes toward the best all-round player.
+    const star3 = players.reduce((best, p, i) => {
+      const f = usage[i].reb * usage[i].ast * pts[i] * mins[i];
+      return f > best.f ? { i, f } : best;
+    }, { i: -1, f: 0 }).i;
+    if (star3 >= 0 && pts[star3] >= 10 && random() < 0.16 + (players[star3].overall - 75) * 0.006) {
+      [reb, ast].forEach(arr => {
+        for (let guard = 0; arr[star3] < 10 && guard < 6; guard++) {
+          const from = arr.reduce((b, v, i) => (i !== star3 && v > (arr[b] || 0) ? i : b), star3 === 0 ? 1 : 0);
+          if (from === star3 || arr[from] < 2) break;
+          arr[from] -= 1;
+          arr[star3] += 1;
+        }
+      });
+    }
     const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
     players.forEach((p, i) => {
       lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i].a, mins[i], pts[i], usage[i].lift), expected: (usage[i].pts * mins[i] / load) * score };

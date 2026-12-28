@@ -70,6 +70,7 @@
     month: { label: 'One month', done: (s, start) => s.dayOfYear - start.day >= 28 },
     deadline: { label: 'Trade deadline', done: s => s.gamesPlayed >= GM.sim.DEADLINE_GAME - 1 },
     playoffs: { label: 'Playoffs', done: s => s.phaseIndex >= 4 },
+    next: { label: 'Next important day', done: s => s.phaseIndex === 6 || (s.phaseIndex >= 1 && !!GM.sim.nextUserMatch(s) && !GM.sim.nextUserMatch(s).future) },
     offseason: { label: 'Offseason', done: s => s.phaseIndex === 6 }
   };
 
@@ -133,6 +134,7 @@
       month: 28,
       deadline: left(GM.sim.DEADLINE_GAME - 1),
       playoffs: left(season),
+      next: 16,
       offseason: state.phaseIndex >= 4 ? 16 : left(season) + 20
     }[target] || 28;
   }

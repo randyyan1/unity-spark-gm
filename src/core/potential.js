@@ -168,7 +168,7 @@
   function say(state, p) {
     const r = read(state, p);
     if (!r.level) return 'potential unknown';
-    return r.level === 4 ? `${r.cls.label} potential, ${span(r.range)}` : `${r.cls.label} potential, ${span(r.range)} (${r.accuracy.label.toLowerCase()} accuracy)`;
+    return r.level === 4 ? `${r.cls.label} potential` : `${r.cls.label} potential (${r.accuracy.label.toLowerCase()} accuracy)`;
   }
 
   /** When a young player should make the jump, once your staff know enough to say. */

@@ -32,7 +32,7 @@
         return { label: id === 'match' ? 'Match day' : label, call: 'GM.actions.openToday()' };
       }
     }
-    return { label: 'Continue', call: 'GM.actions.advanceDay()' };
+    return { label: 'Continue', call: "GM.actions.advanceUntil('next')" };
   }
 
   // ---- the three steps -------------------------------------------------------------

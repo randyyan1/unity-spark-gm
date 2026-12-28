@@ -79,7 +79,7 @@
       team.staffed = true;
     });
     if (!Array.isArray(state.staffMarket) || state.staffMarket.some(c => !c.post)) state.staffMarket = buildMarket();
-    state.duties = state.duties || { training: false, rotation: !GM.core.clubOf(state).tactics.rotation?.length, talks: false, scouting: true, renewals: false, gleague: false };
+    state.duties = state.duties || { training: false, rotation: true, talks: false, scouting: true, renewals: false, gleague: false };
   }
 
   const staffBill = team => cents(GM.staff.everyone(team).reduce((sum, p) => sum + p.wage, 0));
@@ -175,9 +175,16 @@
     const roster = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
     const rank = p => ratingNow(p) + (GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].rank * 0.7);
     roster.sort((a, b) => rank(b) - rank(a));
+    // Nobody who was promised a role is left short: minutes follow the role, then the total is brought back to 240.
+    const wanted = {};
+    roster.forEach((p, i) => {
+      const role = GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].minutes;
+      wanted[p.id] = Math.min(40, Math.max(minutes[i] || 0, role > 0 && i < 11 ? role + 1 : 0));
+    });
+    const shared = GM.core.shareOut(wanted);
     team.tactics.starters = [];
-    team.tactics.rotation = roster.map((p, i) => ({ playerId: p.id, minutes: minutes[i] || 0 }));
-    roster.forEach((p, i) => { p.targetMpg = minutes[i] || 0; });
+    team.tactics.rotation = roster.map(p => ({ playerId: p.id, minutes: shared[p.id] || 0 }));
+    roster.forEach(p => { p.targetMpg = shared[p.id] || 0; });
   }
 
   function runDuties(state, everything) {

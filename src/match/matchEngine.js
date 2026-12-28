@@ -575,7 +575,11 @@
       const extra = play.type === 'iso' ? 0 : dur > 9 ? Math.floor(rng() * (3 + (offSide.tactics.ball || 0))) : 0;
       for (let i = 0; i < extra; i++) {
         const options = five.filter(id => id !== chain[chain.length - 1] && id !== shooter.id);
-        chain.push(options[Math.floor(rng() * options.length)]);
+        // Playmakers touch the ball more, so the best passers collect the assists.
+        const w = options.map(id => Math.max(1, skill(offSide.players[id], 'technical') - 55));
+        let r = rng() * w.reduce((a, b) => a + b, 0), k = 0;
+        while (k < w.length - 1 && (r -= w[k]) > 0) k++;
+        chain.push(options[k]);
       }
       if (chain[chain.length - 1] !== shooter.id) chain.push(shooter.id);
       const advance = startType === 'orb' ? 0.6 : Math.min(dur * 0.42, 6);
@@ -733,7 +737,7 @@
 
         const defender = defSide.players[matchup[shooter.id]];
         const passer = touches.length > 1 ? offSide.players[touches[touches.length - 2].playerId] : null;
-        const helped = passer && chance(clamp(0.5 + (skill(passer, 'technical') - 75) * 0.012 + badge(passer, 'dime_dropper') * 0.03, 0.2, 0.85));
+        const helped = passer && chance(clamp(0.64 + (skill(passer, 'technical') - 75) * 0.014 + badge(passer, 'dime_dropper') * 0.03, 0.3, 0.93));
         const p = makeChance({ shooter, defender, zone, offSide, defSide, play: play.type, transition: transition && guardLoop === 1, helped: helped || openLook, doubled, rushed: expiring && dur < 4 });
         const made = chance(p);
         const three = zone === 'three';

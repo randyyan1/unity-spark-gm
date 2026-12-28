@@ -15,7 +15,7 @@
   function potential(p, r = readOf(p)) {
     if (!r.level) return '<span class="pot pot-unknown" data-sort="0"><b>Unknown</b><small>Not scouted</small></span>';
     const { span } = GM.potential;
-    return `<span class="pot pot-${r.cls.id}" data-sort="${r.mid.toFixed(1)}" title="${r.accuracy.label} accuracy${r.settled ? '' : ', can still change'}"><b>${r.cls.label}</b><small>${bars(r.level)}${span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></small></span>`;
+    return `<span class="pot pot-${r.cls.id}" data-sort="${r.mid.toFixed(1)}" title="${r.accuracy.label} accuracy${r.settled ? '' : ', can still change'}"><b>${r.cls.label}</b><small>${bars(r.level)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></small></span>`;
   }
 
   /** The class on one line, for cards and small print. */
@@ -29,7 +29,7 @@
     const r = readOf(p);
     if (!r.level) return '<div class="pot-hero pot-unknown"><small>Potential</small><b>Unknown</b></div>';
     const media = p.age < 27 && r.media !== r.cls ? ` The media see ${r.media.label}.` : '';
-    return `<div class="pot-hero pot-${r.cls.id}" title="${r.settled ? '' : 'Can still change until the early to mid 20s.'}${media}"><small>Potential</small><b>${r.cls.label}</b><span>${bars(r.level)}${GM.potential.span(r.range)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></span>${r.settled ? '' : '<small>Can still change</small>'}</div>`;
+    return `<div class="pot-hero pot-${r.cls.id}" title="${r.settled ? '' : 'Can still change until the early to mid 20s.'}${media}"><small>Potential</small><b>${r.cls.label}</b><span>${bars(r.level)}<span class="sr">, ${r.accuracy.label.toLowerCase()} accuracy</span></span>${r.settled ? '' : '<small>Can still change</small>'}</div>`;
   }
 
   // What a young player's numbers say next to his rating.

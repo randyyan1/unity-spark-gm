@@ -100,7 +100,7 @@
     const winPct = games ? team.w / games : 0.5;
     const market = GM.sim.marketSalary(p);
     const c = GM.core.clamp;
-    const minutes = p.avgMin == null || p.league !== 'NBA' ? 0 : c((p.avgMin - expected) * 0.7 + 1, -10, 6);
+    const minutes = p.avgMin == null || p.league !== 'NBA' ? 0 : c((p.avgMin - expected) * 0.4 + 2, -6, 6);
     return {
       minutes,
       winning: games < 5 ? 0 : c((winPct - 0.45) * (10 + q.ambition * 0.8), -10, 10),
