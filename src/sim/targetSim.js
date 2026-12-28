@@ -36,7 +36,8 @@
       state.teams.forEach(t => GM.staff.everyone(t).forEach(p => { delete p.watching; }));
       if (state.manager) delete state.manager.trip;
     }
-    return state.targets.map(t => [t, player(t.id)]).filter(([, p]) => p && p.teamId !== state.userTeamId);
+    const find = id => [state.players, state.worldProPlayers || [], state.draftClass || []].flatMap(pool => pool.find(p => p.id === id) || [])[0];
+    return state.targets.map(t => [t, find(t.id)]).filter(([, p]) => p && p.teamId !== state.userTeamId);
   }
 
   const of = (state, id) => (list(state).find(([t]) => t.id === id) || [])[0] || null;
@@ -58,13 +59,14 @@
     const state = S();
     recall(state, id);
     state.targets = state.targets.filter(t => t.id !== id);
+    GM.sim.keepScoutsBusy(state);
     GM.core.saveState();
     return { ok: true, message: `${player(id)?.name || 'The player'} is no longer a target.` };
   }
 
   // ---- watching -----------------------------------------------------------------------------------
 
-  const staff = state => GM.staff.everyone(GM.core.getUserTeam()).filter(p => !p.you);
+  const staff = state => GM.staff.everyone(state.teams.find(t => t.id === state.userTeamId)).filter(p => !p.you);
   const onTrip = (state, id) => !!state.manager?.trip && state.manager.trip.id === id;
 
   /** Everyone watching a player: { id, name, kind }. */
@@ -78,7 +80,7 @@
   const unfinished = (state, id) => { const t = of(state, id); return !!t && t.seen < 100; };
 
   function recall(state, id) {
-    state.scouts.forEach(s => { if (s.targetId === id) { s.targetId = null; s.auto = false; } });
+    state.scouts.forEach(s => { if (s.targetId === id) s.targetId = null; });
     staff(state).forEach(p => { if (p.watching === id) delete p.watching; });
     if (onTrip(state, id)) delete state.manager.trip;
   }
@@ -100,8 +102,12 @@
     const state = S();
     const p = player(id);
     if (!of(state, id)) return no('Make this player a target first.');
+    const t = of(state, id);
     if (!who) {
+      // Scouts leave this one alone until you send somebody again.
+      t.leave = true;
       recall(state, id);
+      GM.sim.keepScoutsBusy(state);
       GM.core.saveState();
       return { ok: true, message: `Nobody is watching ${p.name} now.` };
     }
@@ -109,6 +115,7 @@
       const bar = tripBar(state, id);
       if (bar) return no(`${bar}.`);
       recall(state, id);
+      GM.sim.keepScoutsBusy(state);
       state.manager.trip = { id, was: [p.gp || 0, p.pts || 0, p.reb || 0, p.ast || 0] };
       GM.core.saveState();
       return { ok: true, message: `You will be at ${p.name}'s next game.` };
@@ -116,14 +123,19 @@
     if (!unfinished(state, id)) return no(`Your people have seen all there is to see of ${p.name}.`);
     if (state.scouts.some(s => s.id === who)) {
       recall(state, id);
-      return GM.sim.assignScout(who, id);
+      delete t.leave;
+      const result = GM.sim.assignScout(who, id);
+      GM.sim.keepScoutsBusy(state);
+      return result;
     }
     const person = staff(state).find(x => x.id === who);
     if (!person) return no('That person has left.');
     if (person.courseDays) return no(`${person.name} is on a course.`);
     if (staff(state).filter(x => x.watching && x.watching !== id && x !== person).length >= cfg().STAFF_AWAY) return no(`Only ${cfg().STAFF_AWAY} of your staff can be away at once.`);
     recall(state, id);
+    delete t.leave;
     person.watching = id;
+    GM.sim.keepScoutsBusy(state);
     GM.core.saveState();
     return { ok: true, message: `${person.name} goes to watch ${p.name}.` };
   }

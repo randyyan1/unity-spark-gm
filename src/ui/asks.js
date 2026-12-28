@@ -110,7 +110,7 @@
 
   function askScout(id) {
     const target = player(id);
-    return target && { title: `Send a scout to watch ${target.name}?`, note: 'Whoever is free goes. If nobody is, one scout leaves the player they are watching now.', yes: 'Send a scout' };
+    return target && { title: `Send a scout to watch ${target.name}?`, note: 'One scout leaves the player they are watching now.', yes: 'Send a scout' };
   }
 
   function askSponsor(id) {

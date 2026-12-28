@@ -332,10 +332,14 @@
   }
 
   function assignScout(scoutId, playerId) {
-    if (!playerId) return;
-    const result = GM.sim.assignScout(scoutId, playerId);
+    const result = playerId ? GM.sim.assignScout(scoutId, playerId) : GM.sim.freeScout(scoutId);
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
+  }
+
+  function setScoutJob(scoutId, key, value) {
+    GM.sim.setScoutJob(scoutId, key, value);
+    GM.ui.renderAll();
   }
 
   function setFoTab(tab) {
@@ -398,6 +402,7 @@
     respondToOffer,
     setMatchPlan,
     assignScout,
+    setScoutJob,
     setFoTab,
     openContractTalks,
     takeNewJob,

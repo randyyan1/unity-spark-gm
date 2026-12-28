@@ -277,7 +277,9 @@
     const wanted = [...(state.worldProPlayers || []), ...(state.draftClass || [])]
       .filter(p => (p.scoutKnowledge || 0) < 70 && state.requirements.some(r => r.pos === p.pos && p.age <= r.maxAge));
     const taken = new Set(state.scouts.map(s => s.targetId));
-    state.scouts.filter(s => !s.targetId).forEach(s => {
+    // Scouts you gave an assignment, or a player, stay with it.
+    const busy = s => !s.auto || GM.sim.hasJob(s) || wanted.some(p => p.id === s.targetId) || GM.targets.unfinished(state, s.targetId);
+    state.scouts.filter(s => !busy(s)).forEach(s => {
       const next = wanted.find(p => !taken.has(p.id));
       if (next) {
         s.targetId = next.id;

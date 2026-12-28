@@ -103,16 +103,53 @@
     return { ok: true, message: `${scout.name} assigned to ${player.name}.` };
   }
 
-  // Left alone, scouts look at your main targets, then your shortlist and board first, then top un-scouted draft prospects, then upcoming opponents.
-  function nextTarget(state, targets) {
+  // ---- what scouts do on their own ------------------------------------------------------------------
+
+  const hasJob = scout => !!scout.job && Object.values(scout.job).some(Boolean);
+
+  const PLACES = {
+    draft: p => p.league === 'DRAFT',
+    league: p => !!p.teamId,
+    free: p => p.league === 'FA',
+    world: p => !p.teamId && !['DRAFT', 'FA'].includes(p.league)
+  };
+
+  /** Does this player fit what you asked the scout for? */
+  function fitsJob(state, job, p) {
+    if (job.where === 'rival' ? p.teamId !== GM.sim.nextRival(state)?.id : job.where && !PLACES[job.where](p)) return false;
+    if ((job.pos && p.pos !== job.pos) || (job.age && Math.floor(p.age) > Number(job.age))) return false;
+    if (job.look === 'expiring') return !!p.teamId && (p.contractYears || 0) <= 1;
+    // Someone young whom the media do not see as a starter.
+    if (job.look === 'late') return p.age < 25 && GM.data.POTENTIAL_CLASSES.indexOf(GM.potential.read(state, p).media) > GM.potential.classIndex(81);
+    return true;
+  }
+
+  /** What makes a player worth a trip for this focus, going only by what your club can know. */
+  function appeal(state, job, p) {
+    const seen = GM.potential.read(state, p);
+    if (job.look === 'potential') return seen.mid;
+    if (job.look === 'late') return seen.gap;
+    if (p.league === 'DRAFT') return job.look === 'now' ? GM.core.avg(GM.draftClass.read(state, p).ovr) : 100 - (p.draft?.rank || 99);
+    // Nobody can rate a player overseas before the first report.
+    return PLACES.world(p) ? seen.mid : p.overall;
+  }
+
+  function nextTarget(state, scout) {
     const watched = new Set(state.scouts.map(s => s.targetId));
-    const wanted = [...(state.shortlist || []), ...(state.draft?.board || [])];
     const open = p => p && p.teamId !== state.userTeamId && GM.potential.knowledge(state, p) < 100 && !watched.has(p.id);
-    const main = GM.targets.list(state).find(([t, p]) => t.seen < 100 && !GM.targets.watchers(state, p.id).length);
+    const targets = scoutTargets(state);
+    if (hasJob(scout)) {
+      const best = [...targets, ...state.players].filter(p => open(p) && fitsJob(state, scout.job, p))
+        .map(p => ({ p, worth: appeal(state, scout.job, p) })).sort((a, b) => b.worth - a.worth)[0];
+      if (best) return best.p;
+    }
+    // Without an assignment: your main targets, then your shortlist and board, the draft, the next opponent and everyone else.
+    const main = GM.targets.list(state).find(([t, p]) => t.seen < 100 && !t.leave && !GM.targets.watchers(state, p.id).length);
     if (main) return main[1];
+    const wanted = [...(state.shortlist || []), ...(state.draft?.board || [])];
     const listed = (state.shortlist || []).map(id => findTarget(state, id)).filter(Boolean);
     const draftPool = [...(state.draftClass || [])].sort((a, b) => (a.draft?.rank || 99) - (b.draft?.rank || 99));
-    const rival = GM.sim.nextRival ? GM.sim.nextRival(state) : null;
+    const rival = GM.sim.nextRival(state);
     const opp = rival ? state.players.filter(p => p.teamId === rival.id && p.league === 'NBA').sort((a, b) => b.overall - a.overall) : [];
     return [...listed, ...targets].find(p => wanted.includes(p.id) && open(p))
       || draftPool.find(open)
@@ -120,16 +157,52 @@
       || targets.find(open);
   }
 
+  /** No scout ever sits at home: whoever has nobody to watch picks the next player. */
+  function keepScoutsBusy(state) {
+    state.scouts.filter(s => !s.targetId || !findTarget(state, s.targetId)).forEach(s => {
+      const next = nextTarget(state, s);
+      s.targetId = next ? next.id : null;
+      s.auto = true;
+      s.assignmentProgress = next ? GM.potential.knowledge(state, next) : 0;
+    });
+  }
+
+  /** Changes one part of what a scout is asked to do. A player you picked by hand is finished first. */
+  function setScoutJob(scoutId, key, value) {
+    const state = GM.core.getState();
+    const scout = state.scouts.find(s => s.id === scoutId);
+    const known = GM.data.SCOUT_JOBS[key]?.options.some(([id]) => id === value);
+    if (!scout || !known) return { ok: false, message: 'Scout not found.' };
+    scout.job = { ...scout.job, [key]: value };
+    if (scout.auto) scout.targetId = null;
+    keepScoutsBusy(state);
+    GM.core.saveState();
+    return { ok: true, message: '' };
+  }
+
+  /** The scout leaves the player you picked and chooses again. */
+  function freeScout(scoutId) {
+    const state = GM.core.getState();
+    const scout = state.scouts.find(s => s.id === scoutId);
+    if (!scout) return { ok: false, message: 'Scout not found.' };
+    scout.targetId = null;
+    keepScoutsBusy(state);
+    GM.core.saveState();
+    return { ok: true, message: `${scout.name} picks the next player.` };
+  }
+
+  /** Whether the assignment has run out of players, so the scout is helping out elsewhere. */
+  function jobIsDone(state, scout) {
+    const p = scout.targetId && findTarget(state, scout.targetId);
+    return hasJob(scout) && !!scout.auto && !(p && fitsJob(state, scout.job, p));
+  }
+
   function advanceScouting() {
     const state = GM.core.getState();
     GM.targets.advance(state);
-    const targets = scoutTargets(state);
+    keepScoutsBusy(state);
     state.scouts.forEach(sc => {
       sc.progress = Math.min(100, (sc.progress || 0) + 8);
-      if (!sc.targetId && state.autoScout !== false) {
-        const next = nextTarget(state, targets);
-        if (next) { sc.targetId = next.id; sc.auto = true; }
-      }
       if (!sc.targetId) return;
       const player = findTarget(state, sc.targetId);
       if (!player) {
@@ -160,6 +233,7 @@
         fileReport(state, sc, player);
       }
     });
+    keepScoutsBusy(state);
   }
 
   /** One extra scouting run per game day, on top of the daily one. */
@@ -176,14 +250,14 @@
     return { ok: true, message: 'Your scouts filed an extra day of work.' };
   }
 
-  /** Sends whoever is free, or the scout who has learned least about their current target. A second scout on the same player is fine. */
+  /** Sends a scout who is choosing for themselves, the one who has learned least about their current player. A second scout on the same player is fine. */
   function sendScoutTo(playerId) {
     const state = GM.core.getState();
     const known = s => {
       const target = s.targetId && findTarget(state, s.targetId);
       return target ? GM.potential.knowledge(state, target) : -1;
     };
-    const free = state.scouts.filter(s => s.targetId !== playerId).sort((a, b) => known(a) - known(b))[0];
+    const free = state.scouts.filter(s => s.targetId !== playerId).sort((a, b) => !!b.auto - !!a.auto || known(a) - known(b))[0];
     if (!free) return { ok: false, message: state.scouts.length ? 'All your scouts are already on this player.' : 'You have no scouts.' };
     return assignScout(free.id, playerId);
   }
@@ -217,6 +291,11 @@
     scoutTargets,
     scoutTickUsed,
     runScoutTick,
-    sendScoutTo
+    sendScoutTo,
+    hasJob,
+    keepScoutsBusy,
+    setScoutJob,
+    freeScout,
+    jobIsDone
   });
 })(window.GM = window.GM || {});

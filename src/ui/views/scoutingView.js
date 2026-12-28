@@ -73,32 +73,33 @@
   }
 
   function assignmentsTab(state) {
-    const { card, select, meter, statBand, empty, face, ovr } = GM.ui;
+    const { card, select, field, meter, statBand, empty, face, ovr } = GM.ui;
     const targets = GM.sim.scoutTargets(state);
     const done = targets.filter(p => (p.scoutKnowledge || 0) >= 88).length;
     return `
       ${statBand([
         [`${done} of ${targets.length}`, 'Players fully scouted'],
-        [state.scouts.filter(s => s.targetId).length, 'Scouts on assignment'],
         [(state.scoutReports || []).length, 'Reports filed'],
         [state.shortlist.length, 'Players on your shortlist']
       ])}
-      <div class="split thirds">
+      <div class="split thirds whole">
         ${state.scouts.map(sc => {
           const target = sc.targetId && GM.core.findPlayerById(sc.targetId);
           const progress = target ? Math.floor(GM.potential.knowledge(state, target)) : 0;
           return card(sc.name, `
-            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>No assignment</b><small>Pick a player for ${sc.name.split(' ')[0]} to watch.</small></div></div>`}
+            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>Nobody left to scout</b></div></div>`}
             ${meter(progress, 'known')}
-            ${select([['', 'Assign a prospect'], ...(target && !targets.includes(target) ? [target] : []).concat(targets, GM.targets.list(state).map(([, p]) => p).filter(p => p !== target && !targets.includes(p))).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
-          `, `<span>${sc.region}, ${sc.accuracy}% · <b>${sc.targetId ? (sc.auto ? 'Auto' : 'Assigned') : 'Idle'}</b></span>`);
+            <div class="scout-job">${Object.entries(GM.data.SCOUT_JOBS).map(([key, j]) => field(j.label, select(j.options, sc.job?.[key] || '', `GM.actions.setScoutJob('${sc.id}', '${key}', this.value)`))).join('')}</div>
+            ${GM.sim.jobIsDone(state, sc) ? '<small class="note">Nobody left for this assignment. Helping out elsewhere.</small>' : ''}
+            ${field('Watching', select([['', sc.auto && target ? `Scout's choice: ${target.name}` : 'Let the scout choose'], ...(target && !targets.includes(target) && !sc.auto ? [target] : []).concat(targets, GM.targets.list(state).map(([, p]) => p).filter(p => p !== target && !targets.includes(p))).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.auto ? '' : sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Player for ${sc.name}"`))}
+          `, `<span>${sc.region}, ${sc.accuracy}%</span>`);
         }).join('')}
       </div>
-      <div class="split wide-left top">
+      <div class="split wide-left top whole">
         ${card('Filed Reports', (state.scoutReports || []).slice(0, 8).map(r => {
           const p = GM.core.findPlayerById(r.playerId);
           return `<div class="report">${p ? `${ovr(GM.ui.knownRating(p))}${GM.ui.playerCell(p, '')}` : ''}<small>Day ${r.day}</small><p>${r.notes}</p></div>`;
-        }).join('') || empty('No reports yet. Assign a scout and advance the clock.'))}
+        }).join('') || empty('No reports yet.'))}
         <div class="stack">${classCard(state)}${linkCard()}</div>
       </div>
     `;

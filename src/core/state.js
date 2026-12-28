@@ -54,7 +54,6 @@
       worldProPlayers,
       draftClass,
       scouts,
-      autoScout: true,
       fibaCountries: JSON.parse(JSON.stringify(FIBA_COUNTRIES_INIT)),
       fibaHistory: [],
       tournamentAwards: {},

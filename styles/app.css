@@ -1203,9 +1203,10 @@ button.person small { font-weight: 400; }
 .card-body > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .page-body > .split, .page-body > .fit-fill { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .page-body > .stack { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+.scout-job { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
 /* Only a card with a table gives way when the screen is full. Everything else keeps its height, and the page scrolls. */
 .page-body { overflow-y: auto; }
-.page-body > .card { flex: none; }
+.page-body > .card, .page-body > .split.whole { flex: none; overflow: visible; }
 .page-body > .card:has(> .card-body > .table-wrap) { flex: 1 1 auto; min-height: 260px; }
 .table th button { font: 700 13px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); padding: 6px 8px; }
 .table td { padding: 4px 8px; font-size: 13px; line-height: 1.25; }

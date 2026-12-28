@@ -28,7 +28,7 @@ test('a scout, then staff, then you can watch a target, even one whose potential
   const coach = GM.staff.everyone(GM.core.getUserTeam()).find(p => !p.you);
   const before = GM.staff.rating(GM.core.getUserTeam(), coach.post);
   assert.equal(GM.targets.send(other.id, coach.id).ok, true);
-  assert.equal(state.scouts[0].targetId, null);
+  assert.notEqual(state.scouts[0].targetId, other.id);
   assert.ok(GM.staff.rating(GM.core.getUserTeam(), coach.post) <= before);
   while (t.seen < 40) GM.sim.advanceDay();
   other.injury = null;
@@ -103,7 +103,7 @@ test('a target who joins you, or a new job, clears the list', () => {
   GM.sim.movePlayer(other, state.userTeamId);
   GM.targets.runDay(state);
   assert.equal(state.targets.length, 0);
-  assert.equal(state.scouts[0].targetId, null);
+  assert.notEqual(state.scouts[0].targetId, other.id);
 });
 
 test('every player has a club history that ends where they are, and moves are added to it', () => {
@@ -121,4 +121,48 @@ test('every player has a club history that ends where they are, and moves are ad
   assert.equal(spans[spans.length - 1].id, state.userTeamId);
   assert.equal(spans[spans.length - 2].id, from);
   assert.ok(GM.story.formerClubs(other).includes(from));
+});
+
+test('scouts always have somebody to watch, and follow the assignment and focus they are given', () => {
+  const { GM, state } = start();
+  const busy = () => state.scouts.forEach(s => assert.ok(GM.core.findPlayerById(s.targetId), s.name));
+  busy();
+  const [a, b, c] = state.scouts;
+  const watched = s => GM.core.findPlayerById(s.targetId);
+  GM.sim.setScoutJob(a.id, 'where', 'league');
+  GM.sim.setScoutJob(a.id, 'age', '22');
+  GM.sim.setScoutJob(b.id, 'where', 'draft');
+  GM.sim.setScoutJob(b.id, 'look', 'late');
+  assert.equal(GM.sim.setScoutJob(b.id, 'look', 'nonsense').ok, false);
+  const pick = state.draftClass.find(p => !state.scouts.some(s => s.targetId === p.id));
+  GM.sim.assignScout(c.id, pick.id);
+  GM.sim.setScoutJob(c.id, 'where', 'world');
+  assert.equal(c.targetId, pick.id, 'your own pick comes first');
+  for (let day = 0; day < 40; day++) {
+    if (!GM.sim.jobIsDone(state, a)) assert.ok(watched(a).teamId && Math.floor(watched(a).age) <= 22);
+    if (!GM.sim.jobIsDone(state, b)) assert.equal(watched(b).league, 'DRAFT');
+    GM.sim.advanceDay();
+    busy();
+  }
+  assert.notEqual(c.targetId, pick.id);
+  GM.sim.assignScout(c.id, state.draftClass.find(p => GM.potential.knowledge(state, p) < 50).id);
+  GM.sim.freeScout(c.id);
+  assert.equal(c.auto, true);
+  busy();
+});
+
+test('a saved career with targets and scout assignments opens again as it was', () => {
+  const { GM, state, other } = start();
+  GM.targets.add(other.id);
+  GM.sim.setScoutJob(state.scouts[0].id, 'where', 'rival');
+  GM.sim.setScoutJob(state.scouts[1].id, 'look', 'late');
+  const saved = JSON.parse(JSON.stringify(state));
+  saved.scouts.forEach(s => { s.targetId = null; });
+  GM.core.dropState();
+  GM.testWindow.localStorage.setItem(GM.core.STORAGE_KEY, JSON.stringify(saved));
+  const again = GM.core.getState();
+  assert.notEqual(again, state);
+  assert.equal(again.targets[0].id, other.id);
+  assert.equal(again.scouts[0].job.where, 'rival');
+  again.scouts.forEach(s => assert.ok(s.targetId));
 });
