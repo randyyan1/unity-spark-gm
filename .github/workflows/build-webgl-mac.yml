@@ -50,6 +50,7 @@ jobs:
       built: ${{ steps.check.outputs.built }}
     steps:
       - name: Free runner disk space for Unity image
+        if: runner.os == 'Linux'
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
           tool-cache: false
