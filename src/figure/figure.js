@@ -90,13 +90,21 @@
     const g = canvas.getContext('2d');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    // The word over the number in front, the name over a bigger number at the back.
+    // Practice pinnies use clean 1-color stencil lettering instead of game uniforms.
     const { sewn, cutOf, numbersOf } = GM.figure.uniform;
-    const cut = cutOf(kit.club), digits = numbersOf(kit.club), colours = { ink: kit.ink, rim: kit.outline };
-    if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 96 : 74, 318, cut.font, cut, colours);
-    sewn(g, kit.number, 349, 392, 150, 270, digits, {}, colours);
-    if (kit.name) sewn(g, kit.name, 1047, 172, 50, 340, 'block', {}, { ink: kit.ink });
-    sewn(g, kit.number, 1047, 346, 236, 350, digits, {}, colours);
+    if (kit.practice) {
+      const col = { ink: kit.ink };
+      sewn(g, kit.short || 'TEAM', 349, 250, 62, 290, 'block', {}, col);
+      sewn(g, kit.number, 349, 392, 160, 270, 'block', {}, col);
+      sewn(g, 'PRACTICE', 1047, 178, 44, 300, 'block', {}, col);
+      sewn(g, kit.number, 1047, 346, 224, 340, 'block', {}, col);
+    } else {
+      const cut = cutOf(kit.club), digits = numbersOf(kit.club), colours = { ink: kit.ink, rim: kit.outline };
+      if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 96 : 74, 318, cut.font, cut, colours);
+      sewn(g, kit.number, 349, 392, 150, 270, digits, {}, colours);
+      if (kit.name) sewn(g, kit.name, 1047, 172, 50, 340, 'block', {}, { ink: kit.ink });
+      sewn(g, kit.number, 1047, 346, 236, 350, digits, {}, colours);
+    }
     const t = new T.CanvasTexture(canvas);
     t.flipY = false;
     t.colorSpace = T.SRGBColorSpace;
@@ -111,6 +119,12 @@
 
   /** Upper, accent and sole. Most wear white or black with a touch of the club's colour, some go all in. */
   function shoesFor(look, kit) {
+    if (look.shoeOverride) {
+      if (look.shoeOverride === 'white') return ['#ececea', kit.main, '#f1f0ec'];
+      if (look.shoeOverride === 'black') return ['#17181b', '#2c2f36', '#1c1d20'];
+      if (look.shoeOverride === 'team') return [kit.main, light(kit.trim) > 0.2 ? kit.trim : '#e9e9ea', '#f1f0ec'];
+      if (look.shoeOverride === 'gold') return ['#c4a24d', '#191a1d', '#f1f0ec'];
+    }
     const taste = GM.core.hash01(`${idOf(look)}:shoes`);
     const loud = light(kit.main) > 0.12 ? kit.main : kit.trim;
     if (taste < 0.42) return ['#e9e9ea', loud, '#f1f0ec'];
@@ -125,9 +139,26 @@
   function kitFor(p, look) {
     if (p.isCoach) return GM.core.coachKit(p.look, p.teamId);
     const [primary, secondary] = (p.teamId && GM.data.TEAM_COLORS[p.teamId]) || ['#3b3f49', '#c9ced8'];
+    const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
+    if (p.practiceKit) {
+      const darkPinny = p.practiceKit !== 'white';
+      return {
+        practice: true,
+        main: darkPinny ? '#22262e' : '#e6e8ec',
+        trim: darkPinny ? primary : '#22262e',
+        ink: darkPinny ? '#f2f3f5' : '#181b21',
+        outline: null,
+        club: team ? team.id : '',
+        short: team ? team.short : 'BM',
+        collar: 'solid',
+        side: 'none',
+        name: '',
+        second: secondary,
+        number: String(look.number)
+      };
+    }
     const far = Math.abs(light(primary) - light(secondary)) > 0.28;
     const ink = far ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
-    const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
     // Letters get a rim in the club's third shade, and none where there is no third shade to show.
     const white = '#f4f4f2';
     const outline = light(ink) < 0.7 && light(primary) < 0.55 && Math.abs(light(ink) - 0.95) > 0.2 ? white : null;

@@ -15,6 +15,8 @@ namespace Bm.Match
         readonly MatchSim sim;
         readonly Func<Agent, Actor> actorOf;
         readonly List<Actor> assistants = new List<Actor>();
+        /// <summary>When true, PracticeScene owns the assistants on their feet instead of seating them on the bench.</summary>
+        public bool Practice;
         /// <summary>The coach's box: from the mark 28 feet out to the end of the bench.</summary>
         const float BoxIn = 5.95f, BoxOut = 11.4f;
 
@@ -108,12 +110,15 @@ namespace Bm.Match
             for (int s = 0; s < 2; s++)
             {
                 int k = 0;
-                for (; k < Assistants; k++)
+                if (!Practice)
                 {
-                    var actor = assistants[s * Assistants + k];
-                    actor.Body.LookAt = ball;
-                    actor.Body.Sit(Arena.Seat(s, k), 0.1f * (s == 0 ? 1 : -1), Arena.SeatHeight, 0.5f + 0.2f * k, now, dt);
-                    into.Add(actor);
+                    for (; k < Assistants; k++)
+                    {
+                        var actor = assistants[s * Assistants + k];
+                        actor.Body.LookAt = ball;
+                        actor.Body.Sit(Arena.Seat(s, k), 0.1f * (s == 0 ? 1 : -1), Arena.SeatHeight, 0.5f + 0.2f * k, now, dt);
+                        into.Add(actor);
+                    }
                 }
                 foreach (var a in sim.Sides[s].Roster)
                 {

@@ -63,12 +63,34 @@
     `;
   }
 
+  function mediaTab(state) {
+    const { card, table, row, tag, empty } = GM.ui;
+    const press = GM.interviews.ensurePress(state);
+    const stories = GM.interviews.board ? GM.interviews.board(state).slice(0, 5) : [];
+    const recent = (press.history || []).slice(0, 6);
+    const esc = GM.core.escapeHtml;
+    return `
+      <div class="split">
+        ${card('Beat reporters', table(['Reporter', 'Outlet', 'Style', 'Relation'], (press.journalists || []).map(j => [
+          `<b>${esc(j.name)}</b>`,
+          esc(j.outlet),
+          (GM.data.PRESS.JOURNALIST_STYLES[j.style]?.label || j.style),
+          GM.ui.bondWord ? GM.ui.bondWord('reporter', j) : `<b class="fig">${j.relation}</b>`
+        ]), 'No beat reporters yet.'), `<span>Media Rep <b>${state.mediaRep ?? 60}%</b></span>`)}
+        <div class="stack">
+          ${card('Active storylines', stories.map(r => row(`<b>${esc(r.label)}</b>${r.about ? ` <small>(${esc(r.about)})</small>` : ''}`, tag(r.asked ? 'Asked' : 'Hot', r.asked ? 'info' : 'warn'))).join('') || empty('No major media storylines today.'))}
+          ${card('Recent headlines', recent.map(h => row(`<b>"${esc((h.text || '').slice(0, 72))}"</b><small class="under">${h.player ? 'Player quote' : h.delegated ? 'Assistant' : 'You'} • Day ${h.day || state.dayOfYear}</small>`, tag(h.answer || 'note', 'info'))).join('') || empty('No press conferences recorded yet.'))}
+        </div>
+      </div>
+    `;
+  }
+
   GM.views.club = function viewClub() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
-    const bodies = { vision: visionTab, requests: requestsTab, facilities: facilitiesTab, commercial: commercialTab, profile: GM.tabs.gmProfile, jobs: GM.tabs.jobCenter };
+    const bodies = { vision: visionTab, media: mediaTab, requests: requestsTab, facilities: facilitiesTab, commercial: commercialTab, profile: GM.tabs.gmProfile, jobs: GM.tabs.jobCenter };
     const tab = bodies[state.ui.clubTab] ? state.ui.clubTab : 'vision';
-    const tabBar = GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets'], ['profile', 'Your Coach'], ['jobs', 'Job Center']]);
+    const tabBar = GM.ui.tabs('clubTab', tab, [['vision', 'Club Vision'], ['media', 'Media & Press'], ['requests', 'Board Requests'], ['facilities', 'Facilities'], ['commercial', 'Sponsors & Tickets'], ['profile', 'Your Coach'], ['jobs', 'Job Center']]);
     return GM.ui.page('Club & Career', '', tabBar, bodies[tab](state, team));
   };
 })(window.GM = window.GM || {});

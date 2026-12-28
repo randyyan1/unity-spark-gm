@@ -76,16 +76,28 @@
     return { ok: !problems.length && diff >= 0, problems, gets, asking, diff, interest, partner };
   }
 
-  /** Cheapest single player or draft pick that would tip the deal, if there is one. */
+  /** Cheapest single asset or 2-asset package (player+pick, 2 players, 2 picks) that passes evaluateTrade. */
   function whatWouldItTake(partnerId, outIds, inIds) {
     const state = GM.core.getState();
     const user = GM.core.getUserTeam();
-    const players = rosterOf(state, user.id).map(p => ({ id: p.id, name: p.name, value: tradeValue(p, user) }));
-    const picks = GM.sim.picksOwnedBy(state, user.id).map(p => ({ id: p.id, name: `your ${GM.sim.pickLabel(state, p)} pick`, value: GM.sim.pickValue(state, p) }));
-    return [...players, ...picks]
-      .filter(x => !outIds.includes(x.id))
-      .sort((a, b) => a.value - b.value)
-      .find(x => evaluateTrade(partnerId, [...outIds, x.id], inIds).ok) || null;
+    const players = rosterOf(state, user.id).map(p => ({ id: p.id, name: p.name, value: tradeValue(p, user), pick: false }));
+    const picks = GM.sim.picksOwnedBy(state, user.id).map(p => ({ id: p.id, name: `your ${GM.sim.pickLabel(state, p)} pick`, value: GM.sim.pickValue(state, p), pick: true }));
+    const pool = [...players, ...picks].filter(x => !outIds.includes(x.id)).sort((a, b) => a.value - b.value);
+    const single = pool.find(x => evaluateTrade(partnerId, [...outIds, x.id], inIds).ok);
+    if (single) return { ...single, ids: [single.id], label: single.name };
+    const top = pool.slice(-8).reverse();
+    let best = null;
+    for (let i = 0; i < top.length; i += 1) {
+      for (let j = i + 1; j < top.length; j += 1) {
+        const a = top[i];
+        const b = top[j];
+        const ids = [a.id, b.id];
+        if (!evaluateTrade(partnerId, [...outIds, ...ids], inIds).ok) continue;
+        const sumVal = a.value + b.value;
+        if (!best || sumVal < best.value) best = { id: a.id, ids, name: `${a.name} and ${b.name}`, label: `${a.name} + ${b.name}`, value: sumVal };
+      }
+    }
+    return best;
   }
 
   /** Finds a fair one-for-one between two clubs that improves positional balance or suits both timelines. */
@@ -406,9 +418,11 @@
     };
     if (!(offer.salary > 0)) return { ok: false, message: 'Enter a valid wage.' };
 
-    const current = own && p.league === 'NBA' ? (p.salary || 0) : 0;
+    const current = own ? (p.salary || 0) : 0;
     const budget = ut.finances?.wageBudget || CBA.LUXURY_TAX;
-    if (getTeamPayroll(ut.id) - current + offer.salary > budget) return { ok: false, message: `Offer exceeds the $${budget}M wage budget.` };
+    const baseCap = getTeamPayroll(ut.id) - current + offer.salary;
+    const birdMax = own && (p.contractYears || 0) <= 1 ? Math.max(budget, getTeamPayroll(ut.id) - current + Math.max(current * 1.2, ask.salary * 1.15)) : budget;
+    if (baseCap > birdMax + 0.05) return { ok: false, message: `Offer exceeds the $${budget}M wage budget.` };
     if (!own && rosterOf(state, ut.id).length >= CBA.MAX_ROSTER) return { ok: false, message: 'NBA roster is full.' };
     if (offer.bonus && (ut.finances?.cash || 0) - offer.bonus < 5) return { ok: false, message: 'The club cannot afford that signing bonus.' };
 

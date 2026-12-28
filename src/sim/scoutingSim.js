@@ -97,18 +97,25 @@
     if (!player) return { ok: false, message: 'Your staff work with your own players every day, so they need no scout.' };
     if (GM.potential.knowledge(state, player) >= 100) return { ok: false, message: GM.potential.settled(player) ? `There is nothing left to learn about ${player.name}.` : `Your scouts have seen all there is to see of ${player.name}. Only time will tell the rest.` };
     scout.targetId = player.id;
+    scout.auto = false;
     scout.assignmentProgress = GM.potential.knowledge(state, player);
     GM.core.saveState();
     return { ok: true, message: `${scout.name} assigned to ${player.name}.` };
   }
 
-  // Left alone, scouts look at your shortlist and board first, then work down the draft rankings.
+  // Left alone, scouts look at your shortlist and board first, then top un-scouted draft prospects, then upcoming opponents.
   function nextTarget(state, targets) {
     const watched = new Set(state.scouts.map(s => s.targetId));
-    const wanted = [...(state.draft?.board || []), ...(state.shortlist || [])];
-    const open = p => GM.potential.knowledge(state, p) < 100 && !watched.has(p.id);
+    const wanted = [...(state.shortlist || []), ...(state.draft?.board || [])];
+    const open = p => p && p.teamId !== state.userTeamId && GM.potential.knowledge(state, p) < 100 && !watched.has(p.id);
     const listed = (state.shortlist || []).map(id => findTarget(state, id)).filter(Boolean);
-    return [...targets, ...listed].find(p => wanted.includes(p.id) && open(p)) || targets.find(open);
+    const draftPool = [...(state.draftClass || [])].sort((a, b) => (a.draft?.rank || 99) - (b.draft?.rank || 99));
+    const rival = GM.sim.nextRival ? GM.sim.nextRival(state) : null;
+    const opp = rival ? state.players.filter(p => p.teamId === rival.id && p.league === 'NBA').sort((a, b) => b.overall - a.overall) : [];
+    return [...listed, ...targets].find(p => wanted.includes(p.id) && open(p))
+      || draftPool.find(open)
+      || opp.find(open)
+      || targets.find(open);
   }
 
   function advanceScouting() {
@@ -118,7 +125,7 @@
       sc.progress = Math.min(100, (sc.progress || 0) + 8);
       if (!sc.targetId && state.autoScout !== false) {
         const next = nextTarget(state, targets);
-        if (next) sc.targetId = next.id;
+        if (next) { sc.targetId = next.id; sc.auto = true; }
       }
       if (!sc.targetId) return;
       const player = findTarget(state, sc.targetId);

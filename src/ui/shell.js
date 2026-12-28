@@ -103,8 +103,16 @@
     if (!navEl) return;
     const counts = badgeCounts(state);
     const here = groupOf(state.ui.view);
-    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => `
-      <button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`).join('');
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => {
+      const sub = g === here && g.screens.length > 1
+        ? `<div class="nav-sub">${g.screens.map(id => {
+          const item = GM.data.NAV_ITEMS.find(n => n.id === id);
+          if (!item) return '';
+          return `<button onclick="GM.actions.setNav('${id}')" class="${id === state.ui.view ? 'on' : ''}">${item.label}${count(counts[item.badge])}</button>`;
+        }).join('')}</div>`
+        : '';
+      return `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>${sub}`;
+    }).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
@@ -247,6 +255,16 @@
     find,
     findKey,
     findClose,
-    openGameMenu
+    openGameMenu,
+    dropFromTrail(viewId) {
+      for (let i = trail.length - 1; i >= 0; i--) {
+        if (trail[i] === viewId) {
+          trail.splice(i, 1);
+          if (at >= i) at = Math.max(-1, at - 1);
+        }
+      }
+      if (at >= trail.length) at = trail.length - 1;
+      if (lastIn[groupOf(viewId).id] === viewId) delete lastIn[groupOf(viewId).id];
+    }
   });
 })(window.GM = window.GM || {});

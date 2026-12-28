@@ -135,17 +135,14 @@
     GM.core.saveState();
   }
 
-  /** What the press room is waiting for: last night's conference first, then today's interview. Null when neither. */
+  /** What the press room is waiting for: last night's conference first, then pregame (no idle-day general room). */
   function invitation(state) {
     const press = ensurePress(state);
     if (press.pending) return { ...press.pending, slot: 'pressPost', label: TYPE_LABELS[press.pending.type] };
     const pre = pregame(state);
-    if (pre) return pre.status === 'open' ? { ...pre, slot: 'pressPre', label: TYPE_LABELS[pre.type] } : null;
-    return press.quiet === quietKey(state) ? null : { type: 'general', slot: 'pressPre', big: false, label: TYPE_LABELS.general };
+    if (pre && pre.status === 'open') return { ...pre, slot: 'pressPre', label: TYPE_LABELS[pre.type] };
+    return null;
   }
-
-  // With no game to talk about, the room is open once.
-  const quietKey = state => `${state.season}:${state.phaseIndex}:${state.dayOfYear || 0}`;
 
   const clock = min => `${((Math.floor(min / 60) + 11) % 12) + 1}:${String(min % 60).padStart(2, '0')} ${min % 1440 >= 720 ? 'PM' : 'AM'}`;
   const TIPS = [19 * 60, 19 * 60, 19 * 60 + 30, 19 * 60 + 30, 19 * 60 + 30, 20 * 60, 20 * 60, 15 * 60 + 30];
@@ -163,6 +160,48 @@
     GM.core.pushInbox({ category: 'board', title, body });
   }
 
+  /** Separate locker-room/courtside player interview delivered to the inbox with a playable highlight clip. */
+  function standalonePlayerInterview(state, facts) {
+    if (!facts || !facts.best) return;
+    const p = GM.core.findPlayerById(facts.best.id);
+    if (!p || p.teamId !== state.userTeamId) return;
+    // Generate after big nights, tight games, or roughly every 2-3 games.
+    const notable = (facts.best.pts || 0) >= 26 || Math.abs(facts.margin || 0) <= 5 || (state.gamesPlayed || 0) % 2 === 0;
+    if (!notable) return;
+    const press = ensurePress(state);
+    const j = press.journalists[(state.dayOfYear || 0) % press.journalists.length] || { name: 'Beat Reporter', outlet: 'BM Sports' };
+    const opp = GM.core.getTeam(facts.oppId);
+    const oppName = opp ? GM.core.nickname(opp) : 'them';
+    const lastName = p.name.split(' ').slice(1).join(' ') || p.name;
+    const won = !!facts.won;
+    const question = won
+      ? `You put up ${facts.best.pts} points in the win over the ${oppName}. What clicked for you tonight?`
+      : `Tough night against the ${oppName} despite your ${facts.best.pts} points. How does the locker room respond?`;
+    const answer = won
+      ? `My teammates kept finding me in my spots. We stayed locked in on the game plan and trusted the pass.`
+      : `We have to watch the film and own the mistakes. I believe in this group — we will be ready for the next one.`;
+    const effect = won ? { fan: 2, media: 1, squad: 1 } : { fan: 1, media: 1 };
+    if (effect.fan) state.fanApproval = clamp((state.fanApproval || 60) + effect.fan, 1, 99);
+    if (effect.media) state.mediaRep = clamp((state.mediaRep || 60) + effect.media, 1, 99);
+    GM.core.pushInbox({
+      category: 'media',
+      title: `Highlight: ${lastName} speaks after ${won ? 'win' : 'loss'} vs ${oppName}`,
+      body: `${j.name} (${j.outlet}) caught up with ${p.name} in the locker room after tonight's game.`,
+      entityType: 'player',
+      entityId: p.id,
+      highlight: {
+        playerId: p.id,
+        teamId: state.userTeamId,
+        reporterName: j.name,
+        outlet: j.outlet,
+        question,
+        answer,
+        toneLabel: won ? 'Postgame Win' : 'Postgame Reaction',
+        effect
+      }
+    });
+  }
+
   // Runs while a game is being written down, before the league table moves on.
   function noteResult(state, result) {
     const press = ensurePress(state);
@@ -175,8 +214,8 @@
     const crisis = !run.won && run.n >= 5 && run.n % 5 === 0;
     const big = crisis || facts.margin >= 20 || (run.n >= 5 && run.n % 3 === 0) || facts.isPlayoff;
     press.pending = { type: crisis ? 'crisis' : 'postmatch', big, coached: facts.coached, key: facts.key, season: state.season, day: facts.day };
-    // The routine ones do not fill the inbox.
-    if (big) letter(TYPE_LABELS[press.pending.type], 'The media are waiting in the press room. If you do not go, an assistant will.');
+    standalonePlayerInterview(state, facts);
+    if (big) letter(TYPE_LABELS[press.pending.type], 'The media are waiting in your tasks list. Attend or send an assistant.');
   }
 
   /** Closes a postgame conference nobody went to, at the latest when the next game day's interview or match opens. An assistant takes the ones that matter, the rest are forgotten. */

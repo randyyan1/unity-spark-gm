@@ -23,39 +23,36 @@
    * ends of the movement: { eye, at, tall }, `tall` being how many metres of the subject fit in the picture.
    */
   const SHOTS = {
-    /** From the back of the room, over the heads of the reporters, coming closer. */
-    room: (set, h, s) => [{ eye: [s * 1.5, 1.86, 6.1], at: [s * 0.1, 0.72, 0.8], tall: 3.2 }, { eye: [s * 0.9, 1.72, 5.2], at: [0, 0.8, 0.7], tall: 2.85 }],
-    /** Along the row to the table. */
-    side: (set, h, s) => [{ eye: [s * 3.3, 1.75, 3.5], at: [0, 0.8, 0.75], tall: 2.8 }, { eye: [s * 2.8, 1.65, 3.8], at: [0, 0.84, 0.7], tall: 2.6 }],
-    /** Everybody at the table, the camera sliding past. */
+    /** Wide establishing room view over the reporters toward the table. */
+    room: (set, h, s) => [{ eye: [s * 1.45, 1.92, 6.0], at: [0, 0.92, 0.65], tall: 3.35 }, { eye: [s * 1.25, 1.88, 5.6], at: [0, 0.92, 0.65], tall: 3.25 }],
+    /** Wide diagonal table view showing both panelists and foreground reporters (preferred TV angle). */
+    side: (set, h, s) => [{ eye: [s * 2.9, 1.72, 3.85], at: [0, 0.98, 0.72], tall: 2.95 }, { eye: [s * 2.75, 1.7, 3.9], at: [0, 0.98, 0.72], tall: 2.88 }],
+    /** Everybody at the table, comfortably framed without over-zoom. */
     table: (set, h, s) => {
-      const tall = set.cast.length > 1 ? 2.05 : 1.75;
-      return [{ eye: [s * 1.0, 1.98, 3.9], at: [s * 0.06, 1.27, 0.3], tall }, { eye: [s * 0.3, 1.95, 3.8], at: [0, 1.27, 0.3], tall: tall * 0.94 }];
+      const tall = set.cast.length > 1 ? 2.65 : 2.35;
+      return [{ eye: [s * 1.45, 1.78, 4.35], at: [0, 1.15, 0.45], tall }, { eye: [s * 1.2, 1.76, 4.25], at: [0, 1.15, 0.45], tall: tall * 0.98 }];
     },
-    /** One face behind the table. */
-    close: (set, h, s) => around(h, s * 0.5, s * 0.3, 2.05, 1.24, 1.14),
-    /** The same face, further round and lower. */
-    low: (set, h, s) => around(h, s * 0.86, s * 0.72, 2.2, 1.34, 1.24, -0.05),
-    /** From the wall, past one shoulder at the table to the reporters. */
+    /** Medium-wide shot for the speaker (never over-zoomed into the face). */
+    close: (set, h, s) => around(h, s * 0.6, s * 0.52, 3.05, 2.05, 2.0),
+    /** Gentle diagonal medium-wide shot. */
+    low: (set, h, s) => around(h, s * 0.95, s * 0.88, 3.25, 2.2, 2.15, 0.05),
+    /** From behind the table past one shoulder toward the reporters asking questions. */
     shoulder: (set, h) => {
       const s = Math.sign(h[0]) || 1;
       const c = set.cast.map(x => x.eyes).sort((a, b) => (b[0] - a[0]) * s)[0];
-      const x = c[0] + s * 0.5;
-      return [{ eye: [x + s * 0.06, c[1] + 0.14, -1.12], at: [h[0] - s * 0.1, h[1] + 0.02, h[2]], tall: 2.1 }, { eye: [x, c[1] + 0.1, -1.02], at: [h[0] - s * 0.1, h[1], h[2]], tall: 1.9 }];
+      const x = c[0] + s * 0.68;
+      return [{ eye: [x + s * 0.1, c[1] + 0.18, -1.25], at: [0, 1.02, 2.1], tall: 2.55 }, { eye: [x + s * 0.06, c[1] + 0.16, -1.2], at: [0, 1.02, 2.1], tall: 2.5 }];
     },
-    /** A reporter's face, from the front of the table. */
-    ask: (set, h) => around(h, Math.PI + Math.sign(h[0]) * 0.52, Math.PI + Math.sign(h[0]) * 0.36, 1.85, 1.28, 1.18, 0.2),
-    /** The whole row, waiting. */
-    row: (set, h, s) => [{ eye: [s * 1.25, 1.3, 0.72], at: [-s * 0.15, 0.9, 2.3], tall: 1.8 }, { eye: [s * 0.95, 1.3, 0.62], at: [-s * 0.05, 0.9, 2.3], tall: 1.7 }]
+    /** Facing the reporters row cleanly as they ask a question. */
+    ask: (set, h) => around(h, Math.PI + Math.sign(h[0]) * 0.42, Math.PI + Math.sign(h[0]) * 0.36, 2.95, 2.15, 2.1, 0.25),
+    /** The whole row of reporters. */
+    row: (set, h, s) => [{ eye: [s * 1.15, 1.5, 0.35], at: [0, 0.98, 2.28], tall: 2.45 }, { eye: [s * 0.95, 1.48, 0.3], at: [0, 0.98, 2.28], tall: 2.4 }]
   };
 
   /** Round a head from one angle to another. */
   function around([x, y, z], from, to, far, tall, close, lift = 0) {
-    return [[from, tall], [to, close]].map(([a, t]) => ({ eye: [x + Math.sin(a) * far, y + 0.02 + lift, z + Math.cos(a) * far], at: [x, y - t * 0.17, z], tall: t }));
+    return [[from, tall], [to, close]].map(([a, t]) => ({ eye: [x + Math.sin(a) * far, y + 0.06 + lift, z + Math.cos(a) * far], at: [x, y - t * 0.14, z], tall: t }));
   }
-
-  // Between questions the picture changes every few seconds, like a slide show, and mostly shows the coach's face.
-  const REST = ['close', 'table', 'low', 'room', 'close', 'side', 'low', 'row'];
 
   class PressSet extends GM.figure.InterviewSet {
     /** `row` is the reporters, `club` is { short, nick, primary, secondary }. */
@@ -91,8 +88,13 @@
       const places = next.map((c, i) => (next.length > 1 ? (i ? PAIR : -PAIR) : 0));
       set.add(pressRoom.table(this.colours[0], this.colours[1], places));
       next.forEach((c, i) => {
-        c.place.position.set(places[i], 0, 0);
-        c.place.rotation.y = next.length > 1 ? (i ? -0.1 : 0.1) : 0;
+        c.seatX = places[i];
+        c.seatYaw = next.length > 1 ? (i ? -0.1 : 0.1) : 0;
+        // Start slightly off-stage so panelists walk up to the table when the conference begins.
+        const fresh = !this.still && !this.cast.includes(c);
+        c.walkX = fresh ? (i === 0 ? -1.95 : 1.95) : places[i];
+        c.place.position.set(c.walkX, 0, fresh ? -0.32 : 0);
+        c.place.rotation.y = fresh ? (i === 0 ? 1.2 : -1.2) : c.seatYaw;
         c.eyes = null;
         const chair = pressRoom.seat();
         chair.position.x = places[i];
@@ -129,8 +131,7 @@
     // ---- the camera ----------------------------------------------------------------------------
 
     /**
-     * Runs a reel: [{ speaker, shot, who, ms }]. `shot` is a name from SHOTS, or 'pan' to swing from whoever is in the
-     * picture to `who`. `who` is whose face it is about.
+     * Runs a reel: [{ speaker, shot, who, ms }]. Holds the last angle live rather than cycling random slideshow cuts.
      */
     play(reel) {
       this.reel = reel.slice();
@@ -148,7 +149,7 @@
       return this.cast.find(c => c.id === id) || this.press.find(c => c.id === id);
     }
 
-    /** Where a head was at the first look, or the camera would nod along. */
+    /** Where a head sits at the table. */
     eyesOf(c) {
       c.eyes = c.eyes || GM.figure.posing.worldP(c.figure.bones.Head).toArray();
       return c.eyes;
@@ -156,62 +157,62 @@
 
     next(now) {
       let cue = this.reel.shift();
-      // Somebody who has not come in yet cannot be in the picture.
       while (cue && cue.who && !this.find(cue.who)) cue = this.reel.shift();
       if (!cue) {
-        let name = REST[this.rest++ % REST.length];
-        if (name === 'row' && this.press.length < this.row.length) name = 'table';
-        cue = { speaker: this.speaker, shot: name, who: this.cast[this.rest % REST.length === 7 ? this.cast.length - 1 : 0].id, ms: 4500, idle: true };
+        // Hold the current live shot calmly instead of cycling a rapid slideshow.
+        if (this.shotNow) {
+          this.shotNow = { ...this.shotNow, since: now - this.shotNow.ms, hold: true };
+          return;
+        }
+        cue = { speaker: null, shot: 'side', who: this.cast[0].id, ms: 9000, hold: true };
       }
       this.turnOf = -this.turnOf;
       this.cast.forEach(c => this.eyesOf(c));
       const who = this.find(cue.who) || this.cast[0];
       const eyes = this.eyesOf(who);
-      this.speaker = cue.idle ? null : cue.speaker;
+      this.speaker = cue.hold ? this.speaker : cue.speaker;
       let ends;
       if (cue.shot === 'pan' && !this.still) {
-        // One camera at the end of the table sees both. It stands on the reporter's side, so that both faces show.
+        // One steady wide side camera pans slowly only when focus switches between reporters and panelists.
         const from = this.find(cue.from) || this.cast[0];
         const reporter = [from, who].find(c => this.press.includes(c)) || who;
         const s = Math.sign(this.eyesOf(reporter)[0]) || 1;
-        const eye = [s * 2.35, 1.42, this.cast.length > 1 ? 0.95 : 0.5]; // with two at the table, clear of the nearer one
+        const eye = [s * 2.95, 1.66, 3.35];
         const [a, b] = [this.eyesOf(from), eyes];
-        ends = [{ eye, at: [a[0], a[1] - 0.12, a[2]], tall: 1.4 }, { eye: [eye[0], eye[1] - 0.02, eye[2]], at: [b[0], b[1] - 0.1, b[2]], tall: 1.28 }];
-      } else ends = SHOTS[cue.shot === 'pan' ? (this.press.includes(who) ? 'ask' : 'close') : cue.shot](this, eyes, this.turnOf, who);
-      this.shotNow = { ...cue, ends, since: now, pan: cue.shot === 'pan' && !this.still };
+        ends = [{ eye, at: [a[0], a[1] - 0.14, a[2]], tall: 2.35 }, { eye, at: [b[0], b[1] - 0.12, b[2]], tall: 2.25 }];
+      } else ends = SHOTS[cue.shot === 'pan' ? (this.press.includes(who) ? 'row' : 'side') : cue.shot](this, eyes, this.turnOf, who);
+      this.shotNow = { ...cue, ends, since: now, pan: cue.shot === 'pan' && !this.still, panMs: cue.panMs || 2600 };
       this.dirty = 4;
       if (this.onCut) this.onCut(this.shotNow);
     }
 
     shot(now = performance.now()) {
-      if (!this.shotNow || now - this.shotNow.since > this.shotNow.ms) this.next(now);
-      const { ends: [a, b], since, ms, pan } = this.shotNow;
-      const past = now - since;
-      const k = this.still ? 0.5 : pan ? soft(Math.min(1, Math.max(0, past - 500) / 850)) : past / ms;
+      if (!this.shotNow || (!this.shotNow.hold && now - this.shotNow.since > this.shotNow.ms && this.reel.length > 0)) this.next(now);
+      const { ends: [a, b], since, ms, pan, panMs = 2600, hold } = this.shotNow;
+      const past = Math.max(0, now - since);
+      const k = this.still ? 0.5 : hold ? 1 : pan ? soft(Math.min(1, past / panMs)) : Math.min(1, past / Math.max(1, ms));
       const wide = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
       const t = now / 1000;
-      const hand = this.still ? 0 : 0.004; // held by a person, so never quite still
+      const hand = this.still ? 0 : 0.0025;
       const eye = a.eye.map((v, i) => mix(v, b.eye[i], k));
       let centre;
       if (pan) {
-        // The camera turns on its spot, so the way it looks is what moves evenly, not the point it looks at.
-        const [p, q] = [a.at, b.at].map(p => [Math.atan2(p[0] - eye[0], p[2] - eye[2]), Math.hypot(p[0] - eye[0], p[2] - eye[2]), p[1]]);
+        const [p, q] = [a.at, b.at].map(pt => [Math.atan2(pt[0] - eye[0], pt[2] - eye[2]), Math.hypot(pt[0] - eye[0], pt[2] - eye[2]), pt[1]]);
         const angle = p[0] + wrap(q[0] - p[0]) * k;
         const far = mix(p[1], q[1], k);
         centre = [eye[0] + Math.sin(angle) * far, mix(p[2], q[2], k), eye[2] + Math.cos(angle) * far];
       } else centre = a.at.map((v, i) => mix(v, b.at[i], k));
-      centre[0] += Math.sin(t * 0.83) * hand;
-      centre[1] += Math.sin(t * 1.13 + 1) * hand;
-      // `tall` is meant for a picture as wide as it is high. A narrow one needs a little more.
+      centre[0] += Math.sin(t * 0.65) * hand;
+      centre[1] += Math.sin(t * 0.9 + 1) * hand;
       const tall = mix(a.tall, b.tall, k) * Math.max(1, 0.95 / wide);
       const away = Math.hypot(...eye.map((v, i) => v - centre[i]));
       const light = Math.atan2(eye[0] - centre[0], eye[2] - centre[2]);
       return { eye, centre, tall, fov: (Math.atan(tall / 2 / away) * 360) / Math.PI, behind: 9, light, glow: light };
     }
 
-    pace() { return this.shotNow && this.shotNow.pan ? 33 : 40; }
+    pace() { return this.shotNow && this.shotNow.pan ? 30 : 40; }
 
-    due(now) { return !this.shotNow || now - this.shotNow.since > this.shotNow.ms; }
+    due(now) { return !this.shotNow || (this.reel.length > 0 && now - this.shotNow.since > this.shotNow.ms); }
 
     // ---- the people ------------------------------------------------------------------------------
 
@@ -226,10 +227,24 @@
       this.root.updateMatrixWorld(true);
       [...this.cast, ...this.press].forEach((c, i) => {
         const atTable = this.cast.includes(c);
+        // Smooth walk-in slide to chair on arrival.
+        if (atTable && c.seatX != null && Math.abs((c.walkX ?? c.seatX) - c.seatX) > 0.015) {
+          c.walkX = mix(c.walkX, c.seatX, 0.08);
+          c.place.position.x = c.walkX;
+          c.place.position.z = mix(c.place.position.z, 0, 0.1);
+          c.place.rotation.y = mix(c.place.rotation.y, c.seatYaw || 0, 0.1);
+          c.eyes = null;
+          this.dirty = 4;
+        } else if (atTable && c.seatX != null) {
+          c.place.position.x = c.seatX;
+          c.place.position.z = 0;
+          c.place.rotation.y = c.seatYaw || 0;
+        }
         const talks = c === talker;
         const want = talks ? 0.13 : atTable ? 0.07 : 0.02 + (i % 2) * 0.05;
         c.lean = c.lean == null || !moving ? want : mix(c.lean, want, 0.07);
         const from = settle(c, moving ? seconds + i * 7.3 : null, c.lean, atTable ? -0.1 : i % 2 ? 0.1 : -0.12);
+        if (moving && GM.figure.animateHands) GM.figure.animateHands(c.figure, seconds + i * 1.1, talks ? 'talk' : 'idle');
         const { bones } = c.figure;
 
         // Everybody looks at whoever talks. Whoever talks looks at the reporter who asked, or at the table.

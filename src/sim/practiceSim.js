@@ -187,6 +187,10 @@
     const right = how === slip.right;
     practice.touch = (practice.touch || 0) + (right ? 4 : -3);
     practice.learn[slip.playerId] = (practice.learn[slip.playerId] || 0) + (right ? 0.5 : 0);
+    practice.effects = practice.effects || { form: {}, vision: {}, morale: {} };
+    practice.effects.form[slip.playerId] = (practice.effects.form[slip.playerId] || 0) + (right ? 2 : -1);
+    practice.effects.vision[slip.playerId] = (practice.effects.vision[slip.playerId] || 0) + (right ? 2 : 0);
+    practice.effects.morale[slip.playerId] = (practice.effects.morale[slip.playerId] || 0) + (right ? 2 : how === 'hard' ? -3 : -1);
     if (!right) practice.bonus[slip.playerId] = (practice.bonus[slip.playerId] || 0) - 0.03;
     return right;
   }
@@ -505,6 +509,25 @@
     practice.drills.slice(practice.marks.length).forEach(id => { staffDrill(practice, id).staff = practice.how === 'led'; });
     const pace = GM.data.PRACTICE_PACE[practice.pace];
     const score = Math.round(sum(practice.marks.map(m => m.score)) / practice.marks.length);
+    const team = GM.core.getUserTeam();
+    const { clamp } = GM.core;
+    const famGain = practice.how === 'led' ? clamp(Math.round((score - 35) / 14) + 1, 1, 5) : clamp(Math.round((score - 45) / 20), 0, 2);
+    if (team?.tactics) team.tactics.familiarity = clamp((team.tactics.familiarity ?? 70) + famGain, 20, 100);
+    const fx = practice.effects || { form: {}, vision: {}, morale: {} };
+    const touched = new Set([...Object.keys(practice.bonus || {}), ...Object.keys(practice.learn || {}), ...Object.keys(fx.form || {}), ...Object.keys(fx.vision || {}), ...Object.keys(fx.morale || {})]);
+    let formCount = 0;
+    touched.forEach(pid => {
+      const p = GM.core.findPlayerById(pid);
+      if (!p || p.teamId !== state.userTeamId) return;
+      const b = practice.bonus[pid] || 0;
+      const l = practice.learn[pid] || 0;
+      const df = (fx.form[pid] || 0) + (b >= 0.05 ? 2 : b < 0 ? -1 : score >= 70 ? 1 : 0);
+      const dv = (fx.vision[pid] || 0) + (l >= 0.5 ? 2 : l > 0 ? 1 : 0);
+      const dm = (fx.morale[pid] || 0) + (score >= 72 ? 2 : score < 40 ? -1 : 0);
+      if (df) { p.form = clamp((p.form ?? 50) + df, 10, 100); if (df > 0) formCount += 1; }
+      if (dv) p.vision = clamp((p.vision ?? 50) + dv, 10, 100);
+      if (dm) p.morale = clamp((p.morale ?? 75) + dm, 10, 100);
+    });
     state.practice = {
       season: state.season,
       day: next(state),
@@ -518,11 +541,12 @@
       grade: practiceGrade(score),
       marks: practice.marks,
       bonus: practice.bonus,
-      learn: practice.learn
+      learn: practice.learn,
+      applied: { fam: famGain, formCount }
     };
     GM.core.logDecision('training', practice.how === 'led' ? 'practice_led' : 'practice_simulated', { sessions: practice.sessions, pace: practice.pace, grade: state.practice.grade });
     GM.core.saveState();
-    return { ok: true, message: `Practice ${state.practice.grade}. ${effectText(state.practice)}.` };
+    return { ok: true, message: `Practice ${state.practice.grade}. ${effectText(state.practice)}${famGain ? ` · +${famGain} Familiarity` : ''}.` };
   }
 
   /** "Training +12%" */

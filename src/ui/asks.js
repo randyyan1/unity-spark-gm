@@ -278,7 +278,7 @@
       return GM.sim.practiceBar(S()) ? null : { title: 'Simulate practice?', rows: [['Drills', GM.core.listOf(plan.drills.map(id => GM.data.DRILLS[id].label.toLowerCase()))], ['Pace', GM.data.PRACTICE_PACE[plan.pace].label]], yes: 'Simulate' };
     },
     simulateFilm: () => (GM.sim.filmBar(S()) ? null : { title: 'Simulate the film session?', yes: 'Simulate' }),
-    delegatePress: () => ({ title: 'Send an assistant instead?', note: `${GM.staff.voice(club(), 'assistantOffense').name} answers for you. The effects are half as big.`, yes: 'Send the assistant' }),
+    delegatePress: () => null,
     skipPress: () => (GM.interviews.skipCost(S()) ? { title: 'Turn the media away?', note: 'They will think less of you.', yes: 'Turn them away', tone: 'danger' } : { title: 'Skip this interview?', note: 'It is an ordinary one, so nobody will mind.', yes: 'Skip it' }),
     markAllInboxRead: () => {
       const n = (S().inbox || []).filter(m => m.unread).length;

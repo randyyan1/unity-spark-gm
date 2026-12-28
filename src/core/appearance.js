@@ -217,7 +217,8 @@
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}`;
+    const cg = p.customGear ? JSON.stringify(p.customGear) : '';
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}|${cg}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
@@ -288,6 +289,26 @@
       number: p.number == null ? Math.floor(r('number') * 56) : p.number
     };
     look.gear = gearOf(p, age, look.headband, look.lefty);
+    if (p.customGear) {
+      const g = p.customGear;
+      if (g.band) {
+        look.headband = g.band !== 'none';
+        look.gear.band = g.band;
+      }
+      if (g.arms === 'none') { look.gear.armL = 'none'; look.gear.armR = 'none'; }
+      else if (g.arms === 'left') { look.gear.armL = 'full'; look.gear.armR = 'none'; }
+      else if (g.arms === 'right') { look.gear.armL = 'none'; look.gear.armR = 'full'; }
+      else if (g.arms === 'both') { look.gear.armL = 'full'; look.gear.armR = 'full'; }
+      if (g.legs === 'none') { look.gear.legL = 'none'; look.gear.legR = 'none'; }
+      else if (g.legs === 'tights') { look.gear.legL = 'tights'; look.gear.legR = 'tights'; }
+      else if (g.legs === 'knee') { look.gear.legL = 'knee'; look.gear.legR = 'knee'; }
+      if (g.wrist === 'none') { look.gear.wristL = 'none'; look.gear.wristR = 'none'; }
+      else if (g.wrist === 'both') { look.gear.wristL = 'band'; look.gear.wristR = 'band'; }
+      else if (g.wrist === 'left') { look.gear.wristL = 'band'; look.gear.wristR = 'none'; }
+      else if (g.wrist === 'right') { look.gear.wristL = 'none'; look.gear.wristR = 'band'; }
+      if (g.tint) look.gear.tint = look.gear.legTint = g.tint;
+      if (g.shoe) look.shoeOverride = g.shoe;
+    }
     look.sleeve = look.gear.armL === 'full' || look.gear.armR === 'full';
     look.shoe = GM.shoes && !p.isCoach ? GM.shoes.worn(p) : null;
     // Socks pulled up to the calf, where nothing else is on the leg.

@@ -231,5 +231,77 @@
     };
   }
 
-  Object.assign(GM.figure, { shapeHand });
+  const liveHands = new WeakMap();
+
+  /**
+   * Subtle continuous finger articulation for live 3D views so hands never appear frozen like clay.
+   * Reuses cached hand rest positions after the first pass.
+   */
+  function animateHands(figure, seconds, mood = 'idle') {
+    if (!figure || !figure.bones || !figure.at || seconds == null) return;
+    let cache = liveHands.get(figure);
+    if (!cache) {
+      cache = [];
+      ['L', 'R'].forEach(side => {
+        if (!figure.bones[`Hand${side}`] || !figure.bones[`Fingers${side}`]) return;
+        try {
+          const hand = read(figure, side);
+          if (!hand.fingers.every(Boolean) || !hand.thumb.length) return;
+          const basePos = hand.ids.map(id => [
+            hand.geometry.attributes.position.getX(id),
+            hand.geometry.attributes.position.getY(id),
+            hand.geometry.attributes.position.getZ(id)
+          ]);
+          const baseNorm = hand.ids.map(id => [
+            hand.geometry.attributes.normal.getX(id),
+            hand.geometry.attributes.normal.getY(id),
+            hand.geometry.attributes.normal.getZ(id)
+          ]);
+          const roots = hand.fingers.map(list => {
+            const low = list.reduce((m, i) => Math.min(m, hand.flat[i][1]), 9);
+            const base = list.filter(i => hand.flat[i][1] < low + 0.014 * hand.long);
+            return base.reduce((s, i) => s.map((v, k) => v + hand.flat[i][k] / Math.max(1, base.length)), [0, 0, 0]);
+          });
+          cache.push({ side, hand, basePos, baseNorm, roots });
+        } catch { /* fallback quietly if a figure uses simplified hand topology */ }
+      });
+      liveHands.set(figure, cache);
+    }
+    if (!cache.length) return;
+    const amp = mood === 'talk' ? 0.14 : 0.075;
+    const speed = mood === 'talk' ? 2.4 : 1.15;
+    cache.forEach(({ side, hand, basePos, baseNorm, roots }, sIdx) => {
+      const { position, normal } = hand.geometry.attributes;
+      const out = (p, k) => hand.axes[0][k] * p[0] + hand.axes[1][k] * p[1] + hand.axes[2][k] * p[2];
+      const inv = v => [dot(v, hand.axes[0]), dot(v, hand.axes[1]), dot(v, hand.axes[2])];
+      // Start from rest buffers so oscillations never drift.
+      hand.ids.forEach((id, i) => {
+        position.setXYZ(id, basePos[i][0], basePos[i][1], basePos[i][2]);
+        normal.setXYZ(id, baseNorm[i][0], baseNorm[i][1], baseNorm[i][2]);
+      });
+      hand.fingers.forEach((list, f) => {
+        const phase = seconds * speed + f * 0.65 + sIdx * 1.4;
+        const curl = Math.sin(phase) * amp + Math.sin(phase * 0.43) * amp * 0.4;
+        const root = roots[f];
+        list.forEach(idx => {
+          const id = hand.ids[idx];
+          const rel = sub(basePos[idx], hand.wrist);
+          const local = inv(rel);
+          const dist = Math.max(0, local[1] - root[1]);
+          const w = smooth(dist / (0.045 * hand.long));
+          const moved = spin(sub(local, root), [1, 0, 0], curl * w).map((v, k) => v + root[k]);
+          position.setXYZ(id, ...[0, 1, 2].map(k => out(moved, k) + hand.wrist[k]));
+          const nl = inv(baseNorm[idx]);
+          const rn = spin(nl, [1, 0, 0], curl * w);
+          normal.setXYZ(id, ...unit([0, 1, 2].map(k => out(rn, k))));
+        });
+      });
+      position.needsUpdate = normal.needsUpdate = true;
+      // Gently articulate the shared Fingers bone too for larger silhouette motion.
+      const fingerBone = figure.bones[`Fingers${side}`];
+      if (fingerBone) fingerBone.rotation.x += Math.sin(seconds * speed + sIdx * 1.3) * (mood === 'talk' ? 0.11 : 0.055);
+    });
+  }
+
+  Object.assign(GM.figure, { shapeHand, animateHands });
 })(window.GM = window.GM || {});

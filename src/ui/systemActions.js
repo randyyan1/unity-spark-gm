@@ -154,8 +154,11 @@
   function askWhatItTakes() {
     const { trade } = GM.core.getState();
     const extra = GM.sim.whatWouldItTake(trade.partnerId, trade.outIds, trade.inIds);
-    if (extra) trade.outIds.push(extra.id);
-    report({ message: extra ? `They would do it if you add ${extra.name}.` : 'No single player of yours would get this done.' });
+    if (extra) {
+      const add = extra.ids || [extra.id];
+      add.forEach(id => { if (!trade.outIds.includes(id)) trade.outIds.push(id); });
+    }
+    report({ message: extra ? `They would accept if you add ${extra.name}.` : 'No 1- or 2-asset package of yours gets this done.' });
   }
 
   function negotiateOffer(offerId) {

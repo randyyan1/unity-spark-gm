@@ -14,9 +14,12 @@
   function steps(state) {
     const practice = GM.sim.practiceDone(state);
     const film = GM.sim.filmDone(state);
+    const inv = GM.interviews && GM.interviews.invitation ? GM.interviews.invitation(state) : null;
+    const preOpen = inv && inv.slot === 'pressPre';
     return [
       { id: 'practice', label: 'Practice', done: practice?.grade || '', off: practice ? '' : GM.sim.practiceBar(state) && 'Rest' },
       { id: 'film', label: 'Film', done: film?.grade || '', off: '' },
+      ...(preOpen ? [{ id: 'press', label: 'Press', done: '', off: '' }] : []),
       { id: 'match', label: 'Match', done: '', off: '' }
     ];
   }
@@ -51,6 +54,13 @@
     },
     film(state, game) {
       return choice(`Film on the ${GM.core.nickname(rivalOf(state, game))}`, list(GM.sim.filmClips(state).map(c => c.title)), 'Lead film', 'GM.actions.leadFilm()', "GM.actions.simulateToday('film')");
+    },
+    press(state) {
+      const inv = GM.interviews.invitation(state);
+      const seats = inv && inv.type !== 'general' ? GM.interviews.seatOptions(state, inv.type) : [];
+      const cur = state.ui.pressSeatId || '';
+      const pick = seats.length ? `<p>Bring player: ${GM.ui.select([['', 'Coach alone'], ...seats.map(o => [o.id, o.name])], cur, "GM.actions.setTab('pressSeatId', this.value)")}</p>` : '';
+      return choice(inv ? inv.label : 'Press Conference', pick + '<p>Attend yourself or straight-send your assistant.</p>', 'Attend', 'GM.actions.closeToday(); GM.ui.openPressConference({ direct: true, pregame: true })', "GM.actions.delegatePress(); GM.actions.pickToday('match')");
     },
     match(state, game) {
       const gap = GM.sim.squadGap(state);

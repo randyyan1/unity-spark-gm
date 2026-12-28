@@ -271,11 +271,14 @@ namespace Bm.Match
 
         void Curl(int hand, int tips, in Hands.Frame f, HandShape s)
         {
+            // Subtle continuous micro-articulation so loose/idle hands never look like frozen clay.
+            float phase = (hand == handL ? 0f : 1.7f) + breath * 1.4f + (build & 7) * 0.6f;
+            float flex = MathF.Sin(phase) * 0.045f + MathF.Sin(phase * 0.47f) * 0.02f;
             Vector3 axis = Vector3.Cross(f.Along, f.Out);
-            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles);
-            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
+            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles + flex);
+            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips + flex * 0.8f);
             // The little finger always curls a bit more than the rest.
-            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f);
+            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f + flex * 1.1f);
             Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = s.Thumb < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -s.Thumb) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), s.Thumb);
             Pose.Local[tips + 1] = Bm.Match.Pose.Between(f.Thumb, Vector3.Normalize(f.Along * to.X + f.Across * to.Y + f.Out * to.Z));
             Pose.Refresh(body, rest, hand);

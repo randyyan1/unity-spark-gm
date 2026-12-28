@@ -124,10 +124,11 @@
     room.set.cut(null, 'guests', { aside: window.innerWidth > 900 ? SIDE / window.innerWidth : 0 });
   }
 
-  /** Room for wages. A new deal replaces the current wage, so that money counts too. */
+  /** Room for wages. A new deal replaces the current wage and honors Bird room for own expiring players. */
   function wageRoom(p) {
     const { userTeamId } = GM.core.getState();
-    const own = p.teamId === userTeamId && p.league === 'NBA';
+    if (GM.sim.reSignRoom) return GM.sim.reSignRoom(userTeamId, p);
+    const own = p.teamId === userTeamId;
     return Math.max(0, GM.sim.getWageRoom(userTeamId) + (own ? p.salary || 0 : 0));
   }
 

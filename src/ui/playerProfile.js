@@ -252,6 +252,30 @@
     GM.ui.linkPlayers(box);
   }
 
+  function gearPanel(p) {
+    const g = p.customGear || {};
+    const opt = (key, label, items, cur) => `<div class="gear-row"><span>${label}</span><div>${items.map(([v, t]) => `<button class="${(cur || 'auto') === v ? 'on' : ''}" onclick="GM.ui.setPlayerGear('${p.id}','${key}','${v}')">${t}</button>`).join('')}</div></div>`;
+    return `<details class="gear-box"><summary>Gear &amp; shoes</summary><div class="gear-grid">
+      ${opt('band', 'Headband', [['auto', 'Auto'], ['none', 'None'], ['terry', 'Terry'], ['slim', 'Slim'], ['tied', 'Tied']], g.band)}
+      ${opt('arms', 'Arm sleeves', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.arms)}
+      ${opt('legs', 'Leg gear', [['auto', 'Auto'], ['none', 'None'], ['tights', 'Tights'], ['knee', 'Knee']], g.legs)}
+      ${opt('wrist', 'Wristbands', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.wrist)}
+      ${opt('tint', 'Gear color', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team']], g.tint)}
+      ${opt('shoe', 'Shoes', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team'], ['gold', 'Gold']], g.shoe)}
+    </div></details>`;
+  }
+
+  function setPlayerGear(playerId, key, value) {
+    const p = GM.core.findPlayerById(playerId);
+    if (!p) return;
+    p.customGear = p.customGear || {};
+    if (value === 'auto') delete p.customGear[key];
+    else p.customGear[key] = value;
+    if (!Object.keys(p.customGear).length) delete p.customGear;
+    GM.core.saveState();
+    openPlayerModal(playerId, true);
+  }
+
   /** The player's page, as a pop-up from anywhere. `turn` swaps the player in place, for the arrows. */
   function openPlayerModal(playerId, turn = false) {
     const { SQUAD_ROLES } = GM.data;
@@ -290,6 +314,7 @@
             ${GM.ui.scoutButton(state, p)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>
+          ${mine ? gearPanel(p) : ''}
           ${GM.figure.controls()}
         </div>
         <div class="hero-ovr">
@@ -323,5 +348,5 @@
     `, { key: `compare:${ids.join()}`, label: 'the comparison', draw: () => openCompareModal(ids) });
   }
 
-  Object.assign(GM.ui, { knownRating, openPlayerModal, showPlayerTab, openCompareModal });
+  Object.assign(GM.ui, { knownRating, openPlayerModal, showPlayerTab, openCompareModal, setPlayerGear });
 })(window.GM = window.GM || {});

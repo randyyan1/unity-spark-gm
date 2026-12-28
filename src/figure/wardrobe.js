@@ -12,9 +12,12 @@
 
   // What each outfit is made of, by the names in wardrobe.bin.
   const OUTFITS = {
-    suit: { top: ['Jacket', 'wear_suit'], legs: ['Trousers', 'wear_suit'] },
-    shirt: { top: ['Shirt', 'wear_shirt'] },
-    zip: { top: ['ZipTop', 'wear_zip'], legs: ['Trousers', 'wear_suit', 0.44] } // the waistband would poke out over the hem
+    suit: { top: ['Jacket', 'wear_suit'], legs: ['Trousers', 'wear_suit'], style: 0 },
+    shirt: { top: ['Shirt', 'wear_shirt'], style: 0 },
+    zip: { top: ['ZipTop', 'wear_zip'], legs: ['Trousers', 'wear_suit', 0.44], style: 1 }, // the waistband would poke out over the hem
+    polo: { top: ['Shirt', 'wear_shirt'], legs: ['Trousers', 'wear_suit', 0.44], style: 2 },
+    crew: { top: ['ZipTop', 'wear_zip'], legs: ['Trousers', 'wear_suit', 0.44], style: 3 },
+    track: { top: ['ZipTop', 'wear_zip'], legs: ['Trousers', 'wear_suit', 0.44], style: 4 }
   };
   const CUFF = -0.715; // where trousers end, so that socks and tongues stay inside them
 
@@ -46,7 +49,7 @@
         const uv = read(Float32Array, p.uv);
         for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
         const part = { name: p.name, n: p.n, rest, uv, tris: read(Uint16Array, p.tris), bones: read(Uint8Array, p.bones), weights: read(Uint8Array, p.weights), region: Float32Array.from(read(Uint8Array, p.region)) };
-        wardrobe.parts[p.name] = p.name === 'Trousers' ? denser(part) : part;
+        wardrobe.parts[p.name] = ['Trousers', 'Jacket', 'ZipTop', 'Shirt'].includes(p.name) ? denser(part) : part;
       });
       model.wardrobe = wardrobe;
       return true;
@@ -123,13 +126,13 @@
     return out;
   }
 
-  /** Four triangles for every one, so a trouser leg is round and can hold a crease. */
+  /** Four triangles for every one, so garments bend smoothly and hold crisp tailored edges. */
   function denser(part) {
     const fine = GM.figure.finer({ ...part, shown: part.tris.length / 3, extra: { region: part.region } });
     const rest = new Float32Array(fine.n * 3);
     rest.set(part.rest);
     for (let e = 0, i = part.n * 3; i < rest.length; e += 2) for (let k = 0; k < 3; k++, i++) rest[i] = (part.rest[fine.ends[e] * 3 + k] + part.rest[fine.ends[e + 1] * 3 + k]) / 2;
-    return { name: part.name, n: fine.n, rest, uv: fine.uv, tris: Uint16Array.from(fine.tris), bones: fine.bones, weights: fine.weights, region: fine.extra.region };
+    return { name: part.name, n: fine.n, rest, uv: fine.uv, tris: Uint32Array.from(fine.tris), bones: fine.bones, weights: fine.weights, region: fine.extra.region };
   }
 
   // Where a trouser leg starts to hang free, and the heights its width is measured at. Metres on the body at rest.
@@ -179,6 +182,60 @@
     return pos;
   }
 
+  /**
+   * Tailors the torso silhouette on jackets, shirts and quarter-zips so cloth hangs smoothly across the chest,
+   * ribs and waist instead of copying raw muscle hollows or ballooning over the hips.
+   */
+  function tailorTorso(part, pos, style) {
+    const { rest, region } = part;
+    const isSuit = part.name === 'Jacket';
+    const isZip = part.name === 'ZipTop';
+    const bins = [];
+    for (let b = 0; b < 12; b++) bins.push([9, -9, 9, -9, 0]); // minX, maxX, minZ, maxZ, count
+    const yLo = 0.06;
+    const yHi = 0.66;
+    const slice = y => Math.max(0, Math.min(11, Math.floor(((y - yLo) / (yHi - yLo)) * 12)));
+    for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+      if (region[v] > 0.5) continue;
+      const y = rest[i + 1];
+      if (y < yLo || y > yHi || Math.abs(rest[i]) > 0.22) continue;
+      const bin = bins[slice(y)];
+      bin[0] = Math.min(bin[0], pos[i]); bin[1] = Math.max(bin[1], pos[i]);
+      bin[2] = Math.min(bin[2], pos[i + 2]); bin[3] = Math.max(bin[3], pos[i + 2]);
+      bin[4]++;
+    }
+    const valid = bins.map(b => (b[4] >= 12 ? [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[1] - b[0]) / 2, (b[3] - b[2]) / 2] : null));
+    // Measure chest (near slice 9) and hem (near slice 1) to suppress lumpy belly ballooning.
+    const chest = valid[9] || valid[8] || valid[7];
+    const mix = (a, b, t) => a + (b - a) * t;
+    const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    if (!chest) return pos;
+    const waistFactor = isSuit ? 0.9 : isZip ? (style === 3 ? 0.93 : 0.91) : 0.92;
+    const blendStrength = isSuit ? 0.52 : isZip ? 0.65 : 0.48;
+    for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+      if (region[v] > 0.5) continue;
+      const x0 = rest[i];
+      const y0 = rest[i + 1];
+      if (y0 < yLo || y0 > yHi || Math.abs(x0) > 0.23) continue;
+      const sideFade = 1 - smooth(0.16, 0.23, Math.abs(x0));
+      const vertFade = smooth(yLo, yLo + 0.08, y0) * (1 - smooth(yHi - 0.1, yHi, y0));
+      const b = valid[slice(y0)] || chest;
+      const heightT = Math.max(0, Math.min(1, (y0 - yLo) / (yHi - yLo)));
+      // Straight tailored drape from chest down to a gently tapered waist/hem.
+      const targetRx = mix(chest[2] * waistFactor, chest[2], smooth(0.15, 0.78, heightT));
+      const targetRz = mix(chest[3] * (isZip ? 0.88 : 0.92), chest[3], smooth(0.15, 0.82, heightT));
+      const rx = mix(b[2], targetRx, 0.62);
+      const rz = mix(b[3], targetRz, 0.68);
+      const cx = b[0];
+      const cz = mix(b[1], chest[1], 0.35);
+      const a = Math.atan2((pos[i] - cx) / Math.max(0.05, rx), (pos[i + 2] - cz) / Math.max(0.05, rz));
+      const w = blendStrength * sideFade * vertFade;
+      pos[i] = mix(pos[i], cx + Math.sin(a) * rx, w);
+      pos[i + 2] = mix(pos[i + 2], cz + Math.cos(a) * rz, w);
+    }
+    return pos;
+  }
+
   /** The triangles of the skin his clothes leave bare: the head, the neck above the collar, and the hands. */
   function bareSkin(model, type) {
     const { bare, parts } = model.wardrobe;
@@ -223,8 +280,10 @@
 
   /** Measures one outfit ahead of time, a garment at a time, so that the page can draw in between. */
   async function fitOutfit(model, type, pause) {
-    const { top, legs } = OUTFITS[type];
-    for (const name of [top[0], ...(legs ? [legs[0]] : []), ...(type === 'zip' ? [] : ['DressShoes'])]) {
+    const def = OUTFITS[type] || OUTFITS.suit;
+    const { top, legs } = def;
+    const isAth = ['zip', 'polo', 'crew', 'track'].includes(type);
+    for (const name of [top[0], ...(legs ? [legs[0]] : []), ...(isAth ? [] : ['DressShoes'])]) {
       ready(model, name);
       await pause();
     }
@@ -234,7 +293,7 @@
   function tuck(model, body, type, neck) {
     const AROUND = 24;
     const mid = neck[2] + 0.03; // the joint itself lies close under the nape
-    const cloth = hang(model, ready(model, OUTFITS[type].top[0]), body);
+    const cloth = hang(model, ready(model, (OUTFITS[type] || OUTFITS.suit).top[0]), body);
     const top = new Float32Array(AROUND).fill(neck[1] - 0.1);
     const way = (x, z) => ((Math.atan2(x, z - mid) / (Math.PI * 2) + 1) * AROUND) % AROUND;
     for (let i = 0; i < cloth.length; i += 3) {
@@ -268,7 +327,7 @@
     if (!part.cuts[highest]) {
       const out = [];
       for (let i = 0; i < part.tris.length; i += 3) if ([0, 1, 2].every(k => rest[part.tris[i + k] * 3 + 1] < highest)) out.push(part.tris[i], part.tris[i + 1], part.tris[i + 2]);
-      part.cuts[highest] = Uint16Array.from(out);
+      part.cuts[highest] = part.tris instanceof Uint32Array ? Uint32Array.from(out) : Uint16Array.from(out);
     }
     return part.cuts[highest];
   }
@@ -323,11 +382,15 @@
    */
   function dressCoach(T, model, body, look, kit, full, wear) {
     const { outfit } = kit;
-    const { top, legs } = OUTFITS[outfit.type];
+    const def = OUTFITS[outfit.type] || OUTFITS.suit;
+    const { top, legs, style = 0 } = def;
+    const isAth = ['zip', 'polo', 'crew', 'track'].includes(outfit.type);
     const tone = hex => ({ value: new T.Color(hex) });
     const put = (name, material, highest = 9) => {
       const part = ready(model, name);
-      const pos = name === 'Trousers' || name === 'Shirt' ? press(part, hang(model, part, body)) : hang(model, part, body);
+      let pos = hang(model, part, body);
+      if (name === 'Trousers' || name === 'Shirt') pos = press(part, pos);
+      if (name === 'Jacket' || name === 'ZipTop' || name === 'Shirt') pos = tailorTorso(part, pos, style);
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.BufferAttribute(GM.figure.normalsOf(pos, part.tris, part.weld), 3));
@@ -345,12 +408,13 @@
     const cloth = ([name, picture, highest]) => put(name, (highest ? behind : m => m)(GM.figure.materials.tailored(T, {
       uSheet: { value: sheet(T, model, picture) },
       uMain: tone(outfit.main), uLower: tone(outfit.trousers), uShirt: tone(outfit.shirt), uTie: tone(outfit.tie),
-      uBadge: { value: badgeFor(T, kit) }, uBadgeOn: { value: outfit.type === 'zip' ? 1 : 0 }, uWool: { value: name === 'Shirt' ? 0 : 1 }, uOpen: { value: outfit.open ? 1 : 0 }
-    }, name === 'Shirt' ? sheet(T, model, 'wear_shirt_normal') : null)), highest);
+      uBadge: { value: badgeFor(T, kit) }, uBadgeOn: { value: isAth ? 1 : 0 }, uWool: { value: name === 'Shirt' && !isAth ? 0 : 1 }, uOpen: { value: outfit.open ? 1 : 0 },
+      uStyle: { value: name === 'Trousers' ? 0 : style }
+    }, name === 'Shirt' && !isAth ? sheet(T, model, 'wear_shirt_normal') : null)), highest);
     cloth(top);
     if (!full) return null;
     if (legs) cloth(legs);
-    if (outfit.type === 'zip') return null;
+    if (isAth) return null;
     const shoes = put('DressShoes', GM.figure.materials.leather(T, { uSheet: { value: sheet(T, model, 'wear_shoes') }, uMain: tone(outfit.shoes) }), CUFF);
     let floor = 9;
     for (let i = 1; i < shoes.length; i += 3) floor = Math.min(floor, shoes[i]);

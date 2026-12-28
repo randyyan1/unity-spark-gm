@@ -178,13 +178,32 @@
     g.fillRect(0, 0, 512, 128);
     g.fillStyle = colours.accent;
     g.fillRect(0, 118, 512, 10);
-    g.fillStyle = '#f5f3ef';
+    const numText = String(number);
+    const label = (name || 'Open stall').toUpperCase();
+    const numFont = 'italic 800 64px "Barlow Condensed", "Barlow", sans-serif';
+    g.font = numFont;
+    const numW = g.measureText(numText).width;
+    const gap = 22;
+    let size = 46;
+    const maxW = 464 - numW - gap;
+    let nameFont = `600 ${size}px "Barlow Condensed", "Barlow", sans-serif`;
+    g.font = nameFont;
+    while (g.measureText(label).width > maxW && size > 28) {
+      size -= 2;
+      nameFont = `600 ${size}px "Barlow Condensed", "Barlow", sans-serif`;
+      g.font = nameFont;
+    }
+    const nameW = Math.min(g.measureText(label).width, maxW);
+    const startX = (512 - (numW + gap + nameW)) / 2;
+    const midY = 59;
     g.textBaseline = 'middle';
     g.textAlign = 'left';
-    g.font = 'italic 800 68px "Barlow Condensed", "Barlow", sans-serif';
-    g.fillText(String(number), 26, 62);
-    g.font = '600 44px "Barlow Condensed", "Barlow", sans-serif';
-    g.fillText((name || 'Open stall').toUpperCase(), 136, 64);
+    g.fillStyle = colours.accent || '#f5f3ef';
+    g.font = numFont;
+    g.fillText(numText, startX, midY);
+    g.fillStyle = '#f5f3ef';
+    g.font = nameFont;
+    g.fillText(label, startX + numW + gap, midY + 1, maxW);
     return texture(c);
   }
 

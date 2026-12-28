@@ -194,6 +194,7 @@
       const px = Math.max(1.5, ratio * SHARP) * this.detail / ratio;
       const [w, h] = [Math.round(wide * px), Math.round(high * px)];
       GM.figure.stand(this.figure, this.still ? null : seconds);
+      if (!this.still && GM.figure.animateHands) GM.figure.animateHands(this.figure, seconds, 'idle');
       // The bust is framed by width, so the shoulders fit; the full body by height.
       const tall = near.tall * Math.max(1, h / w);
       const bust = [near.centre[0], near.centre[1] + (near.tall - tall) / 2, near.centre[2]];
