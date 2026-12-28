@@ -123,7 +123,9 @@ static class Program
                 {
                     var f = p.Joint(bodies.Skeleton.Find(s == 0 ? "FootL" : "FootR"));
                     bool down = (p.Pose.Contact & (1 << s)) != 0 && f.Y < 0.13f;
-                    if (frames > 1 && down && wasDown[i, s])
+                    // A body that cut to a new spot between frames (a new possession in the tape) was moved, not slid.
+                    bool moved = Vector3.Distance(p.World, lastWorld[i]) > 1.5f;
+                    if (frames > 1 && down && wasDown[i, s] && !moved)
                     {
                         float m = Vector2.Distance(new Vector2(f.X, f.Z), new Vector2(lastFoot[i, s].X, lastFoot[i, s].Z));
                         slide += m; slideN++;
