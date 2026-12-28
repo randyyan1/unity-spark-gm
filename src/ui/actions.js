@@ -409,6 +409,7 @@
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,
+    openBoxScore: GM.ui.openBoxScore,
     openPlayerModal: GM.ui.openPlayerModal,
     openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,

@@ -8,12 +8,12 @@
   /** When a game is, counted from today: every day has one game. */
   const when = days => (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`);
 
-  /** One game on one line: when it is or how it ended, the other club, home or away. */
+  /** One game on one line: when it is or how it ended, the other club, home or away. A game with a box score opens it. */
   function line(state, game, lead, tone = '') {
     const home = game.homeId === state.userTeamId;
     const opp = GM.core.getTeam(home ? game.awayId : game.homeId);
     return `
-      <li><button class="date ${tone}" style="${GM.ui.clubVars(opp.id)}" onclick="GM.actions.openTeamPage('${opp.id}')">
+      <li><button class="date ${tone}" style="${GM.ui.clubVars(opp.id)}" onclick="${game.book ? `GM.actions.openBoxScore(${game.day})` : `GM.actions.openTeamPage('${opp.id}')`}">
         <b>${lead}</b>${GM.figure.markTag(opp.id)}<span>${opp.name}</span><em>${home ? 'Home' : 'Away'}</em>
       </button></li>`;
   }

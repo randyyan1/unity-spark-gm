@@ -252,6 +252,13 @@
 
     const state = getState();
     const involvesUser = homeId === state.userTeamId || awayId === state.userTeamId;
+    if (involvesUser) {
+      result.book = {
+        home: GM.sim.writeSide(hRot.players, hLines, live?.box),
+        away: GM.sim.writeSide(aRot.players, aLines, live?.box),
+        ...(live?.quarters ? { q: live.quarters } : {})
+      };
+    }
     if (involvesUser || logPlay) {
       result.events = live ? live.events : buildPlayLog(ht, at, hScore, aScore, hRot, aRot);
       if (live) Object.assign(result, { decisions: live.decisions, coach: live.coach, quarters: live.quarters });

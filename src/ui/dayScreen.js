@@ -72,8 +72,10 @@
       const home = g.homeId === state.userTeamId;
       const opp = GM.core.getTeam(home ? g.awayId : g.homeId);
       const [us, them] = home ? [g.hScore, g.aScore] : [g.aScore, g.hScore];
+      // While a day is running, a click anywhere moves on instead.
+      const open = g.book && !live;
       const mark = g.played ? `${us > them ? 'Won' : 'Lost'} ${us}-${them}` : home ? 'Home' : 'Away';
-      return `<li class="${first + i === today ? 'today' : ''} ${g.played ? (us > them ? 'won' : 'lost') : ''}" style="${GM.ui.clubVars(opp.id)}"><small>Game ${g.no}</small><b>${home ? 'vs' : 'at'} ${opp.short}</b><span>${mark}</span></li>`;
+      return `<li class="${first + i === today ? 'today' : ''} ${g.played ? (us > them ? 'won' : 'lost') : ''}" style="${GM.ui.clubVars(opp.id)}">${open ? `<button onclick="GM.actions.openBoxScore(${g.day})" aria-label="Box score, game ${g.no}">` : ''}<small>Game ${g.no}</small><b>${home ? 'vs' : 'at'} ${opp.short}</b><span>${mark}</span>${open ? '</button>' : ''}</li>`;
     }).join('');
     return `<ol class="day-strip ${first ? 'rolling' : ''} ${first && moved ? 'moved' : ''}" style="--tile:${TILE}px">${tiles}</ol>`;
   }

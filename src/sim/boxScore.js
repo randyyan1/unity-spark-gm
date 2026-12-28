@@ -114,5 +114,5 @@
     return Object.entries(lines).sort(([, a], [, b]) => b.pts + b.reb * 0.8 + b.ast * 1.1 - a.pts - a.reb * 0.8 - a.ast * 1.1)[0];
   }
 
-  Object.assign(GM.sim, { gauss, simBoxScore, liveBoxScore, topLine, lineText });
+  Object.assign(GM.sim, { gauss, chanceCount, simBoxScore, liveBoxScore, topLine, lineText });
 })(window.GM = window.GM || {});
