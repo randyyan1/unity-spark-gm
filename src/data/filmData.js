@@ -45,5 +45,28 @@
     off: { label: 'No weights', lifts: {}, load: -0.8 }
   };
 
-  Object.assign(GM.data, { BOARDS, STAR_THREATS, TARGETS, WEIGHT_PROGRAMS });
+  // What one player can work on: the ratings it raises (the first is the main one), the core rating that grows with it,
+  // and the badges that come sooner.
+  const SKILL_WORK = {
+    three: { label: 'Three-point shot', bucket: 'shooting', works: { three: 1, offball: 0.4, ft: 0.3 }, badges: ['Shooting'] },
+    mid: { label: 'Mid-range shot', bucket: 'shooting', works: { mid: 1, ft: 0.4, shotIq: 0.3 }, badges: ['Shooting'] },
+    finish: { label: 'Finishing', bucket: 'technical', works: { layup: 1, close: 0.6, dunk: 0.3 }, badges: ['Finishing'] },
+    post: { label: 'Post game', bucket: 'technical', works: { post: 1, close: 0.5, standDunk: 0.3 }, badges: ['Finishing'] },
+    handle: { label: 'Ball handling', bucket: 'technical', works: { handle: 1, speedBall: 0.5 }, badges: ['Playmaking'] },
+    passing: { label: 'Passing', bucket: 'technical', works: { pass: 1, vision: 0.7 }, badges: ['Playmaking'] },
+    perimeter: { label: 'Perimeter defense', bucket: 'iq', works: { perimD: 1, steal: 0.5, help: 0.2 }, badges: ['Defense'] },
+    interior: { label: 'Interior defense', bucket: 'iq', works: { interiorD: 1, block: 0.6, help: 0.2 }, badges: ['Defense'] },
+    boards: { label: 'Rebounding', bucket: 'physical', works: { drb: 1, orb: 0.7 }, badges: ['Defense'] },
+    engine: { label: 'Conditioning', bucket: 'physical', works: { stamina: 1, speed: 0.4, agility: 0.4 }, badges: ['Finishing', 'Mentality'] }
+  };
+  // What each position should have at the least. The staff look for the biggest gap.
+  const SKILL_NEEDS = {
+    PG: { handle: 86, passing: 85, three: 82, perimeter: 77, finish: 80 },
+    SG: { three: 85, handle: 80, perimeter: 79, finish: 81, mid: 80 },
+    SF: { three: 81, perimeter: 80, finish: 81, handle: 74, mid: 78 },
+    PF: { boards: 82, interior: 80, three: 75, finish: 78, post: 77 },
+    C: { interior: 86, boards: 87, post: 81, finish: 76 }
+  };
+
+  Object.assign(GM.data, { BOARDS, STAR_THREATS, TARGETS, WEIGHT_PROGRAMS, SKILL_WORK, SKILL_NEEDS });
 })(window.GM = window.GM || {});

@@ -70,6 +70,26 @@
       ${card('All programs', `<div class="picks said">${Object.entries(WEIGHT_PROGRAMS).map(([key, x]) => said(x.label, x.keep ? 'Lower injury risk' : Object.keys(x.lifts).map(k => GM.data.ATTRIBUTES[k].label).join(', '), '', call(key), key === now)).join('')}</div>`)}`);
   }
 
+  // ---- what one player works on ---------------------------------------------------------------
+
+  const workName = id => GM.data.SKILL_WORK[id]?.label || 'Balanced';
+  const workButton = p => `<button class="control pick-open" onclick="GM.actions.pickWork('${p.id}')" aria-label="${p.name} works on: ${workName(GM.sim.workOf(p))}. Change it">${workName(GM.sim.workOf(p))}</button>`;
+
+  function pickWork(id) {
+    const p = GM.core.findPlayerById(id);
+    const { SKILL_WORK, ATTRIBUTES } = GM.data;
+    const { modalHead, card } = GM.ui;
+    const r = GM.core.attributesFor(p);
+    const advice = GM.sim.workAdvice(p);
+    const now = GM.sim.workOf(p);
+    const call = work => `GM.actions.setTrainingFocus('${id}', '${work}')`;
+    const raises = x => Object.keys(x.works).map(k => `${ATTRIBUTES[k].label} ${r[k]}`).join(', ');
+    GM.ui.showModal(`
+      ${modalHead(p.name, 'Works on')}
+      ${card('Recommended', `<div class="picks said">${said(SKILL_WORK[advice.id].label, advice.why, 'Your staff', call(advice.id), advice.id === now)}</div>`)}
+      ${card('All skills', `<div class="picks said">${Object.entries(SKILL_WORK).map(([key, x]) => said(x.label, raises(x), '', call(key), key === now)).join('')}${said('Balanced', 'A bit of everything', '', call('Balanced'), !now)}</div>`)}`);
+  }
+
   // ---- the plan ---------------------------------------------------------------------------
 
   function planTab(state, team) {
@@ -135,12 +155,13 @@
     done();
   }
 
-  Object.assign(GM.ui, { planTab, weightsTab, sessionButton });
+  Object.assign(GM.ui, { planTab, weightsTab, sessionButton, workButton, workName });
   GM.actions = GM.actions || {};
   Object.assign(GM.actions, {
-    pickDaySession, pickWeekSession, pickWeights, setDaySession,
+    pickDaySession, pickWeekSession, pickWeights, pickWork, setDaySession,
     setWeekSession: (d, slot, id) => { GM.ui.closeModal(); GM.actions.setTrainingSlot(d, slot, id); },
     planWeekByStaff: () => done(GM.sim.planWeekByStaff(GM.core.getState())),
+    takeWorkAdvice: () => done(GM.sim.takeWorkAdvice()),
     setWeights: (id, program) => done(GM.sim.setWeights(id, program)),
     takeWeightAdvice: () => done(GM.sim.takeWeightAdvice()),
     setWeightCoach: id => { GM.sim.setWeightCoach(id); GM.ui.renderAll(); }

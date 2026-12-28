@@ -274,3 +274,42 @@ test('the staff can recommend a session on the first days of a season', () => {
   const { state } = newGame();
   [0, 1, 2, 3].forEach(day => assert.ok(GM.sim.adviceFor(state, day, 0).length >= 2, `day ${day}`));
 });
+
+test('own work: a chosen skill grows for good, faster when young, and passes the training limit', () => {
+  const { state } = newGame();
+  const squad = GM.core.getTeamPlayers(state.userTeamId, 'NBA');
+  const p = squad.find(x => GM.core.attributesFor(x).three < 75);
+  p.age = 21;
+  p.pa = p.overall;
+  const was = { three: GM.core.attributesFor(p).three, overall: p.overall };
+  p.trainingFocus = 'three';
+  assert.strictEqual(GM.sim.workOf(p), 'three');
+  for (let i = 0; i < 110; i += 1) GM.sim.workDay(p, 'three', 1, 75, true);
+  assert.ok(p.skill.three >= 5 && p.skill.three <= 10, `${p.skill.three}`);
+  assert.ok(GM.core.attributesFor(p).three >= was.three + 5);
+  assert.ok(p.overall > was.overall && p.overall <= was.overall + 3, `${was.overall} to ${p.overall}`);
+  assert.ok(state.inbox.some(m => m.entityId === p.id && /three-point up/.test(m.title)), 'the inbox says so');
+  const kept = p.skill.three;
+  p.trainingFocus = 'Balanced';
+  for (let i = 0; i < 10; i += 1) GM.sim.advanceDay();
+  assert.strictEqual(p.skill.three, kept, 'it does not fade');
+
+  const old = squad.find(x => x !== p);
+  const years = age => { old.age = age; delete old.skill; for (let i = 0; i < 60; i += 1) GM.sim.workDay(old, 'passing', 1, 75, false); return old.skill.pass; };
+  assert.ok(years(21) > years(28) && years(28) > years(34));
+  for (let i = 0; i < 3000; i += 1) Object.keys(GM.data.SKILL_WORK).forEach(id => GM.sim.workDay(old, id, 1, 90, true));
+  assert.ok(Object.values(old.skill).reduce((a, b) => a + b, 0) < 36, 'nobody learns everything');
+});
+
+test('own work: the staff see the biggest gap, and saves from before still know their focus', () => {
+  const { state } = newGame();
+  const squad = GM.core.getTeamPlayers(state.userTeamId);
+  GM.sim.takeWorkAdvice();
+  squad.forEach(p => {
+    assert.ok(GM.sim.workOf(p) in GM.data.SKILL_NEEDS[p.pos]);
+    assert.ok(GM.sim.workAdvice(p).why);
+  });
+  assert.strictEqual(GM.sim.workOf({ pos: 'C', trainingFocus: 'Defense' }), 'interior');
+  assert.strictEqual(GM.sim.workOf({ pos: 'PG', trainingFocus: 'Shooting' }), 'three');
+  assert.strictEqual(GM.sim.workOf({ pos: 'PG', trainingFocus: 'Balanced' }), null);
+});

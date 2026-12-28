@@ -38,8 +38,6 @@
   const BADGE_TIERS = ['None', 'Bronze', 'Silver', 'Gold', 'HOF'];
   const BADGE_STEPS = [0, 0, 5, 10, 15];
 
-  // Badge categories a training focus speeds up.
-  const FOCUS_BADGES = { Shooting: ['Shooting'], Playmaking: ['Playmaking'], Defense: ['Defense'], Conditioning: ['Finishing', 'Mentality'] };
 
-  Object.assign(GM.data, { BADGE_CATALOG, BADGE_TIERS, BADGE_STEPS, FOCUS_BADGES });
+  Object.assign(GM.data, { BADGE_CATALOG, BADGE_TIERS, BADGE_STEPS });
 })(window.GM = window.GM || {});

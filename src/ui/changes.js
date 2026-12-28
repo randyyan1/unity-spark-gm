@@ -44,7 +44,14 @@
     focus: {
       read: id => player(id)?.trainingFocus,
       write: (id, v) => { if (player(id)) player(id).trainingFocus = v; },
-      name: id => player(id)?.name || 'Training focus'
+      name: id => player(id)?.name || 'Training focus',
+      show: v => GM.data.SKILL_WORK[GM.sim.workOf({ trainingFocus: v })]?.label || 'Balanced'
+    },
+    focuses: {
+      read: () => Object.fromEntries(GM.core.getTeamPlayers(club().id).map(p => [p.id, p.trainingFocus])),
+      write: (id, v) => { Object.entries(v).filter(([pid]) => player(pid)).forEach(([pid, focus]) => { player(pid).trainingFocus = focus; }); },
+      name: () => 'What players work on',
+      show: () => ''
     },
     ticket: {
       read: () => club().ticketPrice,
@@ -65,6 +72,7 @@
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,
+    takeWorkAdvice: () => 'focuses:',
     setDaySession: () => 'ahead:',
     setPracticePace: () => 'ahead:',
     planWeekByStaff: () => 'ahead:',

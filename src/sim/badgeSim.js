@@ -50,7 +50,7 @@
     const minutes = clamp((p.avgMin || 0) / 24, 0.2, 1.3);
     const youth = p.age <= 24 ? 1.3 : p.age <= 29 ? 1 : 0.7;
     let gain = owned ? 1.2 * minutes : 0;
-    if ((GM.data.FOCUS_BADGES[p.trainingFocus] || []).includes(def.cat)) gain += 1.5;
+    if (GM.data.SKILL_WORK[GM.sim.workOf(p)]?.badges.includes(def.cat)) gain += 1.5;
     // Coaches at other clubs are less deliberate about it than a GM who picks the badge.
     if (p.badgeFocus === def.id) gain += p.teamId === state.userTeamId ? 7 : 2.5;
     const mentor = mentorOf(state, p);
