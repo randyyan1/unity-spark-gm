@@ -58,6 +58,14 @@
     else if (message) GM.ui.showToast(message);
   }
 
+  /** After a game you land on its email, however the game was played. `before` is from GM.sim.dayBefore. */
+  function openGameEmail(before) {
+    const state = GM.core.getState();
+    const mail = state.job?.status !== 'fired' && state.lastMatch !== before.match && state.inbox.find(m => m.category === 'result' && !before.inbox.has(m.id));
+    if (mail) openInboxItem(mail.id);
+    return !!mail;
+  }
+
   /** Plays one day, then shows it going by. */
   function runDay(options) {
     const state = GM.core.getState();
@@ -65,11 +73,12 @@
     GM.ui.closeWindows();
     const before = GM.sim.dayBefore(state);
     const res = GM.sim.advanceDay(options);
-    GM.ui.renderAll();
+    const emailed = openGameEmail(before);
+    if (!emailed) GM.ui.renderAll();
     if (res.type === 'fired') GM.ui.showToast(res.message);
     else {
       GM.ui.playDay(GM.sim.dayReport(state, before), () => {
-        afterDays(phase, res.message);
+        afterDays(phase, emailed ? '' : res.message);
         // You were there, so the press conference is next.
         if (options && options.liveMatch && state.press.pending && state.job?.status !== 'fired' && document.getElementById('generic-modal-backdrop').classList.contains('hidden')) GM.ui.openPressConference();
       });
@@ -82,10 +91,11 @@
     GM.ui.closeModal();
     GM.ui.closeWindows();
     const phase = GM.core.getState().phaseIndex;
+    const before = GM.sim.dayBefore(GM.core.getState());
     const run = GM.sim.startAdvance(target, holiday);
     if (run.done) return GM.ui.showToast(GM.sim.advanceNote(run));
     return GM.ui.playDays(run, GM.sim.daysUntil(target), () => {
-      GM.ui.renderAll();
+      if (!openGameEmail(before)) GM.ui.renderAll();
       afterDays(phase, GM.sim.advanceNote(run));
     });
   }

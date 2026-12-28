@@ -48,5 +48,45 @@
     `, { key: `box:${day}`, label: 'the box score', draw: () => openBoxScore(day) });
   }
 
-  Object.assign(GM.ui, { openBoxScore });
+  const share = (made, tried) => (tried ? Math.round((made / tried) * 100) : 0);
+
+  /** What the email after a game compares, and how big a gap in each counts as the same. Fewer turnovers are better. */
+  const COMPARED = [
+    { label: 'Shooting', of: t => share(t.fgm, t.fga), unit: '%', gap: 5 },
+    { label: 'Threes', of: t => t.tpm, unit: '', gap: 3 },
+    { label: 'Free throws', of: t => t.ftm, unit: '', gap: 6 },
+    { label: 'Rebounds', of: t => t.reb, unit: '', gap: 6 },
+    { label: 'Turnovers', of: t => t.to, unit: '', gap: 4, low: true }
+  ];
+
+  /** The email after a game: your best players, both teams side by side and who got hurt. All of it is read from the box score. */
+  function gameSummary(state, item) {
+    const game = item.season === state.season && GM.sim.bookedGame(state, item.day);
+    if (!game) return '';
+    const home = game.homeId === item.entityId;
+    const [ours, theirs] = (home ? [game.book.home, game.book.away] : [game.book.away, game.book.home]).map(GM.sim.readSide);
+    const [us, them] = [ours, theirs].map(GM.sim.sideTotal);
+    const won = us.pts > them.pts;
+    const rows = COMPARED.map(c => ({ ...c, us: c.of(us), them: c.of(them) }));
+    const edge = r => ((r.us - r.them) / r.gap) * (r.low ? -1 : 1) * (won ? 1 : -1);
+    const key = rows.reduce((best, r) => (edge(r) > edge(best) ? r : best));
+    const worth = l => l.pts + l.reb * 0.8 + l.ast * 1.1;
+    const best = [...ours].sort((a, b) => worth(b) - worth(a)).slice(0, 3);
+    const who = l => {
+      const p = GM.core.findPlayerById(l.id);
+      return p ? GM.ui.playerCell(p) : l.name;
+    };
+    const hurt = (state.inbox || []).filter(m => m.category === 'injury' && m.season === item.season && m.day === item.day);
+    const opp = GM.core.getTeam(home ? game.awayId : game.homeId);
+    return `
+      <div class="after-game">
+        <table class="table"><thead><tr>${['Your best', 'PTS', 'REB', 'AST', 'FG'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
+          <tbody>${best.map(l => `<tr><td>${who(l)}</td><td><b>${l.pts}</b></td><td>${l.reb}</td><td>${l.ast}</td><td>${l.fgm}/${l.fga}</td></tr>`).join('')}</tbody></table>
+        <table class="table"><thead><tr><th></th><th>${GM.core.getTeam(item.entityId).short}</th><th>${opp.short}</th></tr></thead>
+          <tbody>${rows.map(r => `<tr><td>${r.label}${r === key && edge(r) >= 1 ? ` ${GM.ui.tag('Decided it', won ? 'good' : 'bad')}` : ''}</td><td>${r.us}${r.unit}</td><td>${r.them}${r.unit}</td></tr>`).join('')}</tbody></table>
+      </div>
+      ${hurt.length ? `<p>${hurt.map(m => m.title).join(', ')}</p>` : ''}`;
+  }
+
+  Object.assign(GM.ui, { openBoxScore, gameSummary });
 })(window.GM = window.GM || {});

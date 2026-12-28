@@ -138,6 +138,7 @@
     const { p, ask, last } = room;
     const at = last || { years: ask.years, salary: ask.salary, bonus: 0, squadRole: ask.squadRole, option: 'none', noTrade: false };
     const tries = p.talkRounds == null ? 3 : p.talkRounds;
+    const lengths = Array.from({ length: GM.sim.maxContractYears(p.teamId === GM.core.getState().userTeamId) }, (_, i) => i + 1);
     room.step = 'offer';
     const facts = [['They ask', `$${ask.salary}M, ${years(ask.years)}`], ['Market value', `$${GM.sim.marketSalary(p)}M`], ['You can pay', `$${wageRoom(p).toFixed(1)}M`]];
     panel(`
@@ -147,7 +148,7 @@
       <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <div class="of-fields">
         ${field('Wage a year ($M)', input('contract-salary', at.salary, 'type="number" min="1" step="0.1"'))}
-        ${field('Years', input('contract-years', at.years, 'type="number" min="1" max="4"'))}
+        ${field('Years', select(lengths.map(n => [n, years(n)]), at.years, '', 'id="contract-years"'))}
         ${field('Playing time', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), at.squadRole, '', 'id="contract-role"'))}
         ${field('Signing bonus ($M)', input('contract-bonus', at.bonus, 'type="number" min="0" step="0.5"'))}
         ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], at.option, '', 'id="contract-option"'))}

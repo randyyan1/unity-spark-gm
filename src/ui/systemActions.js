@@ -207,7 +207,7 @@
 
   function submitContractOffer(id) {
     const offer = {
-      years: Math.max(1, Math.min(4, Number(value('contract-years')) || 1)),
+      years: Number(value('contract-years')) || 1,
       salary: Number(value('contract-salary')) || 0,
       squadRole: value('contract-role'),
       option: value('contract-option'),

@@ -119,7 +119,7 @@
     return `
       <li class="rot-man ${p.id === picked ? 'on' : ''} ${swap ? 'can-swap' : ''} ${minutes ? '' : 'idle'}" data-man="${p.id}" draggable="true">
         <button class="rot-who" aria-pressed="${p.id === picked}" onclick="GM.actions.pickRotation('${p.id}')">
-          ${face(p)}<span><b>${p.name}</b><small>${p.pos}, ${GM.ui.knownRating(p)}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
+          ${face(p)}<span><b>${p.name}</b><small>${GM.core.placeOf(club(), p)}, ${GM.core.ratingAt(p, GM.core.placeOf(club(), p))}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
         </button>
         <span class="rot-figs">${attr(Math.round(p.fitness || 90))}${attr(Math.round(p.form || 74))}${attr(vision)}</span>
         <span class="rot-min">${step(-2, 'Fewer')}<input type="number" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.typeRotation('${p.id}', this.value)" />${step(2, 'More')}</span>
@@ -137,7 +137,7 @@
     const outs = five.filter(r => r.p.injury);
     const pairs = new Map();
     outs.forEach(r => {
-      const at = Math.max(0, extra.findIndex(p => p.pos === r.p.pos));
+      const at = Math.max(0, extra.findIndex(p => GM.core.placeOf(team, p) === GM.core.placeOf(team, r.p)));
       pairs.set(r.p.id, extra.splice(at, 1)[0]);
     });
     return pairs;

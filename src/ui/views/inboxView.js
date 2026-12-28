@@ -65,8 +65,10 @@
         <h3>${item.title || 'Update'}</h3>
         <p>${item.body || ''}</p>
         ${subject(item)}
+        ${item.category === 'result' ? GM.ui.gameSummary(state, item) : ''}
         <div class="letter-actions">
           ${item.category === 'result' && item.season === state.season && GM.sim.bookedGame(state, item.day) ? button('Box score', `GM.actions.openBoxScore(${item.day})`, 'primary') : ''}
+          ${item.category === 'result' && state.press?.pending && item === state.inbox.find(m => m.category === 'result') ? button('Press conference', 'GM.ui.openPressConference({ direct: true })') : ''}
           ${item.category === 'squad' ? button('Open Dressing Room', "GM.actions.setTab('staffTab', 'room', 'staff')", 'primary') : ''}
           ${offer ? button('Accept Offer', `GM.actions.respondToOffer('${item.offerId}', true)`, 'primary') + button('Negotiate', `GM.actions.negotiateOffer('${item.offerId}')`) + button('Decline', `GM.actions.respondToOffer('${item.offerId}', false)`, 'danger') : ''}
         </div>

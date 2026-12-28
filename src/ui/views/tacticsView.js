@@ -28,16 +28,77 @@
     </svg>`;
   }
 
-  const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
+  // The player whose position is being changed.
+  let picked = '';
 
-  function board(team, starters, side) {
+  const lastName = p => p.name.split(' ').slice(1).join(' ') || p.name;
+
+  /** Up, down or nothing, for what a position does to a rating. */
+  const toneOf = by => (by > 0 ? 'good' : by < 0 ? 'bad' : '');
+
+  function board(team, unit, side) {
     const { ovr, portrait } = GM.ui;
+    const { placeOf, placeEffect, ratingAt, formatHeight } = GM.core;
     const spots = SHAPES[team.tactics[side]] || SHAPES['5-Out Pace'];
-    const five = [...starters].sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos));
-    return `<div class="board">${floor()}${five.map((p, i) => `
-      <button class="token" style="left:clamp(80px, ${spots[i][0]}%, calc(100% - 80px));top:${spots[i][1]}%" onclick="GM.actions.openPlayerModal('${p.id}')">
-        <span class="token-face">${portrait(p)}</span><span class="token-name"><span>${p.name.split(' ').slice(1).join(' ') || p.name}</span> <small>${GM.core.formatHeight(p.heightCm).split(' ')[0]}</small> ${ovr(p.overall)}</span>
-      </button>`).join('')}</div>`;
+    return `<div class="board">${floor()}${unit.map((p, i) => {
+      const pos = placeOf(team, p);
+      const by = placeEffect(p, pos);
+      return `
+      <button class="token ${p.id === picked ? 'on' : ''}" aria-pressed="${p.id === picked}" style="left:clamp(86px, ${spots[i][0]}%, calc(100% - 86px));top:${spots[i][1]}%" onclick="GM.actions.pickSpot('${p.id}')">
+        <span class="token-face">${portrait(p)}</span><span class="token-name"><b>${pos}</b><span>${lastName(p)}</span> ${by ? `<small class="${toneOf(by)}">${by > 0 ? '+' : '&minus;'}${Math.abs(by)}</small>` : `<small>${formatHeight(p.heightCm).split(' ')[0]}</small>`} ${ovr(ratingAt(p, pos))}</span>
+      </button>`;
+    }).join('')}</div>`;
+  }
+
+  /** What the chosen player would be worth at each position, or how to choose one. */
+  function spotBar(team, onBench, starters) {
+    const { placeOf, placeEffect, ratingAt, findPlayerById, POSITIONS } = GM.core;
+    const p = picked && findPlayerById(picked);
+    if (!p) {
+      const moved = Object.keys(team.tactics.spots || {}).length;
+      return `<p class="note spot-hint">Press a player to change his position. ${moved ? '<button class="link" onclick="GM.actions.resetSpots()">Everyone back to his own</button>' : ''}</p>`;
+    }
+    if (onBench && starters.includes(p)) return `<p class="note spot-hint">Press who comes in for ${p.name} at ${placeOf(team, p)}. <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Cancel</button></p>`;
+    const now = placeOf(team, p);
+    return `<div class="spot-bar">
+      <p class="note"><b>${p.name}</b> <button class="link" onclick="GM.actions.openPlayerModal('${p.id}')">Player page</button> <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Done</button></p>
+      <div>${POSITIONS.map(pos => `<button class="${pos === now ? 'on' : ''}" aria-pressed="${pos === now}" title="${pos === p.pos ? 'His own position' : ''}" onclick="GM.actions.setSpot('${p.id}', '${pos}')"><span>${pos}</span><b class="${toneOf(placeEffect(p, pos))}">${ratingAt(p, pos)}</b></button>`).join('')}</div>
+    </div>`;
+  }
+
+  function applied() {
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  /** First press chooses a player. A second one trades positions with him, or brings a substitute in for a starter. */
+  function pickSpot(id) {
+    const team = GM.core.getUserTeam();
+    const { starters, second } = GM.core.unitsOf(team);
+    const [a, b] = [picked, id].map(GM.core.findPlayerById);
+    const starts = p => starters.includes(p);
+    if (a && a !== b && starts(a) !== starts(b)) {
+      const [starter, sub] = starts(a) ? [a, b] : [b, a];
+      picked = '';
+      GM.core.bringIn(team, starter.id, sub.id);
+      GM.actions.takeOverDuty('rotation');
+      return applied();
+    }
+    if (a && a !== b && [starters, second].some(u => u.includes(a) && u.includes(b)) && GM.core.setSpot(team, a.id, GM.core.placeOf(team, b))) {
+      picked = '';
+      return applied();
+    }
+    picked = picked === id ? '' : id;
+    GM.ui.renderAll();
+  }
+
+  function setSpot(id, pos) {
+    if (GM.core.setSpot(GM.core.getUserTeam(), id, pos)) applied();
+  }
+
+  function resetSpots() {
+    GM.core.getUserTeam().tactics.spots = {};
+    applied();
   }
 
   /** Average height of the likely five, ours against the next opponent's. */
@@ -46,7 +107,7 @@
     const mean = list => formatHeight(Math.round(avg(list.map(p => p.heightCm))));
     const next = GM.sim.nextUserMatch(state);
     const opp = next && getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
-    return `Your starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
+    return `Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
   }
 
   function startersOf(team) {
@@ -75,6 +136,9 @@
     const { card, tabBar } = GM.ui;
     const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
+    const onBench = state.ui.boardUnit === 'bench';
+    const units = GM.core.unitsOf(team);
+    if (picked && ![...units.starters, ...units.second, ...units.rest].some(p => p.id === picked)) picked = '';
     const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
     const setSide = state.ui.tacSetSide === 'defense' ? 'defense' : 'offense';
     const known = team.tactics.familiarity || {};
@@ -100,8 +164,11 @@
         <section class="card tac-board-card">
           <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'Attack'], ['defense', 'Defense']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
           <div class="card-body">
-            <p class="note tac-height">${heightLine(state, starters)} <button class="link" onclick="GM.actions.setNav('rotation')">Rotation</button></p>
-            ${board(team, starters, side)}
+            <div class="tac-unit">${tabBar(onBench ? 'bench' : 'starters', [['starters', 'Starting five'], ['bench', 'Bench']], id => `GM.actions.setTab('boardUnit', '${id}')`)}<button class="link" onclick="GM.actions.setNav('rotation')">Rotation</button></div>
+            ${spotBar(team, onBench, starters)}
+            ${board(team, onBench ? units.second : starters, side)}
+            ${onBench && units.rest.length ? `<div class="spot-rest">${units.rest.map(p => `<button class="${p.id === picked ? 'on' : ''}" aria-pressed="${p.id === picked}" onclick="GM.actions.pickSpot('${p.id}')"><b>${GM.core.placeOf(team, p)}</b> ${lastName(p)} ${GM.core.ratingAt(p, GM.core.placeOf(team, p))}</button>`).join('')}</div>` : ''}
+            ${onBench ? '' : `<p class="note tac-height">${heightLine(state, starters)}</p>`}
             ${worthCard(team, rival)}
           </div>
         </section>
@@ -130,6 +197,9 @@
     const busiest = [...five, ...bench].filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 10).map(r => r.p);
     return card('Badges in this rotation', table(['Player', 'Badges'], busiest.map(p => [playerCell(p), GM.ui.badgeStrip(p, true)])), '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>');
   }
+
+  GM.actions = GM.actions || {};
+  Object.assign(GM.actions, { pickSpot, setSpot, resetSpots });
 
   GM.views.tactics = function viewTactics() {
     const state = GM.core.getState();
