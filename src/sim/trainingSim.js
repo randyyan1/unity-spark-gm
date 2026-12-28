@@ -5,7 +5,7 @@
 
   const BUCKETS = ['shooting', 'technical', 'iq', 'physical'];
   const FOCUS_BUCKET = { Shooting: 'shooting', Playmaking: 'technical', Defense: 'iq', Conditioning: 'physical' };
-  const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'trainer' };
+  const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'fitnessCoach' };
   const BASE_GAIN = 0.016;
 
   function cloneTemplate(id) {
@@ -39,7 +39,7 @@
 
   function growthFactor(state, team, p, bucket) {
     const { clamp } = GM.core;
-    const coach = team.staff?.[COACH_FOR[bucket]]?.rating || team.staff?.headCoach?.rating || 76;
+    const coach = GM.staff.rating(team, COACH_FOR[bucket], p);
     const facility = 1 + ((p.league === 'GLEAGUE' ? team.facilities?.youth : team.facilities?.training) || 5) * 0.03 - 0.15;
     const manager = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.development || 10) - 10) * 0.015 : 1;
     // A generated prospect's growth value already includes their work habits.
@@ -51,9 +51,10 @@
 
   function develop(p, bucket, amount) {
     p.dev = p.dev || {};
-    p.dev[bucket] = (p.dev[bucket] || 0) + amount;
+    // Four digits are plenty, and a whole league's worth of longer ones fills the save.
+    p.dev[bucket] = Number(((p.dev[bucket] || 0) + amount).toFixed(4));
     if (p.dev[bucket] < 1) return;
-    p.dev[bucket] -= 1;
+    p.dev[bucket] = Number((p.dev[bucket] - 1).toFixed(4));
     if (p.overall >= GM.potential.trainingCap(p)) return;
     p.buckets[bucket] = GM.core.clamp((p.buckets[bucket] || 70) + 1, 40, 99);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
@@ -63,8 +64,18 @@
   function trainDay(state, team) {
     const { clamp } = GM.core;
     const { TRAINING_SESSIONS } = GM.data;
-    const day = (team.training.schedule[state.dayOfYear % 7] || []).map(id => TRAINING_SESSIONS[id]).filter(Boolean);
-    const load = day.reduce((s, x) => s + x.load, 0);
+    // A practice the user led or simulated for today replaces the scheduled one, and pays out by how it went.
+    const practice = GM.sim.practiceToday(state, team);
+    const plan = team.id === state.userTeamId ? GM.sim.dayPlan(state, state.dayOfYear) : null;
+    const pace = GM.data.PRACTICE_PACE[(practice || plan)?.pace || 'normal'];
+    const worth = practice ? practice.effect : pace.gain;
+    const sessions = practice?.sessions || plan?.sessions || team.training.schedule[state.dayOfYear % 7] || [];
+    const day = sessions.map(id => TRAINING_SESSIONS[id]).filter(Boolean);
+    // Going harder costs more, going easier costs less; neither makes a rest day more restful.
+    const load = day.reduce((s, x) => s + (x.load > 0 ? x.load * pace.load : x.load), 0);
+    const film = GM.sim.filmToday(state, team);
+    if (film) day.push(GM.sim.filmSession(film));
+    GM.sim.weightsDay(state, team, sessions.filter(id => id === 'strength').length, pace.gain);
     const roster = state.players.filter(p => p.teamId === team.id);
 
     roster.forEach(p => {
@@ -73,7 +84,7 @@
       p.fitness = clamp((p.fitness || 90) - load * 0.7, 40, 100);
       const today = 5 + q.professionalism * 0.11 + (p.morale - 60) * 0.015 + (p.fitness - 75) * 0.012 + (Math.random() - 0.5) * 2.4;
       p.trainRating = Number(clamp((p.trainRating || 6.6) * 0.9 + today * 0.1, 3, 10).toFixed(2));
-      const quality = 0.7 + (p.trainRating - 5) * 0.18;
+      const quality = (0.7 + (p.trainRating - 5) * 0.18) * worth * (1 + (practice?.bonus[p.id] || 0));
       day.forEach(session => {
         Object.entries(session.gains).forEach(([bucket, w]) => {
           develop(p, bucket, BASE_GAIN * w * quality * growthFactor(state, team, p, bucket));
@@ -86,17 +97,23 @@
     });
 
     const tactics = team.tactics;
-    const assistant = 0.7 + ((team.staff?.assistant?.rating || 76) - 60) * 0.02;
+    const teacher = { offense: 'assistantOffense', defense: 'assistantDefense' };
     const brain = team.id === state.userTeamId ? 1 + ((state.manager?.attrs?.tactics || 10) - 10) * 0.03 : 1;
     ['offense', 'defense'].forEach(side => {
       const known = tactics.familiarity[side];
       const active = tactics[side];
-      const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain + 0.25;
+      const assistant = 0.7 + (GM.staff.rating(team, teacher[side], active) - 60) * 0.02;
+      const gain = day.reduce((s, x) => s + ((side === 'offense' ? x.famOff : x.famDef) || 0), 0) * assistant * brain * worth + 0.25;
       Object.keys(known).forEach(key => {
         if (key !== active) known[key] = Number(Math.max(10, known[key] - 0.15).toFixed(2));
       });
       const now = known[active] == null ? 25 : known[active];
       known[active] = Number(clamp(now + gain * (1 - now / 115) - 0.12, 5, 100).toFixed(2));
+    });
+    const talk = day.reduce((s, x) => s + (x.famOff || 0) + (x.famDef || 0), 0);
+    roster.forEach(p => {
+      const learned = talk * 0.12 * worth * (0.7 + (GM.staff.rating(team, 'filmCoach', p) - 60) * 0.0175) + (practice?.learn[p.id] || 0);
+      if (learned && !p.injury && p.league === 'NBA') GM.core.learnVision(p, learned);
     });
     const bond = day.reduce((s, x) => s + (x.cohesion || 0), 0);
     if (bond) team.dynamics.cohesion = clamp(team.dynamics.cohesion + bond, 5, 100);
@@ -127,6 +144,7 @@
     GM.sim.ensureSquadFields(state);
     state.teams.forEach(team => trainDay(state, team));
     runMentoring(state);
+    GM.sim.forgetPastDays(state);
   }
 
   /** Daily recovery closes a share of the gap to full fitness, so heavy minutes settle at a level instead of the floor. */
@@ -135,7 +153,7 @@
     state.players.forEach(p => {
       if (!p.teamId) return;
       const team = state.teams.find(t => t.id === p.teamId);
-      const trainer = team?.staff?.trainer?.rating || 78;
+      const trainer = team ? GM.staff.rating(team, 'trainer', 'Fresh legs') : 78;
       const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
       const now = p.fitness == null ? 90 : p.fitness;
       p.fitness = clamp(now + (100 - now) * share, 40, 100);
@@ -149,6 +167,7 @@
     risk += Math.max(0, p.age - 30) * 0.08;
     risk += (GM.core.hash01(`${p.id}:injury`) - 0.5) * 0.6;
     risk += Math.max(0, (p.avgMin || 0) - 33) * 0.05;
+    risk = Math.max(0.6, risk - (p.gym?.guard || 0) * GM.sim.GYM_GUARD);
     return { value: risk, label: risk >= 1.7 ? 'High' : risk >= 1.25 ? 'Increased' : 'Low' };
   }
 

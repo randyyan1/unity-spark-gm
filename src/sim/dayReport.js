@@ -38,9 +38,12 @@
   }
 
   function trainingLine(state) {
-    const plan = GM.core.getUserTeam().training?.schedule?.[state.dayOfYear % 7] || [];
+    const team = GM.core.getUserTeam();
+    const practice = GM.sim.practiceToday(state, team);
+    const plan = practice ? practice.sessions : GM.sim.dayPlan(state, state.dayOfYear).sessions;
     const names = [...new Set(plan)].map(id => GM.data.TRAINING_SESSIONS[id]?.label.toLowerCase()).filter(Boolean);
     const text = names.join(' and ');
+    if (practice) return `${practice.how === 'led' ? 'You led' : 'The staff led'} practice, graded ${practice.grade}: ${text}`;
     return text ? `${text[0].toUpperCase()}${text.slice(1)}` : 'No session today';
   }
 
@@ -83,6 +86,13 @@
     ];
   }
 
+  /** What the first fan to text said about today, when there was something to talk about. */
+  function fanLine(state) {
+    const chat = GM.fans.today(state);
+    const [first] = chat ? GM.fans.messages(chat) : [];
+    return first ? [['Fans', `“${first.text}” ${first.name}`]] : [];
+  }
+
   function dayReport(state, before) {
     const played = state.lastMatch && state.lastMatch !== before.match ? state.lastMatch : null;
     const news = (state.inbox || []).filter(m => !before.inbox.has(m.id));
@@ -99,10 +109,12 @@
       news: post.map(m => ({ kind: LABEL[m.category] || 'News', title: m.title })),
       lines: newSeason ? seasonLines(state) : [
         ['Training', trainingLine(state)],
+        ...(GM.sim.filmToday(state, GM.core.getUserTeam()) ? [['Film', `${state.film.how === 'led' ? 'You led the session' : 'The staff led the session'}, graded ${state.film.grade}`]] : []),
         ['Medical', medicalLine(state, news)],
         ['Scouting', scoutingLine(state, before)],
         ['Finances', moneyLine(before)],
-        ['Inbox', post.length ? `${GM.core.plural(post.length, 'new message')}: ${post[0].title}` : 'Nothing new']
+        ['Inbox', post.length ? `${GM.core.plural(post.length, 'new message')}: ${post[0].title}` : 'Nothing new'],
+        ...fanLine(state)
       ]
     };
   }
@@ -110,8 +122,9 @@
   /** The user's games in order, played ones and those on the book, with the next playoff game at the end. */
   function userGames(state) {
     const season = GM.sim.ensureSchedule(state).flatMap(r => r.games.filter(g => mine(state, g)).map(g => ({ ...g, no: r.round })));
-    if (state.phaseIndex < 5 || !state.playoffs) return season;
+    // A play-in game can come up before the playoff rounds exist, and it belongs on the list too.
     const next = GM.sim.nextUserMatch(state);
+    if ((state.phaseIndex < 5 || !state.playoffs) && !next?.series) return season;
     return [...season, ...GM.sim.userPlayoffGames(state), ...(next?.series ? [{ ...next, no: next.series.aw + next.series.bw + 1 }] : [])];
   }
 

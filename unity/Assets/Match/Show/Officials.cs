@@ -51,8 +51,20 @@ namespace Bm.Match
                 }
                 if (fresh) { w.At = w.Goal = to; w.Speed = Vector2.Zero; w.Yaw = MathF.Atan2(ball.X - to.X, ball.Z - to.Y); c.Body.Restart(); }
                 else if (Vector2.Distance(w.Goal, to) > 0.9f) w.Goal = to;
-                w.Top = 1.6f + Math.Min(4.8f, Vector2.Distance(w.At, w.Goal) * 0.9f);
+                // The way between the sideline and the baseline is outside the corner, never through the lane.
+                w.Via.Clear();
+                if (i < 2 && !fresh)
+                {
+                    float side = (i == 0 ? -1 : 1) == attack ? attack : MathF.Sign(w.At.X);
+                    bool below = Math.Abs(w.At.X) > Arena.HalfX + 0.2f, beside = w.At.Y < -Arena.HalfZ + 0.6f;
+                    if ((i == 0 ? -1 : 1) == attack ? !below : below && !beside) w.Via.Add(new Vector2(side * (Arena.HalfX + 0.6f), -7.35f));
+                }
+                // A few steps are walked; only the length of the floor is run.
+                float far = w.Via.Count > 0 ? Vector2.Distance(w.At, w.Via[0]) + Vector2.Distance(w.Via[0], w.Goal) : Vector2.Distance(w.At, w.Goal);
+                w.Top = far < 2.5f && w.Speed.Length() < 1.9f ? 1.7f : 1.6f + Math.Min(4.8f, far * 0.9f);
+                w.Snap = 2.4f;
                 w.Face = MathF.Atan2(ball.X - w.At.X, ball.Z - w.At.Y);
+                if (w.There) Gesturer.Rest(c.Body, now, i * 3 + 1);
                 hands[i].Apply(c.Body, now);
                 c.Body.LookAt = ball;
                 w.Update(c.Body, now, dt);

@@ -86,7 +86,7 @@
 
   /** Plays the studio's name. Resolves when it is over, or as soon as a key or button is pressed. */
   function playIdent() {
-    show('ident', `<div class="ds">${MARK}<p class="ds-name" aria-hidden="true">${[...'D STUDIOS'].map((c, i) => `<span style="--n:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</p></div>`);
+    show('ident', `<div class="ds">${MARK}<p class="ds-name" aria-hidden="true">${[...'D STUDIOS'].map((c, i) => `<span style="--n:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</p><p class="ds-credits"><span>With work by</span> ${CREDITS.map(c => `<span>${c[2]}</span>`).join(' ')}</p></div>`);
     return new Promise(next => {
       const over = () => {
         window.removeEventListener('keydown', over);
@@ -117,7 +117,7 @@
   async function load(title, steps, teamId) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
     show('load', `
-      <header class="front-bar"><span class="wordmark">Unity Spark <b>GM</b></span><span class="front-bar-note">D Studios</span></header>
+      <header class="front-bar"><span class="wordmark">Basketball Manager</span><span class="front-bar-note">D Studios</span></header>
       <div class="front-load-main">
         <small class="front-kicker">Loading</small>
         <h1>${title}</h1>
@@ -126,17 +126,18 @@
         <article class="front-tile front-tip"><small>Tip from your staff</small><p>${tip}</p></article>
         ${GM.ui.loadBar(steps[0][0], 4)}
       </div>`, { teamId });
+    // The room behind stands still while the page is busy, and the walk into it starts once everything is ready.
     const began = performance.now();
     for (let i = 0; i < steps.length; i++) {
       const [text, work] = steps[i];
       GM.ui.setLoadBar(root(), text, Math.max(4, (i / steps.length) * 100));
-      if (GM.locker) GM.locker.progress(i / steps.length);
       await wait(30); // lets the text show before the work holds up the page
       await work();
     }
     GM.ui.setLoadBar(root(), '', 100);
-    if (GM.locker) GM.locker.progress(1);
-    await wait(Math.max(260, (GM.locker && GM.locker.isOpen() ? 2600 : 1100) - (performance.now() - began)));
+    const room = GM.locker && GM.locker.isOpen();
+    if (room) GM.locker.walkIn();
+    await wait(room && !calm() ? GM.locker.WALK_IN : Math.max(260, 1100 - (performance.now() - began)));
   }
 
   /** The 3D bodies and the coach's clothes, so the menu opens with him standing there. */
@@ -151,11 +152,20 @@
   async function start() {
     const quick = GM.core.currentCareer();
     if (quick) GM.ui.applyTheme();
+    const teamId = quick ? quick.teamId : colours();
+    // Once the studio's name stands still, the room is built and the bodies are read under it, where a pause does not show.
+    const early = setTimeout(() => {
+      if (GM.locker) GM.locker.open(teamId, 'load');
+      setTimeout(() => GM.figure.load(), 60);
+    }, calm() ? 100 : 2000);
+    if (GM.locker) GM.locker.fonts();
     await playIdent();
-    await load('Unity Spark GM', [
+    clearTimeout(early);
+    await load('Basketball Manager', [
       ['Turning on the lights', () => Promise.race([document.fonts.ready, wait(1500)])],
-      ...figures()
-    ], quick ? quick.teamId : colours());
+      ...figures(),
+      ['Calling your coach', () => GM.figure.prepare(menuCoach()).catch(err => console.warn('Coach model failed:', err))]
+    ], teamId);
     openMenu();
   }
 
@@ -170,6 +180,12 @@
     const clock = then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(time).setHours(0, 0, 0, 0)) / 864e5);
     return days === 0 ? `today at ${clock}` : days === 1 ? `yesterday at ${clock}` : then.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** When this copy of the game was made, so that two copies can be told apart. scripts/build-assets.js writes it down. */
+  function made() {
+    const time = window.GM_MADE && new Date(window.GM_MADE);
+    return time ? `, ${time.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
   }
 
   /** The coach to show: the one in the present career, the last one made, or a new face. */
@@ -211,7 +227,7 @@
     };
     show('menu', `
       <header class="front-bar">
-        <span class="wordmark">Unity Spark <b>GM</b></span>
+        <span class="wordmark">Basketball Manager</span>
         <nav class="front-tabs" aria-label="Main menu sections">
           <button class="on" onclick="GM.front.openMenu()">Home</button>
           ${now ? '<button onclick="GM.front.openCareers()">Careers</button>' : ''}
@@ -246,7 +262,7 @@
           ${tile('GM.front.openCoach()', ICON.coach, 'Your coach', 'Face, hair, clothes and coaching')}
           ${tile('GM.front.openSettings()', ICON.gear, 'Settings', 'Text, screen and confirmations')}
         </nav>
-        <footer class="front-foot"><b>D Studios</b><span>Version ${GM.data.VERSION}</span></footer>
+        <footer class="front-foot"><b>D Studios</b><span>Version ${GM.data.VERSION}${made()}</span></footer>
       </section>
       <section class="front-coach">
         ${stage(p)}
@@ -352,8 +368,21 @@
 
   const setScreen = kind => (kind === 'full' ? document.documentElement.requestFullscreen() : document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => null);
 
+  // Free work the game is built with. The licences of the shot videos and the logo shapes ask for these names.
+  // What it is, who made it, and the short name for the opening. Ten24 asks for a credit wherever its scan is used.
+  const CREDITS = [
+    ['Movement', 'CMU Graphics Lab Motion Capture Database', 'CMU Graphics Lab'],
+    ['Shots', 'Frane Erčulj and Erik Štrumbelj, PLOS ONE 2015, CC BY 4.0, adapted', 'Erčulj and Štrumbelj'],
+    ['Dunks, blocks and dribbles', 'Anderson Rohr, Free Mocap Pack 09: Basketball', 'Anderson Rohr'],
+    ['Footwork', 'Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0, adapted', '100STYLE'],
+    ['Bodies', 'MakeHuman Community', 'MakeHuman'],
+    ['Hands and forearms', 'Ten24, 3D scan, ten24.info, adapted', 'Ten24'],
+    ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted', 'game-icons.net'],
+  ];
+  const credits = () => GM.ui.card('Credits', CREDITS.map(([what, who]) => `<p><b>${what}</b> ${who}</p>`).join(''));
+
   function openSettings() {
-    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
+    show('page', `${head('Settings')}<div class="front-settings">${settingCards('GM.front.openSettings()')}${credits()}</div>`, { teamId: menuCoach().teamId || colours(), onBack: openMenu });
   }
 
   // ---- keys -----------------------------------------------------------------

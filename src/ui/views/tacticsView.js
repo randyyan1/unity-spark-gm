@@ -46,12 +46,11 @@
     const mean = list => formatHeight(Math.round(avg(list.map(p => p.heightCm))));
     const next = GM.sim.nextUserMatch(state);
     const opp = next && getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
-    return `Projected starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
+    return `Your starting five. Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
   }
 
   function startersOf(team) {
-    const { players, minutesById } = GM.sim.selectRotation(team);
-    return [...players].sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0)).slice(0, 5);
+    return GM.core.startingFive(team, GM.sim.selectRotation(team));
   }
 
   /** A few choices as one strip, with the chosen one lit. */
@@ -59,67 +58,78 @@
     return `<div class="choice"><span>${label}</span><div>${options.map(o => `<button class="${o === current ? 'on' : ''}" aria-pressed="${o === current}" onclick="${call(o)}">${o}</button>`).join('')}</div></div>`;
   }
 
+  /** What the plan is worth on the scoreboard against the next opponent, in points. */
+  function worthCard(team, rival) {
+    if (!rival) return '';
+    const [ours, theirs] = GM.core.planPoints(team, rival);
+    const total = Math.round((ours - theirs) * 10) / 10;
+    const missing = GM.core.squadBalance(GM.core.planOf(team).ratings).short.slice(0, 2).map(j => j.label).join(' and ');
+    const how = v => (Math.abs(v) < 0.75 ? 'about even' : `${Math.abs(v).toFixed(1)} points ${v > 0 ? 'to you' : 'to them'}`);
+    return GM.ui.card('What your plan is worth', `
+      <p class="plan-worth ${total >= 0.75 ? 'good' : total <= -0.75 ? 'bad' : ''}">${total >= 0.75 ? `${total.toFixed(1)} points better` : total <= -0.75 ? `${Math.abs(total).toFixed(1)} points worse` : 'Even'}</p>
+      <p class="note">With the ball: ${how(ours)}. Without it: ${how(-theirs)}. ${missing ? `Your five are short of ${missing}.` : 'Your five cover every job.'}</p>`, `Against ${rival.name}`);
+  }
+
   function planTab(state, team) {
-    const { OFFENSE_SETS, DEF_SHELLS, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
-    const { card, field, select, meter, tabBar, table, ovr, attr, playerCell } = GM.ui;
-    const { formatHeight } = GM.core;
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall);
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
+    const { card, tabBar } = GM.ui;
     const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
-    const rotation = (team.tactics.rotation && team.tactics.rotation.length)
-      ? team.tactics.rotation
-      : roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
-    const total = rotation.reduce((sum, r) => sum + (Number(r.minutes) || 0), 0);
     const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
-    // A set the squad has never run starts at 25%, the same as in training.
-    const known = s => Math.round(team.tactics.familiarity?.[s]?.[team.tactics[s]] ?? 25);
-    const setOf = (s, options, label) => `<div class="stack-s">${field(label, select(options.map(o => [o, o]), team.tactics[s], `GM.actions.setTactic('${s}', this.value)`))}<small>Squad knows it ${known(s)}%</small>${meter(known(s))}</div>`;
+    const setSide = state.ui.tacSetSide === 'defense' ? 'defense' : 'offense';
+    const known = team.tactics.familiarity || {};
+    // A set fits the five who play the most, whoever starts.
+    const { ratings } = GM.core.planOf(team);
+    const next = GM.sim.nextUserMatch(state);
+    const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    const even = rival ? GM.core.evenness(GM.core.levelOf(team), GM.core.levelOf(rival)) : 1;
+    const press = field => v => `onclick="GM.actions.${field === 'pace' ? `setPace(${v})` : `setTactic('${field}', '${v}')`}"`;
+    const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s), even });
+    const chosen = { ...team.tactics, ...plan };
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 
     return `
-      <div class="tactics">
-        <section class="card">
-          <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'With the ball'], ['defense', 'Without the ball']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
-          <div class="card-body"><p class="note">${heightLine(state, starters)}</p>${board(team, starters, side)}</div>
+      <div class="tactics-fm">
+        <section class="card tac-board-card">
+          <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'Attack'], ['defense', 'Defense']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
+          <div class="card-body">
+            <p class="note tac-height">${heightLine(state, starters)} <button class="link" onclick="GM.actions.setNav('rotation')">Rotation</button></p>
+            ${board(team, starters, side)}
+            ${worthCard(team, rival)}
+          </div>
         </section>
-        <div class="stack">
-          ${card('Setup', `
-            ${setOf('offense', OFFENSE_SETS, 'Freelance / Offense')}
-            ${setOf('defense', DEF_SHELLS, 'Defensive Shell')}
-            <label class="field"><span id="tactics-pace-label">Tempo / Pace (${team.tactics.pace})</span><input type="range" min="90" max="112" value="${team.tactics.pace}" oninput="GM.actions.setPace(this.value, false)" onchange="GM.actions.setPace(this.value, true)" /></label>`)}
-          ${card('Match Plan', `
+        <div class="tac-mid">
+          ${card('Philosophy', GM.ui.planStyles(chosen, id => `onclick="GM.actions.setPhilosophy('${id}')"`))}
+          ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
+          ${card('Match Plan', `<div class="plan-row-fm">
             ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
-            ${planChoice('Three-Point Volume', 'threeVolume', THREE_VOLUME)}
-            ${planChoice('Defensive Intensity', 'defIntensity', DEF_INTENSITY)}
-            ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}`)}
+            ${planChoice('3PT Volume', 'threeVolume', THREE_VOLUME)}
+            ${planChoice('Defense', 'defIntensity', DEF_INTENSITY)}
+            ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}</div>`)}
         </div>
-      </div>
-      <div class="split wide-left top">
-        ${card('Rotation Minutes', `
-          <p class="empty">Team strength and box scores follow these minutes. Injured players sit out automatically.</p>
-          ${table(['Rating', 'Player', 'Height', 'Fitness', 'Form', 'Minutes'], roster.map(p => {
-            const minutes = (rotation.find(r => r.playerId === p.id) || { minutes: 0 }).minutes || 0;
-            return [
-              ovr(p.overall),
-              playerCell(p, `${p.pos}, ${p.injury ? `<em class="bad">${p.injury.name}</em>` : p.archetype}`),
-              `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
-              attr(Math.round(p.fitness || 90)),
-              attr(Math.round(p.form || 74)),
-              `<div class="minutes" data-sort="${minutes}"><input type="range" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" oninput="this.nextElementSibling.value = this.value" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /><input type="number" class="control" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.setRotationMinutes('${p.id}', this.value)" /></div>`
-            ];
-          }))}`, `<b class="${total === 240 ? 'text-emerald-300' : 'text-amber-300'}">${total} of 240 minutes</b>`)}
-        ${card('Badges in this rotation', `
-          <p class="note">Badges change how each player plays. Train them in Training, under Badges.</p>
-          ${table(['Player', 'Badges'], rotation.filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8).map(r => roster.find(p => p.id === r.playerId)).filter(Boolean).map(p => [playerCell(p), GM.ui.badgeStrip(p, true)]))}`, '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>')}
+        <section class="card tac-sets-card">
+          <header class="card-head"><h3>${setSide === 'offense' ? 'With the ball' : 'Without the ball'}</h3><div class="card-side">${tabBar(setSide, [['offense', 'Offense'], ['defense', 'Defense']], id => `GM.actions.setTab('tacSetSide', '${id}')`)}</div></header>
+          <div class="card-body">
+            ${setsFor(setSide)}
+          </div>
+        </section>
       </div>
     `;
+  }
+
+  function badgesTab(team) {
+    const { card, table, playerCell } = GM.ui;
+    const { five, bench } = GM.core.depthOf(team);
+    const busiest = [...five, ...bench].filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 10).map(r => r.p);
+    return card('Badges in this rotation', table(['Player', 'Badges'], busiest.map(p => [playerCell(p), GM.ui.badgeStrip(p, true)])), '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>');
   }
 
   GM.views.tactics = function viewTactics() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const tab = state.ui.tacTab || 'plan';
-    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics & Rotation'], ['opponent', 'Next Opponent']]);
-    return GM.ui.page('Tactics, Rotation & Match Plan', `${team.tactics.offense} with the ball, ${team.tactics.defense} without it.`, tabBar, tab === 'opponent' ? GM.tabs.nextOpponent(state) : planTab(state, team));
+    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics'], ['opponent', 'Next Opponent'], ['badges', 'Rotation Badges']]);
+    const body = tab === 'opponent' ? GM.tabs.nextOpponent(state) : tab === 'badges' ? badgesTab(team) : planTab(state, team);
+    return GM.ui.page('Tactics', `${team.tactics.offense} / ${team.tactics.defense}`, tabBar, body);
   };
 })(window.GM = window.GM || {});

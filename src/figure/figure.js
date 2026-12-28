@@ -12,13 +12,13 @@
     fade: { stubble: 0.85, top: 0.013, side: 0.0016, curl: 0.55, layers: 10, faded: true },
     hightop: { stubble: 0.85, top: 0.05, side: 0.0025, curl: 0.75, layers: 22, flat: 1, faded: true },
     afro: { stubble: 0.9, top: 0.062, side: 0.044, curl: 0.95, layers: 22 },
-    curls: { stubble: 0.85, top: 0.034, side: 0.0035, curl: 1, layers: 18, faded: true, dense: 0.95 },
-    crop: { stubble: 0.7, top: 0.016, side: 0.007, curl: 0.2, layers: 12, comb: 0.9 },
+    curls: { stubble: 0.9, top: 0.016, side: 0.0035, curl: 1, layers: 12, faded: true, dense: 0.95, locks: true },
+    crop: { stubble: 0.75, top: 0.007, side: 0.005, curl: 0.2, layers: 8, comb: 0.9, locks: true },
     braids: { stubble: 0.85, rows: true },
     dreads: { stubble: 0.8, top: 0.012, side: 0.01, curl: 0.8, layers: 8, locs: true },
-    quiff: { stubble: 0.7, top: 0.03, side: 0.005, curl: 0.12, layers: 20, comb: -0.9, faded: true },
-    slick: { stubble: 0.45, card: 'short04' },
-    swept: { stubble: 0.45, card: 'short01' }
+    quiff: { stubble: 0.75, top: 0.008, side: 0.004, curl: 0.12, layers: 8, comb: -0.9, faded: true, locks: true },
+    slick: { stubble: 0.75, top: 0.005, side: 0.004, curl: 0.1, layers: 6, comb: -0.9, locks: true },
+    swept: { stubble: 0.75, top: 0.006, side: 0.004, curl: 0.1, layers: 6, comb: -0.5, locks: true }
   };
   const FACIAL = {
     none: { shade: 0, len: [0, 0, 0] },
@@ -34,7 +34,7 @@
   function picture(T, model, name) {
     if (!textures.has(name)) {
       const t = new T.Texture(model.images[name]);
-      if (name !== 'shoes') t.colorSpace = T.SRGBColorSpace; // that one holds amounts, not colours
+      if (!name.startsWith('shoes') && name !== 'relief') t.colorSpace = T.SRGBColorSpace; // those hold amounts, not colours
       t.anisotropy = 4;
       t.needsUpdate = true;
       textures.set(name, t);
@@ -61,27 +61,50 @@
   const prints = new Map();
 
   /** The club's short name and the player's number, front on the left half and back on the right. */
+  /** The club's logo, as it is sewn on the shorts. */
+  function patchFor(T, kit) {
+    const key = `patch:${kit.club}:${kit.main}:${kit.second}`;
+    if (prints.has(key)) return prints.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const team = kit.club && GM.core.getTeam(kit.club);
+    if (team && team.name) {
+      const nick = GM.core.nickname(team);
+      GM.figure.drawLogo(canvas.getContext('2d'), { id: kit.club, nick, city: team.name.replace(nick, '').trim() }, 256, { primary: kit.main, secondary: kit.second, ink: '#ffffff' });
+    }
+    const t = new T.CanvasTexture(canvas);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 8;
+    prints.set(key, t);
+    return t;
+  }
+
+  const COLLARS = ['double', 'solid', 'thin'], SIDES = ['panel', 'solid', 'twin', 'none'];
+
   function printFor(T, kit) {
     const key = JSON.stringify(kit);
     if (prints.has(key)) return prints.get(key);
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
+    canvas.width = 1396; // 30 cm either side of the middle, front and back
     canvas.height = 720;
     const g = canvas.getContext('2d');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const text = (value, x, y, size) => {
-      g.font = `800 ${size}px 'Barlow Condensed', 'Arial Narrow', sans-serif`;
-      g.lineWidth = size * 0.09;
-      g.lineJoin = 'round';
-      g.strokeStyle = kit.outline;
-      g.strokeText(value, x, y);
-      g.fillStyle = kit.ink;
-      g.fillText(value, x, y);
-    };
-    text(kit.short, 256, 258, 92);
-    text(kit.number, 256, 395, 190);
-    text(kit.number, 768, 330, 260);
+    // Practice pinnies use clean 1-color stencil lettering instead of game uniforms.
+    const { sewn, cutOf, numbersOf } = GM.figure.uniform;
+    if (kit.practice) {
+      const col = { ink: kit.ink };
+      sewn(g, kit.short || 'TEAM', 349, 250, 62, 290, 'block', {}, col);
+      sewn(g, kit.number, 349, 392, 160, 270, 'block', {}, col);
+      sewn(g, 'PRACTICE', 1047, 178, 44, 300, 'block', {}, col);
+      sewn(g, kit.number, 1047, 346, 224, 340, 'block', {}, col);
+    } else {
+      const cut = cutOf(kit.club), digits = numbersOf(kit.club), colours = { ink: kit.ink, rim: kit.outline };
+      if (kit.club) sewn(g, cut.word, 349, 250, cut.font === 'script' ? 96 : 74, 318, cut.font, cut, colours);
+      sewn(g, kit.number, 349, 392, 150, 270, digits, {}, colours);
+      if (kit.name) sewn(g, kit.name, 1047, 172, 50, 340, 'block', {}, { ink: kit.ink });
+      sewn(g, kit.number, 1047, 346, 236, 350, digits, {}, colours);
+    }
     const t = new T.CanvasTexture(canvas);
     t.flipY = false;
     t.colorSpace = T.SRGBColorSpace;
@@ -96,6 +119,12 @@
 
   /** Upper, accent and sole. Most wear white or black with a touch of the club's colour, some go all in. */
   function shoesFor(look, kit) {
+    if (look.shoeOverride) {
+      if (look.shoeOverride === 'white') return ['#ececea', kit.main, '#f1f0ec'];
+      if (look.shoeOverride === 'black') return ['#17181b', '#2c2f36', '#1c1d20'];
+      if (look.shoeOverride === 'team') return [kit.main, light(kit.trim) > 0.2 ? kit.trim : '#e9e9ea', '#f1f0ec'];
+      if (look.shoeOverride === 'gold') return ['#c4a24d', '#191a1d', '#f1f0ec'];
+    }
     const taste = GM.core.hash01(`${idOf(look)}:shoes`);
     const loud = light(kit.main) > 0.12 ? kit.main : kit.trim;
     if (taste < 0.42) return ['#e9e9ea', loud, '#f1f0ec'];
@@ -110,10 +139,32 @@
   function kitFor(p, look) {
     if (p.isCoach) return GM.core.coachKit(p.look, p.teamId);
     const [primary, secondary] = (p.teamId && GM.data.TEAM_COLORS[p.teamId]) || ['#3b3f49', '#c9ced8'];
+    const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
+    if (p.practiceKit) {
+      const darkPinny = p.practiceKit !== 'white';
+      return {
+        practice: true,
+        main: darkPinny ? '#22262e' : '#e6e8ec',
+        trim: darkPinny ? primary : '#22262e',
+        ink: darkPinny ? '#f2f3f5' : '#181b21',
+        outline: null,
+        club: team ? team.id : '',
+        short: team ? team.short : 'BM',
+        collar: 'solid',
+        side: 'none',
+        name: '',
+        second: secondary,
+        number: String(look.number)
+      };
+    }
     const far = Math.abs(light(primary) - light(secondary)) > 0.28;
     const ink = far ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
-    const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
-    return { main: primary, trim: far ? secondary : ink, ink, outline: light(primary) > 0.55 ? '#ffffff' : '#0c0d11', short: team ? team.short : '', number: String(look.number) };
+    // Letters get a rim in the club's third shade, and none where there is no third shade to show.
+    const white = '#f4f4f2';
+    const outline = light(ink) < 0.7 && light(primary) < 0.55 && Math.abs(light(ink) - 0.95) > 0.2 ? white : null;
+    const club = team ? team.id : '', { collar, side } = GM.figure.uniform.cutOf(club);
+    const name = (p.name || '').trim().split(/\s+/).slice(1).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    return { main: primary, trim: far ? secondary : ink, ink, outline, club, collar, side, name, second: secondary, number: String(look.number) };
   }
 
   function geometryFor(T, model, part, pos, normal, layers = 0) {
@@ -142,6 +193,7 @@
       g.setAttribute('aEdge', new T.BufferAttribute(part.extra.edge, 1));
       g.setAttribute('aWaist', new T.BufferAttribute(part.extra.waist, 1));
       g.setAttribute('aSeam', new T.BufferAttribute(part.extra.seam, 1));
+      g.setAttribute('aShade', new T.BufferAttribute(part.extra.shade, 1));
     }
     return g;
   }
@@ -186,7 +238,7 @@
       if (roots.every(r => Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]) > 0.0145)) roots.push(p);
     }
     const [SIDES, STEPS] = [7, 16];
-    const [pos, nrm, uv, tris] = [[], [], [], []];
+    const [pos, nrm, uv, tris, ways] = [[], [], [], [], []];
     const length = 0.125 + chance('loc') * 0.085;
     const parting = 0.012 * (chance('parting') - 0.5);
     roots.forEach((root, n) => {
@@ -230,6 +282,7 @@
           const q = [0, 1, 2].map(i => u[i] * Math.cos(w) + v[i] * Math.sin(w));
           pos.push(at[0] + q[0] * width, at[1] + q[1] * width, at[2] + q[2] * width);
           nrm.push(...q);
+          ways.push(...d);
           uv.push(k / SIDES, t * long * 60);
           if (s < STEPS) {
             const [a0, a1] = [start + s * SIDES + k, start + s * SIDES + ((k + 1) % SIDES)];
@@ -243,6 +296,7 @@
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aWay', new T.Float32BufferAttribute(ways, 3));
     g.setIndex(tris);
     return g;
   }
@@ -271,7 +325,7 @@
       return sum ? [far / sum, hair / sum] : null;
     };
     const SIDES = 8, ROWS = 19, PLAIT = 0.0115;
-    const [pos, uv, tris] = [[], [], []];
+    const [pos, uv, tris, lines] = [[], [], [], []];
     const chance = k => GM.core.hash01(`${look.number}:${look.skin}:${k}`);
     for (let r = 0; r < ROWS; r++) {
       const lean = ((r + 0.5) / ROWS - 0.5) * 2 * 1.72;
@@ -315,6 +369,7 @@
           const [x, y] = [Math.cos(w) * 0.0064 * swell * end, (Math.sin(w) * 0.0046 + 0.0022) * swell * end];
           for (let q = 0; q < 3; q++) pos.push(p[q] + across.getComponent(q) * x + up.getComponent(q) * y);
           uv.push(k / SIDES, want * 60);
+          lines.push(along.x, along.y, along.z);
           if (j < steps) {
             const [a, b] = [first + j * SIDES + k, first + j * SIDES + ((k + 1) % SIDES)];
             tris.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
@@ -325,6 +380,7 @@
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aWay', new T.Float32BufferAttribute(lines, 3));
     g.setIndex(tris);
     g.computeVertexNormals();
     return g;
@@ -389,13 +445,22 @@
     const skinPart = model.parts.Skin;
     const skinPos = place('Skin');
     const skinNormal = F.normalsOf(skinPos, skinPart.tris, skinPart.weld);
+    const gear = look.gear || {};
+    const gearTint = colour(F.gear.tint(gear.tint, kit.trim));
+    const pieces = kit.outfit ? F.gear.worn({}) : F.gear.worn(look);
     const skinMaterial = M.skin(T, {
+      uFuzz: { value: look.fuzz || 0 },
+      uWorn: { value: pieces.map(v => new T.Vector4(...v)) },
+      uGearTint: { value: gearTint },
+      uLegTint: { value: colour(F.gear.tint(gear.legTint, gear.legL === 'sock' ? kit.main : kit.trim)) },
       ...shared,
       uHead0: { value: picture(T, model, `head_${dark}_young`) },
       uHead1: { value: picture(T, model, `head_${dark}_mid`) },
       uHead2: { value: picture(T, model, `head_${dark}_old`) },
       uBody0: { value: picture(T, model, `body_${dark}_young`) },
       uBody1: { value: picture(T, model, `body_${dark}_old`) },
+      uRelief: { value: picture(T, model, 'relief') },
+      uCut: { value: look.cut || 1 },
       uTone: { value: colour(look.skin).multiplyScalar(look.tight ? 1 : 0.8) },
       uLines: { value: look.lines },
       uStubble: { value: cut.stubble || 0 },
@@ -404,13 +469,18 @@
       uContrast: { value: look.tight ? 0.85 : 1.3 }
     });
     const round = F.rounded(model.skin, skinPos, skinNormal);
+    // An open shirt stands away from the neck by itself.
+    const tuck = kit.outfit && kit.outfit.type !== 'shirt' ? F.tuck(model, body, kit.outfit.type, at.Neck) : null;
     const skinned = (part, pos, normal) => {
+      if (tuck) tuck(pos = pos.slice());
       const g = geometryFor(T, model, part, pos, normal);
+      if (part === model.skin) g.setAttribute('aLimb', new T.BufferAttribute(F.gear.limbsOf(model), 2));
       if (kit.outfit && part === model.skin) g.setIndex(new T.BufferAttribute(F.bareSkin(model, kit.outfit.type), 1));
       else g.setDrawRange(0, part.shown * 3);
-      wear(g, skinMaterial);
+      return wear(g, skinMaterial);
     };
-    skinned(model.skin, round.pos, round.normal);
+    const skinMesh = skinned(model.skin, round.pos, round.normal);
+    skinMesh.name = 'BodySkin';
     const patchOf = name => {
       const pos = place(name);
       return { pos, normal: F.skinNormals(model, model.parts[name], skinPart, skinNormal) };
@@ -436,18 +506,17 @@
         uIsBeard: ONE, uBeardLen: { value: new T.Vector3(...beardLen) }, uGrey: { value: look.beardGrey }, uCurl: { value: look.tight ? 0.75 : 0.25 }
       });
     }
-    if (cut.card) {
-      const hair = simple(`Hair_${cut.card}`);
-      // Lit as one smooth head of hair, not card by card.
-      const [p, n] = [hair.attributes.position.array, hair.attributes.normal.array];
-      const middle = [at.Head[0], at.Head[1] + 0.055, at.Head[2] + 0.005];
-      for (let i = 0; i < p.length; i += 3) {
-        const out = [0, 1, 2].map(k => p[i + k] - middle[k]);
-        const far = Math.hypot(...out);
-        const same = n[i] * out[0] + n[i + 1] * out[1] + n[i + 2] * out[2] < 0 ? -1 : 1;
-        for (let k = 0; k < 3; k++) n[i + k] = (n[i + k] * same * 0.25 + (out[k] / far) * 0.75);
-      }
-      wear(hair, M.cards(T, { ...shared, uCard: { value: picture(T, model, `hair_${cut.card}`) }, uGrey: { value: look.grey }, uKeep: { value: 2.4 } }));
+    if (cut.locks) {
+      const middle = [at.Head[0], at.Head[1] + 0.05, at.Head[2] + 0.005];
+      const part = model.parts.Scalp;
+      const grows = part.extra.hair.map((v, i) => Math.min(v - look.hairline * 0.062 * part.extra.recede[i], (0.42 - Math.max(0, look.hairline - 0.35) * part.extra.crown[i]) * 0.05));
+      const mesh = new T.Mesh(F.locksOf(T, look.hairstyle, part, scalp, grows, reachOf(skinPos, middle), middle, Math.floor(GM.core.hash01(`${idOf(look)}:locks`) * 1e9), look.headband ? bandY : null),
+        M.locks(T, { uHairTone: hairTone, uGrey: { value: look.grey }, uCurl: { value: cut.curl > 0.5 ? 1 : 0 } }));
+      mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      byName.Head.add(mesh);
+      made.push(mesh.geometry, mesh.material);
     }
     if (cut.locs || cut.rows) {
       const plaitTone = colour(look.hair).lerp(colour('#77716b'), look.grey * 0.7);
@@ -474,14 +543,16 @@
 
     // ---- uniform, or a coach's clothes
     let floor = kit.outfit ? F.dressCoach(T, model, body, look, kit, full, wear) : null;
-    const dye = { uMain: { value: colour(kit.main) }, uTrim: { value: colour(kit.trim) }, uSecond: { value: colour(kit.main) }, uPrint: { value: printFor(T, kit) } };
+    const dye = { uMain: { value: colour(kit.main) }, uTrim: { value: colour(kit.trim) }, uSecond: { value: colour(kit.main) }, uPrint: { value: printFor(T, kit) }, uPatch: { value: patchFor(T, kit) }, uCut: { value: new T.Vector2(COLLARS.indexOf(kit.collar), SIDES.indexOf(kit.side)) } };
     if (!kit.outfit) wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
     if (full && !kit.outfit) wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
     if (full && floor == null) {
-      const [base, accent, sole] = shoesFor(look, kit).map(colour);
+      const chosen = kit.outfit ? null : look.shoe;
+      const named = c => ({ white: '#ececea', black: '#17181b', gum: '#b07f4c', team: kit.main, second: kit.second }[c] || c || '#ececea');
+      const [base, accent, sole] = (chosen ? chosen.colours.map(named) : kit.outfit ? ['#17181b', '#2b2d33', '#17181b'] : shoesFor(look, kit)).map(colour);
       const pair = simple('Shoes');
       if (kit.outfit) pair.setIndex(new T.BufferAttribute(F.underTrousers(model, model.parts.Shoes), 1));
-      wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, 'shoes') }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
+      wear(pair, M.shoe(T, { uSheet: { value: picture(T, model, chosen ? `shoes_${chosen.look}` : 'shoes') }, uSock: { value: colour(named(chosen && chosen.sock)) }, uCollar: { value: { high: 0.963, mid: 0.953 }[chosen && chosen.cut] || 0 }, uBase: { value: base }, uAccent: { value: accent }, uSole: { value: sole } }));
     }
     if (look.glasses) {
       // How wide his head is beside the eyes, leaving out the ears, which stand off it.
@@ -505,11 +576,28 @@
       made.push(frame);
     }
     if (look.headband) {
-      const band = new T.Mesh(F.headband(T, model, [skinPos, scalp.pos], bandY, at.Head[2] + 0.012), M.towel(T, new T.Color(kit.trim)));
-      band.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
-      band.castShadow = band.receiveShadow = true;
-      byName.Head.add(band);
-      made.push(band.geometry, band.material);
+      const kind = BANDS[gear.band] ? gear.band : 'terry';
+      const cloth = M.towel(T, gearTint);
+      const loop = F.headband(T, model, [skinPos, scalp.pos], bandY + BANDS[kind].higher, at.Head[2] + 0.012, BANDS[kind]);
+      const ends = kind === 'tied' ? F.gear.knot(T, loop.back) : [];
+      [loop.geometry, ...ends].forEach(g => {
+        const mesh = new T.Mesh(g, cloth);
+        mesh.position.set(-at.Head[0], -at.Head[1], -at.Head[2]);
+        mesh.castShadow = mesh.receiveShadow = true;
+        byName.Head.add(mesh);
+        made.push(g);
+      });
+      made.push(cloth);
+    }
+    if (!kit.outfit && (gear.wristL === 'band' || gear.wristR === 'band')) {
+      const cloth = M.towel(T, gearTint);
+      ['L', 'R'].filter(s => gear[`wrist${s}`] === 'band').forEach(s => {
+        const mesh = new T.Mesh(F.gear.cuff(T, model, skinPos, at, s), cloth);
+        mesh.castShadow = mesh.receiveShadow = true;
+        byName[`Forearm${s}`].add(mesh);
+        made.push(mesh.geometry);
+      });
+      made.push(cloth);
     }
 
     // ---- stand at his real height, with a head that does not grow as fast as the rest
@@ -529,8 +617,11 @@
       return spot;
     }) : [];
 
-    const figure = { root, bones: byName, at, scale, look, shade, floor, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
+    const figure = { root, bones: byName, at, scale, look, shade, floor, skinMesh, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
     F.stand(figure);
+    if (full && F.shapeHand) {
+      ['L', 'R'].forEach(s => { if (figure.bones[`Hand${s}`] && figure.bones[`Fingers${s}`]) F.shapeHand(figure, s, 'rest'); });
+    }
     return figure;
   }
 
@@ -554,10 +645,13 @@
     return m.map((row, i) => row[n] / row[i]);
   }
 
+  // Half the height, how thick, how much steeper it drops to the back, and how much higher it sits.
+  const BANDS = { terry: { half: 0.0225, thick: 0.0046, drop: 0, higher: 0 }, slim: { half: 0.0095, thick: 0.0024, drop: 0, higher: 0.007 }, tied: { half: 0.02, thick: 0.0028, drop: 0.09, higher: 0 } };
+
   /** A loop round the brow that hugs whatever head it is on. It sits lower at the back, by the same slope as the hair under it. */
-  function headband(T, model, points, middleY, middleZ) {
+  function headband(T, model, points, middleY, middleZ, { half: HALF, thick, drop }) {
     const AROUND = 72;
-    const HALF = 0.0185;
+    const tilt = z => Math.max(0, 0.05 - z) * (0.13 + drop);
     const wave = (a, y) => {
       const h = (y - middleY) * 20;
       const row = [1, Math.cos(a), Math.cos(2 * a), Math.cos(3 * a), Math.cos(4 * a), Math.sin(a), Math.sin(2 * a)];
@@ -578,7 +672,7 @@
     const pos = [];
     const tris = [];
     // Across the towelling: tucked in at the rims, full in the middle.
-    const section = [[-1, 0.0005], [-0.94, 0.0036], [-0.5, 0.0056], [0, 0.0061], [0.5, 0.0056], [0.94, 0.0036], [1, 0.0005]];
+    const section = [[-1.02, -0.2], [-0.96, 0.6], [-0.7, 0.96], [0, 1], [0.7, 0.96], [0.96, 0.6], [1.02, -0.2]].map(([up, out]) => [up, 0.001 + out * thick]);
     section.forEach(([up, out], r) => {
       for (let k = 0; k < AROUND; k++) {
         const a = (k / AROUND) * Math.PI * 2;
@@ -596,16 +690,17 @@
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setIndex(tris);
     g.computeVertexNormals();
-    return g;
+    const behind = (3 * AROUND + AROUND / 2) * 3;
+    return { geometry: g, back: pos.slice(behind, behind + 3) };
   }
 
-  /** At ease: weight on one leg, the other knee loose, arms hanging. Every man stands his own way. `time` in seconds adds breathing. */
-  function stand(figure, time = null) {
+  /** At ease: weight on one leg, the other knee loose, arms hanging. Every man stands his own way. `time` in seconds adds breathing, and more `slack` makes him lean on that one leg more. */
+  function stand(figure, time = null, slack = 1) {
     const T = window.THREE;
     const { bones, at, look } = figure;
     const own = trait => GM.core.hash01(`${idOf(look)}:${trait}`) * 2 - 1;
     const lead = own('leg') > 0 ? 1 : -1; // the side that carries him
-    const loose = 0.75 + own('ease') * 0.25;
+    const loose = (0.75 + own('ease') * 0.25) * slack;
     const t = time || 0;
     const live = time == null ? 0 : 1;
     const breath = Math.sin(t * 1.5) * live;
@@ -637,7 +732,7 @@
     bend('Head', -0.02 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const swing = own(`arm${s}`);
-      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.985, -0.13 + breath * 0.012 - side * lead * 0.03, -0.09], 'Chest');
+      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.97, -0.27 + breath * 0.012 - side * lead * 0.03, -0.09], 'Chest');
       aim(`Arm${s}`, `Forearm${s}`, [side * (0.15 + swing * 0.02), -1, -0.07 + swing * 0.03 + breath * 0.01], `Clavicle${s}`, side * 0.12);
       aim(`Forearm${s}`, `Hand${s}`, [side * 0.05, -1, 0.3 + swing * 0.07], `Arm${s}`, side * 0.3);
       aim(`Hand${s}`, `Fingers${s}`, [side * -0.03, -1, 0.2 + swing * 0.05], `Forearm${s}`, side * 0.4);

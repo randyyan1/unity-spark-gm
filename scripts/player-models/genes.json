@@ -7,9 +7,39 @@
     "big": { "maxmuscle-averageweight": 0.72, "maxmuscle-maxweight": 0.28 },
     "heavy": { "averagemuscle-maxweight": 0.15, "maxmuscle-averageweight": 0.45, "maxmuscle-maxweight": 0.4 }
   },
+  "athletic": {
+    "note": "What years of training add to the plain builds: round shoulders, a V from the armpits to the waist, full arms and calves. The builds below say how much of it each one has.",
+    "much": { "slight": 0.65, "guard": 0.95, "wing": 1.05, "big": 1.25, "heavy": 1.1 },
+    "of": {
+      "armslegs/*-upperarm-muscle-incr": 0.75, "armslegs/*-upperarm-shoulder-muscle-incr": 0.55, "armslegs/*-lowerarm-muscle-incr": 0.75,
+      "torso/torso-vshape-incr": 0.5, "torso/torso-muscle-dorsi-incr": 0.5, "torso/torso-muscle-pectoral-incr": 0.6, "measure/measure-shoulder-dist-incr": 0.15,
+      "stomach/stomach-tone-incr": 1.0, "hip/hip-scale-horiz-decr": 0.25, "armslegs/lowerlegs-height-incr": 0.35,
+      "armslegs/*-upperleg-muscle-incr": 0.5, "armslegs/*-lowerleg-muscle-incr": 0.85
+    }
+  },
+  "real": {
+    "note": "What the builds turn into on a player, fitted to real measurements (README.md, Real proportions). The builds above stay the body that clothes are cut on. `much` is how much of the training each one has; `all` is added to every one.",
+    "builds": {
+      "slight": {"averagemuscle-averageweight": 0.3, "averagemuscle-minweight": 0.4, "minmuscle-minweight": 0.1, "maxmuscle-minweight": 0.2},
+      "guard": {"averagemuscle-averageweight": 0.45, "averagemuscle-minweight": 0.2, "maxmuscle-minweight": 0.35},
+      "wing": {"averagemuscle-averageweight": 0.5, "averagemuscle-minweight": 0.05, "maxmuscle-averageweight": 0.15, "maxmuscle-minweight": 0.3},
+      "big": {"averagemuscle-averageweight": 0.45, "maxmuscle-averageweight": 0.45, "averagemuscle-maxweight": 0.1},
+      "heavy": {"averagemuscle-averageweight": 0.35, "averagemuscle-maxweight": 0.3, "maxmuscle-averageweight": 0.35}
+    },
+    "much": {"slight": 0.3, "guard": 0.4, "wing": 0.42, "big": 0.45, "heavy": 0.3},
+    "all": {"measure/measure-shoulder-dist-decr": 1.0, "torso/torso-scale-horiz-decr": 0.3, "measure/measure-frontchest-dist-decr": 0.2, "measure/measure-wrist-circ-decr": 0.9, "armslegs/*-hand-scale-incr": 0.35, "armslegs/*-hand-fingers-distance-decr": 0.55, "armslegs/*-lowerleg-muscle-incr": 0.15}
+  },
   "shared": {
     "macrodetails/height/male-young-maxmuscle-averageweight-maxheight": 0.55,
     "macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions": 0.6
+  },
+  "frame": {
+    "frameLong": {"plus": {"armslegs/upperlegs-height-incr": 1.013, "armslegs/lowerlegs-height-incr": 1.013, "armslegs/*-upperarm-scale-vert-incr": 0.743, "armslegs/*-lowerarm-scale-vert-incr": 0.81, "torso/torso-scale-vert-decr": 0.472, "neck/neck-scale-vert-incr": 0.472, "armslegs/*-hand-fingers-length-incr": 0.405}, "minus": {"armslegs/upperlegs-height-decr": 1.013, "armslegs/lowerlegs-height-decr": 1.013, "armslegs/*-upperarm-scale-vert-decr": 0.743, "armslegs/*-lowerarm-scale-vert-decr": 0.81, "torso/torso-scale-vert-incr": 0.472, "neck/neck-scale-vert-decr": 0.472, "armslegs/*-hand-fingers-length-decr": 0.135}},
+    "frameBroad": {"plus": {"measure/measure-shoulder-dist-incr": 0.85, "torso/torso-scale-horiz-incr": 0.4, "measure/measure-frontchest-dist-incr": 0.4}, "minus": {"measure/measure-shoulder-dist-decr": 1.1, "torso/torso-scale-horiz-decr": 0.4, "measure/measure-frontchest-dist-decr": 0.4}},
+    "frameThick": {"plus": {"torso/torso-scale-depth-incr": 0.45, "measure/measure-upperarm-circ-incr": 0.5, "armslegs/*-lowerarm-scale-horiz-incr": 0.35, "armslegs/*-lowerarm-scale-depth-incr": 0.35, "measure/measure-thigh-circ-incr": 0.5, "measure/measure-calf-circ-incr": 0.5, "neck/neck-scale-horiz-incr": 0.2, "measure/measure-waist-circ-incr": 0.35, "measure/measure-wrist-circ-incr": 0.4, "measure/measure-ankle-circ-incr": 0.35, "measure/measure-knee-circ-incr": 0.3, "macrodetails/universal-male-young-maxmuscle-maxweight": 0.4, "macrodetails/universal-male-young-maxmuscle-averageweight": -0.4}, "minus": {"torso/torso-scale-depth-decr": 0.45, "measure/measure-upperarm-circ-decr": 0.5, "armslegs/*-lowerarm-scale-horiz-decr": 0.35, "armslegs/*-lowerarm-scale-depth-decr": 0.35, "measure/measure-thigh-circ-decr": 0.5, "measure/measure-calf-circ-decr": 0.5, "neck/neck-scale-horiz-decr": 0.2, "measure/measure-waist-circ-decr": 0.35, "measure/measure-wrist-circ-decr": 0.4, "measure/measure-ankle-circ-decr": 0.35, "measure/measure-knee-circ-decr": 0.3, "macrodetails/universal-male-young-averagemuscle-minweight": 0.6, "macrodetails/universal-male-young-maxmuscle-averageweight": -0.6}},
+    "frameStrong": {"plus": {"armslegs/*-upperarm-muscle-incr": 0.6, "armslegs/*-upperarm-shoulder-muscle-incr": 0.7, "armslegs/*-lowerarm-muscle-incr": 0.5, "torso/torso-muscle-pectoral-incr": 0.6, "torso/torso-muscle-dorsi-incr": 0.6, "armslegs/*-upperleg-muscle-incr": 0.6, "armslegs/*-lowerleg-muscle-incr": 0.4, "torso/torso-vshape-incr": 0.35, "neck/neck-back-scale-depth-incr": 0.2}, "minus": {"armslegs/*-upperarm-muscle-decr": 0.6, "armslegs/*-upperarm-shoulder-muscle-decr": 0.55, "armslegs/*-lowerarm-muscle-decr": 0.4, "torso/torso-muscle-pectoral-decr": 0.5, "torso/torso-muscle-dorsi-decr": 0.5, "armslegs/*-upperleg-muscle-decr": 0.5, "armslegs/*-lowerleg-muscle-decr": 0.5, "torso/torso-vshape-decr": 0.3}},
+    "frameWaist": {"plus": {"measure/measure-waist-circ-incr": 0.7, "stomach/stomach-tone-decr": 0.6, "hip/hip-scale-horiz-incr": 0.2}, "minus": {"measure/measure-waist-circ-decr": 0.5}},
+    "frameHips": {"plus": {"buttocks/buttocks-volume-incr": 0.6, "hip/hip-scale-horiz-incr": 0.35, "armslegs/*-upperleg-fat-incr": 0.45}, "minus": {"buttocks/buttocks-volume-decr": 0.6, "hip/hip-scale-horiz-decr": 0.35, "armslegs/*-upperleg-fat-decr": 0.45}}
   },
   "face": {
     "round": { "plus": { "head/head-round": 0.7 }, "minus": { "head/head-rectangular": 0.6 } },
@@ -53,7 +83,7 @@
     "cheeks": { "plus": { "cheek/*-cheek-volume-incr": 0.5 }, "minus": { "cheek/*-cheek-volume-decr": 0.6, "cheek/*-cheek-inner-decr": 0.4 } },
     "earSize": { "plus": { "ears/*-ear-scale-incr": 0.5 }, "minus": { "ears/*-ear-scale-decr": 0.5 } },
     "earOut": { "plus": { "ears/*-ear-wing-incr": 0.6 }, "minus": { "ears/*-ear-wing-decr": 0.5 } },
-    "neckWidth": { "plus": { "neck/neck-scale-horiz-incr": 0.45, "neck/neck-scale-depth-incr": 0.35 }, "minus": { "neck/neck-scale-horiz-decr": 0.4, "neck/neck-scale-depth-decr": 0.35 } },
+    "neckWidth": { "plus": { "neck/neck-scale-horiz-incr": 0.25, "neck/neck-scale-depth-incr": 0.35 }, "minus": { "neck/neck-scale-horiz-decr": 0.2, "neck/neck-scale-depth-decr": 0.35 } },
     "crookedNose": { "plus": { "asym/asym-nose-1-l": 0.7 }, "minus": { "asym/asym-nose-1-r": 0.7 } },
     "crookedJaw": { "plus": { "asym/asym-jaw-1-l": 0.6 }, "minus": { "asym/asym-jaw-1-r": 0.6 } },
     "crookedBrow": { "plus": { "asym/asym-brown-1-l": 0.7 }, "minus": { "asym/asym-brown-1-r": 0.7 } }

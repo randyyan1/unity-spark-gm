@@ -561,6 +561,27 @@
         t += step;
         left -= step;
         agents.forEach(a => move(a, step));
+        const liveAgents = [...agents.values()];
+        const minDist = 2.35;
+        for (let pass = 0; pass < 3; pass += 1) {
+          for (let i = 0; i < liveAgents.length; i += 1) {
+            for (let j = i + 1; j < liveAgents.length; j += 1) {
+              const a = liveAgents[i];
+              const b = liveAgents[j];
+              const dx = b.x - a.x;
+              const dz = b.z - a.z;
+              const d = Math.hypot(dx, dz);
+              if (d >= minDist) continue;
+              const nx = d > 1e-4 ? dx / d : Math.cos(a.heading || 0);
+              const nz = d > 1e-4 ? dz / d : -Math.sin(a.heading || 0);
+              const push = (minDist - d) * 0.5;
+              a.x = clamp(a.x - nx * push, -HALF_X + 0.8, HALF_X - 0.8);
+              a.z = clamp(a.z - nz * push, -HALF_Z + 0.8, HALF_Z - 0.8);
+              b.x = clamp(b.x + nx * push, -HALF_X + 0.8, HALF_X - 0.8);
+              b.z = clamp(b.z + nz * push, -HALF_Z + 0.8, HALF_Z - 0.8);
+            }
+          }
+        }
         moveBall(step);
         leaving.forEach(a => {
           const spot = benchSpot(a.side, 1);

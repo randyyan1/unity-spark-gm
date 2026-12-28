@@ -96,7 +96,31 @@ namespace Bm.Match
             }
             j.End().Open("morale");
             foreach (var kv in m.MoraleDelta) j.Add(kv.Key, kv.Value);
-            return j.Close().Close().ToString();
+            j.Close();
+            if (m.Phase == Phase.Over) Learned(j, m);
+            return j.Close().ToString();
+        }
+
+        /// <summary>What every player tried tonight and what worked, by kind and move: [worked, tried].</summary>
+        static void Learned(Json j, MatchSim m)
+        {
+            j.Open("moves");
+            foreach (var s in m.Sides)
+                foreach (var a in s.Roster)
+                {
+                    if (a.Box.min <= 0) continue;
+                    j.Open(a.Spec.id);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (a.Moves.Total(k) == 0) continue;
+                        j.Open(Moves.Kinds[k]);
+                        for (int i = 0; i < Moves.Ids[k].Length; i++)
+                            if (a.Moves.Tried(k, i) > 0) j.List(Moves.Ids[k][i]).Add(null, a.Moves.Worked(k, i)).Add(null, a.Moves.Tried(k, i)).End();
+                        j.Close();
+                    }
+                    j.Close();
+                }
+            j.Close();
         }
 
         public static string Reply(string id, Reply r)

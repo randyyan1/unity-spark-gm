@@ -10,9 +10,12 @@
     GM.sim.ensureCareer(state);
     GM.sim.ensureStaff(state);
     GM.sim.ensureSquadFields(state);
+    GM.core.choosePlans(state);
     GM.sim.ensureTraining(state);
     GM.sim.ensureClub(state);
     GM.sim.ensureDraft(state);
+    GM.story.ensure(state);
+    GM.fans.ensure(state);
     [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;
@@ -30,6 +33,7 @@
     GM.sim.runGrowthDay(state);
     GM.sim.studyOwnPlayers(state);
     GM.sim.runDraftDay(state);
+    GM.fans.runFanDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
   }
 

@@ -21,11 +21,13 @@
   }
 
   function setTab(key, tab, view) {
+    // Trades have a window of their own, over the screen you are on.
+    if (key === 'foTab' && tab === 'trade') return GM.actions.openTradeDesk();
     const state = GM.core.getState();
     state.ui[key] = tab;
     if (view) state.ui.view = view;
     GM.core.saveState();
-    GM.ui.renderAll();
+    return GM.ui.renderAll();
   }
 
   // Dynamics
@@ -54,7 +56,20 @@
 
   // Staff
   const hireStaff = id => report(GM.sim.hireStaff(id));
-  const sendStaffOnCourse = role => report(GM.sim.sendOnCourse(role));
+  /** Closes the person's pop-up once it is done, and leaves it open when it could not be. */
+  function reportStaff(result) {
+    if (result.ok) GM.ui.closeModal();
+    return report(result);
+  }
+
+  const sendStaffOnCourse = id => reportStaff(GM.sim.sendOnCourse(id));
+  const letStaffGo = id => reportStaff(GM.sim.letStaffGo(id));
+
+  /** The hiring list, showing one job or all of them. */
+  function openStaffMarket(post) {
+    GM.core.getState().ui.staffPost = post;
+    setTab('staffTab', 'market', 'staff');
+  }
 
   function takeOverDuty(key) {
     const { duties } = GM.core.getState();
@@ -139,8 +154,11 @@
   function askWhatItTakes() {
     const { trade } = GM.core.getState();
     const extra = GM.sim.whatWouldItTake(trade.partnerId, trade.outIds, trade.inIds);
-    if (extra) trade.outIds.push(extra.id);
-    report({ message: extra ? `They would do it if you add ${extra.name}.` : 'No single player of yours would get this done.' });
+    if (extra) {
+      const add = extra.ids || [extra.id];
+      add.forEach(id => { if (!trade.outIds.includes(id)) trade.outIds.push(id); });
+    }
+    report({ message: extra ? `They would accept if you add ${extra.name}.` : 'No 1- or 2-asset package of yours gets this done.' });
   }
 
   function negotiateOffer(offerId) {
@@ -152,15 +170,16 @@
   }
 
   function submitContractOffer(id) {
-    const result = GM.sim.offerContract(id, value('contract-years'), value('contract-salary'), {
+    const offer = {
+      years: Math.max(1, Math.min(4, Number(value('contract-years')) || 1)),
+      salary: Number(value('contract-salary')) || 0,
       squadRole: value('contract-role'),
       option: value('contract-option'),
       noTrade: value('contract-ntc') === 'yes',
-      bonus: value('contract-bonus')
-    });
-    if (result.ok) GM.ui.closeModal();
-    report(result);
-    if (!result.ok && GM.core.findPlayerById(id)?.talkRounds > 0) GM.ui.openContractTalks(id);
+      bonus: Number(value('contract-bonus')) || 0
+    };
+    const result = GM.sim.offerContract(id, offer.years, offer.salary, offer);
+    GM.ui.hearContractAnswer(offer, result);
     return result;
   }
 
@@ -226,6 +245,8 @@
     setMentor,
     hireStaff,
     sendStaffOnCourse,
+    letStaffGo,
+    openStaffMarket,
     takeOverDuty,
     toggleDuty,
     runSearch,

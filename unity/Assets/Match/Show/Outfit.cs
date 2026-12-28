@@ -17,14 +17,26 @@ namespace Bm.Match
     public sealed class Outfit
     {
         public Vector3 Skin = Vector3.One, Hair, Kit = Vector3.One, Trim, Shoe = Vector3.One;
+        /// <summary>How clearly muscles and tendons show.</summary>
+        public float Muscle = 1;
         public string SkinTex = "skin_mid", HairMesh = "", OldTex, EyeTex;
         public Vector4 Age, Style;          // lines, grey, grey beard, contrast; curl, rows, comb, beard curl
         public Person Who;                  // null for the plain bodies
         public float Beard, Sleeve, Scalp, Bands;      // bands: 1 left wrist, 2 right, 3 both
         public bool Headband, Suit;
+        public string Wear;                 // for a suit on a person of their own: suit, shirt or zip
+        public bool Open;                   // the suit's shirt without a tie
+        public Vector4[] Worn = new Vector4[4];         // sleeves and tights, see Gear.Reach
+        public Vector3 GearTint, LegTint;
         public int Build;
-        public byte[] Print;                // 512 square RGBA, name and number
-        public const int PrintSize = 512;
+        public byte[] Print;                // 1024 square RGBA, name and number
+        public Vector4 Cut;                 // collar, side panels, logo on the shorts; see Kits.Cut
+        public string Club;
+        public string ShoeTex;              // null for the plain pair
+        public Vector3 ShoeAccent, ShoeSole = new Vector3(0.72f), Sock = new Vector3(0.72f);
+        public float ShoeCut;               // how far up the sock the shoe's knit collar runs, as a place on its picture
+        public Vector3 Second;              // the club's second colour
+        public const int PrintSize = 1024;
 
         static readonly Dictionary<string, string> hairOf = new Dictionary<string, string>
         {
@@ -65,6 +77,7 @@ namespace Bm.Match
         public Outfit As(Person who)
         {
             Who = who;
+            if (who != null && Suit) { Cloth(who.Look); who.Wear = Wear; }
             if (who != null) Likeness.Colours(this, who.Look);
             return this;
         }
@@ -77,7 +90,7 @@ namespace Bm.Match
             trim = home ? a : Far(b, a) > 0.35f ? b : white;
             print = home ? a : trim;
             if (Far(print, kit) < 0.45f) print = Shape.Light(kit) > 0.25f ? black : white;
-            edge = home ? (Far(b, kit) > 0.3f && Far(b, print) > 0.3f ? b : print) : Shape.Light(print) > 0.25f ? black : white;
+            edge = home ? (Far(b, kit) > 0.3f && Far(b, print) > 0.3f ? b : print) : Shape.Light(print) < 0.6f ? white : print;
             if (!home && Far(edge, kit) < 0.2f) edge = print;
         }
 
@@ -88,23 +101,89 @@ namespace Bm.Match
             Colours(team, home, out o.Kit, out o.Trim, out var print, out var edge);
             int luck = p.number * 7 + (p.last ?? "").Length;
             o.Bands = luck % 5 == 0 ? 3 : luck % 5 == 1 ? 1 : luck % 5 == 2 ? 2 : 0;
-            o.Shoe = home ? new Vector3(1.2f) : Vector3.Lerp(o.Kit, Vector3.One, 0.25f) * 1.1f;
+            // Most wear white or black with a touch of the club's colour, some go all in.
+            int taste = (p.number * 13 + (p.last ?? "").Length * 5) % 10;
+            o.Shoe = taste < 4 ? new Vector3(0.72f) : taste < 7 ? new Vector3(0.012f) : home ? o.Trim : o.Kit;
             int n = PrintSize;
             var t = new byte[n * n * 4];
             Vector3 ink = ToSrgb(print), rim = ToSrgb(edge);
+            o.Club = team.id;
+            o.Second = S(team.secondary, "#ffffff");
+            o.Lace(p.look?.shoe, S(team.primary, "#1f5fae"));
+            o.Print = t;
+            if (Kits.Loaded != null)
+            {
+                o.Cut = Kits.Loaded.Cut(team.id);
+                Kits.Loaded.Letter(t, n, team, p.number.ToString(), p.last, ink, rim);
+                return o;
+            }
             // The left half is the chest and the right half the back; the picture is wider per metre than it is tall.
             const float squeeze = 0.73f;
+            // Sizes are for a picture 512 wide.
+            float big = n / 512f;
             void Text(string s, float u, float v, float cap, float fit, float fat)
             {
-                if (fat > 0) letters.Paint(t, n, n, s, u * n, v * n, cap, squeeze, rim, fit, fat);
-                letters.Paint(t, n, n, s, u * n, v * n, cap, squeeze, ink, fit);
+                if (fat > 0) letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, rim, fit * big, fat * big);
+                letters.Paint(t, n, n, s, u * n, v * n, cap * big, squeeze, ink, fit * big);
             }
-            Text(team.shortName, 0.25f, 0.62f, 52, 150, 0);
+            Text(team.Chest, 0.25f, 0.62f, 52, 150, 0);
             Text(p.number.ToString(), 0.25f, 0.36f, 104, 140, 4);
             Text(p.last, 0.75f, 0.765f, 40, 178, 0);
             Text(p.number.ToString(), 0.75f, 0.38f, 158, 176, 5);
-            o.Print = t;
             return o;
+        }
+
+        /// <summary>The print of a dancer's top: only the club, small, high on the chest.</summary>
+        public static byte[] Chest(TeamSpec team, Letters letters)
+        {
+            Colours(team, false, out _, out _, out var print, out var edge);
+            var t = new byte[PrintSize * PrintSize * 4];
+            if (Kits.Loaded != null) { Kits.Loaded.Name(t, PrintSize, team, ToSrgb(print), ToSrgb(edge)); return t; }
+            letters.Paint(t, PrintSize, PrintSize, team.Chest, 0.25f * PrintSize, 0.70f * PrintSize, 104, 0.73f, ToSrgb(print), 330);
+            return t;
+        }
+
+        /// <summary>Puts on the pair the player chose: src/core/shoes.js.</summary>
+        void Lace(ShoeSpec s, Vector3 team)
+        {
+            ShoeAccent = Trim;
+            if (s == null || string.IsNullOrEmpty(s.model) || s.colours == null || s.colours.Length < 3) return;
+            Vector3 Of(string c) => c == "white" ? new Vector3(0.72f) : c == "black" ? new Vector3(0.012f) : c == "gum" ? new Vector3(0.42f, 0.21f, 0.09f) : c == "team" ? team : c == "second" ? Second : S(c, "#ffffff");
+            ShoeTex = "people_shoe_" + s.look;
+            Shoe = Of(s.colours[0]);
+            ShoeAccent = Of(s.colours[1]);
+            ShoeSole = Of(s.colours[2]);
+            Sock = Of(s.sock);
+            ShoeCut = s.cut == "high" ? 0.963f : s.cut == "mid" ? 0.953f : 0;
+        }
+
+        /// <summary>The clothes a coach was given in the menus. Whoever has none keeps the colours he came with, as a club top and slacks.</summary>
+        void Cloth(LookSpec l)
+        {
+            Vector3 main = Trim, legs = new Vector3(0.012f, 0.0125f, 0.015f);
+            Wear = string.IsNullOrEmpty(l.outfit) ? Wear ?? "zip" : l.outfit;
+            if (string.IsNullOrEmpty(l.outfit))
+            {
+                Vector3 light = Shape.Light(main) > 0.3f ? new Vector3(0.012f) : new Vector3(0.8f);
+                if (Wear == "zip") { Kit = GearTint = Shape.Rgb("#23252b"); Trim = Shape.Light(main) > 0.03f ? main : light; }
+                else GearTint = Kit;
+                LegTint = legs;
+                ShoeSole = legs;
+            }
+            else
+            {
+                Kit = S(l.cloth, "#33353b");
+                GearTint = S(l.shirt, "#eceef2");
+                Trim = S(l.tie, "#eceef2");
+                LegTint = S(l.trousers, "#1e1f24");
+                ShoeSole = S(l.shoes, "#121214");
+                Open = l.open;
+            }
+            if (Wear != "zip") return;
+            Shoe = legs;
+            ShoeAccent = legs * 2.5f;
+            Sock = legs;
+            ShoeSole = legs;
         }
 
         public static Outfit Coach(int seed, Vector3 tie, int build)
@@ -121,9 +200,10 @@ namespace Bm.Match
         public static Outfit Referee(int seed)
         {
             var o = Coach(seed, new Vector3(0.012f), seed % 2);
-            o.Kit = new Vector3(0.23f, 0.24f, 0.26f);
+            o.Kit = new Vector3(0.21f, 0.22f, 0.24f);
             o.Shoe = new Vector3(0.012f);
             o.Sleeve = 1;
+            o.Wear = "shirt";
             return o;
         }
 

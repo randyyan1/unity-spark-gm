@@ -61,8 +61,12 @@
       GM.core.logDecision('trade', 'rejected', { interest: verdict.interest });
       return { ok: false, message: `${partner.short} turned it down: ${verdict.interest.toLowerCase()}.` };
     }
+    const deal = GM.fans.weigh(state, partner, state.trade.outIds, state.trade.inIds);
     GM.core.logDecision('trade', 'completed', { out: state.trade.outIds.length, in: state.trade.inIds.length });
     ut.dynamics.cohesion = Math.max(5, ut.dynamics.cohesion - 3);
+    // Sending a leader away costs you with the ones who stay.
+    const leader = GM.sim.getHierarchy(ut.id).slice(0, 3).map(r => r.player).find(p => state.trade.outIds.includes(p.id) && !p.wantsOut);
+    if (leader) GM.core.getTeamPlayers(ut.id, 'NBA').filter(p => !state.trade.outIds.includes(p.id)).forEach(p => GM.bonds.move('player', p, -4, `You traded ${leader.name}`));
 
     if ([...state.trade.outIds, ...state.trade.inIds].some(id => GM.sim.findPick(state, id))) {
       GM.sim.reportPickTrade(state, partner, assetNames(state, state.trade.outIds), assetNames(state, state.trade.inIds));
@@ -80,6 +84,7 @@
       const p = state.players.find(x => x.id === id);
       if (p) {
         GM.sim.movePlayer(p, ut.id);
+        p.arrived = { season: state.season, day: state.dayOfYear || 0, from: partner.id };
         p.scouted = true;
         p.scoutKnowledge = 100;
         p.morale = Math.min(99, (p.morale || 75) + 2);
@@ -94,8 +99,20 @@
       });
     }
 
+    const sentIds = state.trade.outIds.slice();
+    const gotIds = state.trade.inIds.slice();
+    if (Array.isArray(state.tradeOffers)) {
+      state.tradeOffers.forEach(o => {
+        if (o.status === 'open' && o.partnerId === partner.id && sentIds.every(id => o.outIds.includes(id)) && gotIds.every(id => o.inIds.includes(id))) {
+          o.status = 'completed';
+          (state.inbox || []).forEach(item => { if (item.offerId === o.id) item.status = 'completed'; });
+        }
+      });
+    }
+    GM.fans.trade(state, deal);
     state.trade.outIds = [];
     state.trade.inIds = [];
+    state.trade.lastCompletedAt = Date.now();
     saveState();
 
     return { ok: true, partner, message: `Trade completed with ${partner.name}!` };

@@ -68,9 +68,15 @@ ANCESTRY = ['african', 'caucasian', 'asian']
 
 
 def bodies():
-    build = {k: mix(m, U) for k, m in GENES['builds'].items()}
+    trained = mix(GENES['athletic']['of'])
+    build = {k: mix(m, U) + trained * GENES['athletic']['much'][k] for k, m in GENES['builds'].items()}
     return build, mix(GENES['shared']), {a: target(f'{MACRO}{a}-male-young') for a in ANCESTRY}
 
+
+# A sculptor's body on top of MakeHuman's: muscles, knees, feet and above all hands. It moves the skin and what is tied to it,
+# never the joints of the big bones, so the skeleton and every movement made for it stay as they are (README.md, "The sculpt").
+SCULPT = np.load(HERE / 'sculpt.npz')['move'].astype(float)
+BASE = BASE + SCULPT
 
 # The rest body everything is fitted on: a wing of mixed ancestry.
 rest_of = lambda b, s, a: BASE + s + b['wing'] + a['african'] * .6 + a['caucasian'] * .4
@@ -129,6 +135,7 @@ def curled(rest):
 
 
 OPEN = rest_of(*bodies())  # before the fingers are curled
+PLAIN = OPEN - SCULPT - mix(GENES['athletic']['of']) * GENES['athletic']['much']['wing']  # and before training, as unity/Tools/build_bodies.py knows him
 curl = curled(OPEN)
 open_hand = one
 one = lambda name: curl(open_hand(name))
@@ -200,17 +207,38 @@ def aged(kind, a):
 
 # ---- everything that can be dialled -------------------------------------------
 shapes = {}
-for k, v in builds.items():
-    shapes['build:' + k] = v - builds['wing']
+# The body everything is cut on is broader than any player, so each build also takes him back to a real man's measurements.
+real, trained = GENES['real'], mix(GENES['athletic']['of'])
+for k in builds:
+    shapes['build:' + k] = mix(real['builds'][k], U) + trained * real['much'][k] + mix(real['all']) - builds['wing']
+shapes['build:plain'] = -mix(GENES['athletic']['of'])  # a man who does not train for a living: coaches, officials
 for a in ANCESTRY:
     shapes['ancestry:' + a] = ancestry[a] - (ancestry['african'] * .6 + ancestry['caucasian'] * .4)
     shapes['old:' + a] = aged('old', a)
     shapes['child:' + a] = aged('child', a)
-for group in ('face', 'aged', 'mood'):
+for group in ('frame', 'face', 'aged', 'mood'):
     for gene, sides in GENES[group].items():
         for side, sign in (('plus', '+'), ('minus', '-')):
             if side in sides:
                 shapes[gene + sign] = mix(sides[side])
+
+
+# Cloth hangs from the widest places and spans the hollows between them. If the undersuit it is tied to took on every
+# muscle, the uniform would look painted on, so there the shapes are evened out over a hand's width.
+_suit = FV[in_group('helper-tights')]
+_e = np.unique(np.sort(np.concatenate([_suit[:, [i, (i + 1) % 4]] for i in range(4)]), 1), axis=0)
+_e = _e[_e[:, 0] != _e[:, 1]]
+_link = coo_matrix((np.ones(len(_e) * 2), (_e.ravel(), _e[:, ::-1].ravel())), (NV, NV)).tocsr()
+_on = np.unique(_suit)
+_link = _link[_on][:, _on]
+_link = _link.multiply(1 / np.asarray(_link.sum(1))).tocsr()
+for k in list(shapes):
+    if k.startswith(('build:', 'ancestry:', 'frame')):
+        d = shapes[k][_on]
+        for _ in range(12):
+            d = d + (_link @ d - d) * .7
+        shapes[k] = shapes[k].copy()
+        shapes[k][_on] = d
 
 
 # ---- parts tied to the body -----------------------------------------------------
@@ -324,7 +352,9 @@ def relax(p, e, rounds, k=.5, keep=None):
 
 shoulder, hip, knee, neck = J['ArmL'], J['ThighL'], J['ShinL'], J['Neck']
 WAIST = hip[1] + 1.02
-HEM = knee[1] + .62
+HEM = knee[1] + .95  # a hand's width above the knee
+TOP = WAIST - .03  # where the shorts begin, just out of sight under the jersey that bags over them
+STRAP, PIT_OUT = 1.6, .87  # half the width between the armholes, and how much further out they end under the arm
 
 
 def jersey_edge(p):
@@ -339,11 +369,11 @@ def jersey_edge(p):
     collar = np.where(y > top, x - wide, (r - 1) * .8)
     # Armholes: straight down from the strap, then out under the arm.
     pit = shoulder[1] - 1.62
-    strap = 1.46
+    strap = STRAP
     t = np.clip((y - pit) / (shoulder[1] + .3 - pit), 0, 1)
-    side = np.where(y > pit, strap + .62 * (1 - t) ** 2.6, 9)
+    side = np.where(y > pit, strap + PIT_OUT * (1 - t) ** 2.6, 9)
     arm = np.where(y > pit, (side - x) * .95, 1)
-    under = np.hypot(np.maximum(0, strap + .62 - x), pit - y)
+    under = np.hypot(np.maximum(0, strap + PIT_OUT - x), pit - y)
     arm = np.where((y <= pit) & (x > 1.3), np.minimum(1, under), arm)
     return np.minimum(collar, arm)
 
@@ -395,6 +425,11 @@ limbs = BW[:, [ix[n + s] for n in ('Arm', 'Forearm', 'Hand', 'Fingers') for s in
 near = body_tris[~limbs[body_tris].any(1)]
 near = near[(REST[near][..., 1].min(1) > knee[1] - 1) & (REST[near][..., 1].max(1) < neck[1] + 1)]
 solid_n = normals(stand_skin, body_tris)
+# The cloth rests on a softened body: it spans the hollows between the muscles instead of being painted into them.
+padded = relax(stand_skin, edges_in(body_tris), 14, .5)
+padded = padded + solid_n * np.maximum(0, ((stand_skin - padded) * solid_n).sum(1))[:, None]
+stand_skin = relax(padded, edges_in(body_tris), 4, .5)
+solid_n = normals(stand_skin, body_tris)
 solid, solid_n = [stand_skin[near], solid_n[near]]
 for _ in range(2):  # enough points on the skin for the cloth to rest on
     split4 = lambda a: np.concatenate([np.stack(t, 1) for m in [[(a[:, i] + a[:, (i + 1) % 3]) / 2 for i in range(3)]]
@@ -413,6 +448,27 @@ def around(p, mask, ys, reach=.12):
         h = q[ConvexHull(q).vertices]
         out.append(np.linalg.norm(h - np.roll(h, 1, 0), axis=1).sum())
     return np.array(out)
+
+
+def unknot(p, tris):
+    """Evens out the few spots where a fold went through itself, which would show the inside of the cloth."""
+    e = edges_in(tris)
+    for _ in range(40):
+        f = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+        f /= np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-9)
+        n = normals(p, tris)
+        for _ in range(4):
+            n = relax(n, e, 1, .7)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        bad = tris[(f[:, None] * n[tris]).sum(2).min(1) < .12]
+        if not len(bad):
+            break
+        near = np.zeros(len(p))
+        near[bad] = 1
+        near = np.clip(relax(near[:, None], e, 2, .6)[:, 0] * 2, 0, 1)
+        p = relax(p, e, 1, .6, near)
+    print('knots left', len(bad))
+    return p
 
 
 class Cloth:
@@ -456,18 +512,23 @@ class Cloth:
         self.tris = inv.reshape(-1, 3)
         self.ref, self.w, self.pos = [[a[i] for i in used] for a in (self.ref, self.w, self.pos)]
 
-    def wear(self, wide, tall, pinned, gap, **more):
+    def wear(self, wide, tall, pinned, gap, ripple=.1, **more):
         self.ref, self.w, self.flat = np.array(self.ref), np.array(self.w), np.array(self.pos)
         cb = (BW[self.ref] * self.w[..., None]).sum(1)
         cb /= cb.sum(1, keepdims=True)
         start = stand(self.flat, cb)
+        # Cloth with room in it needs a nudge to choose where to fold.
+        away = normals(start, self.tris)
+        spin = np.arctan2(start[:, 2] - J['Hips'][2], start[:, 0])
+        nudge = sum(np.sin(spin * k + start[:, 1] * s + o) for k, s, o in ((9, .8, 0), (14, -1.1, 2), (21, 1.7, 4), (6, 2.6, 1))) / 4
+        start = start + away * (ripple * (1 + nudge))[:, None]
         e = edges_in(self.tris)
         d = self.flat[e[:, 1]] - self.flat[e[:, 0]]
         mid = self.flat[e].mean(1)
         level_ = np.hypot(d[:, 0], d[:, 2]) * wide(mid)
         length = np.hypot(level_, d[:, 1] * tall(mid))
         worn = drape(start, self.tris, length, {i: p for i, p in pinned(start, self.flat)}, solid, solid_n, gap, **more)
-        self.pos = unstand(worn, cb)
+        self.pos = unstand(unknot(worn, self.tris), cb)
         self.off = self.pos - (REST[self.ref] * self.w[..., None]).sum(1)
 
 
@@ -518,7 +579,7 @@ def cloth_uv(pos, tris):
     corner, side = tris.ravel(), np.repeat(fn[:, 2] < 0, 3).astype(int)
     pairs, inv = np.unique(np.stack([corner, side], 1), axis=0, return_inverse=True)
     src, s = pairs[:, 0], pairs[:, 1]
-    u = pos[src, 0] / 2.2 * .25
+    u = pos[src, 0] / 3 * .25
     return src, np.stack([np.where(s == 0, .25 + u, .75 - u), (pos[src, 1] - lo) / (hi - lo)], 1), inv.reshape(-1, 3)
 
 
@@ -550,52 +611,63 @@ def hem(cloth, fields, deep=.09, thick=.028):
     return {name: np.concatenate([v, v[ids], v[ids]]) for name, v in fields.items()}
 
 
-# ---- jersey: a straight tube with room at the waist, tucked into the shorts --------
+# ---- jersey: a straight tube, cut long so that it bags over the waistband ------------
 JERSEY_END = WAIST - .45
-vest = Cloth(lambda v: (v[:, 1] > WAIST - 1.3) & (v[:, 1] < neck[1] + .75) & (np.abs(v[:, 0]) < 2.75) & ~((np.abs(v[:, 0]) > 2.1) & (v[:, 1] < shoulder[1] - 2.2)), 2,
-             lambda p: .06 + .04 * np.clip((shoulder[1] - .2 - p[:, 1]) / 2.6, 0, 1), 10, lambda p: clear(p, .06))
-vest.cut(lambda p: np.minimum(jersey_edge(p), p[:, 1] - JERSEY_END))
-flat = np.array(vest.pos)
 pit = shoulder[1] - 1.62
-levels = np.linspace(JERSEY_END, pit - .1, 24)
-girth = around(flat, np.ones(len(flat), bool), levels)
-full = 11.3  # 113 cm round, a large on this body
+CHEST = 12.8  # 128 cm round, an extra large, on a chest of about 108
 
 
-def tucked(now, was):
-    """Held by the shorts below, and by the top of the shoulders."""
-    ids = np.where((was[:, 1] < WAIST - .02) | (was[:, 1] > shoulder[1] + .1))[0]
-    return zip(ids, hug(now[ids], .05))
+def make_jersey():
+    c = Cloth(lambda v: (v[:, 1] > WAIST - 1.3) & (v[:, 1] < neck[1] + .75) & (np.abs(v[:, 0]) < 3.1) & ~((np.abs(v[:, 0]) > 2.6) & (v[:, 1] < shoulder[1] - 2.2)), 2,
+              lambda p: .06 + .04 * np.clip((shoulder[1] - .2 - p[:, 1]) / 2.6, 0, 1), 10, lambda p: clear(p, .06))
+    c.cut(lambda p: np.minimum(jersey_edge(p), p[:, 1] - JERSEY_END))
+    flat = np.array(c.pos)
+    levels = np.linspace(JERSEY_END, pit - .1, 24)
+    girth = around(flat, np.ones(len(flat), bool), levels)
+    print('jersey', girth.round(2))
+
+    def tucked(now, was):
+        """Held by the shorts below, and by the top of the shoulders."""
+        ids = np.where((was[:, 1] < WAIST - .02) | (was[:, 1] > shoulder[1] + .1))[0]
+        return zip(ids, hug(now[ids], .05))
+
+    c.wear(lambda p: 1 + ((CHEST - .5 * smoothstep(pit - 1.2, pit, p[:, 1])) / np.interp(p[:, 1], levels, girth) - 1) * smoothstep(pit + .25, pit - .1, p[:, 1]) * smoothstep(WAIST - .1, WAIST + .5, p[:, 1]),
+           lambda p: 1 + .06 * smoothstep(pit, pit - 1, p[:, 1]), tucked, .05 + .08 * smoothstep(WAIST + .8, WAIST + .1, flat[:, 1]), say='Jersey', bend=.04, steps=110, irons=1)
+    return c
 
 
-vest.wear(lambda p: 1 + ((full - .7 * smoothstep(pit - 1.2, pit, p[:, 1]) - .7 * smoothstep(WAIST + 1.1, WAIST, p[:, 1])) / np.interp(p[:, 1], levels, girth) - 1) * smoothstep(pit + .25, pit - .1, p[:, 1]),
-          lambda p: 1 + .032 * smoothstep(pit, pit - .6, p[:, 1]), tucked, .05, say='Jersey')
+vest = make_jersey()
 
-# ---- shorts: gathered under an elastic band, loose round the leg --------------------
-trunks = Cloth(lambda v: (v[:, 1] < WAIST + 1) & (v[:, 1] > HEM - 1.3) & (np.abs(v[:, 0]) < 3.2), 2, lambda p: .1 + .06 * np.clip((hip[1] - p[:, 1]) / 2, 0, 1), 14, shorts_hang)
-trunks.cut(lambda p: np.minimum(WAIST + .12 - p[:, 1], p[:, 1] - HEM))
-flat = np.array(trunks.pos)
-crotch = flat[np.abs(flat[:, 0]) < .06][:, 1].min()
-low, high = np.linspace(HEM, crotch - .15, 12), np.linspace(crotch + .5, WAIST + .1, 12)
-leg, seat = around(flat, flat[:, 0] > 0, low), around(flat, np.ones(len(flat), bool), high)
-print('leg', leg.round(2), 'seat', seat.round(2), 'jersey', girth.round(2), 'full', round(full, 2))
+# ---- shorts: gathered under an elastic band, then straight and wide down to an open hem --
 band = WAIST - .3
+LEG_TOP, LEG_HEM = 7.5, 6.9  # round one leg, at the fork and at the hem
 
 
-def shorts_room(p):
-    legs = np.interp(p[:, 1], low, 6.7 / leg)
-    hips = np.interp(p[:, 1], high, seat.max() * 1.04 / seat)
-    room = np.where(p[:, 1] > high[0], hips, np.where(p[:, 1] < low[-1], legs, np.interp(p[:, 1], [low[-1], high[0]], [6.7 / leg[-1], seat.max() * 1.04 / seat[0]])))
-    return np.where(p[:, 1] > band, 1, room)
+def make_shorts():
+    c = Cloth(lambda v: (v[:, 1] < WAIST + 1) & (v[:, 1] > HEM - 1.3) & (np.abs(v[:, 0]) < 3.2), 2, lambda p: .1 + .06 * np.clip((hip[1] - p[:, 1]) / 2, 0, 1), 14, shorts_hang)
+    c.cut(lambda p: np.minimum(TOP - p[:, 1], p[:, 1] - HEM))
+    flat = np.array(c.pos)
+    crotch = flat[np.abs(flat[:, 0]) < .06][:, 1].min()
+    low, high = np.linspace(HEM, crotch - .15, 12), np.linspace(crotch + .5, TOP - .1, 12)
+    leg, seat = around(flat, flat[:, 0] > 0, low), around(flat, np.ones(len(flat), bool), high)
+    print('leg', leg.round(2), 'seat', seat.round(2))
+    legs_at = np.interp(low, [HEM, crotch], [LEG_HEM, LEG_TOP])
+
+    def room(p):
+        legs, hips = np.interp(p[:, 1], low, legs_at / leg), np.interp(p[:, 1], high, seat.max() * 1.03 / seat)
+        between_ = np.interp(p[:, 1], [low[-1], high[0]], [legs_at[-1] / leg[-1], seat.max() * 1.03 / seat[0]])
+        return np.where(p[:, 1] > band, 1, np.where(p[:, 1] > high[0], hips, np.where(p[:, 1] < low[-1], legs, between_)))
+
+    def waistband(now, was):
+        ids = np.where(was[:, 1] > band)[0]
+        return zip(ids, hug(now[ids], .1))
+
+    c.wear(room, lambda p: 1 + .06 * smoothstep(crotch - .1, crotch + .3, p[:, 1]) * (p[:, 1] < band), waistband, .1, sides=np.where(flat[:, 1] < crotch - .25, np.sign(flat[:, 0]), 0), say='Shorts', bend=.03, steps=110, irons=1)
+    return c
 
 
-def waistband(now, was):
-    ids = np.where(was[:, 1] > band)[0]
-    return zip(ids, hug(now[ids], .1))
-
-
-trunks.wear(shorts_room, lambda p: 1 + .1 * smoothstep(crotch - .1, crotch + .3, p[:, 1]) * (p[:, 1] < band), waistband, .1, sides=np.where(flat[:, 1] < crotch - .25, np.sign(flat[:, 0]), 0), say='Shorts')
-
+trunks = make_shorts()
+crotch = trunks.flat[np.abs(trunks.flat[:, 0]) < .06][:, 1].min()
 
 
 def seam(p):
@@ -607,12 +679,45 @@ def seam(p):
     return np.where(p[:, 1] > pit + .1, 9, away)  # none on the shoulders
 
 
+def shade_of(garments, rays=96, reach=1.6):
+    """How much light reaches each point of the uniform as it is worn: creases, and the overlap at the waist, hold shade."""
+    worn = []
+    for c in garments:
+        cb = (BW[c.ref] * c.w[..., None]).sum(1)
+        worn.append(stand(c.pos, cb / cb.sum(1, keepdims=True)))
+    start = np.cumsum([0] + [len(p) for p in worn])
+    all_ = np.concatenate([c.tris + b for c, b in zip(garments, start)])
+    p = np.concatenate(worn)
+    n, mesh = normals(p, all_), trimesh.Trimesh(p, all_, process=False)
+    way = np.random.default_rng(5).normal(size=(rays, 3))
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    hit, total = np.zeros(len(p)), np.zeros(len(p))
+    for d in way:
+        cos = n @ d
+        go = np.where(cos > .08)[0]
+        o = p[go] + n[go] * .03
+        loc, ray, _ = mesh.ray.intersects_location(o, np.tile(d, (len(o), 1)), multiple_hits=False)
+        # The legs touch as the body stands here, but not in play, so one leg of the shorts does not shade the other.
+        near = o[ray]
+        own = (loc[:, 0] * near[:, 0] > 0) | (near[:, 1] > crotch) | (loc[:, 1] > crotch)
+        loc, ray = loc[own], ray[own]
+        total[go] += cos[go]
+        hit[go[ray]] += cos[go[ray]] * np.clip(1 - np.linalg.norm(loc - o[ray], axis=1) / reach, 0, 1)
+    light = np.clip(1 - 1.5 * hit / np.maximum(total, 1e-6), .15, 1)
+    # Between the legs cloth folds on itself here but hangs open in play, and dark streaks on white shorts look like a stain.
+    apart = np.hypot(p[:, 0], (p[:, 1] - crotch) * .7) / 2
+    light = 1 - (1 - light) * (.12 + .88 * np.clip(apart, 0, 1) ** 2)
+    return [light[a:b] for a, b in zip(start, start[1:])]
+
+
+shades = shade_of((vest, trunks))
 parts = []
 for name, cloth, fields in (('Jersey', vest, lambda p: {'edge': jersey_edge(p) * DM, 'waist': (p[:, 1] - WAIST + .2) * DM, 'seam': seam(p) * DM}),
-                            ('Shorts', trunks, lambda p: {'edge': np.minimum(WAIST + .12 - p[:, 1], p[:, 1] - HEM) * DM, 'waist': (WAIST + .12 - p[:, 1]) * DM, 'seam': seam(p) * DM})):
-    f_ = hem(cloth, fields(cloth.flat))
+                            ('Shorts', trunks, lambda p: {'edge': np.minimum(TOP - p[:, 1], p[:, 1] - HEM) * DM, 'waist': (TOP + .014 / DM * 1 - p[:, 1]) * DM, 'seam': seam(p) * DM})):
+    f_ = hem(cloth, {**fields(cloth.flat), 'shade': shades.pop(0)})
     src, uv, tris = cloth_uv(cloth.flat, cloth.tris)
     parts.append(Part(name, cloth.ref[src], cloth.w[src], cloth.off[src], uv, tris, {k: v[src] for k, v in f_.items()}))
+    parts[-1].flat = cloth.flat[src]
 
 # ---- shoes and socks ---------------------------------------------------------------
 old_shoes, shoe_hides = proxy('clothes/shoes05', 'shoes05', None)
@@ -632,7 +737,7 @@ sock = at[is_sock & (at[:, 0] > 0)]
 ring = (sock - start)[(sock[:, 1] - floor_y > 1.1) & (sock[:, 1] - floor_y < 1.45)]
 collar_at = ((ring @ line_up).min() - .02, (ring @ line_up).max() + .06, np.abs(ring @ across - (ring @ across).mean()).max() + .06)
 print('shoe collar', np.round(collar_at, 2), 'foot length', round(float(np.ptp(REST[feet] @ line_up)), 2))
-shoe_pos, shoe_tris, shoe_uv, shoe_sheet = build_shoe(collar_at)
+shoe_pos, shoe_tris, shoe_uv, shoe_sheets = build_shoe(collar_at)
 off_centre = (ring @ across).mean()
 shoe_pos[:, 0] += off_centre * smoothstep(.3, 1.1, shoe_pos[:, 1])
 
@@ -661,7 +766,7 @@ socks_n = normals(np.array([at[same == k][0] for k in range(same.max() + 1)]), w
 keep = is_sock[old_shoes.tris].all(1) & (at[old_shoes.tris][..., 1].min(1) > floor_y + .9)
 ids, inv = np.unique(old_shoes.tris[keep], return_inverse=True)
 sock_uv = np.stack([.2 + .7 * (at[ids, 0] % .5), .92 + .07 * np.clip((at[ids, 1] - floor_y) / 3.2, 0, 1)], 1)
-sock = Part('Shoes', old_shoes.ref[ids], old_shoes.w[ids], old_shoes.off[ids] + socks_n[ids] * (.05 * smoothstep(J['FootL'][1] + .2, J['FootL'][1] + .7, at[ids, 1]))[:, None], sock_uv, inv.reshape(-1, 3))
+sock = Part('Shoes', old_shoes.ref[ids], old_shoes.w[ids], old_shoes.off[ids] + socks_n[ids] * (.05 * smoothstep(J['FootL'][1] + .2, J['FootL'][1] + .7, at[ids, 1]) - .17 * smoothstep(1.55, 1.15, at[ids, 1] - floor_y))[:, None], sock_uv, inv.reshape(-1, 3))
 base = 0
 for p in shoe_parts + [sock]:
     p.tris = p.tris + base
@@ -672,7 +777,7 @@ print('sock', len(ids), 'height', np.ptp(at[ids, 1]).round(2))
 
 # ---- skin ---------------------------------------------------------------------
 inside = jersey_edge(REST)
-covered = (REST[:, 1] < neck[1] + .4) & (REST[:, 1] > WAIST) & (inside > .35) & (np.abs(REST[:, 0]) < 2.4) & (BW[:, [ix['ArmL'], ix['ArmR'], ix['ForearmL'], ix['ForearmR']]].sum(1) < .35)
+covered = (REST[:, 1] < neck[1] + .4) & (REST[:, 1] > WAIST) & (inside > .35) & (np.abs(REST[:, 0]) < 2.8) & (BW[:, [ix['ArmL'], ix['ArmR'], ix['ForearmL'], ix['ForearmR']]].sum(1) < .35)
 covered |= (REST[:, 1] <= WAIST) & (REST[:, 1] > HEM + .7) & (np.abs(REST[:, 0]) < 2.6) & (BW[:, [ix[n + s] for n in ('Forearm', 'Hand', 'Fingers', 'Arm') for s in 'LR']].sum(1) < .05)
 covered |= shoe_hides
 skin_q = in_group('body') & ~covered[FV].all(1)
@@ -831,17 +936,27 @@ def finer_where(tris, ref, w, pos, nrm, most):
     return np.array(out), np.array(ref), np.array(w), np.array(pos), np.array(nrm), np.array(came)
 
 
+# The skin sheet is cut along the jaw. A refined patch has one place on the sheet per point, so points on the cut take the
+# head's, and the neck's faces along it stay with the coarser skin, which knows both.
+sheet_of = np.zeros((NV, 2))
+body_v, body_t = FV[in_group('body')], UV[FUV[in_group('body')]]
+on_head = (body_t.mean(1)[:, 0] * 2048 > 1296) & (np.abs((1 - body_t.mean(1)[:, 1]) * 2048 - 1056) < 704)
+for go in (~on_head, on_head):
+    sheet_of[body_v[go].ravel()] = body_t[go].reshape(-1, 2)
+torn = np.abs(sheet_of[body_v] - body_t).max((1, 2)) > 1e-6
+
+
 def patch(name, select, extra, others=None, most=None):
     """Finer skin over the chosen points. What `others` already covers goes last, after `shown` triangles, because it is
     needed for the hair but must not be drawn as skin twice."""
-    quads = BODY[select[BODY].all(1)]
-    twice = others[quads].all(1) if others is not None else np.zeros(len(quads), bool)
+    quads = body_v[select[body_v].all(1)]
+    twice = torn[select[body_v].all(1)]
+    if others is not None:
+        twice = twice | others[quads].all(1)
     used, inv = np.unique(quads, return_inverse=True)
     quads = inv.reshape(-1, 4)
     ref, w = direct(used)
     pos, nrm = REST[used], skin_n[used]
-    uv_of = np.zeros((NV, 2))
-    uv_of[FV[in_group('body')].ravel()] = UV[FUV[in_group('body')].ravel()]
     quads, ref, w, pos = curve(quads, ref, w, pos, nrm)
     tris, twice = quads_to_tris(quads), np.tile(np.repeat(twice, 4), 2)
     if most:
@@ -853,7 +968,7 @@ def patch(name, select, extra, others=None, most=None):
     f = at(np.stack([FIELDS[k] for k in extra], 1))
     exact = growth(pos, (ear[ref] * w).sum(1))  # worked out afresh, so the edges are curves rather than the corners of the body's mesh
     f = np.stack([exact.get(k, f[:, i]) for i, k in enumerate(extra)], 1)
-    part = Part(name, ref, w, pos - base, at(uv_of), tris, {k: f[:, i] for i, k in enumerate(extra)})
+    part = Part(name, ref, w, pos - base, at(sheet_of), tris, {k: f[:, i] for i, k in enumerate(extra)})
     part.shown = int((~twice).sum())
     return part
 
@@ -864,7 +979,7 @@ on_scalp, on_chin = (hair_edge > -.28) & (Y > -1.2), (beard_edge > -.16) & (Y < 
 scalp = patch('Scalp', on_scalp, SKIN_EXTRA, most=.17)
 chin = patch('Chin', on_chin, SKIN_EXTRA, others=on_scalp)
 # The coarser skin is not drawn where these two take over.
-covered_ = np.tile(on_scalp[FV[skin_q]].all(1) | on_chin[FV[skin_q]].all(1), 2)
+covered_ = np.tile((on_scalp[FV[skin_q]].all(1) | on_chin[FV[skin_q]].all(1)) & ~torn[skin_q[in_group('body')]], 2)
 skin_tris = split(FV[skin_q], FUV[skin_q], UV)[2]
 assert len(covered_) == len(skin_tris) == len(tris)
 tris = np.concatenate([tris[~covered_], tris[covered_]])
@@ -977,6 +1092,7 @@ far, (ny, nx) = ndimage.distance_transform_edt(np.isnan(hair_map), return_indice
 hair_map = np.where(far < 14, hair_map[ny, nx], -9)
 ear_map = ndimage.gaussian_filter(np.nan_to_num(paint(ear_skin, (FV[near_head], FUV[near_head]))), 5)
 drawn = np.isfinite(paint(np.ones(NV), (FV[skin_q], FUV[skin_q])))
+solid = ndimage.binary_erosion(ndimage.binary_fill_holes(drawn), iterations=22)  # the paint gets thin and pale at the rim of the head
 drawn |= hair_map > -8
 drawn = ndimage.binary_dilation(drawn, iterations=10)
 neck_ring = np.nan_to_num(paint(np.where((REST[:, 1] > neck[1] - .2) & (REST[:, 1] < neck[1] + .5), 1.0, 0.0), (FV[near_head], FUV[near_head]))) > .5
@@ -1005,7 +1121,7 @@ def level(name, painted_hair):
     x0, y0, x1, y1 = CROP
     spot = np.s_[y0:y1, x0:x1]
     hole = hair_map[spot] > (-.42 if painted_hair else -.2)
-    head = fill(ratio[spot], hole | ~drawn[spot])
+    head = fill(ratio[spot], hole | ~solid[spot])
     grain = ndimage.gaussian_filter(np.random.default_rng(3).normal(size=hole.shape), 1.4) * .06
     soft = ndimage.gaussian_filter(np.where(hole, 1.0, 0.0), 26)[..., None]
     soft = np.where(hole[..., None], 1, smoothstep(0, .5, soft))  # no line where the painted-over scalp meets the face
@@ -1023,13 +1139,39 @@ def save(img, name, size=None, quality=86):
     im.save(TEX / f'{name}.webp', quality=quality, method=4)
 
 
+# ---- the sculpt's fine shape: slopes (red, green) and how open each spot is (blue). One hand, larger, stands for both.
+RELIEF = np.asarray(Image.open(HERE / 'sculpt_relief.png').convert('RGB'))
+HAND_FROM, HAND_TO, HAND_BY = (1160, 1636, 1574, 2032), (1351, 600), 1.68
+ARM_AT = 1340, 255
+OPENNESS = np.clip(1 + (RELIEF[..., 2:] / 255. - .75) * .8, .6, 1.08) ** np.array([.94, 1.02, 1.05])  # shade in the creases is warm
+Image.fromarray(np.dstack([RELIEF[..., :2], np.full((2048, 2048), 255, 'u1')])).save(TEX / 'relief.webp', lossless=True, method=4)
+
+
+def scanned(name):
+    """Skin of a real man (README, "The scan"), as ratios to his own tone: for light skin on the left, for dark on the right."""
+    a = np.asarray(Image.open(HERE / f'{name}.png')).astype(float) / 255
+    a[..., :3] = a[..., :3] ** 2.2 * 3
+    return np.split(a, 2, 1)
+
+
+def with_hand(img, dark):
+    """Puts the scanned hand and forearms on the body sheet, and lays the sculpt's shade over all of it."""
+    img, (x, y) = img.copy(), HAND_TO
+    hand, arm = scanned('hand_skin')[dark] * MID, scanned('arm_skin')[dark]
+    img[y:y + hand.shape[0], x:x + hand.shape[1]] = hand
+    (h, w), (ax, ay) = arm.shape[:2], ARM_AT
+    for x, a in ((ax, arm), (1574 - ax - w, arm[:, ::-1])):  # the other arm lies mirrored on the sheet
+        img[ay:ay + h, x:x + w] += (a[..., :3] * MID - img[ay:ay + h, x:x + w]) * a[..., 3:]
+    return np.clip(img * OPENNESS, 0, 1)
+
+
 def skin_sheets(job):
     short, when = job
     img = level(f'{when}_{short}skinned_male_diffuse', short == 'dark' or when == 'old')
     x0, y0, x1, y1 = CROP
     save(img[y0:y1, x0:x1], f'head_{short}_{ {"young": "young", "middleage": "mid", "old": "old"}[when] }')
     if when != 'middleage':
-        save(img, f'body_{short}_{when}', (1024, 1024))
+        save(with_hand(img, short == 'dark'), f'body_{short}_{when}')
 
 
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
@@ -1045,5 +1187,6 @@ Image.open(SRC / 'eyelashes/eyelashes01/eyelashes01.png').convert('RGBA').resize
 for h in HAIRS:
     im = Image.open(next((SRC / f'hair/{h}').glob('*diffuse.png'))).convert('RGBA').resize((1024, 1024), Image.LANCZOS)
     im.save(TEX / f'hair_{h}.webp', quality=84, method=4)
-shoe_sheet.save(TEX / 'shoes.webp', quality=90, method=4)
+for name, im in zip(('', *(f'_{b}' for b in range(6))), shoe_sheets):
+    im.save(TEX / f'shoes{name}.webp', quality=88, method=4)
 print('textures', round(sum(f.stat().st_size for f in TEX.iterdir()) / 1e6, 2), 'MB')

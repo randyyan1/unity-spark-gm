@@ -116,7 +116,7 @@ static class Checks
         Compare("Quick Trigger, shots", none, Only("quick_trigger", 1), (s, a) => a.Box.fga);
         Compare("Ball Stopper against none, assists", Only("ball_stopper", 1), none, (s, a) => a.Box.ast, 3);
         var all = new[] { "limitless_range", "deadeye", "ankle_breaker", "posterizer", "catch_shoot", "clutch_shooter", "acrobat", "floor_general" };
-        double Points(Action<PlayerSpec> change) => Star(change, (s, a) => a.Box.pts);
+        double Points(Action<PlayerSpec> change) => Nights(change, (s, a) => a.Box.pts, 4).Average();
         double bare = Points(none), stacked = Points(p => p.badges = all.Select(id => new BadgeSpec { id = id, tier = 3 }).ToArray());
         Expect(stacked > bare && stacked < bare + 9, $"eight Gold badges help without taking over: {bare:0.0} to {stacked:0.0} points");
         double shown = plain.Average(s => s.BadgeMoments.Count);

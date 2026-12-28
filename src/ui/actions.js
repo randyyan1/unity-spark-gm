@@ -62,17 +62,25 @@
   function runDay(options) {
     const state = GM.core.getState();
     const phase = state.phaseIndex;
+    GM.ui.closeWindows();
     const before = GM.sim.dayBefore(state);
     const res = GM.sim.advanceDay(options);
     GM.ui.renderAll();
     if (res.type === 'fired') GM.ui.showToast(res.message);
-    else GM.ui.playDay(GM.sim.dayReport(state, before), () => afterDays(phase, res.message));
+    else {
+      GM.ui.playDay(GM.sim.dayReport(state, before), () => {
+        afterDays(phase, res.message);
+        // You were there, so the press conference is next.
+        if (options && options.liveMatch && state.press.pending && state.job?.status !== 'fired' && document.getElementById('generic-modal-backdrop').classList.contains('hidden')) GM.ui.openPressConference();
+      });
+    }
     return res;
   }
 
   /** Plays days until the date you picked, until something needs you, or until you stop it. */
   function advanceUntil(target, holiday) {
     GM.ui.closeModal();
+    GM.ui.closeWindows();
     const phase = GM.core.getState().phaseIndex;
     const run = GM.sim.startAdvance(target, holiday);
     if (run.done) return GM.ui.showToast(GM.sim.advanceNote(run));
@@ -94,6 +102,13 @@
     GM.ui.renderAll();
   }
 
+  /** Opens one of the fans' chats, from wherever you are. */
+  function openFanChat(id) {
+    const { ui } = GM.core.getState();
+    Object.assign(ui, { socialFilter: 'fans', fanChat: id });
+    GM.actions.setNav('socials');
+  }
+
   function setSquadTab(tab) {
     const state = GM.core.getState();
     state.ui.squadTab = tab;
@@ -112,17 +127,22 @@
 
   function setTactic(field, value) {
     const ut = GM.core.getUserTeam();
-    ut.tactics[field] = value;
+    ut.tactics[field] = field === 'pace' ? Number(value) : value;
     GM.core.saveState();
     GM.ui.renderAll();
   }
 
-  function setPace(value, shouldSave) {
-    const ut = GM.core.getUserTeam();
-    ut.tactics.pace = Number(value);
-    const labelEl = document.getElementById('tactics-pace-label');
-    if (labelEl) labelEl.textContent = `Tempo / Pace (${ut.tactics.pace})`;
-    if (shouldSave) GM.core.saveState();
+  const setPace = value => setTactic('pace', Number(value));
+
+  /** A whole identity at once: sets, tempo and the match plan. */
+  function setPhilosophy(id) {
+    const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
+    const { tactics } = GM.core.getUserTeam();
+    Object.assign(tactics, { offense: p.offense, defense: p.defense, pace: p.pace });
+    tactics.matchPlan = { ...(tactics.matchPlan || GM.core.defaultMatchPlan()), threeVolume: p.threeVolume, defIntensity: p.defIntensity, crashBoards: p.crashBoards };
+    GM.core.saveState();
+    GM.ui.showToast(`${p.label}. New sets take the squad time to learn.`);
+    GM.ui.renderAll();
   }
 
   function setTrainingFocus(id, focus) {
@@ -207,10 +227,8 @@
   }
 
   function executeTrade() {
-    const result = GM.sim.executeTrade();
-    if (result.ok) GM.ui.renderAll();
-    GM.ui.showToast(result.message);
-    return result;
+    const { partnerId, outIds, inIds } = GM.core.getState().trade;
+    return GM.ui.settleTrade({ partnerId, out: outIds, in: inIds }, () => GM.sim.executeTrade());
   }
 
   function exportLinkFile() {
@@ -258,9 +276,14 @@
     afterLink({ message: 'This device no longer shares through GitHub.' });
   }
 
-  function openMatch() {
+  /** The way to the arena goes past the reporters, unless you have already talked to them or `straight` is true. */
+  function openMatch(straight = false) {
     GM.ui.closeModal();
-    GM.ui.matchView.open();
+    const toArena = () => { if (GM.ui.matchView.open()) GM.interviews.enterArena(GM.core.getState()); };
+    const night = GM.interviews.beginNight(GM.core.getState());
+    const pre = straight === true ? null : night;
+    if (pre && pre.status === 'open') GM.ui.openPressConference({ then: toArena });
+    else toArena();
   }
 
   /** The coached game stands in for the user's fixture while the rest of the day plays out as normal. */
@@ -291,7 +314,10 @@
   }
 
   function respondToOffer(offerId, accept) {
-    const result = GM.sim.respondToOffer(offerId, accept === true || accept === 'true');
+    const yes = accept === true || accept === 'true';
+    const offer = GM.core.getState().tradeOffers?.find(o => o.id === offerId);
+    if (yes && offer) return GM.ui.settleTrade({ partnerId: offer.partnerId, out: offer.outIds, in: offer.inIds }, () => GM.sim.respondToOffer(offerId, true));
+    const result = GM.sim.respondToOffer(offerId, yes);
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
     return result;
@@ -301,22 +327,6 @@
     const ut = GM.core.getUserTeam();
     ut.tactics.matchPlan = ut.tactics.matchPlan || GM.core.defaultMatchPlan();
     ut.tactics.matchPlan[field] = field === 'restStars' ? (value === true || value === 'true') : value;
-    GM.core.saveState();
-    GM.ui.renderAll();
-  }
-
-  function setRotationMinutes(playerId, minutes) {
-    const ut = GM.core.getUserTeam();
-    const roster = GM.core.getTeamPlayers(ut.id, 'NBA');
-    if (!Array.isArray(ut.tactics.rotation) || !ut.tactics.rotation.length) {
-      ut.tactics.rotation = roster.map((p, idx) => ({ playerId: p.id, minutes: idx < 5 ? 32 : idx < 9 ? 20 : 0 }));
-    }
-    const row = ut.tactics.rotation.find(r => r.playerId === playerId);
-    if (row) row.minutes = Math.max(0, Math.min(42, Number(minutes) || 0));
-    else ut.tactics.rotation.push({ playerId, minutes: Math.max(0, Math.min(42, Number(minutes) || 0)) });
-    const p = roster.find(x => x.id === playerId);
-    GM.actions.takeOverDuty('rotation');
-    if (p) p.targetMpg = Math.max(0, Math.min(42, Number(minutes) || 0));
     GM.core.saveState();
     GM.ui.renderAll();
   }
@@ -355,10 +365,12 @@
     advanceUntil,
     startNextSeason,
     setSocialFilter,
+    openFanChat,
     setSquadTab,
     toggleLeagueAssign,
     setTactic,
     setPace,
+    setPhilosophy,
     setTrainingFocus,
     upgradePlayerBadge,
     setBadgeFocus,
@@ -385,7 +397,6 @@
     markAllInboxRead,
     respondToOffer,
     setMatchPlan,
-    setRotationMinutes,
     assignScout,
     setFoTab,
     openContractTalks,
@@ -396,8 +407,16 @@
     openPlayerModal: GM.ui.openPlayerModal,
     openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,
+    openPressLobby: GM.ui.openPressLobby,
+    seatPress: GM.ui.seatPress,
     startPress: GM.ui.startPress,
+    choosePress: GM.ui.choosePress,
+    closePressRoom: GM.ui.closePressRoom,
+    skipContractScene: GM.ui.skipContractScene,
+    leaveContractTalks: GM.ui.leaveContractTalks,
+    leavePress: GM.ui.leavePress,
     answerPress: GM.ui.answerPress,
+    nextPress: GM.ui.nextPress,
     delegatePress: GM.ui.delegatePress,
     skipPress: GM.ui.skipPress,
     openProspectInterview: GM.ui.openProspectInterview,

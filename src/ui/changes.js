@@ -3,7 +3,7 @@
 
   GM.ui = GM.ui || {};
 
-  // Lists and sliders you set several of at a time (tactics, minutes, training, ticket price, draft board).
+  // Lists and sliders you set several of at a time (training, ticket price, draft board). Tactics and the rotation apply at once.
   // Each change shows at once, and one bar asks you to confirm or undo them together, as FM does.
   // The waiting changes live in the save as plain values, so closing the game does not lose the question.
 
@@ -13,32 +13,6 @@
 
   /** How to read, write and name each kind of setting. The part after the colon in a key is `id`. */
   const KINDS = {
-    tactic: {
-      read: id => club().tactics[id],
-      write: (id, v) => { club().tactics[id] = v; },
-      name: id => ({ offense: 'Offense', defense: 'Defense', pace: 'Tempo' }[id] || id)
-    },
-    plan: {
-      read: id => (club().tactics.matchPlan || GM.core.defaultMatchPlan())[id],
-      write: (id, v) => { club().tactics.matchPlan[id] = v; },
-      name: id => ({ crashBoards: 'Crash boards', threeVolume: 'Three-point volume', defIntensity: 'Defensive intensity', restStars: 'Rest stars' }[id] || id),
-      show: v => (v === true ? 'yes' : v === false ? 'no' : v)
-    },
-    minutes: {
-      read: () => ({
-        rotation: club().tactics.rotation || [],
-        target: Object.fromEntries(GM.core.getTeamPlayers(club().id).map(p => [p.id, p.targetMpg ?? null])),
-        duty: !!GM.core.getState().duties.rotation
-      }),
-      write: (id, v) => {
-        const here = pid => player(pid)?.teamId === club().id;
-        club().tactics.rotation = v.rotation.filter(r => here(r.playerId));
-        Object.entries(v.target).filter(([pid]) => here(pid)).forEach(([pid, mpg]) => { player(pid).targetMpg = mpg; });
-        GM.core.getState().duties.rotation = v.duty;
-      },
-      name: () => 'Rotation minutes',
-      show: () => ''
-    },
     training: {
       read: () => ({ schedule: club().training.schedule, template: club().training.template, duty: !!GM.core.getState().duties.training }),
       write: (id, v) => {
@@ -51,6 +25,21 @@
       },
       name: () => 'Weekly training',
       show: v => (v.template === 'custom' ? 'your own week' : GM.data.TRAINING_TEMPLATES[v.template]?.label || '')
+    },
+    ahead: {
+      read: () => club().training.ahead || {},
+      write: (id, v) => { club().training.ahead = v; },
+      name: () => 'Training plan',
+      show: v => (Object.keys(v).length ? `${GM.core.plural(Object.keys(v).length, 'day')} planned` : 'the repeating week')
+    },
+    weights: {
+      read: () => ({ coach: club().training.weightCoach, programs: Object.fromEntries(GM.core.getTeamPlayers(club().id).map(p => [p.id, p.weights ?? null])) }),
+      write: (id, v) => {
+        club().training.weightCoach = v.coach;
+        Object.entries(v.programs).filter(([pid]) => player(pid)).forEach(([pid, program]) => { player(pid).weights = program; });
+      },
+      name: () => 'Weight programs',
+      show: () => ''
     },
     focus: {
       read: id => player(id)?.trainingFocus,
@@ -73,13 +62,15 @@
 
   /** Which setting an action changes. Called with the action's own arguments. */
   const WATCHED = {
-    setTactic: field => `tactic:${field}`,
-    setPace: () => 'tactic:pace',
-    setMatchPlan: field => `plan:${field}`,
-    setRotationMinutes: () => 'minutes:',
     setTrainingSlot: () => 'training:',
     applyTrainingTemplate: () => 'training:',
     setTrainingFocus: id => `focus:${id}`,
+    setDaySession: () => 'ahead:',
+    setPracticePace: () => 'ahead:',
+    planWeekByStaff: () => 'ahead:',
+    setWeights: () => 'weights:',
+    takeWeightAdvice: () => 'weights:',
+    setWeightCoach: () => 'weights:',
     setTicketPrice: () => 'ticket:',
     rankProspect: () => 'board:'
   };
@@ -170,11 +161,8 @@
       const before = readKey(key);
       const result = original.apply(this, args);
       note(key, before);
-      // The tempo slider reports every step while it is being dragged. Only the last one counts.
-      if (name !== 'setPace' || args[1]) {
-        GM.core.saveState();
-        draw();
-      }
+      GM.core.saveState();
+      draw();
       return result;
     };
     watched.now = original;

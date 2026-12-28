@@ -5,10 +5,10 @@
 
   function renderAll() {
     const state = GM.core.getState();
-    if (state.ui.look !== 3) {
-      // Saves from before the calmer look carry an older default font. Move them once and keep any later choice.
-      if (state.ui.font !== 'inter') state.ui.font = 'source';
-      state.ui.look = 3;
+    if (state.ui.look !== 4) {
+      // Move saves to the FM-inspired Barlow UI once while keeping explicit Inter/Lexend choices.
+      if (!['inter', 'lexend'].includes(state.ui.font)) state.ui.font = 'barlow';
+      state.ui.look = 4;
     }
     GM.ui.applyFont(state.ui.font);
 

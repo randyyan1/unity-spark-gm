@@ -56,11 +56,15 @@ namespace Bm.Match
         float momentAt = -1;
 
         readonly Rng rng;
+        readonly MatchSpec spec;
         readonly Agent[] all = new Agent[10];
         int tipWinner;
 
         public MatchSim(MatchSpec spec)
         {
+            // Unity fills in a plan with nothing in it when the game sent none.
+            if (spec.plan != null && (spec.plan.offense == null || spec.plan.defense == null)) spec.plan = null;
+            this.spec = spec;
             rng = new Rng(spec.seed);
             Sides = new[] { new Side(spec.teams[0], 0), new Side(spec.teams[1], 1) };
             UserSide = spec.userSide;
@@ -76,6 +80,8 @@ namespace Bm.Match
                     float d = -Dir(s.Index);
                     s.Five[i].Pos = i == 4 ? new Vec2(d * 1.6f, 0) : new Vec2(d * (7 + i % 2 * 3), (i - 1.5f) * 7);
                     s.Five[i].Target = s.Five[i].Pos;
+                    // Whoever starts was chosen to: the assistant leaves both fives alone for the first four minutes.
+                    s.Five[i].HoldUntil = 240;
                 }
             Ball.X = Ball.Z = 0;
             Log("tip", $"{Sides[0].Spec.name} and {Sides[1].Spec.name} are ready to tip off.");
@@ -137,6 +143,9 @@ namespace Bm.Match
 
         // ---- main loop -------------------------------------------------------
 
+        /// <summary>The length of one turn of the match.</summary>
+        const float Turn = 0.1f;
+
         public void Step(float dt)
         {
             if (Phase == Phase.Over || Phase == Phase.Break) return;
@@ -149,6 +158,7 @@ namespace Bm.Match
                 case Phase.Dead: StepDead(dt); break;
                 case Phase.FreeThrows: StepFreeThrows(dt); break;
             }
+            if (Phase == Phase.Live) KeepHandle(dt);
             MoveEveryone(dt);
             CarryBall();
         }
@@ -179,7 +189,7 @@ namespace Bm.Match
                     if (a.OnFloor)
                     {
                         float run = 0.55f + 0.75f * a.Vel.Length / 17f;
-                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f) * (1 - 0.07f * a.Perk("iron_man")), 5, 100);
+                        a.Energy = M.Clamp(a.Energy - dt * 0.047f * work * run * (1.4f - a.Rt.stamina * 0.0055f) * (1 - 0.07f * a.Perk("iron_man")) * (a.Brief == "rest" ? 0.6f : a.Brief == "push" ? 1.25f : 1), 5, 100);
                         a.Box.min += dt / 60;
                     }
                     else a.Energy = M.Clamp(a.Energy + dt * 0.03f, 0, 99);
@@ -212,14 +222,20 @@ namespace Bm.Match
 
         // ---- bodies ----------------------------------------------------------
 
+        /// <summary>Up to this effort he only pushes this share of what his legs can do.</summary>
+        static float Unhurried = 0.6f, Gentle = 0.3f;
+
+        static float WrapPi(float a) { while (a > MathF.PI) a -= 2 * MathF.PI; while (a < -MathF.PI) a += 2 * MathF.PI; return a; }
+
         void MoveEveryone(float dt)
         {
+            Park();
             foreach (var a in all)
             {
                 if (a.Act != Act.None)
                 {
                     a.ActTime += dt;
-                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; }
+                    if (a.ActTime >= a.ActLength) { a.Act = Act.None; a.Height = 0; NextMove(a); if (a.Cheers > 0 && a.Act == Act.None) a.Do(Act.Celebrate, a.Cheers); a.Cheers = 0; }
                 }
                 a.Height = JumpHeight(a);
                 float top = a.TopSpeed * M.Clamp(a.Effort, 0.15f, 1);
@@ -229,25 +245,85 @@ namespace Bm.Match
                     var on = Guarding(a);
                     if (on != null && Vec2.Distance(on.Pos, a.Pos) < 4) top *= 1 - 0.035f * on.Perk("clamps");
                 }
-                else if (a.Stance) top *= 0.80f + 0.12f * M.R(a.Rt.perimD);
+                else if (a.Stance) top *= 0.86f + 0.12f * M.R(a.Rt.perimD);
                 bool rooted = a.Act == Act.JumpShot || a.Act == Act.FreeThrow || a.Act == Act.Hook || a.Act == Act.Fall || a.Act == Act.Tip;
                 if (Time < a.StunUntil) top *= 0.28f;
                 if (a.Act == Act.Screen || rooted) top = 0;
+                if (a.Act == Act.Rebound && a.ActTime > a.Air * 0.85f) top *= 0.35f;
                 if (a.Act == Act.Pass || a.Act == Act.Catch || a.Act == Act.Contest) top *= 0.6f;
                 Vec2 to = a.Target - a.Pos;
                 float dist = to.Length;
-                float accel = a.Accel;
-                float want = dist < 0.35f ? 0 : MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist));
-                Vec2 dv = to.Normal * want - a.Vel;
-                float max = accel * dt * (want < a.Vel.Length ? 1.6f : 1);
-                float need = dv.Length;
-                a.Vel = need <= max ? a.Vel + dv : a.Vel + dv * (max / need);
+                // Nobody runs flat out at every step. How hard he pushes goes by how much of a hurry he is in, and he builds up to a pace
+                // and eases off it instead of jumping from one to the other.
+                float hurry = M.Clamp01((a.Effort - Unhurried) / (1 - Unhurried)), accel = a.Accel * (Gentle + (1 - Gentle) * hurry * hurry) * 0.85f, keen = 2.2f + 2.6f * hurry;
+                if (a.Stance) { accel = MathF.Max(accel, a.Accel * 0.55f); keen = MathF.Max(keen, 3.6f); }
+                float want = dist < 0.35f ? 0 : MathF.Min(MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist)), dist * keen * 0.6f);
+                // Grounded stance cadence and body-frame directional speed/force envelope.
+                a.StanceWeight += ((a.Stance ? 1f : 0f) - a.StanceWeight) * M.Clamp01(dt * 9f);
+                float speed = a.Vel.Length;
+                bool up = a.Act == Act.Rebound && a.ActTime < a.Air * 0.85f;
+                if (!up && !Dunk(a.Act)) a.StepPhase = (a.StepPhase + dt * (1.7f + 0.11f * speed)) % 2f;
+                float contact = speed < 2.5f ? 1f : 0.74f + 0.26f * MathF.Abs(MathF.Sin(a.StepPhase * MathF.PI));
+                Vec2 fwd = new Vec2(MathF.Cos(a.Heading), MathF.Sin(a.Heading)), side = fwd.Side;
+                Vec2 wishDir = dist > 1e-3f ? to * (1f / dist) : fwd;
+                float align = Vec2.Dot(wishDir, fwd);
+                float runCap = 0.81f + 0.19f * align;
+                float stanceCap = 0.85f + 0.09f * MathF.Abs(align) + 0.06f * MathF.Max(0f, align);
+                float dirCap = M.Lerp(runCap, stanceCap, a.StanceWeight);
+                Vec2 wantVel = wishDir * (want * dirCap);
+                Vec2 dv = wantVel - a.Vel;
+                // Decompose thrust along momentum so sharp cuts must brake and plant before redirecting.
+                Vec2 velDir = speed > 0.25f ? a.Vel * (1f / speed) : fwd;
+                Vec2 rawPush = dv * keen;
+                float alongV = Vec2.Dot(rawPush, velDir);
+                Vec2 perpV = rawPush - velDir * alongV;
+                float cut = speed > 6.5f && want > 1f ? M.Clamp01((-Vec2.Dot(wishDir, velDir) + 0.2f) / 0.95f) * M.Clamp01((speed - 6.5f) / 12f) : 0f;
+                float wantPlant = M.Clamp01(cut + (speed > 5f && alongV < -accel * 0.4f ? 0.45f : 0f));
+                a.PlantLoad += (wantPlant - a.PlantLoad) * M.Clamp01(dt * (wantPlant > a.PlantLoad ? 18f : 8f));
+                if (cut > 0.01f)
+                {
+                    perpV *= 1f - 0.50f * cut;
+                    alongV -= accel * 0.42f * cut;
+                    rawPush = velDir * alongV + perpV;
+                }
+                float pf = Vec2.Dot(rawPush, fwd), ps = Vec2.Dot(rawPush, side);
+                bool braking = speed > 1.5f && alongV < 0f;
+                float brakeMult = braking ? 1.40f + 0.18f * M.R(a.Rt.agility) : 1f;
+                float capF = accel * (pf >= 0f || braking ? brakeMult : 0.72f) * contact;
+                float capS = accel * M.Lerp(0.78f, 1.04f, a.StanceWeight) * (braking ? 1.18f : 1f) * contact;
+                float norm = MathF.Sqrt((pf / capF) * (pf / capF) + (ps / capS) * (ps / capS));
+                if (norm > 1f) { pf /= norm; ps /= norm; }
+                Vec2 push = fwd * pf + side * ps;
+                float rate = braking || a.PlantLoad > 0.25f ? 21f : 15f;
+                a.Thrust = Vec2.Lerp(a.Thrust, push, M.Clamp01(dt * rate));
+                a.Vel += a.Thrust * dt;
+                // Off the floor nobody can push or stop: he goes the way he jumped, and comes down with less of it.
+                if (up)
+                {
+                    a.Thrust = default;
+                    a.Vel = Vec2.Lerp(a.Vel, a.ActTime < a.Air * 0.55f ? a.Leap : a.Leap * 0.35f, M.Clamp01(dt * 8));
+                }
+                if (Dunk(a.Act)) Soar(a, dt);
+                if (Time < a.ShoveUntil) a.Vel = Vec2.Lerp(a.Vel, a.Push, M.Clamp01(dt * 9));
                 a.Pos += a.Vel * dt;
-                float face = a.Vel.Length > 7 && !a.Stance ? MathF.Atan2(a.Vel.z, a.Vel.x) : MathF.Atan2(a.Look.z - a.Pos.z, a.Look.x - a.Pos.x);
-                float turn = face - a.Heading;
-                while (turn > MathF.PI) turn -= 2 * MathF.PI;
-                while (turn < -MathF.PI) turn += 2 * MathF.PI;
-                a.Heading += M.Clamp(turn, -11 * dt, 11 * dt);
+                float newSpeed = a.Vel.Length;
+                Vec2 lookD = a.Look - a.Pos;
+                lookD = lookD.SqrLength > 1e-4f ? lookD.Normal : fwd;
+                Vec2 moveD = newSpeed > 0.5f ? a.Vel * (1f / newSpeed) : lookD;
+                float S01(float x) { x = M.Clamp01(x); return x * x * (3f - 2f * x); }
+                float runBlend = S01((newSpeed - 4.5f) / 5.5f) * (1f - a.StanceWeight * (1f - 0.5f * S01((newSpeed - 14f) / 6f)));
+                Vec2 aim = Vec2.Lerp(lookD, moveD, runBlend);
+                if (aim.SqrLength < 0.04f) aim += lookD.Side * (0.25f * (a.Turning >= 0f ? 1f : -1f));
+                float face = MathF.Atan2(aim.z, aim.x);
+                float turn = WrapPi(face - a.Heading);
+                // Second-order rotational inertia tied to stance, plant load, speed, and foot contact.
+                float omegaMax = up ? 2.4f : (7.8f + 2.2f * a.PlantLoad + 1.4f * M.R(a.Rt.agility)) / (1f + 0.024f * MathF.Max(0f, newSpeed - 8f));
+                float kTurn = up ? 14f : (38f + 18f * M.R(a.Rt.agility) + 16f * a.PlantLoad) * contact;
+                float cTurn = 1.85f * MathF.Sqrt(kTurn);
+                float alphaMax = up ? 14f : (56f + 20f * M.R(a.Rt.agility)) * contact;
+                float alpha = M.Clamp(kTurn * turn - cTurn * a.Turning, -alphaMax, alphaMax);
+                a.Turning = M.Clamp(a.Turning + alpha * dt, -omegaMax, omegaMax);
+                a.Heading = WrapPi(a.Heading + a.Turning * dt);
             }
             // In play, the lines are a wall for everyone but the man throwing it in.
             foreach (var a in all)
@@ -264,14 +340,35 @@ namespace Bm.Match
                     Agent a = all[i], b = all[j];
                     Vec2 d = a.Pos - b.Pos;
                     float gap = d.Length;
-                    const float body = 2.5f;
-                    if (gap >= body || a.Height > 0.8f || b.Height > 0.8f) continue;
+                    // In the air they brush past closer than on the floor, but never through each other.
+                    float body = a.Height > 0.8f || b.Height > 0.8f ? 2 : 2.5f;
+                    if (gap >= body) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
                     float sa = Mass(a), sb = Mass(b);
-                    float push = body - gap;
+                    // They lean on each other and give way over a few steps, never in one jump.
+                    float push = (body - gap) * M.Clamp01(dt * (gap < 1.7f ? 16 : 7));
                     a.Pos += n * (push * sb / (sa + sb));
                     b.Pos -= n * (push * sa / (sa + sb));
+                    // Running into somebody costs you your speed. It does not carry you through them.
+                    float closing = Vec2.Dot(b.Vel - a.Vel, n);
+                    if (closing <= 0) continue;
+                    float lost = closing * M.Clamp01(dt * 7);
+                    a.Vel += n * (lost * sb / (sa + sb));
+                    b.Vel -= n * (lost * sa / (sa + sb));
                 }
+        }
+
+        /// <summary>A dunker jumps to the rim, not near it: he is under it when the ball goes down, and hangs there.</summary>
+        void Soar(Agent a, float dt)
+        {
+            float left = (a.Act == Act.AlleyOop ? 0.29f : a.ActLength - 0.36f) - a.ActTime;
+            a.Thrust = default;
+            if (left <= 0) { a.Vel *= MathF.Exp(-dt * 9); return; }
+            Vec2 rim = Rim(a.Team.Index), way = a.Pos - rim;
+            Vec2 to = rim + (way.Length > 0.1f ? way.Normal : new Vec2(-MathF.Sign(rim.x), 0)) * 0.75f - a.Pos;
+            Vec2 want = to * (1 / MathF.Max(left, 0.1f));
+            if (want.Length > 18) want *= 18 / want.Length;
+            a.Vel = Vec2.Lerp(a.Vel, want, M.Clamp01(dt * 9));
         }
 
         static float Mass(Agent a) => (0.5f + M.R(a.Rt.strength)) * (a.Act == Act.Screen ? 5 : a.Act == Act.BoxOut ? 1.7f : 1);
@@ -290,7 +387,7 @@ namespace Bm.Match
                 default: return 0;
             }
             peak *= 0.75f + 0.5f * M.R(a.Rt.vertical);
-            float t = M.Clamp01((a.ActTime / a.ActLength - 0.25f) / 0.6f);
+            float t = M.Clamp01((a.ActTime / (a.Act == Act.Rebound ? a.Air : a.ActLength) - 0.25f) / 0.6f);
             return peak * 4 * t * (1 - t);
         }
 
@@ -300,7 +397,7 @@ namespace Bm.Match
             var h = Ball.Holder;
             float side = h.Spec.look != null && h.Spec.look.lefty ? 1 : -1;
             var fwd = new Vec2(MathF.Cos(h.Heading), MathF.Sin(h.Heading));
-            Vec2 at = h.Pos + fwd * 1.3f + fwd.Side * (0.8f * side);
+            Vec2 at = h.Pos + fwd * 1.3f + fwd.Side * (0.8f * side * h.Hand);
             Ball.X = at.x;
             Ball.Z = at.z;
             Ball.Y = h.Busy ? h.HeightFt * 0.85f + h.Height : 3.2f;

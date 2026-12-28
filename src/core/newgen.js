@@ -9,12 +9,13 @@
   const TOPICS = {
     work: { label: 'Work habits', traits: ['professionalism', 'determination'] },
     pressure: { label: 'Handling pressure', traits: ['temperament', 'consistency'] },
-    team: { label: 'Role in a team', traits: ['leadership', 'loyalty', 'ambition'] }
+    team: { label: 'Role in a team', traits: ['leadership', 'loyalty', 'ambition'] },
+    past: { label: 'The road here', traits: [] }
   };
 
   const QUOTES = {
     professionalism: ['"I lift when the coach is watching. That is honest."', '"I follow the plan the staff give me."', '"I am first in and last out. That is not a slogan, ask the janitor."'],
-    determination: ['"If it is not going my way, I move on to the next thing."', '"I have good days and bad days with the grind."', '"I was cut at fifteen. I have been angry about it ever since."'],
+    determination: ['"If it is not going my way, I move on to the next thing."', '"I have good days and bad days with the grind."', '"Tell me I cannot do something and come back in a month."'],
     temperament: ['"Refs get in my head. I am working on it."', '"I get heated, but I come back down."', '"Nothing on a court has ever felt as heavy as home did."'],
     consistency: ['"When I am hot nobody can guard me. When I am not, well."', '"I have been steadier this year."', '"Coach says he can write my box score before the game."'],
     leadership: ['"I would rather let the older guys talk."', '"I speak up when it matters."', '"I ran the huddle as a freshman. Somebody had to."'],
@@ -23,7 +24,6 @@
   };
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const pick = list => list[Math.floor(Math.random() * list.length)];
 
   function gauss() {
     const u = Math.max(1e-9, Math.random());
@@ -129,18 +129,17 @@
   function shapeProspect(player, { baseOvr = 74, state = null } = {}) {
     const nation = GM.data.NEWGEN_NATIONS[player.nationality] || GM.data.NEWGEN_NATIONS.USA;
     rollRatings(player, baseOvr, nation, classStrength(state));
-    describe(player, nation);
+    describe(player);
     player.peakOverall = player.overall;
     player.peakAge = player.newgen.peakAge;
     return player;
   }
 
-  function describe(player, nation) {
+  function describe(player) {
     const rolled = rollPersonality(player.personality);
     player.personality = rolled.personality;
     player.newgen = {
       ver: 1,
-      route: pick(nation.route),
       media: mediaStyle(rolled.personality),
       ...rollGrowth(rolled.personality),
       humanLed: rolled.humanLed,
@@ -152,7 +151,7 @@
   function ensureProspects(state) {
     (state.draftClass || []).forEach(p => {
       if (p.newgen) return;
-      describe(p, GM.data.NEWGEN_NATIONS[p.nationality] || GM.data.NEWGEN_NATIONS.USA);
+      describe(p);
     });
   }
 
@@ -180,6 +179,10 @@
     state.prospectInterviews.used += 1;
     player.newgen.known.push(topic);
     player.scoutKnowledge = Math.min(100, (player.scoutKnowledge || 0) + 8);
+    if (topic === 'past') {
+      GM.core.saveState();
+      return { ok: true, quote: `"${GM.story.quote(player)}"`, left: interviewBudget(state) };
+    }
     const trait = spec.traits.slice().sort((a, b) => Math.abs(player.personality[b] - 10.5) - Math.abs(player.personality[a] - 10.5))[0];
     const value = player.personality[trait];
     GM.core.saveState();
@@ -193,6 +196,9 @@
     if (value >= 5) return 'Poor';
     return 'Very poor';
   }
+
+  /** Whether the questions about character have all been asked. */
+  const readFully = player => Object.keys(TOPICS).every(id => !TOPICS[id].traits.length || player.newgen.known.includes(id));
 
   function knownTraits(player) {
     if (!player.newgen) return [];
@@ -211,7 +217,7 @@
     const byPos = {};
     seen.slice(0, 12).forEach(p => { byPos[p.pos] = (byPos[p.pos] || 0) + 1; });
     const deep = Object.keys(byPos).sort((x, y) => byPos[y] - byPos[x])[0];
-    return { grade, deep, standout: seen[0], scout: ut.staff.scoutLead.name };
+    return { grade, deep, standout: seen[0], scout: GM.staff.voice(ut, 'scoutLead').name };
   }
 
   GM.newgen = {
@@ -226,6 +232,7 @@
     interviewBudget,
     interviewProspect,
     knownTraits,
+    readFully,
     classPreview
   };
 })(window.GM = window.GM || {});

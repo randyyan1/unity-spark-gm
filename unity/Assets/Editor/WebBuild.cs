@@ -22,6 +22,8 @@ namespace Bm.Match.EditorTools
         {
             PlayerSettings.companyName = "Bm";
             PlayerSettings.productName = "Match";
+            PlayerSettings.SplashScreen.show = false; // Unity 6 leaves its logo at the start up to us
+            PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.runInBackground = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
@@ -71,12 +73,13 @@ namespace Bm.Match.EditorTools
             if (!assetPath.Contains("Match/Resources/Textures")) return;
             var t = (TextureImporter)assetImporter;
             string name = Path.GetFileNameWithoutExtension(assetPath);
-            t.sRGBTexture = name != "wood";
+            if (name == "people_relief") t.textureType = TextureImporterType.NormalMap;
+            t.sRGBTexture = name != "people_relief" && name != "wood" && name != "people_shoe" && !name.StartsWith("people_wear", StringComparison.Ordinal);    // amounts, not colours
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.wrapMode = name == "wood" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             t.alphaIsTransparency = name.StartsWith("hair", StringComparison.Ordinal) || name == "people_hair" || name == "brows" || name == "crowd";
-            t.maxTextureSize = name.StartsWith("people_dark", StringComparison.Ordinal) || name.StartsWith("people_light", StringComparison.Ordinal) ? 2048 : name == "crowd" ? 4096 : 1024;
+            t.maxTextureSize = name.StartsWith("people_dark", StringComparison.Ordinal) || name.StartsWith("people_light", StringComparison.Ordinal) ? 2048 : name == "crowd" || name == "crowd_people" ? 4096 : name == "wood" || name == "people_relief" ? 2048 : 1024;
             if (name.StartsWith("crowd", StringComparison.Ordinal)) t.npotScale = TextureImporterNPOTScale.None;
             // Without this, fans in the upper rows thin out and disappear.
             t.mipMapsPreserveCoverage = name == "crowd";

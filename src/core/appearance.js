@@ -62,9 +62,9 @@
   const SIZE_BY_POS = { PG: 0.08, SG: 0.24, SF: 0.45, PF: 0.72, C: 0.94 };
   const BMI = { slight: 22, guard: 23.7, wing: 24.8, big: 26.8, heavy: 29 };
 
-  // How far the features and the skin have aged, by the age he looks. Slow at first, then quicker from 30 and again from 35.
-  const OLD = [[25, 0], [30, 0.24], [35, 0.62], [40, 1.05], [46, 1.3]];
-  const LINES = [[22, 0], [27, 0.12], [30, 0.32], [35, 0.62], [40, 0.88], [44, 1]];
+  // How far the features and the skin have aged, by the age he looks. Slow through a whole career, quicker after 40.
+  const OLD = [[25, 0], [30, 0.2], [35, 0.4], [40, 0.7], [46, 1.1], [52, 1.3]];
+  const LINES = [[22, 0], [27, 0.12], [30, 0.27], [35, 0.42], [40, 0.62], [46, 0.88], [52, 1]];
 
   const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
   const ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -98,7 +98,7 @@
     for (let era = 0; era <= ERAS.length && (!era || age >= ERAS[era - 1]); era++) {
       if (cut && roll(p, `keepcut${era}`) < 0.5) continue;
       cut = pick(tight ? TIGHT_CUTS : LOOSE_CUTS, roll(p, `cut${era}`));
-      if (roll(p, `shaved${era}`) < 0.01 + era * 0.04) return 'bald'; // once he shaves it off, it stays off
+      if (roll(p, `shaved${era}`) < 0.01 + era * 0.025) return 'bald'; // once he shaves it off, it stays off
     }
     // A thinning man cuts it short, then shaves it off.
     if (hairline > 0.72) return 'bald';
@@ -133,17 +133,96 @@
     return mix;
   }
 
+  // Four kinds of body. Lanky is all arms and legs, normal is a trained man, buff is wide shoulders and big arms, and stocky is
+  // short in the leg and thick through the chest. `cut` is how clearly the muscles and tendons show.
+  const PHYSIQUES = {
+    lanky: { long: 0.55, thick: -0.6, broad: -0.15, strong: -0.3, waist: -0.35, hips: -0.5, cut: 0.8, score: ({ tall, power }) => -0.1 + 0.55 * tall - 0.8 * power },
+    normal: { long: 0.1, thick: -0.15, broad: -0.1, strong: 0.05, waist: -0.25, hips: -0.35, cut: 0.85, score: () => 0.7 },
+    buff: { long: 0, thick: 0.2, broad: 0.4, strong: 0.7, waist: -0.15, hips: -0.2, cut: 1.05, score: ({ tall, power }) => 0.05 + 0.1 * tall + 0.95 * power },
+    stocky: { long: -0.55, thick: 0.35, broad: 0.1, strong: 0.1, waist: 0.3, hips: 0.15, cut: 0.7, score: ({ tall, power }) => -0.8 - 0.95 * tall + 0.35 * power }
+  };
+
+  /**
+   * The frame he was born with and what he made of it: one of the bodies above, or somewhere on the way between two as he gains
+   * muscle, with a little of his own on top. Teenagers are lanky first and fill out by their mid-twenties. From -1.3 to 1.3 each.
+   */
+  function frameOf(p, age) {
+    const way = trait => (roll(p, `${trait}a`) + roll(p, `${trait}b`)) - 1;
+    const him = { tall: clamp(((p.heightCm || 200) - 200) / 14, -1.6, 1.8), power: (((p.buckets && p.buckets.physical) || 75) - 76) / 16 };
+    const grown = 0.4 + 0.6 * ease(18, 25, age), late = ease(30, 40, age);
+    // His own luck is part of each score, so a body changes slowly with his strength instead of from one day to the next.
+    const luck = k => -Math.log(-Math.log(clamp(roll(p, `body${k}`), 0.001, 0.999)));
+    const share = {};
+    Object.entries(PHYSIQUES).forEach(([k, b]) => { share[k] = Math.exp((b.score(him) + luck(k) * 0.85) / 0.22); });
+    const all = Object.values(share).reduce((a, b) => a + b, 0);
+    Object.keys(share).forEach(k => { share[k] = (share[k] / all) * grown + (k === 'lanky' ? 1 - grown : 0); });
+    const of = part => Object.entries(PHYSIQUES).reduce((sum, [k, b]) => sum + b[part] * share[k], 0);
+    const keep = v => round(clamp(v, -1.3, 1.3));
+    return {
+      type: Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a)),
+      cut: round(clamp(of('cut') + him.power * 0.1 - late * 0.3, 0.6, 1.5)),
+      shape: {
+        frameLong: keep(of('long') + him.tall * 0.2 + way('long') * 0.35),
+        frameThick: keep(of('thick') + way('thick') * 0.18),
+        frameBroad: keep(of('broad') + way('broad') * 0.25),
+        frameStrong: keep(of('strong') + him.power * 0.1 + way('strong') * 0.2),
+        frameWaist: keep(of('waist') + way('waist') * 0.25 + late * roll(p, 'weight') * 0.6),
+        frameHips: keep(of('hips') + way('hips') * 0.25)
+      }
+    };
+  }
+
+  // What a man wears besides his kit, as in the NBA and in 2K: the same things every night, because players are creatures of
+  // habit. The unity match and the menus both draw from this list.
+  const GEAR = {
+    band: [['none', 0], ['terry', 58], ['slim', 24], ['tied', 18]],
+    arm: [['none', 56], ['full', 21], ['half', 13], ['pad', 6], ['forearm', 4]],
+    offArm: [['none', 84], ['full', 7], ['half', 5], ['pad', 4]],
+    wrist: [['none', 62], ['shooting', 10], ['other', 14], ['both', 14]],
+    leg: [['none', 48], ['tights', 19], ['capri', 10], ['calf', 8], ['knee', 10], ['kneepad', 5]],
+    tint: [['white', 38], ['black', 36], ['team', 26]]
+  };
+
+  /** Where a player comes from shows in what the player puts on: src/data/storyData.js multiplies these chances. */
+  const leaning = (list, likes) => (likes ? list.map(([name, w]) => [name, w * (likes[name] || 1)]) : list);
+
+  function gearOf(p, age, headband, lefty) {
+    const past = (!p.isCoach && p.buckets && GM.story && GM.story.gear && GM.story.gear(p)) || {};
+    const r = trait => roll(p, `gear:${trait}`);
+    const near = pick(leaning(GEAR.arm, past.arm), r('arm'));
+    // A full sleeve on both arms is common; two different sleeves are not.
+    const far = near === 'none' ? pick(GEAR.offArm, r('offArm') * 0.93) : r('offArm') < 0.24 ? near : 'none';
+    const wrist = pick(leaning(GEAR.wrist, past.wrist), r('wrist'));
+    // Knees start to need help around thirty.
+    const sore = ease(28, 35, age) * 0.4;
+    const leg = r('sore') < sore ? pick([['knee', 6], ['kneepad', 2], ['tights', 2]], r('leg')) : pick(leaning(GEAR.leg, past.leg), r('leg'));
+    const other = ['tights', 'capri', 'calf'].includes(leg) && r('legs') < 0.72 ? leg : ['knee', 'kneepad'].includes(leg) && r('legs') < 0.2 ? leg : 'none';
+    const [near2, far2] = [wrist === 'shooting' || wrist === 'both' ? 'band' : 'none', wrist === 'other' || wrist === 'both' ? 'band' : 'none'];
+    const left = r('side') < 0.5;
+    return {
+      band: headband ? pick(leaning(GEAR.band, past.band), r('band')) : 'none',
+      armL: lefty ? near : far, armR: lefty ? far : near,
+      wristL: lefty ? near2 : far2, wristR: lefty ? far2 : near2,
+      legL: left ? leg : other, legR: left ? other : leg,
+      tint: pick(leaning(GEAR.tint, past.tint), r('tint')), legTint: pick([['black', 52], ['white', 32], ['team', 16]], r('legTint'))
+    };
+  }
+
   const memo = new Map();
+
+  /** Which of the face families someone belongs to: given, or drawn from their country. */
+  const peopleOf = p => p.people || pick(NATIONS[p.nationality] || NATIONS.USA, roll(p, 'people'));
 
   /** The player's look now, or at another age. Plain data with no drawing in it. */
   function lookOf(p, at = p.age) {
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}`;
+    const cg = p.customGear ? JSON.stringify(p.customGear) : '';
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}|${cg}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);
-    const people = p.people || pick(NATIONS[p.nationality] || NATIONS.USA, r('people'));
+    const people = peopleOf(p);
     const tone = Number(pick(TONES[people].map((w, i) => [i, w]), r('tone')));
     const shift = r('shade') - 0.5;
     const next = SKIN[clamp(tone + (shift > 0 ? 1 : -1), 0, SKIN.length - 1)];
@@ -152,8 +231,11 @@
     // Some men look older than they are, some younger.
     const seen = age <= 24 ? age : age + (r('wear') - 0.45) * 5 * ease(24, 32, age);
     const wear = along(OLD, seen);
-    const hairline = clamp(Math.pow(r('bald'), 1.7) * 1.25 * ease(22 + r('baldstart') * 7, 41, age));
-    const greyFrom = 28 + r('grey') * 13;
+    const hairline = clamp(Math.pow(r('bald'), 1.7) * 1.25 * ease(22 + r('baldstart') * 7, 46, age));
+    // The first grey hairs come between 35 and 49, a few at a time. A coach's body ages slowly here, but his hair goes by his real age.
+    const greyFrom = 35 + r('grey') * 14;
+    const greyAge = p.years || age;
+    const greySlow = p.years ? 22 : 16;
     const style = hairAt(p, age, tight, hairline);
     const face = {};
     Object.entries(GENES).forEach(([gene, reach]) => {
@@ -168,7 +250,9 @@
     const build = buildAt(p, age);
     Object.keys(build).forEach(k => { build[k] = round(build[k]); });
     const metres = (p.heightCm || 200) / 100;
-    const bmi = Object.entries(build).reduce((s, [k, w]) => s + BMI[k] * w, 0) / Object.values(build).reduce((a, b) => a + b, 0);
+    const { type: physique, cut, shape: frame } = frameOf(p, age);
+    const bmi = Object.entries(build).reduce((s, [k, w]) => s + BMI[k] * w, 0) / Object.values(build).reduce((a, b) => a + b, 0)
+      + frame.frameThick * 1.7 + frame.frameStrong + frame.frameWaist * 0.6 + frame.frameHips * 0.4 - frame.frameLong * 0.5;
 
     const look = {
       key,
@@ -179,9 +263,11 @@
       hairstyle: style,
       tight,
       hairline: round(hairline),
-      grey: round(clamp((age - greyFrom) / 15) * 0.9),
+      grey: round(clamp((greyAge - greyFrom) / greySlow) * 0.9),
       beard: beardAt(p, age),
-      beardGrey: round(clamp((age - greyFrom + 2.5) / 12)),
+      beardGrey: round(clamp((greyAge - greyFrom + 1) / (greySlow - 2))),
+      // Hair on the forearms and shins. Some men have next to none.
+      fuzz: round(((people === 'asian' ? 0.15 : people === 'european' ? 0.4 : 0.28) + r('fuzz') * 0.5) * ease(16, 22, age)),
       brows: Math.floor(r('brows') * 6),
       iris: people === 'european' ? pick(IRIS, r('iris')) : r('iris') < 0.95 ? 'brown' : 'lightbrown',
       face,
@@ -193,13 +279,43 @@
       // Every man ages his own way: tired eyes, a heavier jaw, thinner cheeks.
       aged: { bags: round(wear * (0.35 + r('bags') * 0.75)), jowls: round(wear * Math.max(0, r('jowls') * 1.3 - 0.3)), hollow: round(wear * Math.max(0, r('hollow') * 1.3 - 0.3)) },
       build,
+      frame,
+      physique,
+      cut,
       heightCm: p.heightCm || 200,
       weightKg: Math.round(bmi * metres * metres),
       headband: r('headband') < 0.17,
-      sleeve: r('sleeve') < 0.25,
       lefty: r('lefty') < 0.125,
       number: p.number == null ? Math.floor(r('number') * 56) : p.number
     };
+    look.gear = gearOf(p, age, look.headband, look.lefty);
+    if (p.customGear) {
+      const g = p.customGear;
+      if (g.band) {
+        look.headband = g.band !== 'none';
+        look.gear.band = g.band;
+      }
+      if (g.arms === 'none') { look.gear.armL = 'none'; look.gear.armR = 'none'; }
+      else if (g.arms === 'left') { look.gear.armL = 'full'; look.gear.armR = 'none'; }
+      else if (g.arms === 'right') { look.gear.armL = 'none'; look.gear.armR = 'full'; }
+      else if (g.arms === 'both') { look.gear.armL = 'full'; look.gear.armR = 'full'; }
+      if (g.legs === 'none') { look.gear.legL = 'none'; look.gear.legR = 'none'; }
+      else if (g.legs === 'tights') { look.gear.legL = 'tights'; look.gear.legR = 'tights'; }
+      else if (g.legs === 'knee') { look.gear.legL = 'knee'; look.gear.legR = 'knee'; }
+      if (g.wrist === 'none') { look.gear.wristL = 'none'; look.gear.wristR = 'none'; }
+      else if (g.wrist === 'both') { look.gear.wristL = 'band'; look.gear.wristR = 'band'; }
+      else if (g.wrist === 'left') { look.gear.wristL = 'band'; look.gear.wristR = 'none'; }
+      else if (g.wrist === 'right') { look.gear.wristL = 'none'; look.gear.wristR = 'band'; }
+      if (g.tint) look.gear.tint = look.gear.legTint = g.tint;
+      if (g.shoe) look.shoeOverride = g.shoe;
+    }
+    look.sleeve = look.gear.armL === 'full' || look.gear.armR === 'full';
+    look.shoe = GM.shoes && !p.isCoach ? GM.shoes.worn(p) : null;
+    // Socks pulled up to the calf, where nothing else is on the leg.
+    if (look.shoe && look.shoe.tall && look.gear.legL === 'none' && look.gear.legR === 'none') {
+      look.gear.legL = look.gear.legR = 'sock';
+      look.gear.legTint = look.shoe.sock;
+    }
     if (memo.size > 1500) memo.clear();
     memo.set(key, look);
     return look;
@@ -236,5 +352,5 @@
     return `${Math.round(kg * 2.20462)} lb (${Math.round(kg)} kg)`;
   }
 
-  Object.assign(GM.core, { lookOf, ensureNumbers, formatWeight });
+  Object.assign(GM.core, { lookOf, peopleOf, ensureNumbers, formatWeight });
 })(window.GM = window.GM || {});

@@ -51,7 +51,7 @@
   function badgeCounts(state) {
     return {
       draft: state.phaseIndex === 6 && state.draft.stage !== 'done' ? 'Open' : 0,
-      unread: state.socials.filter(s => s.unread).length,
+      unread: state.socials.filter(s => s.unread).length + GM.fans.unread(state),
       inbox: (state.inbox || []).filter(s => s.unread).length,
       promises: state.promises.filter(p => p.status === 'Active').length,
       concerns: (state.concerns || []).filter(c => c.status === 'open').length
@@ -103,8 +103,16 @@
     if (!navEl) return;
     const counts = badgeCounts(state);
     const here = groupOf(state.ui.view);
-    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => `
-      <button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`).join('');
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => {
+      const sub = g === here && g.screens.length > 1
+        ? `<div class="nav-sub">${g.screens.map(id => {
+          const item = GM.data.NAV_ITEMS.find(n => n.id === id);
+          if (!item) return '';
+          return `<a href="#" onclick="event.preventDefault(); GM.actions.setNav('${id}')" class="${id === state.ui.view ? 'on' : ''}">${item.label}${count(counts[item.badge])}</a>`;
+        }).join('')}</div>`
+        : '';
+      return `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>${sub}`;
+    }).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
@@ -121,9 +129,10 @@
     const header = document.getElementById('top-header');
     if (!header) return;
     const next = GM.sim.nextUserMatch(state);
+    const go = GM.ui.nextUp(state);
     const games = state.phaseIndex === 6 ? `${GM.core.seasonName()} is over`
-      : state.phaseIndex >= 4 && state.playoffs ? (next ? next.label : state.playoffs.name)
-        : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
+      : next ? next.label
+        : state.phaseIndex >= 4 && state.playoffs ? state.playoffs.name : `Game ${state.gamesPlayed} of ${CBA.REG_GAMES}`;
 
     header.innerHTML = `
       <button class="icon-btn menu-btn" onclick="GM.actions.toggleSidebar(true)" aria-label="Open menu">${ARROW('M4 7h16M4 12h16M4 17h16')}</button>
@@ -138,9 +147,7 @@
       <div class="season-now"><b>${PHASES[state.phaseIndex]}</b><span>${games}</span></div>
       ${nextGame(state, next)}
       <div class="go">
-        ${next ? '<button class="btn btn-plain" onclick="GM.actions.openMatch()"><span>Coach Match</span></button>' : ''}
-        <button class="btn btn-plain" onclick="GM.actions.openQuickSimModal()"><span>Continue to...</span></button>
-        <button class="btn btn-go" onclick="GM.actions.advanceDay()"><span>${state.phaseIndex === 6 ? GM.sim.nextDraftStep(state) : 'Continue'}${ARROW('m9 5 7 7-7 7')}</span></button>
+        <button class="btn btn-go" onclick="${go.call}"><span>${go.label}${ARROW('m9 5 7 7-7 7')}</span></button>
       </div>
     `;
   }
@@ -248,6 +255,16 @@
     find,
     findKey,
     findClose,
-    openGameMenu
+    openGameMenu,
+    dropFromTrail(viewId) {
+      for (let i = trail.length - 1; i >= 0; i--) {
+        if (trail[i] === viewId) {
+          trail.splice(i, 1);
+          if (at >= i) at = Math.max(-1, at - 1);
+        }
+      }
+      if (at >= trail.length) at = trail.length - 1;
+      if (lastIn[groupOf(viewId).id] === viewId) delete lastIn[groupOf(viewId).id];
+    }
   });
 })(window.GM = window.GM || {});

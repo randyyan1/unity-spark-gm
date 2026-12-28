@@ -15,4 +15,8 @@ unity/*.csproj
 unity/*.sln*
 unity/EngineTests/bin/
 unity/EngineTests/obj/
+unity/RoomLight/bin/
+unity/RoomLight/obj/
 __pycache__/
+unity/ShowTests/bin/
+unity/ShowTests/obj/

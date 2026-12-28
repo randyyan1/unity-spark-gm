@@ -4,7 +4,8 @@
 
 Writes posed people to <work dir>/crowd.bin and their pictures beside it. Serve that folder together with crowd.html and a
 full three.js build, open crowd.html, and save its two canvases as crowd.png and crowd_mask.png.
-Sixteen fans across. Down: sitting back, leaning in, clapping (hands apart, together), arms up, and sitting from behind.
+Sixteen fans across. Down: sitting back, leaning in, clapping (hands apart, together), arms up, sitting from behind,
+standing at ease, and standing from behind. Whole bodies, with their soles at height zero, so nobody looks cut off or sunk.
 """
 import json
 import struct
@@ -24,18 +25,20 @@ FANS = [
     ('male', .3, 'african', .5, 'young_darkskinned_male_diffuse', 'short04', (1, 1, 1), 0, 'male_casualsuit02', (.45, .45, .5), 'fist'),
     ('female', .1, 'caucasian', .2, 'young_lightskinned_female_diffuse', 'long01', (1.5, 1.3, 1), 0, 'female_casualsuit01', (1, 1, 1), 'both'),
     ('male', .8, 'caucasian', .8, 'old_lightskinned_male_diffuse', 'short01', (1, 1, 1), .9, 'male_casualsuit05', (.7, .65, .5), 'fist'),
-    ('female', .5, 'african', .7, 'middleage_darkskinned_female_diffuse', 'short03', (.35, .3, .3), 0, 'female_elegantsuit01', (.8, .8, .8), 'both'),
+    ('female', .5, 'african', .7, 'middleage_darkskinned_female_diffuse', 'short03', (.35, .3, .3), 0, 'female_casualsuit02', (.8, .8, .8), 'both'),
     ('male', .0, 'asian', .1, 'young_lightskinned_male_diffuse2', 'short03', (.45, .4, .4), 0, 'male_casualsuit06', (.6, .65, .8), 'phone'),
     ('female', .2, 'asian', .1, 'young_lightskinned_female_diffuse2', 'long01', (.22, .2, .22), 0, 'female_casualsuit01', (.35, .37, .45), 'phone'),
     ('male', .5, 'african', .9, 'middleage_darkskinned_male_diffuse', '', (1, 1, 1), 0, 'male_casualsuit04', (.5, .5, .55), 'both'),
     ('female', .4, 'caucasian', .6, 'middleage_lightskinned_female_diffuse', 'ponytail01', (1.1, 1, .9), 0, 'female_casualsuit01', (.8, .85, 1), 'fist'),
     ('male', .2, 'caucasian', .6, 'young_lightskinned_male_diffuse3', 'short01', (1.8, 1.3, .9), 0, 'male_casualsuit02', (1, 1, 1), 'both'),
     ('male', .1, 'african', .2, 'young_darkskinned_male_diffuse', 'afro01', (1, 1, 1), 0, 'male_casualsuit06', (.4, .42, .5), 'both'),
-    ('female', .9, 'caucasian', .5, 'old_lightskinned_female_diffuse', 'short03', (1, 1, 1), .8, 'female_elegantsuit01', (1, .95, .9), 'both'),
+    ('female', .9, 'caucasian', .5, 'old_lightskinned_female_diffuse', 'short03', (1, 1, 1), .8, 'female_casualsuit02', (1, .95, .9), 'both'),
     ('male', .6, 'asian', .5, 'middleage_lightskinned_male_diffuse', 'short04', (1.2, 1.2, 1.2), .3, 'male_casualsuit01', (.9, .9, .9), 'both'),
     ('female', .1, 'african', .3, 'young_darkskinned_female_diffuse', 'afro01', (1.2, .95, .8), 0, 'female_casualsuit01', (.9, .9, 1), 'fist'),
     ('male', .4, 'caucasian', .9, 'middleage_lightskinned_male_diffuse2', 'short02', (.7, .65, .6), .1, 'male_casualsuit01', (.7, .7, .8), 'both'),
 ]
+
+SHOES = ['shoes02', 'shoes01', 'shoes02', 'shoes03', 'shoes05', 'shoes04', 'shoes02', 'shoes01', 'shoes05', 'shoes02', 'shoes05', 'shoes02', 'shoes04', 'shoes05', 'shoes01', 'shoes05']
 
 BONES = [('Hips', -1, ['root', 'pelvis.L', 'pelvis.R', 'spine05'], 'spine05____head'), ('Spine', 0, ['spine04', 'spine03'], 'spine04____head'),
          ('Chest', 1, ['spine02', 'spine01', 'breast.L', 'breast.R'], 'spine02____head'), ('Neck', 2, ['neck01', 'neck02'], 'neck01____head'), ('Head', 3, ['neck03', 'head'], 'head____head')]
@@ -119,7 +122,8 @@ def pose(row, fan, J, way):
     luck = np.random.RandomState(fan * 10 + row)
     r = lambda k: (luck.rand() - .5) * 2 * k
     sit = row in (0, 1, 5)
-    lean = {0: -.04, 1: .5, 5: .05}.get(row, .02)
+    habit = fan % 4 if row == 0 else -1          # hands on the knees, arms folded, hands in the lap, leaning on one arm
+    lean = {0: -.10 + .10 * (fan % 3), 1: .42 + r(.1), 5: .05}.get(row, .02)
     R = [np.eye(3)] * len(BONES)
     side = r(.05)
     for n, k in (('Hips', .3), ('Spine', .7), ('Chest', 1)):
@@ -132,20 +136,30 @@ def pose(row, fan, J, way):
         right = s == 'R'
         arm, fore = {
             0: ((.28 + r(.06), -1, .2), (-.08 + r(.12), -.4, 1)), 1: ((.12, -.75, .75), (-.5, .05 + r(.1), 1)),
-            2: ((.34, -.9, .35), (.05, .75, .85)), 3: ((.2, -.9, .45), (-.6, .8, .8)), 5: ((.28, -1, .2), (-.42, -.45, 1)),
+            2: ((.34, -.9, .35), (.05, .75, .85)), 3: ((.2, -.9, .45), (-.6, .8, .8)), 5: ((.28, -1, .2), (-.42, -.45, 1)), 6: (None, None), 7: (None, None),
             4: ((.62 + r(.15), .95, .15), (.1 + r(.2), 1, .1)),
         }[row]
+        if habit == 1:
+            arm, fore = (.30, -1, .28), (-1, .12 if right else -.02, .5)
+        elif habit == 2:
+            arm, fore = (.2, -1, .22), (-.52, -.12, 1)
+        elif habit == 3:
+            arm, fore = ((.3, -.95, .5), (-.55, 1, .3)) if right else ((.18, -1, .3), (-.8, -.1, .7))
+        if row in (6, 7):
+            arm, fore = [((.2, -1, .02), (.02, -1, .25)), ((.3, -1, .2), (-1, .1 if right else -.05, .5)), ((.22, -1, .1), (-.6, -.55, .8))][(fan + row) % 3]
+        if row == 7 and fan % 3 == 0:
+            arm, fore = (.6, .95, .15), (.1, 1, .1)
         if row == 4 and way == 'fist' and not right:
             arm, fore = (.3, -.9, .3), (-.1, .5, .9)
         if row == 4 and way == 'phone':
             arm, fore = ((.35, -.1, .8), (-.35, 1, .35)) if right else ((.35, -.2, .8), (-.4, 1, .35))
         c = NAMES.index('Clavicle' + s)
-        R[c] = euler(0, 0, out * .35) if row == 4 and arm[1] > 0 else R[2]
+        R[c] = euler(0, 0, out * .35) if arm[1] > .5 else R[2]
         for n, d in (('Arm', arm), ('Forearm', fore), ('Hand', fore)):
             i = NAMES.index(n + s)
             tip = J[i + 1] if n != 'Hand' else J[i] * 2 - J[i - 1]
             R[i] = turn(tip - J[i], R[2] @ np.array([d[0] * out, d[1], d[2]]) if row != 1 else (d[0] * out, d[1], d[2]))
-        for n, d in (('Thigh', (.16, -.1, 1) if sit else (.06, -1, .02)), ('Shin', (.02, -1, .05) if sit else (.02, -1, -.03))):
+        for n, d in (('Thigh', (.16 + abs(r(.12)), -.06, 1) if sit else (.07, -1, .02)), ('Shin', (.02, -1, .05 + r(.18)) if sit else (.02, -1, -.03))):
             i = NAMES.index(n + s)
             R[i] = turn(J[i + 1] - J[i], (d[0] * out, d[1], d[2]))
         R[NAMES.index('Foot' + s)] = np.eye(3)
@@ -185,24 +199,27 @@ for f, (sex, age, blood, weight, skin, hair, tint, grey, suit, legs, way) in enu
         v[targets[f'targets/macrodetails/{k}.index']] += targets[f'targets/macrodetails/{k}.vector'] * 1e-3 * w
     J = np.array([v[rig['joints'][b[3]]].mean(0) for b in BONES])
     body, cloth = Proxy(REL / ('proxymeshes/male1591/male1591' if sex == 'male' else 'proxymeshes/female1605/female1605')), Proxy(REL / f'clothes/{suit}/{suit}')
+    shoe = Proxy(REL / f'clothes/{SHOES[f]}/{SHOES[f]}')
     parts = [('skin', body, picture(skin, REL / f'skins/textures/{skin}.png'), False), ('eyes', Proxy(REL / 'eyes/low-poly/low-poly'), picture('eyes', REL / 'eyes/materials/brown_eye.png'), True),
              ('brows', Proxy(REL / 'eyebrows/eyebrow001/eyebrow001'), picture('brows', REL / 'eyebrows/eyebrow001/eyebrow001.png'), True), ('cloth', cloth, picture(suit, REL / f'clothes/{suit}/{suit}_diffuse.png'), False)]
+    parts.append(('shoes', shoe, picture(SHOES[f], REL / f'clothes/{SHOES[f]}/{SHOES[f]}_diffuse.png'), False))
     if hair:
         parts.append(('hair', Proxy(REL / f'hair/{hair}/{hair}'), picture(f'hair_{f}', next((REL / f'hair/{hair}').glob('*diffuse.png')), hair_change(tint, grey)), True))
-    for row in range(6):
+    for row in range(8):
         R = pose(row, f, J, way)
         P = []
         for i, (_, up, *_r) in enumerate(BONES):
             P.append(np.zeros(3) if up < 0 else P[up] + R[up] @ (J[i] - J[up]))
-        floor = body.fit(v)[:, 1].min()
-        P = np.array(P) + [0, 5.6 if row in (0, 1, 5) else J[0][1] - floor, 0]
+        P = np.array(P)
+        soles, wears = shoe.fit(v), shoe.weights(False)
+        P[:, 1] -= sum(wears[:, i:i + 1] * ((soles - J[i]) @ R[i].T + P[i]) for i in range(len(BONES)))[:, 1].min()
         for kind, p, tex, rigid in parts:
             at, w = p.fit(v), p.weights(rigid)
             world = sum(w[:, i:i + 1] * ((at - J[i]) @ R[i].T + P[i]) for i in range(len(BONES)))
             fv, fuv = p.fv, p.fuv
             if kind == 'skin':          # nothing shows under the clothes
-                gone = cloth.hides[p.ref].all(1)
-                ok = ~gone[fv].all(1)
+                gone = (cloth.hides | shoe.hides)[p.ref].all(1)
+                ok = ~gone[fv].any(1)
                 fv, fuv = fv[ok], fuv[ok]
             top = np.zeros(len(at))
             if kind == 'cloth':

@@ -3,11 +3,9 @@
 
   GM.figure = GM.figure || {};
 
-  // The moving 3D models on Home and in a player's profile: they breathe, turn when dragged, and the profile can show
-  // any age. They are drawn by the same studio as the pictures and copied into their own canvas.
+  // The moving 3D models on Home and in a player's profile: they breathe, and turn when dragged. They are
+  // drawn by the same studio as the pictures and copied into their own canvas.
 
-  const YOUNGEST = 18;
-  const OLDEST = 40;
   const SHARP = 1.35;
   const REST = 15000; // without a key, a click or a mouse move for this long, everyone stands still
   const live = new Set();
@@ -27,27 +25,18 @@
     return `<div class="figure-stage" data-figure="${p.id}">${GM.ui.portrait(p)}<canvas tabindex="0" role="img" aria-label="3D model of ${GM.core.escapeHtml(p.name)}. Drag or use the arrow keys to turn it."></canvas></div>`;
   }
 
-  function controls(p) {
-    const now = Math.floor(p.age);
+  function controls() {
     return `
       <div class="figure-tools">
         <div class="figure-views" role="group" aria-label="View">
           <button class="on" data-view="bust">Face</button><button data-view="full">Full body</button>
         </div>
-        <label class="figure-years"><span>Through the years</span><input type="range" min="${Math.min(YOUNGEST, now)}" max="${Math.max(OLDEST, now)}" value="${now}" /></label>
-        <p class="figure-note" aria-live="polite">${note(p, now)}</p>
       </div>`;
-  }
-
-  function note(p, age) {
-    const now = Math.floor(p.age);
-    const weight = GM.core.formatWeight(GM.core.lookOf(p, age).weightKg);
-    const gap = Math.abs(age - now), years = `${gap} ${gap === 1 ? 'year' : 'years'}`;
-    return `Age ${age}, ${!gap ? 'today' : age < now ? `${years} ago` : `in ${years}`}. ${weight}`;
   }
 
   class Live {
     constructor(box, p, model, view = 'bust') {
+      touched = performance.now();
       Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
@@ -59,14 +48,17 @@
       this.dress().then(() => { this.frame = requestAnimationFrame(t => this.tick(t)); });
     }
 
-    /** Builds him again, at the age on the slider. */
+    /** Builds him as he looks at his age. */
     async dress() {
       this.dressing = true;
       const old = this.figure;
       const look = GM.core.appearanceOf(this.p, this.age);
       if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
-      const figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
-      await GM.figure.ready(figure);
+      let figure = early(this.p, look);
+      if (!figure) {
+        figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
+        await GM.figure.ready(figure);
+      }
       this.dressing = false;
       if (this.gone) return figure.dispose();
       this.figure = figure;
@@ -124,10 +116,6 @@
           o.setAttribute('aria-pressed', o === b);
         });
       }));
-      this.tools.querySelector('input').addEventListener('input', e => {
-        this.next = Number(e.target.value);
-        this.tools.querySelector('.figure-note').textContent = note(this.p, this.next);
-      });
     }
 
     tick(time) {
@@ -157,19 +145,12 @@
       if (resized === 'still going') return true;
       if (resized) this.dirty = true;
       const goal = this.view === 'full' ? 1 : 0;
-      const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty || this.next != null;
+      const moving = this.grip || Math.abs(this.spin) > 0.0005 || Math.abs(goal - this.zoom) > 0.002 || this.dirty;
       if (!moving && (this.still || !watched())) return false;
       // Breathing does not need every frame; a hand on the model does.
       const gap = time - this.last;
       if (gap < (moving ? 15 : 40)) return true;
       this.last = time;
-      if (this.next != null && !this.dressing) {
-        if (this.next !== this.age) {
-          this.age = this.next;
-          this.dress();
-        }
-        this.next = null;
-      }
       const step = Math.min(gap, 60) / 1000;
       this.clock += step; // stops while he rests, so he goes on from the same breath
       this.zoom += (goal - this.zoom) * Math.min(1, step * 7);
@@ -214,6 +195,7 @@
       const px = Math.max(1.5, ratio * SHARP) * this.detail / ratio;
       const [w, h] = [Math.round(wide * px), Math.round(high * px)];
       GM.figure.stand(this.figure, this.still ? null : seconds);
+      if (!this.still && GM.figure.animateHands) GM.figure.animateHands(this.figure, seconds, 'idle');
       // The bust is framed by width, so the shoulders fit; the full body by height.
       const tall = near.tall * Math.max(1, h / w);
       const bust = [near.centre[0], near.centre[1] + (near.tall - tall) / 2, near.centre[2]];
@@ -222,7 +204,10 @@
         tall: mix(tall, far.tall),
         turn: this.turn
       });
-      if (shot.lost) return;
+      if (shot.lost) {
+        this.dirty = true; // the graphics went away for a moment, so he is drawn again
+        return;
+      }
       this.pen.clearRect(0, 0, wide, high);
       this.pen.imageSmoothingQuality = 'high';
       this.pen.drawImage(shot.canvas, 0, shot.top, w, h, 0, 0, wide, high);
@@ -259,6 +244,37 @@
     live.add(new Live(box, p, model));
   }
 
+  let waiting = null; // a coach made ahead of time: { key, figure }
+  const keyOf = (p, look) => JSON.stringify([p.id, p.teamId, look]);
+
+  /** The coach made ahead of time, if this is him. He is handed over once. */
+  function early(p, look) {
+    if (!waiting) return null;
+    const { key, figure } = waiting;
+    waiting = null;
+    if (key === keyOf(p, look)) return figure;
+    figure.dispose();
+    return null;
+  }
+
+  /** Makes a coach before he is shown, down to his first picture, so that the page he stands on opens with him there. */
+  async function prepare(p) {
+    const model = await GM.figure.load();
+    if (!model || !(await GM.figure.openWardrobe(model))) return;
+    const pause = () => new Promise(next => setTimeout(next, 0));
+    const look = GM.core.appearanceOf(p, Math.floor(p.age));
+    const kit = GM.figure.kitFor(p, look);
+    await GM.figure.fitOutfit(model, kit.outfit.type, pause);
+    const figure = GM.figure.create(model, look, kit, { full: true });
+    await pause();
+    await GM.figure.ready(figure);
+    GM.figure.stand(figure, null);
+    // The first picture sends his clothes and hair to the graphics card, which takes a moment.
+    GM.figure.shoot(figure, 64, 64, GM.figure.framing(figure, 'full'));
+    if (waiting) waiting.figure.dispose();
+    waiting = { key: keyOf(p, look), figure };
+  }
+
   /** The coach in the menus. `box` holds a canvas. Resolves to the model, or null on a computer without 3D. */
   async function stand(box, p, view) {
     const model = await GM.figure.load();
@@ -280,5 +296,5 @@
     new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(look))).observe(document.body, { childList: true, subtree: true });
   }
 
-  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, live });
+  Object.assign(GM.figure, { stage, controls, watchStages, standIn: stand, prepare, live });
 })(window.GM = window.GM || {});

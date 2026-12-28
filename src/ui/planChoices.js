@@ -1,0 +1,47 @@
+(function (GM) {
+  'use strict';
+
+  GM.ui = GM.ui || {};
+
+  /**
+   * Tactics as things to pick, shared by the Tactics screen and the match. `press(value)` returns the attribute that
+   * makes a button work where it is drawn.
+   */
+
+  const tone = v => (v >= 0.15 ? 'good' : v > -0.15 ? '' : 'bad');
+
+  /** Philosophies: every choice below at one press. */
+  function philosophies(tactics, press) {
+    const fields = ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'];
+    const on = p => fields.every(k => (k === 'pace'
+      ? GM.core.tempoOf(tactics.pace).pace === p.pace
+      : (tactics[k] ?? tactics.matchPlan?.[k]) === p[k]));
+    return `<div class="plan-styles">${GM.data.PHILOSOPHIES.map(p => `<button ${press(p.id)} class="${on(p) ? 'on' : ''}" aria-pressed="${on(p)}"><b>${p.label}</b><small>${p.hint}</small></button>`).join('')}</div>`;
+  }
+
+  /**
+   * The sets for one side of the ball, best first: how each suits these five, how it does against what the other
+   * bench runs, and how well the squad knows it. `even` is how level the two squads are.
+   */
+  function setCards({ side, current, five, theirs, known, press, even = 1 }) {
+    const needs = side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS;
+    return `<div class="plan-sets">${GM.core.bestSet(side, five, theirs, even).map(o => {
+      const meets = !theirs || Math.abs(o.counter) < 0.25 ? '' : `<em class="${o.counter > 0 ? 'good' : 'bad'}">${o.counter > 0 ? 'Good against' : 'Harder against'} their ${theirs}</em>`;
+      return `<button ${press(o.name)} class="${o.name === current ? 'on' : ''}" aria-pressed="${o.name === current}" title="${needs[o.name].about} Wants ${needs[o.name].wants}.">
+        <b>${o.name}</b><em class="${tone(o.fit)}">${GM.core.fitWord(o.fit)}</em>
+        <small>${needs[o.name].about}</small>
+        <small>Squad knows it ${Math.round(known?.[o.name] ?? 25)}%</small>${meets}
+      </button>`;
+    }).join('')}</div>`;
+  }
+
+  function tempos(pace, press) {
+    const now = GM.core.tempoOf(pace);
+    return `<div class="plan-tempo"><div>${GM.data.TEMPOS.map(t => `<button ${press(t.pace)} class="${t === now ? 'on' : ''}" aria-pressed="${t === now}">${t.label}</button>`).join('')}</div><small>${now.hint}</small></div>`;
+  }
+
+  /** How far a player understands what this coach wants. */
+  const visionWord = v => (v >= 85 ? 'Knows what you want' : v >= 70 ? 'On your page' : v >= 55 ? 'Getting it' : v >= 40 ? 'Learning' : 'New to your ideas');
+
+  Object.assign(GM.ui, { planStyles: philosophies, planSets: setCards, planTempos: tempos, visionWord });
+})(window.GM = window.GM || {});

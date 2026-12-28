@@ -63,34 +63,46 @@ namespace Bm.Match
             var doubler = h != null && def.DoubleId == h.Spec.id && RimDistance(h) < 28
                 ? def.Five.Where(d => d != onBall && d.Man != null).OrderBy(d => Vec2.Distance(d.Pos, h.Pos) + d.Man.Gravity * 8).FirstOrDefault() : null;
 
+            // A cutter who has shaken his man is picked up by whoever is nearest the rim, which leaves someone open.
+            Agent loose = null, tag = null;
+            if (!ballBack && h != null)
+                foreach (var o in off.Five)
+                    if (o != h && Time < o.CutUntil && RimDistance(o) < 17 && (Guarding(o) == null || Vec2.Distance(Guarding(o).Pos, o.Pos) > 4.5f)) { loose = o; break; }
+            if (loose != null) tag = def.Five.Where(d => d != onBall && d.Man != loose && d.Man != null && Time > d.StunUntil).OrderBy(d => Vec2.Distance(d.Pos, rim) + (d.Man.Gravity * 5)).FirstOrDefault();
+
             foreach (var d in def.Five)
             {
                 var man = d.Man;
                 if (man == null) continue;
                 // Eyes lag behind the play. Quick, sharp defenders lag less.
-                float sharp = 3.2f + 5.5f * (d.Skill(d.Rt.perimD) * 0.6f + d.Skill(d.Rt.agility) * 0.4f);
+                float sharp = 4.4f + 5.5f * (d.Skill(d.Rt.perimD) * 0.6f + d.Skill(d.Rt.agility) * 0.4f);
                 d.Seen = Vec2.Lerp(d.Seen, man.Pos + man.Vel * 0.12f, M.Clamp01(sharp * 0.1f));
                 if (d.Busy && (d.Act == Act.Block || d.Act == Act.Fall)) continue;
                 d.Look = ball;
                 d.Stance = InFrontcourt(d.Pos, Offense) || press;
-                d.Effort = 0.8f + 0.2f * M.R(d.Rt.motor);
+                d.Effort = 0.88f + 0.12f * M.R(d.Rt.motor);
 
+                if (d == Ball.Thief && Ball.State == BallState.Pass) { d.Target = new Vec2(Ball.ToX, Ball.ToZ); d.Effort = 1; d.Stance = false; continue; }
                 if (d == doubler) { d.Target = h.Pos + (rim - h.Pos).Normal.Side * 2.2f; d.Effort = 1; continue; }
                 if (Time < d.HelpUntil && h != null) { d.Target = Vec2.Lerp(h.Pos, rim, 0.45f); d.Effort = 1; continue; }
+
+                if (d == tag) { d.Target = Vec2.Lerp(loose.Pos + loose.Vel * 0.25f, rim, 0.45f); d.Effort = 1; d.Stance = false; continue; }
 
                 if (ballBack && !press)
                 {
                     // Get back, picking up the ball near halfway.
                     Vec2 home = d == onBall ? Vec2.Lerp(ball, rim, 0.3f) : Vec2.Lerp(At(Offense, man.Spot.x, man.Spot.z), rim, 0.35f);
+                    // First the paint, then his man: nobody jogs back shoulder to shoulder with the player he guards.
+                    if (d != onBall && Time - tripAt < 3.2f) home = At(Offense, 35, man.Spot.z * 0.3f);
                     if (home.x * dir < 4) home.x = 4 * dir;
                     d.Target = home;
                     d.Stance = false;
-                    d.Effort = d.Pos.x * dir < ball.x * dir ? 1 : 0.7f;
+                    d.Effort = d.Pos.x * dir < ball.x * dir + 6 ? 1 : 0.6f + 0.15f * M.R(d.Rt.motor);
                     continue;
                 }
                 if (d == onBall)
                 {
-                    float gap = 5.2f - man.Gravity * 2.1f + tight;
+                    float gap = 5.2f - man.Gravity * 2.1f + tight + ToldGap;
                     if (RimDistance(man) > 30) gap = press ? 4 : 7;
                     if (RimDistance(man) < 14) gap = 2.4f;
                     Vec2 to = (rim - d.Seen).Normal;
@@ -112,6 +124,7 @@ namespace Bm.Match
                 float away = Vec2.Distance(man.Pos, ball);
                 float sag = M.Clamp((away - 8) / 28f, 0.08f, 0.62f) * (1.15f - 0.75f * man.Gravity) * (0.75f + 0.45f * d.Skill(d.Rt.help));
                 sag -= tight * -0.05f;
+                sag *= d.Brief == "clamp" ? 0.6f : d.Brief == "anchor" ? 1.25f : 1;
                 if (press && ballBack) sag = 0.08f;
                 sag = M.Clamp(sag, 0.05f, 0.7f);
                 Vec2 help = Vec2.Lerp(rim, ball, 0.25f);
@@ -198,12 +211,12 @@ namespace Bm.Match
                 h.Box.pf++;
                 Log("foul", $"Charge on {h.Spec.name}. {man.Last} stood in.", h.Team, h);
                 if (h.Box.pf >= FoulLimit) { h.FouledOut = true; Log("foulout", $"{h.Spec.name} fouls out.", h.Team, h); }
-                man.Do(Act.Fall, 1.2f);
+                man.Do(Act.Fall, 2.2f);
                 Turnover(h, null, $"{h.Last} turns it over on the charge.");
                 Restart("side", 1 - Offense, ClampToSide(Ball.Floor));
                 return;
             }
-            float reach = (driving ? 0.045f : 0.006f) * IntensityFoul(def.Tactics.defIntensity) * press * (1.4f - 0.7f * man.Skill(man.Rt.perimD)) * (1 - 0.15f * Calm(def));
+            float reach = (driving ? 0.045f : 0.006f) * IntensityFoul(def.Tactics.defIntensity) * BriefReach(man) * press * (1.4f - 0.7f * man.Skill(man.Rt.perimD)) * (1 - 0.15f * Calm(def));
             if (man.Box.pf >= 4) reach *= 0.7f;
             reach *= 1 + 0.7f * man.Perk("reaches_in");
             if (rng.Chance(reach * dt)) { Show(man, "reaches_in", true); man.Do(Act.Reach, 0.5f); CallFoul(man, h, 0, false); }

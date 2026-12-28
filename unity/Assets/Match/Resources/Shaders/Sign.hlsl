@@ -20,7 +20,7 @@ float4 SignFrag(SignOut i) : SV_Target
     float a = i.uv.x < -0.5 ? 1 : tex2D(_Letters, i.uv).r;
     if (i.uv.x > 1.5) { float2 q = i.uv - 3; a = pow(saturate(1 - dot(q, q)), 3); }
     float3 c = i.col.rgb;
-    if (_SignMode.y > 0.5) c = c * (Shadow(i.world, float3(0, 1, 0)) * 1.05 + 0.36) * CourtLight(i.world);
-    else c *= _SignMode.x;
+    if (_SignMode.y > 0.5) c = c * (FloorShadow(i.world) * 1.05 + 0.36) * CourtLight(i.world);
+    else c *= _SignMode.x * saturate(1 + _BmHouse.y * 1.09);     // a dip to black takes the lit boards with it
     return float4(BM_OUT(_SignMode.y > 0.5 ? Film(c) : saturate(c)), a * i.col.a * _SignMode.z);
 }

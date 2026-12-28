@@ -63,7 +63,7 @@
       nationality,
       teamId,
       league,
-      salary: Number((Math.max(2, (overall - 62) * 1.15 + Math.random() * 4)).toFixed(1)),
+      salary: Number((overall <= 70 ? 1.2 + Math.random() * 1.2 : overall <= 74 ? 2.5 + (overall - 71) * 0.8 + Math.random() * 0.6 : overall <= 78 ? 6 + (overall - 75) * 2.0 + Math.random() * 1.0 : Math.max(13, (overall - 70) * 2.1 + Math.random() * 3)).toFixed(1)),
       targetMpg: league === 'NBA' ? clamp(Math.round((overall - 52) * 0.9), 8, 36) : 22,
       morale: 76,
       form: 74,

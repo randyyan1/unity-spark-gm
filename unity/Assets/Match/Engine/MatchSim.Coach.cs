@@ -155,6 +155,19 @@ namespace Bm.Match
                 Switch("Full-Court Press", "switch to a full-court press.");
             }
             else if (t.defense == "Full-Court Press" && (behind < 3 || s.Fouls >= Bonus)) Switch("Drop Coverage", "call off the press.");
+            else if (spec.plan != null && !user)
+            {
+                // A good bench sees sooner that the other side has the answer, and changes first. A poor one rides it out.
+                string shell = BestDefence(s, other.Tactics.offense), set = BestOffence(s, other.Tactics.defense);
+                bool sees = rng.Chance(M.Clamp((s.Spec.coach - 60) / 45f, 0.1f, 0.9f));
+                if (sees && shell != t.defense && Counter(other.Tactics.offense, t.defense) > 0.25f) Switch(shell, $"change the defence to {shell}.");
+                else if (sees && set != t.offense && Counter(t.offense, other.Tactics.defense) < -0.25f)
+                {
+                    t.offense = set;
+                    spotsSet = false;
+                    Log("tactic", $"{s.Spec.shortName} go to {set}.", s);
+                }
+            }
             else
             {
                 ZoneTotals(other.Index, "three", out int m3, out int a3);
@@ -352,6 +365,27 @@ namespace Bm.Match
             if (type == "focus") SetEffect(s, 0.7f, 0.4f, 240);
             if (type == "calm") SetEffect(s, 0, 0.7f, 240);
             Decide("talk", $"{{\"type\":\"{type}\"}}");
+            return new Reply { ok = true, reactions = list.ToArray() };
+        }
+
+        /// <summary>
+        /// What was said in the locker room, already weighed on the coach's screen: how much each player took from it, and
+        /// how hard and how calmly the team starts because of it.
+        /// </summary>
+        public Reply Lift(IEnumerable<(string id, int delta)> took, float effort, float calm, float seconds)
+        {
+            var s = Mine;
+            var list = new List<Reaction>();
+            foreach (var (id, delta) in took)
+            {
+                var a = s.Find(id);
+                if (a == null) continue;
+                a.Confidence = M.Clamp(a.Confidence + delta, 5, 95);
+                MoraleDelta.TryGetValue(id, out int m);
+                MoraleDelta[id] = Math.Max(-3, Math.Min(3, m + Math.Sign(delta)));
+                list.Add(new Reaction { playerId = id, name = a.Spec.name, delta = delta, mood = delta >= 4 ? "Fired up" : delta >= 1 ? "Focused" : delta >= -1 ? "Unmoved" : "Deflated" });
+            }
+            if (seconds > 0) SetEffect(s, effort, calm, seconds);
             return new Reply { ok = true, reactions = list.ToArray() };
         }
     }

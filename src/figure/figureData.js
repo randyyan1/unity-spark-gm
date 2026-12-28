@@ -8,9 +8,9 @@
   const FOLDER = 'data/players/';
   const TEXTURES = [
     'head_dark_young', 'head_dark_mid', 'head_dark_old', 'head_light_young', 'head_light_mid', 'head_light_old',
-    'body_dark_young', 'body_dark_old', 'body_light_young', 'body_light_old',
+    'body_dark_young', 'body_dark_old', 'body_light_young', 'body_light_old', 'relief',
     'eye_brown', 'eye_brownlight', 'eye_blue', 'eye_green', 'eye_grey',
-    'brows1', 'brows2', 'brows3', 'brows4', 'brows5', 'brows6', 'lashes', 'shoes', 'hair_short01', 'hair_short04'
+    'brows1', 'brows2', 'brows3', 'brows4', 'brows5', 'brows6', 'lashes', 'shoes', 'shoes_0', 'shoes_1', 'shoes_2', 'shoes_3', 'shoes_4', 'shoes_5', 'hair_short01', 'hair_short04'
   ];
 
   function parse(buffer) {
@@ -78,7 +78,7 @@
       add(`old:${k}`, w * look.old);
       add(`child:${k}`, w * look.child);
     });
-    [look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
+    [look.frame || {}, look.face, look.aged, look.mood].forEach(genes => Object.entries(genes).forEach(([g, v]) => add(g + (v < 0 ? '-' : '+'), Math.abs(v))));
     roundCrown(model, out);
     return out;
   }
@@ -276,24 +276,35 @@
 
   let loading = null;
 
-  /** Loads the body and its pictures once. Resolves to null when this machine cannot draw in 3D. */
+  const TRIES = 3;
+
+  /** Loads the body and its pictures once. Resolves to null when this machine cannot draw in 3D, which it is asked more than once. */
   function load() {
     if (loading) return loading;
     const get = path => fetch(FOLDER + path).then(r => { if (!r.ok && r.status) throw new Error(`${path}: ${r.status}`); return r; });
-    loading = (async () => {
-      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
-      if (!window.THREE || !GM.figure.canDraw()) return null;
-      const model = parse(await (await get('players.bin')).arrayBuffer());
+    const read = async () => {
+      if (!window.THREE || !GM.figure.canDraw()) throw new Error('no 3D graphics');
+      const [bytes] = await Promise.all([get('players.bin').then(r => r.arrayBuffer()), GM.figure.uniform.lettering()]);
+      const model = parse(bytes);
       model.images = {};
       await Promise.all(TEXTURES.map(async name => {
         const blob = await (await get(`textures/${name}.webp`)).blob();
         model.images[name] = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       }));
       return model;
-    })().catch(err => {
-      console.warn('3D players unavailable:', err);
-      return null;
-    });
+    };
+    loading = (async () => {
+      await new Promise(next => requestAnimationFrame(() => setTimeout(next, 0))); // the page first
+      for (let n = 1; ; n++) {
+        try {
+          return await read();
+        } catch (err) {
+          console.warn('3D players unavailable:', err);
+          if (n >= TRIES) return null;
+          await new Promise(next => setTimeout(next, 1000 * n));
+        }
+      }
+    })();
     return loading;
   }
 

@@ -23,19 +23,23 @@ float4 SetFrag(SetOut i) : SV_Target
         if (i.uv.y > 1.5)
         {
             // Pixel pitch of a real board, with team colours chasing along it.
-            float along = i.uv.x + _BmHouse.w * 0.7, band = frac(along * 0.06);
-            float3 a = lerp(_TeamA.rgb, _TeamB.rgb, smoothstep(0.47, 0.5, band) * smoothstep(1, 0.97, band));
-            float chase = smoothstep(0.9, 1, frac(along * 0.5 - _BmHouse.w * (1 + _BmHouse.z * 2)));
-            c = a * (0.55 + chase * 1.6) * (1 + _BmHouse.z * 0.6);
+            float along = i.uv.x + _BmHouse.w * 0.7, band = frac(along * 0.03);
+            float3 a = lerp(_TeamA.rgb, _TeamB.rgb, smoothstep(0.42, 0.5, band) * smoothstep(1, 0.92, band));
+            float sweep = frac(along * 0.07 - _BmHouse.w * (0.12 + _BmHouse.z * 0.2)), chase = smoothstep(0.45, 0.5, sweep) * smoothstep(0.62, 0.5, sweep) * 0.5;
+            // Boards run dim enough not to blind the players, darker towards the edges, with single lamps up close.
+            float2 lamp = abs(frac(float2(i.uv.x, i.world.y) * 80) - 0.5), size = fwidth(float2(i.uv.x, i.world.y) * 80);
+            float dots = lerp(smoothstep(0.5, 0.25, max(lamp.x, lamp.y)) * 1.5, 1, saturate(max(size.x, size.y) * 2 - 0.2));
+            c = lerp(dot(a, float3(0.3, 0.6, 0.1)).xxx, a, 0.9) * (0.46 + chase * 0.7) * dots * (1 + _BmHouse.z * 0.4);
         }
-        else c *= i.uv.y * 4;
-        return float4(BM_OUT(Film(c)), i.col.a);
+        else c *= i.uv.y * 4 * (i.world.y > 15 ? 0.03 + 0.97 * _BmShow.x : 1);      // the lights themselves go out too
+        return float4(BM_OUT(Film(Air(c, i.world))), i.col.a);
     }
     float light = CourtLight(i.world);
-    float3 lit = Lit(c, n, v, i.world, i.uv.x, 0.25, 0, 0.1, i.col.a);
+    // The roughest things, carpet and oiled wood, give back next to nothing of the lamps.
+    float3 lit = Lit(c, n, v, i.world, i.uv.x, i.uv.x > 0.93 ? 0.03 : 0.25, 0, 0.1, i.col.a);
     // The stands keep a dim house light of their own.
-    lit += c * _BmHouse.x * float3(0.10, 0.11, 0.15) * (1 - light) * i.col.a;
-    return float4(BM_OUT(Film(lit)), 1);
+    lit += c * _BmHouse.x * float3(0.07, 0.08, 0.11) * (1 - light) * i.col.a;
+    return float4(BM_OUT(Film(Air(lit, i.world))), 1);
 }
 
 // Glass, nets and light cones: colour with real transparency.

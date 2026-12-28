@@ -59,7 +59,7 @@ jobs:
           mkdir -p staging out
           cp -R "$app" staging/
           ln -s /Applications staging/Applications
-          hdiutil create -volname "Unity Spark GM" -srcfolder staging -ov -format UDZO "out/Unity-Spark-GM-Mac-Intel.dmg"
+          hdiutil create -volname "Basketball Manager" -srcfolder staging -ov -format UDZO "out/Basketball-Manager-Mac-Intel.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -98,8 +98,8 @@ jobs:
           $exes | ForEach-Object { $_.Name }
           $setup = $exes | Where-Object Name -like '*Setup*' | Select-Object -First 1
           $single = $exes | Where-Object Name -notlike '*Setup*' | Select-Object -First 1
-          if ($setup) { Copy-Item $setup.FullName out/Unity-Spark-GM-Windows-Setup.exe }
-          if ($single) { Copy-Item $single.FullName out/Unity-Spark-GM-Windows-NoInstall.exe }
+          if ($setup) { Copy-Item $setup.FullName out/Basketball-Manager-Windows-Setup.exe }
+          if ($single) { Copy-Item $single.FullName out/Basketball-Manager-Windows-NoInstall.exe }
           if (-not $setup -and -not $single) { throw 'No Windows program was built' }
 
       - uses: actions/upload-artifact@v4
@@ -161,7 +161,7 @@ jobs:
           test -d "$app"
           mkdir -p Payload ../out
           cp -R "$app" Payload/
-          zip -qry ../out/Unity-Spark-GM-iPhone-iPad-unsigned.ipa Payload
+          zip -qry ../out/Basketball-Manager-iPhone-iPad-unsigned.ipa Payload
           ls -lh ../out
 
       - uses: actions/upload-artifact@v4
@@ -235,9 +235,9 @@ jobs:
           cat > notes.md <<NOTES
           Test build of \`$GAME_REF\` (commit ${sha:0:7}).
 
-          - **Mac (Intel):** Unity-Spark-GM-Mac-Intel.dmg ($MAC)
-          - **Windows:** Unity-Spark-GM-Windows-Setup.exe installs the game, Unity-Spark-GM-Windows-NoInstall.exe opens it without installing ($WINDOWS)
-          - **iPhone and iPad:** Unity-Spark-GM-iPhone-iPad-unsigned.ipa, one app for both. It has to be signed with your Apple ID before it installs ($IOS)
+          - **Mac (Intel):** Basketball-Manager-Mac-Intel.dmg ($MAC)
+          - **Windows:** Basketball-Manager-Windows-Setup.exe installs the game, Basketball-Manager-Windows-NoInstall.exe opens it without installing ($WINDOWS)
+          - **iPhone and iPad:** Basketball-Manager-iPhone-iPad-unsigned.ipa, one app for both. It has to be signed with your Apple ID before it installs ($IOS)
 
           None of these are signed by Apple or Microsoft, so the first open asks for an extra confirmation.
           NOTES

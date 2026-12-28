@@ -131,11 +131,44 @@ def build(ankle):
                 f, tt = .5 + sgn * s * span(t), t + (eyes[i + 1] - t) * (s + 1) / 2
                 nn = up_at(f, tt)
                 cord(surface(f, tt) + nn * (.012 + (.035 if sgn > 0 else .02) * (1 - s ** 2))[:, None], .028, nn)
-    return np.array(pts), np.array(q), np.array(uv), sheet(grid2, vs)
+    return np.array(pts), np.array(q), np.array(uv), [sheet(grid2, vs, b) for b in (None, *range(BRANDS))]
 
 
-def sheet(grid, vs):
-    """Paints the panels, working from where each spot of the picture sits on the shoe."""
+def solid(corners, x, y):
+    """How far inside a shape with straight sides each spot is, less than nothing outside."""
+    p, far, odd = np.array(corners, float), np.full(x.shape, 1e9), np.zeros(x.shape, bool)
+    for a, b in zip(p, np.roll(p, -1, 0)):
+        d = b - a
+        t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d @ d), 0, 1)
+        far = np.minimum(far, np.hypot(x - a[0] - d[0] * t, y - a[1] - d[1] * t))
+        with np.errstate(divide='ignore', invalid='ignore'):
+            odd ^= ((a[1] > y) != (b[1] > y)) & (x < d[0] * (y - a[1]) / d[1] + a[0])
+    return np.where(odd, far, -far)
+
+
+def mark(brand, x, y):
+    """The brands' marks, about half a decimetre wide: ours alone. x runs to the toe, y up. See src/data/shoeData.js."""
+    if brand == 0:  # a slanted bar and the wedge it pushes
+        return np.maximum(solid([(-.27, -.2), (-.14, -.2), (-.04, .2), (-.17, .2)], x, y), solid([(-.05, -.2), (.29, .06), (.05, .2)], x, y))
+    if brand == 1:  # a bolt
+        return solid([(-.28, .02), (.06, .2), (-.01, .05), (.28, .03), (-.1, -.21), (-.02, -.04)], x, y)
+    if brand == 2:  # a ring cut in two
+        return np.minimum(.05 - np.abs(np.hypot(x, y) - .17), np.abs(x - y * .6) - .035)
+    if brand == 3:  # a wave: two crescents
+        crescent = lambda a: np.minimum(.17 - np.hypot(x - a, y + .02), np.hypot(x - a - .05, y + .1) - .15)
+        return np.maximum(crescent(-.14), crescent(.14))
+    if brand == 4:  # a kite, cut across
+        return np.minimum(solid([(-.26, 0), (.06, .19), (.26, 0), (.06, -.19)], x, y), np.abs(x - .06) - .018)
+    a, r = np.arctan2(y, x), np.hypot(x, y)  # a star with four points
+    a = np.abs((a + np.pi / 4) % (np.pi / 2) - np.pi / 4)
+    return .22 * .30 / (.30 * np.cos(a) + .75 * np.sin(a) + 1e-6) - r
+
+
+BRANDS = 6
+
+
+def sheet(grid, vs, brand=None):
+    """Paints the panels, working from where each spot of the picture sits on the shoe. Each brand cuts and marks its own."""
     n = len(vs)
     y, x = np.mgrid[0:SHEET, 0:SHEET] / (SHEET - 1)
     r, k = np.interp(y.ravel(), vs, np.arange(n)), x.ravel() * AROUND
@@ -166,8 +199,27 @@ def sheet(grid, vs):
         accent = accent * (1 - on) + on * tint
 
     toe = u - (LONG * .845 - .2 * smooth(.1, .5, np.abs(side)))
-    panel(np.minimum(toe, .62 - h), 0, -.03)
-    panel(np.minimum((.98 - .25 * h) - u, 1.12 - h - .22 * (u - .3)), 1)                          # heel counter
+    counter = np.minimum((.98 - .25 * h) - u, 1.12 - h - .22 * (u - .3))
+    if brand in (None, 0):
+        panel(np.minimum(toe, .62 - h), 0, -.03)
+        panel(counter, 1)                                                                          # heel counter
+    elif brand == 1:                                                                               # a guard all round, cut like flames
+        panel(.47 + .09 * np.abs((u * 1.6) % 1 - .5) * 2 - h, 1)
+        panel(np.minimum(.42 - u, 1.4 - h), 1)
+    elif brand == 2:                                                                               # a clean upper: toe cap and heel tab
+        panel(np.minimum(toe + .12, .75 - h), 1)
+        panel(np.minimum(.34 - u + .1 * h, 1.45 - h), 1)
+    elif brand == 3:                                                                               # the whole back half, swept forward
+        panel(np.minimum(toe, .58 - h), 0, -.03)
+        panel(np.minimum(1.12 + .55 * np.sin(h * 2.2) - u, 1.2 - h), 1)
+    elif brand == 4:                                                                               # a saddle across the middle
+        panel(np.minimum(toe, .62 - h), 0, -.03)
+        panel(np.minimum(.46 - np.abs(u - 1.62 - .35 * (h - .7)), 1.02 - h), 1)
+        panel(np.minimum(.4 - u, 1.4 - h), 0)
+    else:                                                                                          # as shoes were cut long ago
+        panel(np.minimum(toe + .3, .66 - h), 1)
+        panel(counter, 1)
+        panel(np.minimum(.52 - h, np.minimum(u - .7, 2.6 - u)), 0)
     lace = (.088 + .05 * (1 - t)) - np.abs(f)
     throat = np.minimum(lace * 4.2, (t - .4) * 1.9)
     panel(np.where(np.abs(f) < .3, np.minimum(throat + .17, 1.45 - h), -1), 0, -.05)                # eyestay
@@ -175,8 +227,12 @@ def sheet(grid, vs):
     on = smooth(-.01, .01, throat) * upper
     shade = shade * (1 - on) + on * (.62 + .05 * knit)
     accent = np.maximum(accent * (1 - on), on * .55)
-    # The mark on both sides: two slanted bars, ours alone.
-    for shift_, wide in ((0, .085), (.27, .05)):
+    # The mark on both sides. The plain pair has two slanted bars.
+    if brand is not None:
+        middle = {3: 1.15, 5: 1.45}.get(brand, 1.62)
+        tint = 0 if brand in (3, 4) else 1
+        panel(np.where(np.abs(f) > .12, mark(brand, (u - middle) / 1.15, (h - .72) / 1.15), -1), tint, .02)
+    for shift_, wide in ((0, .085), (.27, .05)) if brand is None else ():
         d = wide - np.abs((u - 1.62 - shift_) - .62 * (h - .7)) / 1.18
         panel(np.where(np.abs(f) > .12, np.minimum(np.minimum(d, h - .47), .98 - h), -1), 1, .02)
     for e in np.linspace(.5, .93, 7):  # eyelets
@@ -205,3 +261,18 @@ def sheet(grid, vs):
     shade = np.where(small, .93 + .07 * np.sin(y * SHEET * 1.1), shade)
     accent, white = np.where(small, 0, accent), np.where(small, 1, white)
     return Image.fromarray(np.round(np.clip(np.stack([shade, accent, white], -1), 0, 1) * 255).astype('u1'))
+
+
+if __name__ == '__main__':
+    # Paints only the pictures, for the menus and the match: python3 shoes.py ../../data/players/textures ../../unity/Assets/Match/Resources/Textures
+    import hashlib
+    import re
+    import sys
+    from pathlib import Path
+    menus, match = map(Path, sys.argv[1:3])
+    meta = (match / 'people_shoe.png.meta').read_text()
+    for name, im in zip(('', *(f'_{b}' for b in range(BRANDS))), build((.3138, 1.7401, .5393))[3]):
+        im.save(menus / f'shoes{name}.webp', quality=88, method=4)
+        im.transpose(Image.FLIP_TOP_BOTTOM).save(match / f'people_shoe{name}.png', optimize=True)
+        if name:
+            (match / f'people_shoe{name}.png.meta').write_text(re.sub('guid: .*', 'guid: ' + hashlib.md5(f'people_shoe{name}'.encode()).hexdigest(), meta, count=1))

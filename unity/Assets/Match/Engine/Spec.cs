@@ -13,6 +13,89 @@ namespace Bm.Match
         public bool autoSubs = true;
         public string label = "";
         public TeamSpec[] teams;
+        public OccasionSpec occasion = new OccasionSpec();   // left out, a plain regular-season night
+        public PlanSpec plan;
+        public PracticeSpec practice;       // left out, or without drills, it is a match
+        public FilmSpec film;               // the same for a film session
+    }
+
+    /// <summary>A film session instead of a match: your side first, the side on film second.</summary>
+    [Serializable]
+    public class FilmSpec { public ClipSpec[] clips = new ClipSpec[0]; }
+
+    /// <summary>One clip: what has to happen in it, and what is on the screen while the coach talks about it.</summary>
+    [Serializable]
+    public class ClipSpec
+    {
+        /// <summary>Who has the ball: 0 is your side, 1 the side on film.</summary>
+        public int side;
+        /// <summary>score, stop or board (a second chance): what the trip should end with.</summary>
+        public string want = "score";
+        public string playerId = "";        // whoever has to be the one who scores
+        public string play = "auto";        // the play that is called for him
+        public string title = "", big = ""; // written on the screen when there is no board
+        public BoardSpec board;
+    }
+
+    /// <summary>A play on half a court, in feet: 50 wide with the rim at 25, 5.25. Places are pairs of numbers.</summary>
+    [Serializable]
+    public class BoardSpec
+    {
+        public float[] at = new float[0], against = new float[0];
+        public RunSpec[] runs = new RunSpec[0];
+        public int[] pass = new int[0];     // from whom, to whom
+    }
+
+    [Serializable]
+    public class RunSpec { public int man; public float[] path = new float[0]; }
+
+    /// <summary>What every set asks for and how each offence fares against each defence. The tables live in src/data/planData.js.</summary>
+    [Serializable]
+    public class PlanSpec
+    {
+        // How much each part weighs: the squad's fit, set against set, and how well everybody knows it.
+        public float fit = 0.8f, misfit = 0.25f, fitScale = 4, counter = 0.4f, know = 0.35f;
+        public SetSpec[] offense, defense;
+        public float[] counters;            // a row for each offence, a column for each defence, already faded when one squad is far better
+    }
+
+    [Serializable]
+    public class SetSpec
+    {
+        public string name;
+        public string[] team, best;         // ratings that count for all five, and for the one who is best at them
+        public float[] teamWeight, bestWeight;
+        public float centre;                // what the league's average five scores
+        public float level;                 // evens out what the way it moves gives or costs in the match
+    }
+
+    /// <summary>What kind of night it is, so the crowd can behave like that night. The engine ignores it.</summary>
+    [Serializable]
+    public class OccasionSpec
+    {
+        public string kind = "regular";     // preseason, regular, opener, cup, playin, playoffs, finals
+        public string round = "";           // "First round", "Conference finals", "NBA Finals"
+        public int game;                    // game number in a series, 0 outside the playoffs
+        public int homeWins, awayWins;      // series score before tonight
+        public bool rivalry;
+        public string rival = "";           // short name the crowd chants about, "LAKERS"
+        public int homeStreak;              // wins in a row at the start of tonight, negative for losses
+        public int capacity = 19000;        // seats in the building
+        public string giveaway = "";        // shirt handed out on every seat, as a colour; empty for none
+        public string towel = "";           // towel colour on every seat; empty for none
+        public string chant = "";           // what the building shouts on a run, "LET'S GO CELTICS"
+        public WatchSpec[] watch = new WatchSpec[0];
+    }
+
+    /// <summary>A home player who could make history tonight.</summary>
+    [Serializable]
+    public class WatchSpec
+    {
+        public string playerId;
+        public int careerHigh;              // most points he has scored in one game
+        public int teamRecord;              // the club's single-game points record
+        public int careerPoints;            // career points before tonight
+        public int milestone;               // the round number he is chasing (10000, 20000...), 0 for none
     }
 
     [Serializable]
@@ -21,14 +104,30 @@ namespace Bm.Match
         public string id;
         public string name;
         public string shortName;
+        public string group;                // half of a squad at practice, on its shirts and the scoreboard; left out in a match
         public string primary = "#1f5fae";
         public string secondary = "#ffffff";
         public float coach = 78;
         public float chemistry;
+        public float balance;               // whether the squad covers every job on the floor, as a part of the plan's worth
         public Tactics tactics = new Tactics();
         public string[] starters;
         public PlayerSpec[] players;
+        public float[] knownOffense, knownDefense;      // how well the squad knows each set, in the order of the plan's tables
         public LookSpec coachLook;          // left out, one is made up
+        public StaffSpec[] staff;           // your own people, the assistant first; left out for everyone else
+
+        /// <summary>What stands on the chest: the club, or the group at practice.</summary>
+        public string Chest => string.IsNullOrEmpty(group) ? shortName : group;
+    }
+
+    [Serializable]
+    public class StaffSpec
+    {
+        public string name;
+        public string role;
+        public float heightCm = 184;
+        public LookSpec look;
     }
 
     [Serializable]
@@ -53,13 +152,16 @@ namespace Bm.Match
         public string archetype = "Shot Creator";
         public float heightCm = 200;
         public float overall = 75;
+        public bool rookie;
         public float energy = 92;
         public float confidence = 50;
         public float targetMin;
         public float takeover;
+        public float vision = 55;           // how well they read what this coach wants
         public Ratings ratings = new Ratings();
         public BadgeSpec[] badges = new BadgeSpec[0];
         public LookSpec look = new LookSpec();
+        public StyleSpec style = new StyleSpec();
     }
 
     /// <summary>The front office's 2K-style ratings, 25 to 99.</summary>
@@ -75,11 +177,44 @@ namespace Bm.Match
         public float clutch = 70, swagger = 60, motor = 75;
     }
 
+    /// <summary>
+    /// How this player goes about it: how often he uses each move, in the order of <see cref="Moves"/>, and what he looks like
+    /// doing it. Left out, he plays like anybody.
+    /// </summary>
+    [Serializable]
+    public class StyleSpec
+    {
+        public string handle = "smooth";    // smooth, shifty, strong, rhythm, tall
+        public string form = "classic";     // classic, high, compact, push, drift
+        public float[] dribble = new float[0], shot = new float[0], finish = new float[0], pass = new float[0];
+    }
+
     [Serializable]
     public class BadgeSpec
     {
         public string id;
         public int tier;
+    }
+
+    /// <summary>What a player wears besides his kit. GM.core.lookOf decides it.</summary>
+    [Serializable]
+    public class ShoeSpec
+    {
+        public string model = "";           // see src/data/shoeData.js; empty for the plain pair
+        public int look;                    // which picture: people_shoe_0 to 5, a brand each
+        public string cut = "mid";          // low, mid, high
+        public string[] colours = new string[0];        // upper, accents, sole: white, black, team, second, gum or #rrggbb
+        public string sock = "white";       // white, black, team
+    }
+
+    [Serializable]
+    public class GearSpec
+    {
+        public string band = "none";        // none, terry, slim, tied
+        public string armL = "none", armR = "none";     // none, full, half, forearm, pad
+        public string wristL = "none", wristR = "none"; // none, band
+        public string legL = "none", legR = "none";     // none, tights, capri, calf, knee, kneepad
+        public string tint = "white", legTint = "black";    // white, black, team
     }
 
     /// <summary>How the player looks. The engine ignores it and passes it to the renderer.</summary>
@@ -93,14 +228,23 @@ namespace Bm.Match
         public bool beard;
         public bool sleeve;
         public bool lefty;
+        public GearSpec gear;
+        public ShoeSpec shoe;
 
         // The rest comes from GM.core.lookOf, which ages with the player. Without shapes the plain bodies are used.
         public string beardStyle = "";      // none, stubble, goatee, short, full
         public float beardAmount, beardGrey, grey, hairline, old, lines;
         public bool tight;                  // tight curls
+        public float cut = 1;               // how clearly his muscles and tendons show
+        public float fuzz;                  // hair on the forearms and shins
         public string iris = "brown";
         public int brows;
         public string[] shapes = new string[0];
         public float[] amounts = new float[0];
+
+        // What a coach has on, the same as in the menus. Players leave it empty.
+        public string outfit = "";          // suit, shirt, zip
+        public string cloth = "", shirt = "", tie = "", trousers = "", shoes = "";
+        public bool open;                   // a suit without a tie
     }
 }

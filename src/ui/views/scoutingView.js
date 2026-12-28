@@ -91,7 +91,7 @@
             ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>No assignment</b><small>Pick a player for ${sc.name.split(' ')[0]} to watch.</small></div></div>`}
             ${meter(progress, 'known')}
             ${select([['', 'Assign a prospect'], ...(target && !targets.includes(target) ? [target] : []).concat(targets).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
-          `, `<span>${sc.region}, ${sc.accuracy}% accurate</span>`);
+          `, `<span>${sc.region}, ${sc.accuracy}% · <b>${sc.targetId ? (sc.auto ? 'Auto' : 'Assigned') : 'Idle'}</b></span>`);
         }).join('')}
       </div>
       <div class="split wide-left top">

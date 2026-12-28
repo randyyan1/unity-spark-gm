@@ -60,8 +60,8 @@
     'Drop Coverage': { rim: -0.035, mid: 0.025, three: 0.015, to: 0, foul: 0, drain: 1 },
     'Switch Everything': { rim: 0.035, mid: -0.015, three: -0.02, to: 0, foul: 0, drain: 1.05 },
     'Ice Side P&R': { rim: -0.015, mid: -0.01, three: 0.01, to: 0.005, foul: 0, drain: 1 },
-    '2-3 Zone': { rim: -0.055, mid: -0.01, three: 0.03, to: 0.003, foul: -0.02, drain: 0.88 },
-    'Full-Court Press': { rim: 0.045, mid: 0.01, three: 0.01, to: 0.045, foul: 0.03, drain: 1.35 }
+    '2-3 Zone': { rim: -0.04, mid: 0, three: 0.045, to: 0.003, foul: -0.02, drain: 0.88 },
+    'Full-Court Press': { rim: 0.032, mid: 0, three: 0, to: 0.045, foul: 0.03, drain: 1.35 }
   };
   const INTENSITY = {
     Conservative: { make: 0.01, to: -0.008, foul: -0.035, drain: 0.88 },
@@ -103,11 +103,12 @@
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
       const numbers = jerseys(available);
+      const called = shortNames(available);
       available.forEach(p => {
         players[p.id] = {
           id: p.id,
           name: p.name,
-          last: p.name.split(' ').slice(1).join(' ') || p.name,
+          last: called[p.id],
           number: numbers[p.id],
           pos: p.pos,
           heightCm: p.heightCm || 200,
@@ -120,18 +121,24 @@
           badges: (p.badges || []).reduce((m, b) => { m[b.id] = b.tier; return m; }, {}),
           form: p.form == null ? 74 : p.form,
           targetMin: minutesById[p.id] || 0,
+          ratings: { ...GM.core.attributesFor(p), ...GM.core.intangiblesFor(p) },
+          vision: GM.core.visionOf(p),
+          lessons: { ...p.lessons },
+          brief: { kind: '', fits: 0 },
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           foulsOut: false
         };
       });
+      const lineup = GM.core.startingFive(team, { players: rotation, minutesById }).map(p => p.id);
       return {
         id: teamId,
         name: team.name,
         short: team.short,
         ai: teamId !== userTeamId,
-        coach: team.staff?.headCoach?.rating || 78,
+        coach: Math.round(GM.staff.bench(team)),
         chemistry: chem.courtOvrBonus,
+        known: { offense: { ...team.tactics.familiarity?.offense }, defense: { ...team.tactics.familiarity?.defense } },
         tactics: {
           offense: team.tactics.offense,
           defense: team.tactics.defense,
@@ -140,7 +147,7 @@
           ...(team.tactics.matchPlan || {})
         },
         players,
-        lineup: startingFive(rotation, minutesById),
+        lineup,
         score: 0,
         byQuarter: [],
         fouls: 0,
@@ -152,7 +159,8 @@
         doubleId: null,
         matchups: {},
         subQueue: [],
-        holds: {},
+        // The assistant leaves the starters on for the first four minutes, even with a better man on the bench.
+        holds: Object.fromEntries(lineup.map(id => [id, 240])),
         shoutReadyAt: 0,
         shoutsUsed: {},
         effect: { effort: 0, calm: 0, until: 0 },
@@ -160,17 +168,9 @@
       };
     }
 
-    /** Best five by minutes, then ordered guard to centre so matchups line up by position. */
-    function startingFive(rotation, minutesById) {
-      const order = ['PG', 'SG', 'SF', 'PF', 'C'];
-      return [...rotation]
-        .sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall)
-        .slice(0, 5)
-        .sort((a, b) => order.indexOf(a.pos) - order.indexOf(b.pos) || a.heightCm - b.heightCm)
-        .map(p => p.id);
-    }
-
     const sides = [buildSide(homeId), buildSide(awayId)];
+    // Set against set decides more between level squads than when one is far better.
+    const even = GM.core.evenness(...[homeId, awayId].map(id => GM.core.levelOf(getTeam(id))));
     const userSide = sides.findIndex(s => s.id === userTeamId);
     const box = {};
     sides.forEach(side => Object.values(side.players).forEach(p => {
@@ -181,6 +181,7 @@
     }));
 
     const m = {
+      even,
       homeId, awayId, isPlayoff, label, sides, userSide, box,
       q: 1,
       clock: QUARTER,
@@ -196,6 +197,9 @@
       decisions: [],
       shots: [],
       moraleDelta: {},
+      taught: {},
+      talks: [],
+      moves: {},
       possessions: 0
     };
 
@@ -468,6 +472,35 @@
       return { playerId: player.id, offensive };
     }
 
+    /** What the plan is worth to one side: the set, the answer to the other bench, and five players who know it. */
+    function planWorth(side, kind, counter) {
+      const five = onFloor(side);
+      const vision = five.reduce((sum, p) => sum + p.vision, 0) / five.length;
+      const ratings = five.map(p => p.ratings);
+      return GM.core.planEdge({
+        fit: GM.core.setFits(kind, ratings)[side.tactics[kind]] || 0,
+        balance: GM.core.squadBalance(ratings).worth,
+        counter,
+        known: side.known[kind][side.tactics[kind]] ?? 25,
+        vision,
+        coach: side.coach
+      });
+    }
+
+    /** A player told what to do does more of it, and does it better when it suits him. */
+    function briefed(p, zone) {
+      const { kind, fits } = p.brief;
+      const wanted = { shoot: 1, space: zone === 'three' ? 1 : 0, attack: zone === 'rim' ? 1 : 0 }[kind] || 0;
+      return wanted * (fits ? 0.02 : -0.01);
+    }
+
+    function brief(playerId, kind, fits, gain) {
+      const p = user().players[playerId];
+      p.brief = { kind, fits };
+      p.vision = clamp(p.vision + gain, 5, 100);
+      decide('answer', { playerId, kind });
+    }
+
     function makeChance({ shooter, defender, zone, offSide, defSide, play, transition, helped, doubled, rushed }) {
       const shell = SHELLS[defSide.tactics.defense] || SHELLS['Drop Coverage'];
       const grit = INTENSITY[defSide.tactics.defIntensity] || INTENSITY.Balanced;
@@ -482,6 +515,8 @@
       p += (offSide.chemistry - defSide.chemistry) * 0.0025;
       p += clamp(offSide.momentum - defSide.momentum, -100, 100) * 0.0002;
       p += (sides[0] === offSide ? 0.009 : -0.009);
+      p += (planWorth(offSide, 'offense', GM.core.counterOf(offSide.tactics.offense, defSide.tactics.defense) * even) - planWorth(defSide, 'defense', 0)) * 0.034;
+      p += briefed(shooter, zone) - (['clamp', 'anchor'].includes(defender.brief.kind) ? (defender.brief.fits ? 0.02 : 0.005) : 0);
       p += (effort(offSide).effort - effort(defSide).effort) * 0.012;
       if (transition) p += zone === 'rim' ? 0.1 : 0.02;
       if (helped) p += 0.035;
@@ -518,6 +553,7 @@
         if (play.type === 'post') v *= p.pos === 'C' || p.pos === 'PF' ? 3 : 0.5;
         if (play.type === 'pnr') v *= p.pos === 'PG' || p.pos === 'C' ? 1.8 : 0.9;
         if (offSide.focusTarget === p.id) v *= 1.6;
+        v *= { shoot: 1.35, attack: zone === 'rim' ? 1.35 : 1, space: zone === 'three' ? 1.35 : 0.9, feed: 0.7, rest: 0.6 }[p.brief.kind] || 1;
         return v;
       };
       return pickWeighted(five, w);
@@ -988,6 +1024,20 @@
       return { ok: true, reactions };
     }
 
+    /**
+     * What was said in the locker room (speech.js), already weighed: [[playerId, points of confidence]], and how hard and
+     * how calmly the team starts because of it.
+     */
+    function lift(took, { effort = 0, calm = 0, seconds = 0 } = {}) {
+      took.forEach(([id, delta]) => {
+        const p = user().players[id];
+        if (!p) return;
+        p.confidence = clamp(p.confidence + delta, 5, 95);
+        m.moraleDelta[id] = clamp((m.moraleDelta[id] || 0) + Math.sign(delta), -3, 3);
+      });
+      if (seconds > 0) user().effect = { effort, calm, until: elapsed() + seconds };
+    }
+
     /** Assistant coach notes, most urgent first. Each carries one action the UI can apply directly. */
     function advice() {
       if (userSide < 0 || m.over) return [];
@@ -1034,10 +1084,11 @@
       + b.ast * 0.7 + b.stl + b.blk * 0.7 - b.pf * 0.3 - b.to;
     const won = playerId => m.over && margin(sides.indexOf(sideOf(playerId))) > 0;
 
-    /** Did the most over the whole game, with an edge for the winners. A short, sharp cameo does not beat a star's night. */
+    /** The best rating of the night, so the sheet never names one man and marks another higher. A short cameo does not count. */
     function playerOfTheGame() {
-      const value = id => worth(box[id]) + (won(id) ? 5 : 0);
-      return Object.keys(box).filter(id => box[id].min > 0).reduce((a, b) => (value(b) > value(a) ? b : a));
+      const played = Object.keys(box).filter(id => box[id].min > 0);
+      const long = played.filter(id => box[id].min >= 15);
+      return (long.length ? long : played).reduce((a, b) => (rating(b) - rating(a) || worth(box[b]) - worth(box[a])) > 0 ? b : a);
     }
 
     /** FM-style match rating out of 10: what the player added, against what an average player adds in the same minutes. */
@@ -1072,9 +1123,13 @@
         hScore: sides[0].score,
         aScore: sides[1].score,
         box, moraleDelta: m.moraleDelta,
+        taught: m.taught,
+        talks: m.talks,
+        moves: m.moves,
         decisions: m.decisions.slice(-200),
         coach: { manual: manual.length, auto: m.decisions.length - manual.length, timeoutsLeft: userSide >= 0 ? sides[userSide].timeouts : null },
         quarters: sides.map(s => s.byQuarter.slice()),
+        plan: userSide >= 0 ? [sides[userSide].tactics.offense, sides[1 - userSide].tactics.defense] : null,
         events: m.events.filter(e => e.type !== 'miss' && e.type !== 'oreb'),
         summary: `Player of the game: ${star.name} (${line.pts} PTS, ${line.oreb + line.dreb} REB, ${line.ast} AST).`
       };
@@ -1087,12 +1142,20 @@
     return Object.assign(m, {
       nextPossession, simToEnd, toResult, clockText, elapsed, onFloor, bench, sideOf, margin,
       matchupsFor, zoneTotals, rating, playerOfTheGame, teamStats, advice,
-      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk
+      queueSub, cancelSub, callTimeout, setTactic, callPlay, setFocus, setMatchup, setDouble, shout, teamTalk, lift, brief
     });
   }
 
   function periodName(q) {
     return q <= 4 ? `Q${q}` : q === 5 ? 'OT' : `OT${q - 4}`;
+  }
+
+  /** The name each player goes by in the feed: the surname, with an initial when a team-mate shares it. */
+  function shortNames(players) {
+    const last = p => p.name.split(' ').slice(1).join(' ') || p.name;
+    const count = {};
+    players.forEach(p => { count[last(p)] = (count[last(p)] || 0) + 1; });
+    return Object.fromEntries(players.map(p => [p.id, count[last(p)] > 1 && last(p) !== p.name ? `${p.name[0]}. ${last(p)}` : last(p)]));
   }
 
   /** The shirt number of everyone in a squad. Their own if it is free (a borrowed player may clash), otherwise the next one. */
@@ -1110,5 +1173,5 @@
     return numbers;
   }
 
-  Object.assign(GM.match, { createMatch, jerseys, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
+  Object.assign(GM.match, { createMatch, jerseys, shortNames, PLAYS, SHOUTS, TALKS, periodName, RIM_X, QUARTER, OVERTIME });
 })(window.GM = window.GM || {});

@@ -85,7 +85,7 @@ async function main() {
   }
 
   const before = await progress(page);
-  await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(); });
+  await page.evaluate(() => { while (!GM.sim.nextUserMatch(GM.core.getState())) GM.actions.advanceDay(); GM.actions.closeModal(); GM.actions.openMatch(true); }); // true skips the press interview
   await page.waitForSelector('#match-view:not(.hidden)');
   const opened = Date.now();
   // Without the Unity build, or when Unity fails, the game quietly plays on the simpler court.
@@ -95,6 +95,43 @@ async function main() {
   assert(await onUnity(), 'the Unity match did not start');
   facts.secondsToMatch = (Date.now() - opened) / 1000;
   await shot('3-match-ready');
+  // Clicked in the page, because a real click waits for frames that come seconds apart without a graphics card.
+  const passTheCamera = () => page.waitForFunction(() => {
+    const leave = document.querySelector('[data-leave]');
+    if (leave) leave.click();
+    return !!leave;
+  }, null, { timeout: 8000, polling: 200 }).catch(() => {});
+  /** Skips the scenes and says the first line of every step. */
+  const talk = async () => {
+    await page.waitForFunction(() => {
+      const { speech } = GM.ui.matchView.session;
+      if (!speech.ready) GM.ui.matchView.run('nextscene');
+      return speech.ready;
+    }, null, { timeout: 120000, polling: 1000 });
+    await page.evaluate(() => {
+      const { run, session } = GM.ui.matchView;
+      while (session.speech.step) run(`say:${session.speech.step.options[0].id}`);
+    });
+    await pause(3000);
+  };
+  await page.evaluate(() => GM.ui.matchView.run('intro'));
+  // The locker room: scenes, then what the coach says, then out to the show.
+  // Some nights the courtside camera is waiting before it.
+  await page.waitForFunction(() => {
+    const leave = document.querySelector('[data-leave]');
+    if (leave) leave.click();
+    return GM.ui.matchView.session.speech;
+  }, null, { timeout: 60000, polling: 200 });
+  await pause(4000);
+  await shot('3-match-locker-room');
+  await talk();
+  await shot('3-match-pregame-talk');
+  await page.evaluate(() => GM.ui.matchView.run('roomout'));
+  await page.waitForFunction(() => GM.ui.matchView.session.caption, null, { timeout: 420000, polling: 200 });
+  await shot('3-match-intro');
+  await page.evaluate(() => GM.ui.matchView.run('nextintro'));
+  await pause(3000);
+  // "Skip to tip-off" has to end the show in Unity as well, or the clock stands at 12:00.
   await page.evaluate(() => GM.ui.matchView.run('tip'));
   // Without a graphics card the match plays in slow motion, so this only waits for the ball to be live.
   await page.waitForFunction(() => GM.ui.matchView.session.match.clock < 720 || !GM.ui.matchView.session.unity, null, { timeout: 240000 });
@@ -106,12 +143,29 @@ async function main() {
   await pause(8000);
   facts.matchSecondsIn8 = from - (await clock());
   await shot('3-match-coach-camera');
+  facts.pace = await page.evaluate(() => GM.ui.matchView.session.pace);
+  assert(facts.pace <= 30, `the match draws ${facts.pace} pictures a second, which is hot for a laptop`);
+  await page.evaluate(() => GM.ui.matchView.run('timeout'));
+  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'timeout', null, { timeout: 180000 });
+  await pause(6000);
+  await shot('3-match-timeout');
+  const paused = await clock();
+  await page.evaluate(() => GM.ui.matchView.run('resume'));
+  // The clock waits for the huddle to break up and the ball to come in, which takes minutes in slow motion.
+  await page.waitForFunction(c => GM.ui.matchView.session.playback.frame().clock < c, paused, { timeout: 420000 });
   await page.evaluate(() => GM.ui.matchView.run('skip:end'));
   await page.waitForFunction(() => GM.ui.matchView.session.stage === 'final', null, { timeout: 180000 });
   assert(await onUnity(), 'the Unity match stopped before the end');
   facts.score = await page.evaluate(() => GM.ui.matchView.session.match.sides.map(side => side.score));
   await pause(1000);
+  await passTheCamera();
   await shot('4-final-score');
+  await page.evaluate(() => GM.ui.matchView.run('room'));
+  await talk();
+  await shot('4-final-talk');
+  await page.evaluate(() => GM.ui.matchView.run('roomout'));
+  // After a win they celebrate on the way out: about sixty pictures, which takes minutes without a graphics card.
+  await page.waitForFunction(() => GM.ui.matchView.session.overlay === 'final', null, { timeout: 420000 });
   await page.evaluate(() => GM.ui.matchView.run('finish'));
   const after = await progress(page);
   assert(after.gamesPlayed > before.gamesPlayed, 'the coached match was not counted');

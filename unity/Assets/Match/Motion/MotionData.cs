@@ -10,6 +10,13 @@ namespace Bm.Match
     {
         public string Name;
         public int Tags, Event, Length;
+        /// <summary>Pictures in one stride of a run that closes into a circle, 0 for anything else.</summary>
+        public int Loop;
+        /// <summary>How far the hips rise around the event, once somebody has looked; minus before that.</summary>
+        public float Top = -1;
+        /// <summary>The picture in which he lands from that, and what his knees should still give there; the picture is minus before somebody has looked.</summary>
+        public int Down = -1;
+        public float Stiff;
         public Vector2[] Root;
         public float[] Yaw;
         public Vector3[] Hips;
@@ -39,12 +46,13 @@ namespace Bm.Match
     /// </summary>
     public sealed class MotionLibrary
     {
-        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16;
+        public const int Run = 1, Defend = 2, Dribble = 4, Idle = 8, Action = 16, Walk = 32, Stand = 64;
         public const int Fps = 30, Bones = 23, Features = 24;
 
         public readonly List<Clip> Clips = new List<Clip>();
         readonly Dictionary<string, int> named = new Dictionary<string, int>();
         float[] features;
+        float[] crouched;
         int[] frameClip, frameIndex;
         int count;
         readonly float[] scale = new float[Features];
@@ -83,7 +91,9 @@ namespace Bm.Match
                 Add(clip);
                 Add(Mirror(clip, body));
             }
+            foreach (var c in Clips) if (c.Name.StartsWith("Loop")) c.Loop = c.Event;
             BuildFeatures(body);
+            FindStands(body);
         }
 
         void Add(Clip c)
@@ -91,41 +101,97 @@ namespace Bm.Match
             float d = 0;
             for (int i = 1; i < c.Length; i++) d += Vector2.Distance(c.Root[i], c.Root[i - 1]);
             c.Speed = d / Math.Max(1, c.Length - 1) * Fps;
+            // Real walking, not a run that starts slowly: anyone strolling is shown with these alone.
+            if ((c.Tags & Run) != 0 && (c.Tags & Action) == 0 && c.Speed < 1.6f && Strolls(c)) c.Tags |= Walk;
             named[c.Name] = Clips.Count;
             Clips.Add(c);
         }
 
-        public Clip Named(string name) => Clips[named[name]];
-
-        /// <summary>A place to start standing about, different for every seed. Skips crouches.</summary>
-        public int Stand(int seed, out int frame)
+        /// <summary>Never faster than a walk and never sideways or backwards: jogging to a stop and side-steps are slow on average too, but no way for a coach to cross a room.</summary>
+        static bool Strolls(Clip c)
         {
-            if (stands == null)
+            const int span = 10;
+            for (int f = 0; f + span < c.Length; f += 5)
             {
-                stands = new List<(int, int)>();
-                for (int i = 0; i < Clips.Count; i++)
-                {
-                    var c = Clips[i];
-                    if ((c.Tags & Idle) == 0 || (c.Tags & Action) != 0) continue;
-                    for (int f = 0; f + 45 < c.Length; f += 15)
-                    {
-                        bool good = true;
-                        for (int k = f; k < f + 45 && good; k += 5) good = c.Hips[k].Y > 1.14f && Vector2.Distance(c.Root[k], c.Root[f]) < 0.15f && Math.Abs(c.Yaw[k] - c.Yaw[f]) < 0.35f;
-                        if (good) stands.Add((i, f));
-                    }
-                }
-                if (stands.Count == 0) stands.Add((0, 0));
+                Vector2 step = Turn(c.Root[f + span] - c.Root[f], c.Yaw[f + span / 2]);
+                float speed = step.Length() * Fps / span;
+                if (speed > 2.2f || speed > 0.7f && step.Y < step.Length() * 0.7f) return false;
             }
-            var at = stands[(int)((uint)(seed * 2654435761u) % stands.Count)];
-            frame = at.Item2;
-            return at.Item1;
+            return true;
         }
-        List<(int, int)> stands;
+
+        public Clip Named(string name) => Clips[named[name]];
+        public bool Has(string name) => named.ContainsKey(name);
+
+        /// <summary>How long a recording lasts, in seconds at its own pace.</summary>
+        public float Seconds(string name) => (Named(name).Length - 1f) / Fps;
+        /// <summary>When in a recording the thing it is about happens, such as two hands that meet. Takes the name that Performer.Meet takes, too.</summary>
+        public float Moment(string name) => (float)Named(Has(name) ? name : name + "A").Event / Fps;
+
+        /// <summary>Where a recording has the body after so many seconds, for a cue at `at` that faces `yaw`, and which way it faces there.</summary>
+        public Vector2 Where(string name, float seconds, Vector2 at, float yaw, float scale, bool mirrored, out float turned)
+        {
+            Vector2 p = Along(Named(mirrored ? name + "~" : name), seconds * Fps, out float turn);
+            turned = yaw + turn;
+            return at + Turn(p, -yaw) * scale;
+        }
+
+        internal static Vector2 Along(Clip c, float frame, out float yaw)
+        {
+            float f = Math.Max(0, Math.Min(c.Length - 1, frame));
+            int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
+            yaw = c.Yaw[a] + (c.Yaw[b] - c.Yaw[a]) * (f - a);
+            return Vector2.Lerp(c.Root[a], c.Root[b], f - a);
+        }
+
+        /// <summary>
+        /// A place to start standing about: the recording whose feet are nearest to where his are now, among those he is
+        /// given to. Every seed has its own favourites. At ease he may also fold his arms, put his hands on his hips or wander a little.
+        /// </summary>
+        public int Stands(int seed, bool atEase, Vector3 left, Vector3 right, int not, out int frame)
+        {
+            float best = float.MaxValue;
+            int at = 0;
+            for (int i = 0; i < stands.Count; i++)
+            {
+                var s = stands[i];
+                if (s.AtEase && !atEase) continue;
+                float own = ((uint)((seed * 131 + (s.Clip >> 1) * 7919) * 2654435761u) >> 16) / 65535f, here = ((uint)((seed * 17 + i * 104729) * 2654435761u) >> 16) / 65535f;
+                float gap = Vector3.DistanceSquared(s.Left, left) + Vector3.DistanceSquared(s.Right, right);
+                float cost = gap + own * 0.12f + here * 0.05f + (s.Clip >> 1 == not >> 1 ? 0.2f : 0);
+                if (cost < best) { best = cost; at = i; }
+            }
+            frame = stands[at].Frame;
+            return stands[at].Clip;
+        }
+        struct Place { public int Clip, Frame; public bool AtEase; public Vector3 Left, Right; }
+        readonly List<Place> stands = new List<Place>();
+
+        void FindStands(Skeleton body)
+        {
+            var pose = new Pose(body.Names.Length);
+            int l = body.Find("FootL"), r = body.Find("FootR");
+            for (int k = 0; k < Clips.Count; k++)
+            {
+                var c = Clips[k];
+                if ((c.Tags & Stand) == 0 || c.Name.StartsWith("Talk")) continue;
+                bool ease = c.Name.StartsWith("StandHips") || c.Name.StartsWith("StandFolded") || c.Name.StartsWith("StandWait");
+                for (int f = 0; f + 20 < c.Length; f += 8)
+                {
+                    if (c.Contact[f] != 3) continue;
+                    pose.Sample(c, f);
+                    pose.Solve(body, body.Rest[1]);
+                    stands.Add(new Place { Clip = k, Frame = f, AtEase = ease, Left = pose.Pos[l], Right = pose.Pos[r] });
+                }
+            }
+            if (stands.Count > 0) return;
+            for (int k = 0; k < Clips.Count; k++) if ((Clips[k].Tags & Idle) != 0) { stands.Add(new Place { Clip = k }); break; }
+        }
 
         static Clip Mirror(Clip c, Skeleton body)
         {
             var m = new Clip { Name = c.Name + "~", Tags = c.Tags, Event = c.Event, Length = c.Length, Root = new Vector2[c.Length], Yaw = new float[c.Length], Hips = new Vector3[c.Length], Bones = new Quaternion[c.Bones.Length], Contact = new byte[c.Length] };
-            int n = body.Names.Length;
+            int n = Bones;
             var twin = new int[n];
             for (int i = 0; i < n; i++)
             {
@@ -154,8 +220,9 @@ namespace Bm.Match
         void BuildFeatures(Skeleton body)
         {
             count = 0;
-            foreach (var c in Clips) if ((c.Tags & Action) == 0) count += c.Length;
+            foreach (var c in Clips) if ((c.Tags & (Action | Stand)) == 0) count += c.Length;
             features = new float[count * Features];
+            crouched = new float[count];
             frameClip = new int[count];
             frameIndex = new int[count];
             var pose = new Pose(body.Names.Length);
@@ -163,7 +230,7 @@ namespace Bm.Match
             for (int k = 0; k < Clips.Count; k++)
             {
                 var c = Clips[k];
-                if ((c.Tags & Action) != 0) continue;
+                if ((c.Tags & (Action | Stand)) != 0) continue;
                 var left = new Vector3[c.Length];
                 var right = new Vector3[c.Length];
                 for (int f = 0; f < c.Length; f++)
@@ -177,6 +244,8 @@ namespace Bm.Match
                 {
                     frameClip[at] = k;
                     frameIndex[at] = f;
+                    float low = Math.Max(0, 1.15f - c.Hips[f].Y) / 0.1f;
+                    crouched[at] = low * low;
                     Describe(c, f, left, right, features, at * Features);
                 }
             }
@@ -227,9 +296,9 @@ namespace Bm.Match
 
         /// <summary>
         /// Finds the best frame for a path and a pose. Carrying on with the current frame gets a head start, so a
-        /// body only jumps when somewhere else is clearly better.
+        /// body only jumps when somewhere else is clearly better, and right after a jump much better: a man does not change his mind twice in a step. Upright is how much crouching counts against a frame.
         /// </summary>
-        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame)
+        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0, float since = 9)
         {
             Span<float> q = stackalloc float[Features];
             for (int j = 0; j < Features; j++) q[j] = query[j] * scale[j];
@@ -238,9 +307,13 @@ namespace Bm.Match
             for (int i = 0; i < count; i++)
             {
                 var c = Clips[frameClip[i]];
-                if ((c.Tags & tags) == 0) { i += c.Length - 1 - frameIndex[i]; continue; }
+                // Nobody dribbles without a ball, and nobody out of the game slides about in a defender's stance.
+                bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
+                // Somebody who only moves a little may do it with any slow walk.
+                bool near = (c.Tags & tags) != 0, slow = !near && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
+                if (!near && !slow || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
                 if (frameIndex[i] > c.Length - 6) continue;
-                float cost = (c.Tags & tags) == tags ? 0 : 0.4f;
+                float cost = ((c.Tags & tags) == tags ? 0 : slow ? 0.15f : 0.4f) + upright * crouched[i];
                 int o = i * Features;
                 for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
                 if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
@@ -248,7 +321,7 @@ namespace Bm.Match
             }
             clip = at < 0 ? nowClip : frameClip[at];
             frame = at < 0 ? nowFrame : frameIndex[at];
-            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.8f - 0.15f;
+            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.55f - 0.2f - 2 * MathF.Exp(-since / 0.4f);
         }
     }
 
@@ -264,12 +337,13 @@ namespace Bm.Match
 
         public void Sample(Clip c, float frame)
         {
-            int n = Local.Length;
+            int n = MotionLibrary.Bones;
             float f = Math.Max(0, Math.Min(c.Length - 1, frame));
             int a = (int)f, b = Math.Min(c.Length - 1, a + 1);
             float t = f - a;
             Hips = Vector3.Lerp(c.Hips[a], c.Hips[b], t);
             for (int i = 0; i < n; i++) Local[i] = t < 0.01f ? c.Bones[a * n + i] : Quaternion.Slerp(c.Bones[a * n + i], c.Bones[b * n + i], t);
+            for (int i = n; i < Local.Length; i++) Local[i] = Quaternion.Identity;
             Contact = c.Contact[t < 0.5f ? a : b];
         }
 
@@ -304,12 +378,41 @@ namespace Bm.Match
             if (weight <= 0.001f) return;
             int mid = root + 1, end = root + 2;
             Vector3 a = Pos[root], b = Pos[mid], c = Pos[end];
-            Vector3 goal = Vector3.Lerp(c, target, weight);
+            Vector3 goal = target;
+            if (weight < 0.999f && (c - a).LengthSquared() > 1e-4f && (target - a).LengthSquared() > 1e-4f)
+            {
+                // Part of the way there is part of the way round the shoulder, not straight through it.
+                float reach = Vector3.Distance(c, a), far = Math.Min(Vector3.Distance(target, a), Vector3.Distance(a, b) + Vector3.Distance(b, c));
+                Vector3 from = (c - a) / reach, to = Vector3.Normalize(target - a), way = Vector3.Transform(from, Quaternion.Slerp(Quaternion.Identity, Between(from, to), weight));
+                // From hanging down to straight up, an arm goes by the front.
+                float turned = Math.Max(0, Math.Min(1, (-0.2f - Vector3.Dot(from, to)) / 0.6f));
+                if (turned > 0) way = Vector3.Normalize(Vector3.Lerp(way, from * ((1 - weight) * (1 - weight)) + Vector3.UnitZ * (2 * weight * (1 - weight)) + to * (weight * weight), turned));
+                goal = a + way * (reach + (far - reach) * weight);
+                // Close to the shoulder the way there turns round with every centimetre: there he goes straight at it.
+                float near = Math.Max(0, Math.Min(1, (0.42f - Vector3.Distance(target, a)) / 0.2f));
+                if (near > 0) goal = Vector3.Lerp(goal, Vector3.Lerp(c, target, weight), near * near * (3 - 2 * near));
+            }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
-            float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Math.Min(ab + bc - 0.004f, Vector3.Distance(a, goal)));
+            // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
+            bool isLeg = rest[end].Y < 0.3f;
+            float Give = isLeg ? 0.04f : 0.015f;
+            float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
+            if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
             Vector3 dir = Vector3.Normalize(goal - a);
             // Keep the joint bending the way it already does.
-            Vector3 pole = b - a - dir * Vector3.Dot(b - a, dir);
+            // The limb swings over to the new line as a whole, or a knee that ended up behind it would bend backwards.
+            Vector3 pole = b - a;
+            if ((c - a).LengthSquared() > 1e-4f) pole = Vector3.Transform(pole, Between(c - a, dir));
+            pole -= dir * Vector3.Dot(pole, dir);
+            // A knee that is all but straight tracks over the toes with a slight anatomical outward bias.
+            if (isLeg)
+            {
+                float straight = 1f - Math.Min(1f, pole.Length() / 0.16f);
+                Vector3 toeDir = Pos[end + 1] - Pos[end];
+                Vector3 toePole = (toeDir.LengthSquared() > 1e-6f ? Vector3.Normalize(toeDir) * 0.08f : Vector3.Zero)
+                    + Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.02f : 0.02f, 0, 0.05f), World[0]);
+                pole += toePole * (0.35f + 0.65f * straight);
+            }
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);

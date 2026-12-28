@@ -18,6 +18,17 @@
   const waiting = [];
   let unity = null;
   let ready = false;
+  // The match draws no more often than it is told to, so a laptop stays cool. Everything asked for in one frame runs together.
+  let gap = 1000 / 30, due = 0, frameAt = -1;
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = work => nextFrame(function look(now) {
+    if (now !== frameAt) {
+      if (now < due - 3) return nextFrame(look);
+      frameAt = now;
+      due = due + gap > now ? due + gap : now + gap;
+    }
+    work(now);
+  });
   const send = (method, text) => unity.SendMessage('Match', method, text);
   const flush = () => { if (unity && ready) waiting.splice(0).forEach(m => send(m.bm, m.text)); };
   window.bmReceive = text => {
@@ -26,6 +37,7 @@
     post(text);
   };
   window.addEventListener('message', e => {
+    if (e.source === parent && e.data && e.data.bm === 'Pace') { gap = 1000 / Math.max(1, Number(e.data.text) || 30); due = 0; return; }
     if (e.source !== parent || !e.data || !['Load', 'Do', 'Unload'].includes(e.data.bm)) return;
     waiting.push(e.data);
     flush();

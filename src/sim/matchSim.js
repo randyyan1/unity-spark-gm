@@ -41,17 +41,12 @@
       Object.assign(minutesById, defaultMinutes(pool));
     }
 
-    if (plan.restStars) {
-      pool.slice(0, 2).forEach(p => {
-        minutesById[p.id] = Math.min(minutesById[p.id] || 28, 26);
-      });
-    }
+    const rested = plan.restStars ? pool.slice(0, 2).map(p => p.id) : [];
+    rested.forEach(id => { minutesById[id] = Math.min(minutesById[id], 26); });
 
-    const used = pool.slice(0, 9);
-    used.forEach(p => {
-      if (!minutesById[p.id]) minutesById[p.id] = 12;
-    });
-    return { players: used, minutesById };
+    // Those who are fit share the minutes of those who are not.
+    const played = Object.fromEntries(pool.map(p => [p.id, minutesById[p.id]]));
+    return { players: pool, minutesById: GM.core.shareOut(played, rested) };
   }
 
   function playerImpact(p, minutes) {
@@ -78,14 +73,7 @@
       total += impact.weight;
     });
     const avgRating = total ? weighted / total : 70;
-    const plan = team.tactics?.matchPlan || {};
-    let planBonus = 0;
-    if (plan.crashBoards === 'Crash') planBonus += 0.6;
-    if (plan.defIntensity === 'Aggressive') planBonus += 0.8;
-    if (plan.threeVolume === 'High') planBonus += 0.3;
-    if (team.tactics?.offense === '5-Out Pace') planBonus += 0.25;
-    if (team.tactics?.defense === 'Switch Everything') planBonus += 0.2;
-    return avgRating + chem.courtOvrBonus + planBonus;
+    return avgRating + chem.courtOvrBonus;
   }
 
   /** Playoff numbers are kept apart, so they never change a player's season averages. */
@@ -100,6 +88,11 @@
       }
       const totals = isPlayoff ? p.post : p;
       ['pts', 'reb', 'ast'].forEach(key => { totals[key] += line[key]; });
+      if (isPlayoff) return;
+      // Counted apart, with their own number of games, because careers begun earlier have none.
+      p.extra = p.extra || { gp: 0, stl: 0, blk: 0, tpm: 0 };
+      p.extra.gp += 1;
+      ['stl', 'blk', 'tpm'].forEach(key => { p.extra[key] += line[key]; });
     });
   }
 
@@ -192,10 +185,10 @@
     // A night's shooting moves a score by about nine points either way, more when teams live on threes.
     const threes = [ht, at].filter(t => t.tactics?.matchPlan?.threeVolume === 'High').length;
     const edge = (hStrength - aStrength) * POINTS_PER_RATING;
-    let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + GM.sim.gauss() * (9 + threes));
-    let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + GM.sim.gauss() * (9 + threes));
-    if (ht.tactics?.matchPlan?.defIntensity === 'Aggressive') aScore -= 2;
-    if (at.tactics?.matchPlan?.defIntensity === 'Aggressive') hScore -= 2;
+    // What each bench gets out of its plan: the right sets for the squad, the right answer to the other side, and players who know it.
+    const [hPlan, aPlan] = GM.core.planPoints(ht, at, hRot, aRot);
+    let hScore = Math.round(AVERAGE_SCORE * paceFactor + edge + hPlan + GM.sim.gauss() * (9 + threes));
+    let aScore = Math.round(AVERAGE_SCORE * paceFactor - edge + aPlan + GM.sim.gauss() * (9 + threes));
     if (hScore === aScore) hScore += Math.random() > 0.5 ? 2 : -2;
     hScore = Math.max(80, hScore);
     aScore = Math.max(80, aScore);
@@ -235,6 +228,8 @@
       applyBoxScore(aRot.players, aLines, isPlayoff);
     }
 
+    GM.core.gameTeaches(hRot);
+    GM.core.gameTeaches(aRot);
     if (GM.sim.applyPostGameCondition) {
       GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hLines);
       GM.sim.applyPostGameCondition(at, aRot.players, aRot.minutesById, aScore > hScore, aLines);
@@ -281,10 +276,29 @@
         });
       }
       if (GM.sim.reviewBoard) {
+        const userHome = homeId === state.userTeamId;
+        GM.fans.game(state, {
+          won: userHome ? hScore > aScore : aScore > hScore,
+          us: userHome ? hScore : aScore,
+          them: userHome ? aScore : hScore,
+          home: userHome,
+          opp: userHome ? at : ht,
+          isPlayoff: isPlayoff && !playIn,
+          lines: userHome ? hLines : aLines,
+          oppLines: userHome ? aLines : hLines
+        });
         GM.sim.reviewBoard(state, {
-          won: homeId === state.userTeamId ? hScore > aScore : aScore > hScore,
+          won: userHome ? hScore > aScore : aScore > hScore,
           hScore,
-          aScore
+          aScore,
+          // What the press room needs to ask about this game, not a template.
+          userHome,
+          oppId: userHome ? awayId : homeId,
+          isPlayoff,
+          coached: !!live,
+          lines: userHome ? hLines : aLines,
+          oppLines: userHome ? aLines : hLines,
+          ...(live ? { box: live.box, quarters: live.quarters, taught: live.taught, plan: live.plan } : {})
         });
       }
     }
@@ -320,7 +334,33 @@
       const p = findPlayerById(id);
       if (p) p.morale = clamp((p.morale || 76) + delta, 1, 100);
     });
+    // What was cleared up in timeouts stays with them.
+    Object.entries(live.taught || {}).forEach(([id, lesson]) => {
+      const p = findPlayerById(id);
+      if (!p) return;
+      GM.core.learnVision(p, lesson.vision);
+      p.lessons = { ...p.lessons };
+      lesson.topics.forEach(({ topic, answer }) => {
+        const had = p.lessons[topic];
+        p.lessons[topic] = { answer, times: had && had.answer === answer ? had.times + 1 : 1 };
+      });
+    });
+    settleTalks(live);
     return result;
+  }
+
+  /** What the coach said afterwards carries into the next day, and the same speech twice running falls flat. */
+  function settleTalks(live) {
+    const state = GM.core.getState();
+    const talks = live.talks || [];
+    state.lastTalks = { ...state.lastTalks, ...Object.fromEntries(talks.filter(t => t.step === 'open').map(t => [t.moment, t.id])) };
+    const next = talks.find(t => t.next);
+    if (!next) return;
+    GM.core.getTeamPlayers(state.userTeamId, 'NBA').forEach(p => {
+      if (next.next === 'rest') p.fitness = GM.core.clamp((p.fitness || 90) + 4, 40, 100);
+      if (next.next === 'film') GM.core.learnVision(p, 0.8);
+      if (next.next === 'forward') p.morale = GM.core.clamp((p.morale || 76) + 1, 1, 100);
+    });
   }
 
   Object.assign(GM.sim, {

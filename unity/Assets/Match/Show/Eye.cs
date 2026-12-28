@@ -28,6 +28,7 @@ namespace Bm.Match
     {
         public string View = Views.Broadcast;
         Vector3 focus, drift, pan;
+        Vector2 rear;
         float lead, over, zoomed;
         bool fresh = true;
         string last = "";
@@ -65,10 +66,13 @@ namespace Bm.Match
                     Vector3 stand = drift - ahead * 2.35f + across * over + new Vector3(0, 2.12f, 0);
                     // The eye line is between straight ahead and the ball, so coach and play share the picture.
                     float aim = round + (turn - round) * 0.48f;
+                    // Far off to the side the picture stays wide, and turns only as far as keeps the coach in it.
+                    float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11)) * (1 - Math.Max(0, Math.Min(1, (MathF.Abs(turn) - 0.5f) / 0.5f))), coach = MathF.Atan2(drift.X - stand.X, drift.Z - stand.Z);
+                    float most = MathF.Atan(MathF.Tan((48 - 15 * narrow) * MathF.PI / 360) * 1.05f);
+                    aim = Math.Max(coach - most, Math.Min(coach + most, aim));
                     float tall = Math.Min(3.2f, ball.Y) - 1.1f;
                     Vector3 view = stand + new Vector3(MathF.Sin(aim), 0, MathF.Cos(aim)) * 9;
                     view.Y = 1.42f - Math.Max(0, 6 - far) * 0.07f + Math.Max(0, tall) * 0.22f;
-                    float narrow = Math.Max(0, Math.Min(1, (far - 9) / 11));
                     if (cut) { pan = view; zoomed = 48 - 15 * narrow; }
                     pan += (view - pan) * (1 - MathF.Exp(-dt * 4.5f));
                     zoomed += (48 - 15 * narrow - zoomed) * (1 - MathF.Exp(-dt * 1.2f));
@@ -86,8 +90,16 @@ namespace Bm.Match
                 case Views.Follow:
                     var hero = f.Holder >= 0 ? stage.OnFloor[f.Holder] : null;
                     if (hero != null) drift += (hero.World - drift) * (cut ? 1 : 1 - MathF.Exp(-dt * 4));
-                    Vector3 to = new Vector3(attack * Arena.RimX, 1.6f, 0), back = Vector3.Normalize(drift - to + new Vector3(0, 0, 0.01f));
-                    eye.Ease(drift + back * 4.6f + new Vector3(0, 2.35f, 0), drift + (to - drift) * 0.35f + new Vector3(0, 0.6f, 0), 48, 3.2f, dt, cut);
+                    Vector3 to = new Vector3(attack * Arena.RimX, 1.6f, 0);
+                    // Behind him as he faces the basket. Right under it that way round means nothing, so keep the last one.
+                    Vector2 away = new Vector2(drift.X - to.X, drift.Z);
+                    if (cut) rear = new Vector2(-attack, 0);
+                    if (away.Length() > 1.6f) rear += (Vector2.Normalize(away) - rear) * (cut ? 1 : 1 - MathF.Exp(-dt * 2));
+                    Vector2 from = new Vector2(drift.X, drift.Z) + (rear.LengthSquared() > 0.01f ? Vector2.Normalize(rear) : new Vector2(-attack, 0)) * 4.6f;
+                    // Stay on the floor, clear of the baskets and the benches, and look down from higher when he is close.
+                    from = new Vector2(Math.Max(-11.6f, Math.Min(11.6f, from.X)), Math.Max(-8.2f, Math.Min(8.2f, from.Y)));
+                    float near = Math.Max(0, 4.6f - Vector2.Distance(from, new Vector2(drift.X, drift.Z)));
+                    eye.Ease(new Vector3(from.X, 2.35f + near * 0.35f, from.Y), drift + (to - drift) * 0.35f + new Vector3(0, 0.6f, 0), 48 + near * 3, 3.2f, dt, cut);
                     break;
                 default:
                     float zoom = Math.Max(0, 1 - MathF.Abs(MathF.Abs(focus.X) - 8) / 9);
@@ -97,13 +109,13 @@ namespace Bm.Match
             if (Shake > 0.01f) eye.Look += new Vector3(MathF.Sin(Shake * 91), MathF.Sin(Shake * 77), 0) * 0.05f * Shake;
         }
 
-        public void Replay(Eye eye, Stage stage, Performer hero, int angle, float t, float end)
+        public void Replay(Eye eye, Stage stage, Performer hero, int angle, float t, float end, float real, bool fresh)
         {
             Vector3 rim = new Vector3(end * Arena.RimX, 2.6f, 0), him = hero != null ? hero.World + new Vector3(0, 1.4f, 0) : stage.Ball;
             Vector3 look = Vector3.Lerp(him, stage.Ball, 0.35f);
-            if (angle == 0) eye.Ease(new Vector3(end * (Arena.HalfX + 1.4f), 1.1f, -4.2f + t * 0.5f), Vector3.Lerp(look, rim, 0.25f), 42, 6, 1 / 60f, t < 0.05f);
-            else if (angle == 1) eye.Ease(new Vector3(him.X - end * 4.2f, 1.0f, him.Z - 4.6f + t * 0.4f), look, 40, 5, 1 / 60f, t < 0.05f);
-            else eye.Ease(new Vector3(end * (Arena.BoardX - 0.4f), 4.6f, -1.7f), look, 50, 7, 1 / 60f, t < 0.05f);
+            if (angle == 0) eye.Ease(new Vector3(end * (Arena.HalfX + 1.4f), 1.1f, -4.2f + t * 0.5f), Vector3.Lerp(look, rim, 0.25f), 42, 6, real, fresh);
+            else if (angle == 1) eye.Ease(new Vector3(him.X - end * 4.2f, 1.0f, him.Z - 4.6f + t * 0.4f), look, 40, 5, real, fresh);
+            else eye.Ease(new Vector3(end * (Arena.BoardX - 0.4f), 4.6f, -1.7f), look, 50, 7, real, fresh);
         }
     }
 }

@@ -36,7 +36,9 @@ test('years show on every player', () => {
   assert.ok(average(19, l => l.weightKg) + 5 < average(27, l => l.weightKg));
   const bearded = age => average(age, l => (['short', 'full'].includes(l.beard.style) ? 1 : 0));
   assert.ok(bearded(19) < 0.05 && bearded(30) > 0.3);
-  assert.ok(average(38, l => (l.grey > 0.2 ? 1 : 0)) > 0.15);
+  // At 36 hardly anyone has grey hair. It comes later, and not for everybody at once.
+  assert.ok(average(36, l => (l.grey > 0 ? 1 : 0)) < 0.1 && Math.max(...crowd.map(p => lookOf(p, 36).grey)) < 0.1);
+  assert.ok(average(42, l => (l.grey > 0.2 ? 1 : 0)) > 0.15 && average(42, l => (l.grey === 0 ? 1 : 0)) > 0.3);
 });
 
 test('a bald man stays bald', () => {
@@ -73,4 +75,29 @@ test('club-mates never share a shirt number, and a man keeps his', () => {
   assert.ok(!clash());
   assert.strictEqual(a.number, before.get(a.id), 'the man who was there first keeps it');
   state.players.filter(p => p !== b).forEach(p => assert.strictEqual(p.number, before.get(p.id)));
+});
+
+test('every player has gear of his own, and keeps it', () => {
+  const gear = p => plain(lookOf(p).gear);
+  const wears = (names, value) => crowd.filter(p => names.some(n => gear(p)[n] === value)).length / crowd.length;
+  assert.ok(new Set(crowd.map(p => JSON.stringify(gear(p)))).size > 300, 'plenty of combinations');
+  ['full', 'half', 'forearm', 'pad'].forEach(piece => assert.ok(wears(['armL', 'armR'], piece) > 0.02, piece));
+  ['tights', 'capri', 'calf', 'knee', 'kneepad'].forEach(piece => assert.ok(wears(['legL', 'legR'], piece) > 0.02, piece));
+  ['terry', 'slim', 'tied'].forEach(band => assert.ok(wears(['band'], band) > 0.01, band));
+  crowd.forEach(p => assert.strictEqual(lookOf(p).headband, gear(p).band !== 'none'));
+  crowd.slice(0, 50).forEach(p => assert.deepStrictEqual(gear(p), gear({ ...p })));
+  assert.ok(average(38, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)) > average(22, l => ([l.gear.legL, l.gear.legR].some(g => g.startsWith('knee')) ? 1 : 0)), 'older knees need help');
+});
+
+test('a coach can wear a quarter-zip in the club color or one of his own', () => {
+  const look = GM.core.defaultLook();
+  look.clothes = { ...look.clothes, type: 'zip' };
+  const club = GM.core.coachKit(look, 'BOS');
+  look.clothes.zip = 'club';
+  assert.deepEqual(plain(GM.core.coachKit(look, 'BOS')), plain(club));
+  look.clothes.zip = '#25345a';
+  const navy = GM.core.coachKit(look, 'BOS');
+  assert.equal(navy.outfit.type, 'zip');
+  assert.equal(navy.outfit.main, '#25345a');
+  assert.notEqual(navy.outfit.tie, navy.outfit.main);
 });

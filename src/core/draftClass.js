@@ -168,7 +168,7 @@
   function scoutingSkill(state) {
     const team = GM.core.clubOf(state);
     const best = Math.max(70, ...(state.scouts || []).map(s => s.accuracy || 80));
-    const lead = team.staff?.scoutLead?.rating || 76;
+    const lead = GM.staff.scouting(team, 'Prospects');
     const eye = ((state.manager?.attrs?.judgement || 10) - 10) * 0.8;
     return clamp((best * 0.5 + lead * 0.5 + eye - 60) / 40, 0.15, 1);
   }
@@ -234,7 +234,7 @@
     const { spoken, weakest } = strengths(p);
     const body = `Stands out for ${spoken.join(' and ')}. Weakest at ${weakest}.`;
     const { cls, media, bloomer, level } = r.pot;
-    const sure = level === 4 ? 'This is' : 'This looks like';
+    const sure = r.known >= 1 ? 'This is' : 'This looks like';
     if (bloomer) return `${body} ${sure} a late bloomer with ${cls.label} potential. The media only see ${media.label}.`;
     if (r.verdict === 'gem') return `${body} We think the media are too low on this one.`;
     if (r.verdict === 'risk') return `${body} We don't see the potential others do.`;

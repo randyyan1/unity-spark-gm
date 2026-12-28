@@ -6,7 +6,7 @@
   const SPEEDS = [1, 2, 4, 8];
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
-  const QUALITY = [['auto', 'Graphics: auto'], ['high', 'Graphics: high'], ['medium', 'Graphics: medium'], ['low', 'Graphics: low']];
+  const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
   const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
@@ -34,6 +34,9 @@
     const fallback = ['#475569', '#e2e8f0'];
     s = {
       match,
+      fixture,
+      speech: null,
+      talked: false,
       playback: GM.match.createPlayback(match),
       colors: match.sides.map(side => GM.data.TEAM_COLORS[side.id] || fallback),
       court: null,
@@ -42,9 +45,12 @@
       speed: 2,
       viewing: 'full',
       paused: false,
-      stage: 'pre',
-      overlay: 'pre',
-      tab: 'tactics',
+      stage: 'live',
+      overlay: null,
+      modal: null,
+      tab: 'desk',
+      word: null,
+      details: false,
       selected: null,
       keepPlay: false,
       timeoutAsked: false,
@@ -60,12 +66,20 @@
       scene: null,
       replay: null,
       badgeCount: {},
+      caption: null,
+      ask: null,
       sound: true,
+      announcers: false, // off until the voices are chosen
       quality: 'auto',
       panels: true,
       drawTimer: 0
     };
     Object.assign(s, readPrefs());
+    s.air = GM.match.createBroadcast(match, {
+      night: GM.match.occasionFor(fixture),
+      on: () => !!s && s.sound && s.announcers && !s.paused && !s.replay,
+      speed: () => s.speed
+    });
     takeSnapshot();
     const host = root();
     host.classList.remove('hidden');
@@ -73,32 +87,79 @@
     host.innerHTML = shellHtml();
     host.addEventListener('click', onClick);
     host.addEventListener('change', onChange);
-    host.addEventListener('input', onInput);
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
+    AWAY.forEach(kind => window.addEventListener(kind, onAway));
+    document.addEventListener('visibilitychange', onAway);
     const url = GM.match.unityUrl();
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
-    else startLocal();
+    else {
+      startLocal();
+      s.started = true;
+      nextTrip();
+      s.air.tip();
+    }
     refresh();
     return true;
   }
 
   function close() {
     if (!s) return;
+    GM.ui.broadcast.drop();
+    s.air.close();
     cancelAnimationFrame(s.raf);
     clearTimeout(s.drawTimer);
     if (s.court) s.court.dispose();
     if (s.unity) s.unity.dispose();
+    clearTimeout(s.askTimer);
+    clearTimeout(s.staffTimer);
+    hush();
     const host = root();
-    host.classList.remove('unity', 'huddle', 'over');
+    host.classList.remove('unity', 'huddle', 'over', 'intro', 'room', 'panels');
     host.removeEventListener('click', onClick);
     host.removeEventListener('change', onChange);
-    host.removeEventListener('input', onInput);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);
+    AWAY.forEach(kind => window.removeEventListener(kind, onAway));
+    document.removeEventListener('visibilitychange', onAway);
     host.innerHTML = '';
     host.classList.add('hidden');
     s = null;
+  }
+
+  // ---- staying cool ---------------------------------------------------------
+
+  const AWAY = ['focus', 'blur'];
+  // Clicking the picture moves the focus into it, which also reads as leaving for a moment.
+  const onAway = () => setTimeout(syncFramePace, 50);
+
+  /** Pictures a second worth drawing now. Thirty is smooth enough to coach by and half the work of sixty. */
+  function paceNow() {
+    if (document.hidden) return 1;
+    if (!document.hasFocus()) return 6;
+    if (s.paused || s.overlay === 'leave' || s.modal || (s.stage === 'final' && !s.speech)) return 8;
+    return s.quality === 'high' ? 60 : 30;
+  }
+
+  function syncFramePace() {
+    if (!s) return;
+    const pace = paceNow();
+    if (pace === s.pace) return;
+    s.pace = pace;
+    s.pacedAt = performance.now();
+    if (s.unity) s.unity.pace(pace);
+  }
+
+  /** Auto keeps to medium, and gives up more if this computer still falls behind. */
+  const detail = () => (s.quality === 'auto' ? (s.strained ? 'low' : 'medium') : s.quality);
+
+  function onSpeed({ fps }) {
+    // Only a stretch played at full pace says anything about the computer.
+    if (s.quality !== 'auto' || s.strained || s.pace !== 30 || performance.now() - s.pacedAt < 9000) return;
+    s.slow = fps < 23 ? (s.slow || 0) + 1 : 0;
+    if (s.slow < 2) return;
+    s.strained = true;
+    s.unity.send('quality', detail());
   }
 
   /** Runs the match on the built-in engine and court. */
@@ -132,14 +193,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, quality = 'auto', panels = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, quality, panels };
+      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, announcers, quality, panels, details };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, quality: s.quality, panels: s.panels }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -147,14 +208,30 @@
     // Panels read the last frame Unity reported, in the shape the built-in playback uses.
     let hud = { q: 1, clock: s.match.clock, shotClock: 24, score: [0, 0], mode: 'idle', cues: [] };
     s.playback = { frame: () => hud, done: false, record: null };
+    // The first state means the arena is up, with the teams warming up until the tip.
+    const arrive = () => {
+      if (s.loaded === 1) return;
+      s.loaded = 1;
+      s.unity.send('camera', s.camera);
+      s.unity.send('speed', s.speed);
+      s.unity.send('volume', s.sound ? 0.7 : 0);
+      s.unity.send('quality', detail());
+      s.started = true;
+      s.stage = 'live';
+      s.overlay = null;
+      s.unity.send('start');
+      s.air.tip();
+      refresh();
+    };
     s.unity = GM.match.createUnityStage({
       host: el('mv-stage'),
       url,
       spec: GM.match.createSpec(fixture),
       handlers: {
-        loading: news => { s.loaded = Math.min(0.99, news.progress); refreshSoon(); },
+        loading: news => { if (s.loaded < 1) { s.loaded = Math.min(0.99, news.progress); refreshSoon(); } },
         failed: news => { console.warn('Unity match:', news.message); leaveUnity(); },
         state(news) {
+          arrive();
           s.link.state(news);
           takeSnapshot();
           refreshSoon();
@@ -166,15 +243,7 @@
         },
         hud(news) {
           hud = { ...news, mode: news.phase === 'Live' ? 'live' : 'idle', cues: [] };
-          // The first of these means the arena is up and waiting for the tip.
-          if (s.loaded < 1) {
-            s.loaded = 1;
-            s.unity.send('camera', s.camera);
-            s.unity.send('speed', s.speed);
-            s.unity.send('volume', s.sound ? 0.7 : 0);
-            s.unity.send('quality', s.quality);
-            refresh();
-          }
+          s.air.watch(hud);
           drawScore(hud);
         },
         break(news) {
@@ -182,11 +251,18 @@
           hud = { ...hud, q: s.match.q, clock: s.match.clock, score: s.match.sides.map(side => side.score), mode: 'idle' };
           onUnityBreak(news);
         },
-        replay(news) { s.replay = news.on ? news.text || 'Replay' : null; refresh(); },
+        replay(news) {
+          if (news.on) s.air.replay();
+          s.replay = news.on ? news.text || 'Replay' : null;
+          refresh();
+        },
+        speed: onSpeed,
+        caption: news => showCaption(news),
         badge(news) {
           const seen = s.badgeCount[news.playerId] = s.badgeCount[news.playerId] || {};
           seen[news.id] = (seen[news.id] || 0) + 1;
         },
+        room: news => (news.beat === 'talk' ? roomReady() : leftRoom()),
         pick: news => pick(news.playerId),
         key: k => onKey({ ...k, target: document.body, preventDefault() {} })
       }
@@ -203,9 +279,31 @@
     s.breakSide = side;
     m.breakPending = kind === 'quarter' || kind === 'half' ? { q: m.q, half: kind === 'half' } : null;
     s.stage = kind === 'final' ? 'final' : 'break';
-    s.scene = s.overlay = kind === 'final' ? 'final' : kind === 'timeout' ? 'timeout' : 'break';
+    s.scene = s.overlay = kind === 'timeout' ? 'timeout' : 'break';
     takeSnapshot();
+    s.air.stop(kind, side);
+    if (kind !== 'final') openQuestions();
+    if (kind === 'final' || kind === 'half') toTalk(kind);
     refresh();
+  }
+
+  /**
+   * The half and the end belong to the locker room, once the cameras are done with the coach. Nothing else is on the
+   * screen until then, so no button or key can carry the game past the talk.
+   */
+  const LAST_WORD = 4500;
+  function toTalk(kind) {
+    s.scene = s.overlay = null;
+    const mine = s;
+    // The announcers get to say how it stands before the cameras move on.
+    const go = () => {
+      if (s !== mine) return;
+      if (s.overlay === 'leave') return setTimeout(go, 300); // asked whether to leave: the answer comes first
+      s.lastWord = false;
+      interview(kind === 'half' ? 'tvHalf' : 'tvPost', () => toRoom(kind === 'half' ? 'half' : 'post'));
+    };
+    s.lastWord = true;
+    setTimeout(go, !s.left && s.air.speaking() ? LAST_WORD : 0);
   }
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
@@ -213,12 +311,16 @@
     s.unity.dispose();
     s.link.release();
     s.unity = s.link = s.replay = null;
+    if (s.speech) {
+      if (s.stage === 'break') s.speech = null;
+      else s.speech.ready = true;
+    }
     s.speed = SPEEDS.includes(s.speed) ? s.speed : 2;
     root().classList.remove('unity', 'huddle');
     GM.ui.showToast('The Unity match could not run, so the simpler court has taken over.');
     s.playback = GM.match.createPlayback(s.match);
     if (s.stage === 'break') s.stage = 'live';
-    if (s.overlay === 'timeout' || s.overlay === 'break') s.overlay = null;
+    if (s.stage === 'live') s.overlay = null;
     s.started = false;
     takeSnapshot();
     startLocal();
@@ -258,6 +360,7 @@
    */
   function takeSnapshot() {
     const m = s.match;
+    const shown = s.snap ? s.snap.events : m.events.length;
     s.snap = {
       box: JSON.parse(JSON.stringify(m.box)),
       sides: m.sides.map(side => ({
@@ -277,6 +380,7 @@
       q: m.q,
       clock: m.clock
     };
+    s.air.hear(m.events.slice(shown));
   }
 
   function nextTrip() {
@@ -306,6 +410,9 @@
       s.timeoutAsked = false;
       s.talk = null;
       s.stage = s.overlay = record.periodEnd === 'final' ? 'final' : 'break';
+      s.air.stop(record.periodEnd, -1);
+      if (s.stage === 'break') openQuestions();
+      if (s.stage === 'final' || s.match.breakPending?.half) toTalk(s.stage === 'final' ? 'final' : 'half');
       refresh();
       return;
     }
@@ -316,6 +423,8 @@
       GM.ui.showToast(result.message);
       if (result.ok) {
         s.overlay = 'timeout';
+        s.air.stop('timeout', s.match.userSide);
+        openQuestions();
         refresh();
         return;
       }
@@ -326,6 +435,8 @@
   function loop(now) {
     if (!s) return;
     s.raf = requestAnimationFrame(loop);
+    syncFramePace();
+    if (now - s.last < 1000 / s.pace - 4) return;
     const real = Math.min(0.1, (now - s.last) / 1000);
     s.last = now;
     step(real, now);
@@ -336,6 +447,7 @@
     if (running && s.playback.done) tripFinished();
     if (!s) return;
     const frame = s.playback.update(running && !s.overlay ? real * s.speed : 0);
+    s.air.watch({ ...frame, holder: frame.ball.heldBy });
     s.court.render(frame, { dt: real, selected: s.selected, clockText: clockText(frame.clock) });
     if (frame.cues.length || now - s.hudAt > 120) {
       s.hudAt = now;
@@ -347,12 +459,16 @@
 
   function resume() {
     if (s.unity && s.loaded < 1) return;
-    const first = s.stage === 'pre';
-    s.overlay = s.scene = null;
+    const first = s.stage === 'pre' || s.stage === 'intro'; // skipping the show has to end it too
+    s.overlay = s.scene = s.ask = s.speech = null;
+    clearTimeout(s.askTimer);
     s.paused = false;
     s.stage = 'live';
+    if (first) s.air.tip();
+    else s.air.again();
     if (s.unity) {
       s.started = true;
+      if (first) { s.caption = null; stopVoice(); }
       s.unity.send(first ? 'start' : 'resume');
       refresh();
       return;
@@ -363,8 +479,10 @@
 
   /** Runs the clock without showing it. The assistant handles subs and adjustments if asked to. */
   function skipTo(target) {
+    s.left = target === 'end';
+    s.speech = null;
+    s.paused = false;
     if (s.unity) {
-      s.paused = false;
       s.overlay = s.scene = null;
       s.stage = 'live';
       s.unity.send('pause', 0);
@@ -387,7 +505,135 @@
     s.timeoutAsked = false;
     s.talk = null;
     s.stage = s.overlay = m.over ? 'final' : 'break';
+    s.air.stop(m.over ? 'final' : m.breakPending?.half ? 'half' : 'quarter', -1);
+    if (m.over || m.breakPending?.half) toTalk(m.over ? 'final' : 'half');
     if (s.court.cut) s.court.cut();
+    refresh();
+  }
+
+  /**
+   * The television interview (broadcast.js): before the tip, at the half, and a moment after the buzzer while the
+   * crowd is still up. Nobody waits for a coach who left the bench to the assistant.
+   */
+  function interview(slot, then) {
+    const go = () => then && then();
+    if (s.left || !GM.interviews.onAirDue(GM.core.getState(), slot)) return go();
+    const mine = s;
+    const show = () => {
+      if (s !== mine) return;
+      hush();
+      try {
+        GM.ui.broadcast.show(slot, { match: s.match, sound: s.sound, then: () => { if (s === mine) go(); } });
+      } catch (e) {
+        // A broken interview must not cost the coach the talk that follows it.
+        console.warn('The television interview could not run.', e);
+        GM.ui.broadcast.drop();
+        go();
+      }
+    };
+    if (slot === 'tvPre') show();
+    else setTimeout(show, slot === 'tvPost' ? 1600 : 500);
+  }
+
+  // ---- the locker room --------------------------------------------------------
+
+  /** Into the locker room to talk to them: 'pre', 'half' or 'post'. Short scenes play first in Unity. */
+  function toRoom(moment) {
+    if ((s.left && moment !== 'post') || s.speech) return;
+    s.speech = {
+      ...GM.match.openTalk(s.match, moment, { night: GM.match.occasionFor(s.fixture), heard: GM.core.getState().lastTalks }),
+      ready: !s.unity,
+      leaving: false,
+      crew: GM.match.crewInRoom(GM.core.getUserTeam()).filter(p => p.role !== 'trainer'),
+      by: -1
+    };
+    if (GM.core.getState().duties?.roomTalks && s.speech.crew.length) s.speech.by = 0;
+    s.scene = s.overlay = 'speech';
+    hush();
+    if (s.unity) s.unity.send('room', moment, s.speech.won ? 1 : 0);
+    if (s.speech.ready) staffTalk();
+    refresh();
+  }
+
+  /** Whoever has the floor instead of you, or nothing. */
+  const stands = () => s.speech && s.speech.crew[s.speech.by];
+
+  /** Hands the talk to one of the staff, or takes it back with -1. */
+  function giveFloor(who) {
+    const talk = s.speech;
+    talk.by = who;
+    talk.choosing = false;
+    clearTimeout(s.staffTimer);
+    if (s.unity) s.unity.send('voice', who);
+    staffTalk();
+  }
+
+  /** The one who stands in for you goes through the talk alone, with time for each line to land. */
+  function staffTalk(wait = s.unity ? 2200 : 700) {
+    clearTimeout(s.staffTimer);
+    const talk = s.speech;
+    if (!stands()) return;
+    s.staffTimer = setTimeout(() => {
+      if (!s || s.speech !== talk || !talk.ready || talk.leaving || !stands()) return;
+      const by = stands();
+      const q = !talk.step && talk.moment === 'half' && s.ask && s.ask.list[s.ask.at];
+      if (talk.step) speak(GM.match.staffLine(s.match, talk, by).id, by);
+      else if (q) commands.answer(GM.match.staffAnswer(s.match, q, by));
+      else return;
+      takeSnapshot();
+      refresh();
+      staffTalk(s.unity ? 4600 : 1200);
+    }, wait);
+  }
+
+  /** One line of the talk: the coach in the picture acts it out while the players take it in. */
+  function speak(id, by) {
+    const talk = s.speech;
+    const option = talk.step && talk.step.options.find(o => o.id === id);
+    if (!option) return;
+    if (s.unity && !option.single) s.unity.send('tone', option.tone);
+    const said = GM.match.sayInTalk(s.match, talk, id, by);
+    if (s.unity && said.single) s.unity.send('single', said.single.id, said.single.how);
+    // Once the coach is done, the players get their turn.
+    if (!talk.step && talk.moment === 'half') nextQuestion(2600, 0);
+  }
+
+  function roomReady() {
+    if (!s.speech) return;
+    s.speech.ready = true;
+    if (stands()) giveFloor(s.speech.by);
+    refresh();
+  }
+
+  /** The talk is over. In Unity they put their hands in and walk out first. */
+  function leaveRoom() {
+    if (!s.speech || s.speech.leaving) return;
+    clearTimeout(s.askTimer);
+    clearTimeout(s.staffTimer);
+    if (!s.unity) return leftRoom();
+    s.speech.leaving = true;
+    s.unity.send('roomout');
+    refresh();
+  }
+
+  function leftRoom() {
+    if (!s.speech) return;
+    const { moment } = s.speech;
+    clearTimeout(s.staffTimer);
+    s.speech = null;
+    s.panels = false;
+    if (moment === 'post') {
+      s.scene = s.overlay = 'final';
+      s.talked = true;
+      s.air.farewell();
+    } else if (moment === 'half') {
+      resume();
+    } else {
+      if (!s.unity || s.loaded < 1) return resume();
+      s.scene = null;
+      s.stage = s.overlay = 'intro';
+      s.unity.send('intro');
+    }
     refresh();
   }
 
@@ -397,14 +643,163 @@
     GM.actions.finishCoachedMatch(live);
   }
 
+  // ---- players speaking up ----------------------------------------------------
+
+  /** Who has something to say at this stop. What they already know is done without a word. */
+  function openQuestions() {
+    const { asked, known } = GM.match.questions(s.match);
+    known.forEach(q => GM.match.answerQuestion(s.match, q, q.answer.id, true));
+    s.ask = { list: asked, known, at: 0, replies: [], big: GM.match.crucialMoment(s.match) };
+    if (s.unity && asked[0]) s.unity.send('ask', asked[0].playerId);
+  }
+
+  /** The camera stays on the answer for a moment before the next player speaks. */
+  function nextQuestion(wait, step = 1) {
+    if (!s.ask) return;
+    s.ask.at += step;
+    const next = s.ask.list[s.ask.at];
+    clearTimeout(s.askTimer);
+    if (s.unity && next) s.askTimer = setTimeout(() => { if (s && s.ask && s.unity) s.unity.send('ask', next.playerId); }, wait);
+  }
+
+  // ---- the pregame show ---------------------------------------------------------
+
+  function showCaption(news) {
+    if (news.kind === 'end') {
+      hush();
+      s.caption = null;
+      s.stage = 'live';
+      s.overlay = null;
+      s.started = true;
+      s.air.tip();
+      return refresh();
+    }
+    s.caption = news;
+    announce(news.say);
+    refresh();
+  }
+
+  /** The arena announcer, with whatever voice this computer has. Silent where there is none. */
+  let lastSpoken = { text: '', at: 0 };
+  function announce(text) {
+    if (!text) { stopVoice(); return; }
+    const now = Date.now();
+    if (text === lastSpoken.text && now - lastSpoken.at < 450) return;
+    lastSpoken = { text, at: now };
+    stopVoice();
+    s.air.hush();
+    if (!s.sound || typeof speechSynthesis === 'undefined') return;
+    const line = new SpeechSynthesisUtterance(text);
+    line.lang = 'en-US';
+    line.rate = 0.92;
+    line.pitch = 0.75;
+    const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+    line.voice = voices.find(v => /^(Alex|Daniel|Fred|Aaron|Microsoft (David|Guy|Mark))/.test(v.name)) || voices[0] || null;
+    speechSynthesis.speak(line);
+  }
+  const stopVoice = () => { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); };
+  /** Everybody with a microphone stops talking. */
+  const hush = () => {
+    stopVoice();
+    s.air.hush();
+  };
+
+  function captionHtml() {
+    const c = s.caption;
+    if (!c) return '';
+    const kit = s.colors[c.kind === 'five' ? 1 : 0];
+    const bits = c.text.split('|');
+    const body = c.kind === 'five' ? `<ul>${bits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`
+      : c.kind === 'player' ? `<p><b>#${esc(bits[0])}</b>${bits.slice(1).map(b => `<span>${esc(b)}</span>`).join('')}</p>`
+        : `<p>${esc(c.text)}</p>`;
+    return `<div class="mv-caption ${c.kind}" style="--kit:${kit[0]};--trim:${kit[1]}"><h2>${esc(c.title)}</h2>${body}</div>`;
+  }
+
   // ---- commands -------------------------------------------------------------
 
   const commands = {
-    tip() { resume(); },
+    tip() { if (s.stage === 'live' && s.started && !s.overlay) return; resume(); },
+    /** The night before the tip: the reporter by the court while they warm up, the locker room, then the show. */
+    intro() {
+      s.scene = s.overlay = null;
+      interview('tvPre', () => toRoom('pre'));
+    },
+    room() { toRoom('post'); },
+    say(id) {
+      const talk = s.speech;
+      if (!talk || !talk.ready || talk.leaving) return;
+      speak(id);
+      takeSnapshot();
+    },
+    voices() { if (s.speech) s.speech.choosing = !s.speech.choosing; },
+    voice(who) { if (s.speech && s.speech.ready && !s.speech.leaving) giveFloor(Number(who)); },
+    modal(kind) {
+      s.modal = !kind || s.modal === kind ? null : kind;
+      if (s.modal && s.stage === 'live' && !s.paused && !s.overlay) {
+        s.paused = true;
+        if (s.unity) s.unity.send('pause', 1);
+      }
+    },
+    syncplan() {
+      const ut = GM.core.getUserTeam();
+      if (ut?.tactics) {
+        const mt = user().tactics;
+        ut.tactics.offense = mt.offense;
+        ut.tactics.defense = mt.defense;
+        ut.tactics.pace = Number(mt.pace);
+        ut.tactics.matchPlan = {
+          ...(ut.tactics.matchPlan || GM.core.defaultMatchPlan()),
+          ...(mt.threeVolume != null ? { threeVolume: mt.threeVolume } : {}),
+          ...(mt.defIntensity != null ? { defIntensity: mt.defIntensity } : {}),
+          ...(mt.crashBoards != null ? { crashBoards: mt.crashBoards } : {})
+        };
+        GM.core.saveState();
+        GM.ui.showToast('Saved match tactics to your team plan.');
+      }
+    },
+    nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
+    roomout() { leaveRoom(); },
+    /** Straight on, without waiting for them to walk out. */
+    roomskip() {
+      if (!s.speech) return;
+      if (s.unity) s.unity.send('roomskip');
+      else leftRoom();
+    },
+    nextintro() { if (s.stage === 'intro') s.unity.send('nextintro'); },
+    answer(id) {
+      const q = s.ask && s.ask.list[s.ask.at];
+      if (!q) return;
+      const reply = GM.match.answerQuestion(s.match, q, id);
+      if (!reply) return;
+      const p = user().players[q.playerId];
+      s.ask.replies.push({ ...reply, vision: Math.round(p.vision) });
+      nextQuestion(s.unity ? 2200 : 0);
+    },
+    letplay() {
+      if (!s.ask || !s.ask.list[s.ask.at]) return;
+      nextQuestion(0);
+    },
+    player(id) {
+      if (s.stage === 'live' && !s.paused && !s.overlay) commands.pause();
+      GM.actions.openPlayerModal(id);
+    },
+    /** Opens the choices behind a word of the plan, or folds them away. */
+    word(id) { s.word = s.word === id ? null : id; },
+    details() {
+      s.details = !s.details;
+      savePrefs();
+    },
+    style(id) {
+      s.word = null;
+      const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
+      ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'].forEach(k => s.match.setTactic(k, p[k]));
+      GM.ui.showToast(`${p.label}. The players know the plan.`);
+    },
     resume() { resume(); },
     pause() {
       if (s.overlay || s.stage !== 'live') return;
       s.paused = !s.paused;
+      if (s.paused) s.air.hush();
       if (s.unity) s.unity.send('pause', s.paused ? 1 : 0);
     },
     speed(v) {
@@ -421,6 +816,7 @@
       if (s.unity) s.unity.send('camera', v);
       else s.court.setCamera(v);
     },
+    menu() { s.menu = !s.menu; },
     panels() {
       s.panels = !s.panels;
       savePrefs();
@@ -428,13 +824,20 @@
     },
     sound() {
       s.sound = !s.sound;
+      if (!s.sound) s.air.hush();
       savePrefs();
       s.unity.send('volume', s.sound ? 0.7 : 0);
+    },
+    announcers() {
+      s.announcers = !s.announcers;
+      if (!s.announcers) s.air.hush();
+      savePrefs();
     },
     quality(v) {
       s.quality = v;
       savePrefs();
-      s.unity.send('quality', v);
+      s.strained = false;
+      s.unity.send('quality', detail());
     },
     skipreplay() { s.unity.send('skipreplay'); },
     render(v) {
@@ -523,9 +926,11 @@
       });
     },
     leave() {
-      if (s.stage === 'pre') return close();
+      if (s.modal) { s.modal = null; return; }
+      if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();
-      s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' ? 'break' : null)) : 'leave';
+      s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' && !s.lastWord ? 'break' : null)) : 'leave';
+      if (s.overlay === 'leave') s.air.hush();
       if (s.unity && s.stage === 'live') s.unity.send('pause', s.overlay || s.paused ? 1 : 0);
     },
     finish() { finish(); }
@@ -534,7 +939,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'quality'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip', 'modal', 'syncplan'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -543,33 +948,48 @@
   const user = () => s.match.sides[s.match.userSide];
   const onUserFloor = id => !!id && s.snap.sides[s.match.userSide].lineup.includes(id);
 
+  const onUserBench = id => !!user().players[id] && !onUserFloor(id);
+
+  /** One man on the floor and one on the bench, in either order, make a substitution. */
   function pick(id) {
+    if (onUserFloor(id) && s.selected && onUserBench(s.selected)) {
+      const inId = s.selected;
+      s.selected = id;
+      commands.subin(inId);
+      return refresh();
+    }
     s.selected = s.selected === id ? null : id;
-    if (s.selected && onUserFloor(id)) s.tab = 'bench';
-    else if (s.selected && !user().players[id]) s.tab = 'matchups';
     refresh();
   }
 
   function onClick(e) {
     const target = e.target.closest('[data-do]');
-    if (!target || target.disabled) return;
+    if (s.menu && !e.target.closest('.mv-more')) {
+      s.menu = false;
+      if (!target) return refresh();
+    }
+    if (!target) {
+      // Clicking the screen during non-live segments skips the current segment immediately.
+      if (!e.target.closest('.mv-panel, .mv-sheet, .mv-huddle, #mv-top, #mv-bottom, select, button')) {
+        if (s.stage === 'intro') return run('nextintro');
+        if (s.replay) return run('skipreplay');
+        if (s.overlay === 'speech' && (!s.speech?.ready || s.speech?.leaving)) return run(!s.speech.ready ? 'nextscene' : 'roomskip');
+      }
+      return;
+    }
+    if (target.disabled) return;
     run(target.dataset.do);
     // Keep Space for pausing rather than re-pressing the last button.
     target.blur();
   }
 
   function onChange(e) {
-    const { set, matchup, camera, quality } = e.target.dataset;
+    const { matchup, camera, quality } = e.target.dataset;
     if (camera) commands.camera(e.target.value);
     if (quality) commands.quality(e.target.value);
-    if (set) s.match.setTactic(set, e.target.value);
     if (matchup) s.match.setMatchup(matchup, e.target.value || null);
     e.target.blur();
     refresh();
-  }
-
-  function onInput(e) {
-    if (e.target.dataset.set === 'pace') el('mv-pace').textContent = e.target.value;
   }
 
   function onKey(e) {
@@ -577,7 +997,9 @@
     const k = e.key.toLowerCase();
     if (k === ' ') {
       e.preventDefault();
-      if (s.overlay === 'pre' || s.overlay === 'break' || s.overlay === 'timeout') run('resume');
+      if (s.stage === 'intro') run('nextintro');
+      else if (s.overlay === 'speech') run(!s.speech.ready ? 'nextscene' : s.speech.leaving ? 'roomskip' : s.speech.step ? '' : 'roomout');
+      else if (s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
     else if (k === 'c') {
@@ -621,17 +1043,23 @@
 
   function refresh() {
     if (!s) return;
+    syncFramePace();
     put('mv-top', topHtml());
     put('mv-left', leftHtml());
     put('mv-right', rightHtml());
     put('mv-bottom', bottomHtml());
     put('mv-overlay', overlayHtml());
     put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
-    el('mv-overlay').classList.toggle('open', !!s.overlay);
-    root().classList.toggle('huddle', inHuddle());
+    el('mv-overlay').classList.toggle('open', !!(s.overlay || s.modal || (s.unity && s.loaded < 1)));
+    root().classList.toggle('huddle', inHuddle() && !s.modal);
+    root().classList.toggle('intro', s.stage === 'intro' || watching());
+    root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
+    root().classList.toggle('panels', !!s.panels);
     root().classList.toggle('over', s.stage === 'final');
+    root().classList.toggle('before', false);
+    root().classList.toggle('between', !s.overlay && !s.modal && (s.stage === 'break' || s.stage === 'final'));
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
-    put('mv-line', line && s.stage === 'live' ? `<span>${line.clock}</span>${esc(line.text)}` : '');
+    put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
   }
 
@@ -646,6 +1074,18 @@
 
   const seg = (items, current, command) => `<div class="mv-seg">${items.map(([v, label, title]) => `<button data-do="${command}:${v}" class="${String(current) === String(v) ? 'on' : ''}"${title ? ` title="${title}"` : ''}>${label}</button>`).join('')}</div>`;
 
+  /** What is set once and left alone. It hangs under one button, so the bar stays a single row on any window. */
+  function optionsHtml() {
+    return `
+      <div class="mv-menu">
+        <span>Watch</span>${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
+        ${s.unity ? `<span>Graphics</span><select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <span>Sound</span><button class="mv-btn" data-do="sound">${s.sound ? 'On' : 'Off'}</button>` : `<span>Court</span>${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}`}
+        ${s.sound ? `<span>Announcers</span><button class="mv-btn" data-do="announcers">${s.announcers ? 'On' : 'Off'}</button>` : ''}
+        <span>Side panels</span><button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'}</button>
+      </div>`;
+  }
+
   function topHtml() {
     const [h, a] = s.match.sides;
     const team = (side, i) => `
@@ -657,9 +1097,11 @@
       <div class="mv-tools">
         <button class="mv-btn" data-do="leave">${s.stage === 'pre' ? 'Back' : 'Leave'}</button>
         ${s.unity ? `<select data-camera="1" aria-label="Camera" title="C">${GM.match.UNITY_CAMERAS.map(([id, label]) => `<option value="${id}" ${s.camera === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <select data-quality="1" aria-label="Graphics quality" title="Auto lowers the detail by itself when the picture slows down">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <button class="mv-btn" data-do="sound">${s.sound ? 'Sound on' : 'Sound off'}</button>` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
-        <button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'} panels</button>
+        ` : s.want3d ? seg(GM.match.CAMERAS.map(c => [c, GM.match.CAMERA_LABELS[c]]), s.camera, 'camera') : ''}
+        <div class="mv-more">
+          <button class="mv-btn ${s.menu ? 'open' : ''}" data-do="menu" aria-expanded="${!!s.menu}">Options</button>
+          ${s.menu ? optionsHtml() : ''}
+        </div>
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
@@ -668,8 +1110,6 @@
         <div class="mv-mom" title="Momentum"><i id="mv-mom"></i></div>
       </div>
       <div class="mv-tools end">
-        ${s.unity ? '' : seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}
-        ${seg([['full', 'Full match'], ['key', 'Key moments', 'Skip to highlights and clutch plays']], s.viewing, 'viewing')}
         ${seg(SPEEDS.map(v => [v, `${v}x`]), s.speed, 'speed')}
         ${s.stage === 'live' ? '<button class="mv-btn" data-do="skip:quarter" title="The assistant sees out the quarter">Skip quarter</button>' : ''}
         <button class="mv-btn ${s.paused ? 'warn' : ''}" data-do="pause" title="Space">${s.paused ? 'Resume' : 'Pause'}</button>
@@ -704,62 +1144,161 @@
     bar.style.background = s.colors[swing >= 0 ? 0 : 1][0];
   }
 
-  const mood = c => (c >= 66 ? ['Hot', 'good'] : c >= 54 ? ['Confident', 'good'] : c >= 42 ? ['Steady', ''] : c >= 30 ? ['Unsure', 'warn'] : ['Rattled', 'bad']);
-  const energyClass = e => (e >= 72 ? 'good' : e >= 55 ? 'warn' : 'bad');
+  const mood = (c, box) => (c >= 66 && box && box.fgm >= 3 && box.fgm * 2 >= box.fga ? ['Hot', 'good'] : c >= 54 ? ['Confident', 'good'] : c >= 42 ? ['Steady', ''] : c >= 30 ? ['Unsure', 'warn'] : ['Rattled', 'bad']);
 
-  function playerCard(id, command) {
+  /** A name that opens the player's page. */
+  const nameLink = p => `<button class="mv-name" data-do="player:${p.id}">${esc(p.last)}</button>`;
+
+  /** The shirt number, filled like a tank: it empties as the player tires. */
+  function shirt(p, energy = 100) {
+    const left = Math.max(0, Math.min(100, Math.round(energy / 5) * 5));
+    return `<span class="mv-shirt ${left >= 72 ? '' : left >= 55 ? 'warn' : 'bad'}" title="Energy ${left}%"><i style="height:${left}%"></i><b>${p.number}</b></span>`;
+  }
+
+  /** The one thing worth knowing about a player now, or his position when all is well. */
+  function word(p, box, c, queued) {
+    if (queued) return ['Off soon', 'warn'];
+    if (c.out) return ['Fouled out', 'bad'];
+    if (box.pf >= 4) return [`${box.pf} fouls`, box.pf >= 5 ? 'bad' : 'warn'];
+    if (c.energy < 55) return ['Tired', 'bad'];
+    const [feel, tone] = mood(c.confidence, box);
+    return ['Hot', 'Unsure', 'Rattled'].includes(feel) ? [feel, tone] : [p.pos, ''];
+  }
+
+  /** One line per player. Picking him, or Details, opens the rest. */
+  function playerRow(id) {
     const p = user().players[id];
     const b = s.snap.box[id];
     const c = s.snap.sides[s.match.userSide].cond[id];
-    const [word, tone] = mood(c.confidence);
     const rating = s.snap.ratings[id];
     const queued = user().subQueue.find(q => q.outId === id);
+    const [note, tone] = word(p, b, c, queued);
+    const [feel, feelTone] = mood(c.confidence, b);
+    const on = s.selected === id;
     return `
-      <button class="mv-card ${s.selected === id ? 'on' : ''}" data-do="${command}:${id}">
-        <span class="num">${p.number}</span>
-        <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.overall)} · <em class="${tone}">${word}</em></small></span>
-        <span class="rate">${rating == null ? '–' : rating.toFixed(1)}</span>
-        <span class="bar" title="Energy ${Math.round(c.energy)}%"><i class="${energyClass(c.energy)}" style="width:${Math.round(c.energy)}%"></i></span>
-        <span class="line"><span>${b.pts} pts</span><span>${b.oreb + b.dreb} reb</span><span>${b.ast} ast</span><span class="${b.pf >= 5 ? 'bad' : b.pf >= 4 ? 'warn' : ''}">${b.pf} PF</span></span>
-        ${queued ? `<span class="queued">Off for ${esc(user().players[queued.inId].last)} at the next stoppage</span>` : ''}
+      <button class="mv-man ${on ? 'on' : ''}" data-do="pick:${id}" aria-pressed="${on}">
+        ${shirt(p, c.energy)}
+        <b>${esc(p.last)}</b><em class="${tone}">${note}</em><strong title="Points">${b.pts}</strong>
+        ${queued ? `<span class="more">${esc(user().players[queued.inId].last)} comes on at the next stoppage</span>` : ''}
+        ${on || s.details ? `<span class="more"><span>${p.pos}, ${Math.round(p.overall)}. <em class="${feelTone}">${feel}</em>${rating == null ? '' : `, form ${rating.toFixed(1)}`}</span><span>${b.oreb + b.dreb} reb, ${b.ast} ast, ${b.pf} ${b.pf === 1 ? 'foul' : 'fouls'}</span></span>` : ''}
       </button>`;
   }
 
   function leftHtml() {
-    const lineup = s.snap.sides[s.match.userSide].lineup;
+    const { lineup } = s.snap.sides[s.match.userSide];
     const notes = s.stage === 'live' ? s.snap.advice : [];
     return `
-      <header><h3>On the floor</h3><small>${esc(user().short)}</small></header>
+      <header><h3>On the floor</h3><button class="mv-link" data-do="details" aria-pressed="${s.details}">${s.details ? 'Less' : 'Details'}</button></header>
       <div class="mv-scroll">
-        ${lineup.map(id => playerCard(id, 'pick')).join('')}
-        ${notes.length ? `<h4>Assistant coach</h4>${notes.map((n, i) => `<div class="mv-note"><p>${esc(n.text)}</p><button data-do="advice:${i}">${esc(n.label)}</button></div>`).join('')}` : ''}
+        ${lineup.map(playerRow).join('')}
+        ${notes.map((n, i) => `<p class="mv-tip">${esc(n.text)} <button class="mv-link" data-do="advice:${i}">${esc(n.label)}</button></p>`).join('')}
       </div>`;
   }
 
   function rightHtml() {
-    const body = { tactics: tacticsHtml, bench: benchHtml, matchups: matchupsHtml, stats: statsHtml, feed: feedHtml }[s.tab]();
+    const u = s.match.userSide;
+    const us = user();
+    const them = s.match.sides[1 - u];
+    const mine = s.snap.sides[u];
+    const [h, a] = s.snap.stats;
+    const t = us.tactics;
+    const pace = GM.core.tempoOf(t.pace).pace;
+    const bench = Object.values(us.players).filter(p => !mine.lineup.includes(p.id)).sort((x, y) => (mine.cond[y.id].out ? -1 : 1) - (mine.cond[x.id].out ? -1 : 1) || y.overall - x.overall).slice(0, 5);
+    const out = onUserFloor(s.selected) ? us.players[s.selected] : null;
+    const feed = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').slice(-4).reverse();
+    const topOpp = s.snap.sides[1 - u].lineup.map(id => ({ p: them.players[id], pts: s.snap.box[id].pts })).sort((x, y) => y.pts - x.pts)[0];
+    const usS = u === 0 ? h : a;
+    const thS = u === 0 ? a : h;
     return `
-      <nav class="mv-tabs">${TABS.map(([id, label]) => `<button data-do="tab:${id}" class="${s.tab === id ? 'on' : ''}">${label}</button>`).join('')}</nav>
-      <div class="mv-scroll">${body}</div>`;
+      <header><h3>Match Desk</h3><button class="mv-link" data-do="autosubs" aria-pressed="${s.match.autoSubs}">${s.match.autoSubs ? 'Auto-Subs ON' : 'Manual Subs'}</button></header>
+      <div class="mv-desk">
+        <div class="mv-desk-actions">
+          <button class="mv-btn primary" data-do="modal:tactics">Tactics Menu</button>
+          <button class="mv-btn" data-do="modal:rotation">Player Rotation</button>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Quick Calls <span>${esc(t.offense)} · ${esc(t.defense)}</span></h5>
+          <div class="mv-desk-chips">
+            ${GM.data.TEMPOS.map(x => `<button data-do="tactic:pace:${x.pace}" class="${x.pace === pace ? 'on' : ''}">${x.label}</button>`).join('')}
+            ${topOpp ? `<button data-do="double:${topOpp.p.id}" class="${us.doubleId === topOpp.p.id ? 'on' : ''}" title="Double team ${esc(topOpp.p.last)}">Dbl ${esc(topOpp.p.last)}</button>` : ''}
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>${out ? `Sub for ${esc(out.last)}` : 'Quick Bench'}</h5>
+          <div class="mv-desk-bench">
+            ${bench.map(p => {
+              const c = mine.cond[p.id];
+              const queued = us.subQueue.find(q => q.inId === p.id);
+              const call = queued ? `unsub:${queued.outId}` : `${out ? 'subin' : 'pick'}:${p.id}`;
+              return `<button class="mv-man ${s.selected === p.id ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''}>${shirt(p, c.energy)}<b>${esc(p.last)}</b><em>${p.pos}</em><small>${queued ? 'Cancel' : Math.round(c.energy) + '%'}</small></button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Box Snapshot</h5>
+          <div class="mv-desk-stats">
+            <div><small>FG%</small><b>${pct(usS.fgm, usS.fga)} / ${pct(thS.fgm, thS.fga)}</b></div>
+            <div><small>3PT</small><b>${usS.tpm}/${usS.tpa} – ${thS.tpm}/${thS.tpa}</b></div>
+            <div><small>REB</small><b>${usS.oreb + usS.dreb} – ${thS.oreb + thS.dreb}</b></div>
+            <div><small>AST</small><b>${usS.ast} – ${thS.ast}</b></div>
+            <div><small>TO</small><b>${usS.to} – ${thS.to}</b></div>
+            <div><small>PF</small><b>${usS.pf} – ${thS.pf}</b></div>
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Play-by-Play</h5>
+          <div class="mv-desk-feed">
+            ${feed.map(e => `<p><b>${e.clock}</b>${esc(e.text)}</p>`).join('') || '<p>Tip-off underway…</p>'}
+          </div>
+        </div>
+      </div>`;
   }
 
+  // The plan reads as the coach would say it. Every underlined word opens the choices behind it.
+  const SAY = {
+    pace: { 92: 'walk it up', 96: 'stay patient', 100: 'run when it is there', 105: 'push the tempo', 110: 'run on everything' },
+    threeVolume: { Low: 'few threes', Balanced: 'open threes', High: 'plenty of threes' },
+    defIntensity: { Conservative: 'no gambling', Balanced: 'steady pressure', Aggressive: 'heavy pressure' },
+    crashBoards: { 'Get Back': 'get back on defense', Balanced: 'send two to the glass', Crash: 'crash the boards' }
+  };
+
   function tacticsHtml() {
-    const { OFFENSE_SETS, DEF_SHELLS, CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
-    const t = user().tactics;
-    const pickOne = (label, field, options) => `<label>${label}<select data-set="${field}">${options.map(o => `<option ${t[field] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
-    const choose = (label, field, options) => `<div class="mv-field"><span>${label}</span><div class="mv-seg wide">${options.map(o => `<button data-do="tactic:${field}:${o}" class="${t[field] === o ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
+    const us = user();
+    const them = s.match.sides[1 - s.match.userSide];
+    const t = us.tactics;
+    const five = s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings);
+    const pace = GM.core.tempoOf(t.pace).pace;
+    const press = field => v => `data-do="tactic:${field}:${v}"`;
+    const list = (field, now, items) => `<div class="mv-picks">${items.map(([v, label, hint]) => `<button ${press(field)(v)} class="${v === now ? 'on' : ''}" aria-pressed="${v === now}"><b>${label}</b><small>${hint}</small></button>`).join('')}</div>`;
+    const said = (field, options) => list(field, t[field], options.map(o => [o, o, SAY[field][o]]));
+    const sets = side => GM.ui.planSets({ side, current: t[side], five, theirs: them.tactics[side === 'offense' ? 'defense' : 'offense'], known: us.known[side], press: press(side), even: s.match.even });
+    const style = PHILOSOPHIES.find(p => ['offense', 'defense', 'threeVolume', 'defIntensity', 'crashBoards'].every(k => p[k] === t[k]) && p.pace === pace);
+    const choices = {
+      style: () => GM.ui.planStyles(t, id => `data-do="style:${id}"`),
+      offense: () => sets('offense'),
+      pace: () => list('pace', pace, TEMPOS.map(x => [x.pace, x.label, x.hint])),
+      threeVolume: () => said('threeVolume', THREE_VOLUME),
+      defense: () => sets('defense'),
+      defIntensity: () => said('defIntensity', DEF_INTENSITY),
+      crashBoards: () => said('crashBoards', CRASH_BOARDS)
+    };
+    const say = (id, text) => `<button class="mv-word ${s.word === id ? 'on' : ''}" data-do="word:${id}" aria-expanded="${s.word === id}">${esc(text)}</button>`;
+    const line = (text, ids) => `<p>${text}</p>${ids.includes(s.word) ? `<div class="mv-choices">${choices[s.word]()}</div>` : ''}`;
     return `
-      ${pickOne('Offense', 'offense', OFFENSE_SETS)}
-      ${pickOne('Defense', 'defense', DEF_SHELLS)}
-      <label>Tempo <b id="mv-pace">${t.pace}</b><input type="range" min="90" max="112" value="${t.pace}" data-set="pace"></label>
-      ${choose('Three-point volume', 'threeVolume', THREE_VOLUME)}
-      ${choose('Defensive intensity', 'defIntensity', DEF_INTENSITY)}
-      ${choose('Rebounding', 'crashBoards', CRASH_BOARDS)}
-      <p class="mv-hint">Changes start on the next possession and last for this game only. Pressing and aggressive defense force turnovers but tire players and draw fouls.</p>`;
+      <div class="mv-plan">
+        ${line(`Tonight we play ${say('style', style ? style.label : 'our own mix')}.`, ['style'])}
+        ${line(`With the ball we run ${say('offense', t.offense)}, ${say('pace', SAY.pace[pace])} and take ${say('threeVolume', SAY.threeVolume[t.threeVolume])}.`, ['offense', 'pace', 'threeVolume'])}
+        ${line(`Without it we play ${say('defense', t.defense)} with ${say('defIntensity', SAY.defIntensity[t.defIntensity])}.`, ['defense', 'defIntensity'])}
+        ${line(`When a shot goes up we ${say('crashBoards', SAY.crashBoards[t.crashBoards])}.`, ['crashBoards'])}
+      </div>
+      <p class="mv-hint">They run ${esc(them.tactics.offense)} and defend with ${esc(them.tactics.defense)}. Changes start on the next possession and last for this game.</p>`;
   }
   commands.tactic = arg => {
+    s.word = null;
     const i = arg.indexOf(':');
-    s.match.setTactic(arg.slice(0, i), arg.slice(i + 1));
+    const field = arg.slice(0, i);
+    s.match.setTactic(field, field === 'pace' ? Number(arg.slice(i + 1)) : arg.slice(i + 1));
   };
 
   /** What a player's badges look like on the floor, and how often each has decided a play tonight. */
@@ -777,25 +1316,32 @@
   function benchHtml() {
     const mine = s.snap.sides[s.match.userSide];
     const out = onUserFloor(s.selected) ? user().players[s.selected] : null;
+    const big = p => p.pos === 'PF' || p.pos === 'C';
+    // Who suits the place first, then who is best with the legs he has left.
+    const worth = p => (mine.cond[p.id].out ? -1000 : 0) + (out ? (p.pos === out.pos ? 14 : big(p) === big(out) ? 8 : 0) : 0) + p.overall - Math.max(0, 74 - mine.cond[p.id].energy) * 0.5;
     const bench = Object.values(user().players)
       .filter(p => !mine.lineup.includes(p.id))
-      .sort((a, b) => (out ? (b.pos === out.pos) - (a.pos === out.pos) : 0) || b.overall - a.overall);
+      .sort((a, b) => worth(b) - worth(a));
+    const coming = !out && user().players[s.selected];
     return `
-      <button class="mv-toggle ${s.match.autoSubs ? 'on' : ''}" data-do="autosubs"><i></i><span>Assistant handles the rotation<small>Your own subs are left alone for five minutes</small></span></button>
-      ${out ? `<div class="mv-pick"><b>${esc(out.name)}</b><button data-do="focus:${out.id}" class="${user().focusTarget === out.id ? 'on' : ''}">${user().focusTarget === out.id ? 'First option on offense' : 'Make first option'}</button></div>${badgesHtml(out)}` : ''}
-      <h4>${out ? `Replace ${esc(out.last)} with` : 'Bench'}</h4>
-      ${out ? '' : '<p class="mv-hint">Pick a player on the left, then choose who replaces them.</p>'}
+      <p class="mv-say">${s.match.autoSubs ? 'The assistant' : 'Only you'} <button class="mv-word" data-do="autosubs" aria-pressed="${s.match.autoSubs}" title="Your own subs are left alone for five minutes">${s.match.autoSubs ? 'handles the rotation' : 'make the subs'}</button>.</p>
+      <h4>${out ? `Replace ${esc(out.last)} with` : coming ? `${esc(coming.last)} comes on for` : 'Bench'}</h4>
+      ${out ? '' : `<p class="mv-hint">${coming ? 'Press the man on the left who comes off.' : 'Press a man here and one on the left to swap them.'}</p>`}
       ${bench.map(p => {
         const c = mine.cond[p.id];
         const b = s.snap.box[p.id];
         const queued = user().subQueue.find(q => q.inId === p.id);
+        const call = queued ? `unsub:${queued.outId}` : `${out ? 'subin' : 'pick'}:${p.id}`;
+        const played = `${Math.round(b.min)}${p.targetMin ? ` of ${Math.round(p.targetMin)}` : ''} min`;
         return `
-          <div class="mv-row">
-            <span class="num">${p.number}</span>
-            <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.overall)} · ${Math.round(c.energy)}% · ${b.pts} pts · ${b.pf} PF</small></span>
-            ${c.out ? '<small class="bad">Fouled out</small>' : queued ? `<button data-do="unsub:${queued.outId}">Cancel</button>` : `<button data-do="subin:${p.id}" ${out ? '' : 'disabled'}>Sub in</button>`}
-          </div>`;
-      }).join('')}`;
+          <button class="mv-man mv-sub ${p === coming ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''} title="${b.pts} points, ${b.pf} fouls">
+            ${shirt(p, c.energy)}
+            <b>${esc(p.last)}</b><em>${p.pos}, ${Math.round(p.overall)}</em>
+            ${c.out ? '<small class="bad">Fouled out</small>' : `<small ${queued || out ? 'class="mv-go"' : ''}>${queued ? 'Cancel' : out ? 'Bring on' : played}</small>`}
+            ${out && !queued && !c.out ? `<span class="more">Played ${played}, energy ${Math.round(c.energy)}%</span>` : ''}
+          </button>`;
+      }).join('')}
+      ${out ? `<p class="mv-say">${esc(out.name)} is <button class="mv-word" data-do="focus:${out.id}" aria-pressed="${user().focusTarget === out.id}" title="The first option gets the ball most">${user().focusTarget === out.id ? 'our first option' : 'one of five options'}</button>.</p>${badgesHtml(out)}` : ''}`;
   }
 
   function matchupsHtml() {
@@ -804,17 +1350,16 @@
     const mine = s.snap.sides[u].lineup;
     const map = s.match.matchupsFor({ ...user(), lineup: mine }, { ...them, lineup: s.snap.sides[1 - u].lineup });
     return `
-      <p class="mv-hint">Choose who guards each opponent, or send a second defender to take the ball out of someone's hands.</p>
+      <p class="mv-hint">Pick who guards each man. A double sends a second defender at him.</p>
       ${s.snap.sides[1 - u].lineup.map(id => {
         const p = them.players[id];
         const b = s.snap.box[id];
         const doubled = user().doubleId === id;
         return `
           <div class="mv-opp ${s.selected === id ? 'on' : ''}">
-            <span class="num">${p.number}</span>
-            <span class="who"><b>${esc(p.last)}</b><small>${p.pos} · ${Math.round(p.heightCm)} cm · ${b.pts} pts · ${b.fgm}/${b.fga} FG</small></span>
-            <button data-do="double:${id}" class="${doubled ? 'on' : ''}">${doubled ? 'Doubling' : 'Double'}</button>
-            <label>Guarded by<select data-matchup="${id}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)} (${user().players[d].pos})</option>`).join('')}</select></label>
+            <p><select data-matchup="${id}" aria-label="Who guards ${esc(p.last)}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)}</option>`).join('')}</select> guards <b>${esc(p.last)}</b></p>
+            <small>No. ${p.number}, ${p.pos}, ${Math.round(p.heightCm)} cm. ${b.pts} pts on ${b.fgm}/${b.fga}</small>
+            <button class="mv-link ${doubled ? 'warn' : ''}" data-do="double:${id}" aria-pressed="${doubled}">${doubled ? 'Doubling' : 'Double'}</button>
             ${s.selected === id ? badgesHtml(p) : ''}
           </div>`;
       }).join('')}`;
@@ -852,7 +1397,7 @@
       ? [['MIN', b => Math.round(b.min)], ['PTS', b => b.pts], ['REB', b => b.oreb + b.dreb], ['AST', b => b.ast], ['+/-', b => (b.pm > 0 ? `+${b.pm}` : b.pm)]]
       : [['MIN', b => Math.round(b.min)], ['PTS', b => b.pts], ['REB', b => b.oreb + b.dreb], ['AST', b => b.ast], ['STL', b => b.stl], ['BLK', b => b.blk], ['TO', b => b.to], ['FG', b => `${b.fgm}/${b.fga}`], ['3P', b => `${b.tpm}/${b.tpa}`], ['FT', b => `${b.ftm}/${b.fta}`], ['PF', b => b.pf], ['+/-', b => (b.pm > 0 ? `+${b.pm}` : b.pm)], ['RAT', (b, id) => (s.snap.ratings[id] == null ? '–' : s.snap.ratings[id].toFixed(1))]];
     if (!ids.length) return '<p class="mv-hint">No minutes played yet.</p>';
-    return `<table class="mv-table box"><thead><tr><th>Player</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${ids.map(id => `<tr><th>${esc(side.players[id].last)}</th>${cols.map(c => `<td>${c[1](s.snap.box[id], id)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<table class="mv-table box"><thead><tr><th>Player</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${ids.map(id => `<tr><th>${nameLink(side.players[id])}</th>${cols.map(c => `<td>${c[1](s.snap.box[id], id)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
   function feedHtml() {
@@ -880,6 +1425,36 @@
   }
 
   const inHuddle = () => !!s.unity && s.stage === 'break' && s.overlay === s.scene;
+  const watching = () => !!s.speech && s.overlay === 'speech' && (!s.speech.ready || s.speech.leaving);
+
+  /** The locker room. In Unity a card along the bottom leaves the room in view; on the simpler court it is a sheet. */
+  function speechHtml() {
+    const talk = s.speech;
+    if (!talk.ready) return '<div class="mv-skip"><button class="mv-btn" data-do="nextscene" title="Space">Next</button></div>';
+    if (talk.leaving) return '<div class="mv-skip"><button class="mv-btn" data-do="roomskip" title="Space">Skip</button></div>';
+    const { step, said, moment } = talk;
+    const by = stands();
+    const go = { pre: s.unity ? 'Take the floor' : 'Tip off', half: 'Start the second half', post: 'Leave the room' }[moment];
+    const asking = !step && moment === 'half' ? askHtml(true) : '';
+    const title = talk.choosing ? 'Who talks to them?' : by && step ? `${esc(by.name)} has the floor` : step ? esc(step.title) : asking ? 'Their turn' : 'That is all';
+    const choices = talk.choosing
+      ? talk.crew.map((p, i) => `<button data-do="voice:${i}"><b>${esc(p.name)}</b><span>${esc(GM.data.STAFF_POSTS[p.role].label)}</span></button>`).join('')
+      : step && !by ? step.options.map(o => `<button data-do="say:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('') : '';
+    const landed = said && !talk.choosing ? `<p class="mv-said ${said.tone}">${by ? `“${esc(said.label)}” ` : ''}<b>${esc(said.verdict)}</b></p>` : '';
+    const hand = talk.choosing ? '<button class="mv-link" data-do="voices">Never mind</button>'
+      : by ? (!step && !asking ? '' : '<button class="mv-link" data-do="voice:-1">Take over</button>')
+        : step && talk.crew.length ? '<button class="mv-link" data-do="voices">Let someone else talk</button>' : '';
+    return `
+      <div class="${s.unity ? 'mv-huddle' : 'mv-sheet'} mv-room">
+        <header><h2>${title}</h2>${landed}</header>
+        ${choices ? `<div class="mv-talks">${choices}</div>` : ''}
+        ${talk.choosing ? '' : asking}
+        <footer>
+          <div class="mv-side">${hand}${moment === 'half' && s.unity ? `<button class="mv-link" data-do="panels" aria-pressed="${!!s.panels}">${s.panels ? 'Hide subs and tactics' : 'Subs and tactics'}</button>` : ''}${moment === 'pre' && s.unity ? '<button class="mv-link" data-do="tip">Straight to tip-off</button>' : ''}</div>
+          <button class="mv-btn ${step ? '' : 'go'}" data-do="roomout">${step ? 'End the talk' : go}</button>
+        </footer>
+      </div>`;
+  }
 
   /** Timeouts and breaks in Unity happen inside the huddle, so the controls sit under it and leave the players in view. */
   function huddleHtml() {
@@ -890,12 +1465,31 @@
     return `
       <div class="mv-huddle">
         <header><p class="mv-kicker">${title}</p><h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2></header>
-        ${talkHtml('Talk to them')}
+        ${askHtml() || talkHtml('Talk to them')}
         <footer>
-          <p class="mv-hint">Subs, tactics and matchups in the side panels start as soon as they go back out.</p>
+          <div class="mv-side"></div>
           ${done ? '<button class="mv-btn" data-do="skip:quarter">Skip next quarter</button>' : ''}
           <button class="mv-btn go" data-do="resume">${done ? `Start ${GM.match.periodName(done.q + 1)}` : 'Back to the game'}</button>
         </footer>
+      </div>`;
+  }
+
+  /** One question at a time, with the last answer's reply above it. Empty when nobody has anything left to say. */
+  function askHtml(alone = false) {
+    const a = s.ask;
+    if (!a) return '';
+    const q = a.list[a.at];
+    const said = a.replies[a.replies.length - 1];
+    const known = !alone && a.at === 0 && a.known.length ? `<p class="mv-known">${a.known.map(k => `<b>${esc(k.last)}</b>`).join(', ')} already know${a.known.length > 1 ? '' : 's'} what you want.</p>` : '';
+    const reply = said ? `<p class="mv-reply ${said.right ? 'good' : ''}" title="Reads your plan ${said.vision}%"><b>${esc(said.last)}:</b> “${esc(said.line)}”</p>` : '';
+    if (!q) return reply || known ? `<div class="mv-ask">${known}${reply}</div>${alone ? '' : talkHtml('Talk to them')}` : '';
+    const p = user().players[q.playerId];
+    return `
+      <div class="mv-ask">
+        ${known}${reply}
+        <p class="mv-says" title="${p.pos}, ${esc(p.archetype)}. ${GM.ui.visionWord(p.vision)}, ${Math.round(p.vision)}%."><b>${esc(p.last)}:</b> “${esc(q.text)}”</p>
+        ${alone && stands() ? '' : `<div class="mv-talks">${q.options.map(o => `<button data-do="answer:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('')}
+          <button class="quiet" data-do="letplay" title="They play their own game">You decide</button></div>`}
       </div>`;
   }
 
@@ -905,7 +1499,7 @@
       s.talk.reactions.forEach(r => { (by[r.mood] = by[r.mood] || []).push(r.name.split(' ').slice(1).join(' ')); });
       return `<h4>${GM.match.TALKS[s.talk.type].label}</h4><div class="mv-moods">${Object.entries(by).map(([k, names]) => `<div class="${k.replace(' ', '-').toLowerCase()}"><b>${k}</b><span>${names.map(esc).join(', ')}</span></div>`).join('')}</div>`;
     }
-    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}"><b>${t.label}</b><span>${s.stage === 'pre' ? t.pre : t.text}</span></button>`).join('')}</div>`;
+    return `<h4>${title}</h4><div class="mv-talks">${Object.entries(GM.match.TALKS).map(([k, t]) => `<button data-do="talk:${k}" title="${esc(s.stage === 'pre' ? t.pre : t.text)}">${t.label}</button>`).join('')}</div>`;
   }
 
   function quarterTable() {
@@ -914,39 +1508,81 @@
     return `<table class="mv-table quarters"><thead><tr><th></th>${heads}<th>T</th></tr></thead><tbody>${s.match.sides.map((side, i) => `<tr><th>${side.short}</th>${Array.from({ length: n }, (_, q) => `<td>${s.snap.sides[i].byQuarter[q] ?? '–'}</td>`).join('')}<td><b>${s.snap.sides[i].score}</b></td></tr>`).join('')}</tbody></table>`;
   }
 
+  function tacticsModalHtml() {
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
+    const us = user();
+    const them = s.match.sides[1 - s.match.userSide];
+    const t = us.tactics;
+    const pace = GM.core.tempoOf(t.pace).pace;
+    const press = field => v => `data-do="tactic:${field}:${v}"`;
+    const list = (field, now, items) => `<div class="mv-desk-chips">${items.map(([v, label]) => `<button ${press(field)(v)} class="${String(v) === String(now) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+    return `
+      <div class="mv-sheet mv-modal-full">
+        <p class="mv-kicker">Tactics Menu (Live Import)</p>
+        <h2>${esc(us.name)} vs ${esc(them.name)}</h2>
+        <div class="mv-modal-grid">
+          <div>
+            <h4>Philosophy</h4>
+            ${GM.ui.planStyles(t, id => `data-do="style:${id}"`)}
+            <h4>Tempo</h4>
+            ${list('pace', pace, TEMPOS.map(x => [x.pace, x.label]))}
+            <h4>Three-Point Volume</h4>
+            ${list('threeVolume', t.threeVolume, THREE_VOLUME.map(x => [x, x]))}
+            <h4>Defensive Intensity</h4>
+            ${list('defIntensity', t.defIntensity, DEF_INTENSITY.map(x => [x, x]))}
+            <h4>Rebounding / Glass</h4>
+            ${list('crashBoards', t.crashBoards, CRASH_BOARDS.map(x => [x, x]))}
+          </div>
+          <div>
+            <h4>Offense Set</h4>
+            ${GM.ui.planSets({ side: 'offense', current: t.offense, five: s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings), theirs: them.tactics.defense, known: us.known.offense, press: press('offense'), even: s.match.even })}
+            <h4>Defense Coverage</h4>
+            ${GM.ui.planSets({ side: 'defense', current: t.defense, five: s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings), theirs: them.tactics.offense, known: us.known.defense, press: press('defense'), even: s.match.even })}
+          </div>
+        </div>
+        <footer>
+          <button class="mv-btn" data-do="syncplan">Save to Team Plan</button>
+          <button class="mv-btn go" data-do="modal:">Back to Game</button>
+        </footer>
+      </div>`;
+  }
+
+  function rotationModalHtml() {
+    return `
+      <div class="mv-sheet mv-modal-full">
+        <p class="mv-kicker">Player Rotation &amp; Matchups</p>
+        <h2>${esc(user().name)} Rotation</h2>
+        <div class="mv-modal-grid">
+          <div>${benchHtml()}</div>
+          <div><h4>Defensive Matchups</h4>${matchupsHtml()}<h4>Stats Snapshot</h4>${teamTable()}</div>
+        </div>
+        <footer>
+          <button class="mv-btn" data-do="autosubs">${s.match.autoSubs ? 'Auto-Subs: ON' : 'Auto-Subs: OFF'}</button>
+          <button class="mv-btn go" data-do="modal:">Back to Game</button>
+        </footer>
+      </div>`;
+  }
+
   function overlayHtml() {
+    if (s.modal === 'tactics') return tacticsModalHtml();
+    if (s.modal === 'rotation') return rotationModalHtml();
+    if (s.unity && s.loaded < 1 && !s.overlay) {
+      return `<div class="mv-loading-pill">Opening arena ${Math.round(s.loaded * 100)}%…</div>`;
+    }
     if (!s.overlay) return '';
+    if (s.overlay === 'speech') return speechHtml();
     if (inHuddle()) return huddleHtml();
+    if (s.overlay === 'intro') return `${captionHtml()}<div class="mv-skip"><button class="mv-btn" data-do="nextintro" title="Space">Next</button><button class="mv-btn go" data-do="tip">Skip to tip-off</button></div>`;
     const m = s.match;
     const [h, a] = m.sides;
-    if (s.overlay === 'pre') {
-      const five = i => m.sides[i].lineup.map(id => m.sides[i].players[id]);
-      const [mine, theirs] = [five(m.userSide), five(1 - m.userSide)];
-      return `
-        <div class="mv-sheet">
-          <p class="mv-kicker">${esc(m.label)}</p>
-          <h2>${esc(a.name)} at ${esc(h.name)}</h2>
-          <div class="mv-cols">
-            <div><h4>Starting matchups</h4>
-              ${mine.map((p, i) => {
-                const o = theirs[i];
-                const edge = Math.round(p.overall - o.overall);
-                return `<div class="mv-vs"><span>${esc(p.name)} <b>${Math.round(p.overall)}</b></span><em class="${edge > 2 ? 'good' : edge < -2 ? 'bad' : ''}">${p.pos}</em><span><b>${Math.round(o.overall)}</b> ${esc(o.name)}</span></div>`;
-              }).join('')}
-              <p class="mv-hint">They run ${esc(m.sides[1 - m.userSide].tactics.offense)} with ${esc(m.sides[1 - m.userSide].tactics.defense)}. You run ${esc(user().tactics.offense)} with ${esc(user().tactics.defense)}. Change yours any time in the panel on the right.</p>
-            </div>
-            <div>${talkHtml('Pre-game talk')}</div>
-          </div>
-          <footer><button class="mv-btn" data-do="leave">Not now</button><button class="mv-btn go" data-do="tip" ${s.unity && s.loaded < 1 ? 'disabled' : ''}>${s.unity && s.loaded < 1 ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Tip off'}</button></footer>
-        </div>`;
-    }
+    if (s.overlay === 'pre') return '';
     if (s.overlay === 'break') {
       const done = m.breakPending;
       return `
         <div class="mv-sheet">
           <p class="mv-kicker">${done.half ? 'Halftime' : `End of ${GM.match.periodName(done.q)}`}</p>
           <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
-          <div class="mv-cols"><div>${quarterTable()}${teamTable()}</div><div>${talkHtml(done.half ? 'Halftime talk' : 'Team talk')}</div></div>
+          <div class="mv-cols"><div>${quarterTable()}${teamTable()}</div><div>${askHtml() || talkHtml(done.half ? 'Halftime talk' : 'Team talk')}</div></div>
           <footer><button class="mv-btn" data-do="skip:quarter">Skip next quarter</button><button class="mv-btn go" data-do="resume">Start ${GM.match.periodName(m.q)}</button></footer>
         </div>`;
     }
@@ -955,7 +1591,7 @@
         <div class="mv-sheet small">
           <p class="mv-kicker">Timeout, ${GM.match.periodName(m.q)} ${m.clockText()}</p>
           <h2>${h.short} ${h.score}, ${a.short} ${a.score}</h2>
-          <p>Everyone gets a breather and their run is cooled off. Make subs and change tactics in the side panels, then send them back out.</p>
+          ${s.ask && (s.ask.list.length || s.ask.known.length) ? askHtml() : '<p>Everyone gets a breather and their run is cooled off. Make subs and change tactics in the side panels, then send them back out.</p>'}
           <footer><button class="mv-btn go" data-do="resume">Back to the game</button></footer>
         </div>`;
     }
@@ -978,7 +1614,7 @@
           <h4>${esc(h.name)}</h4>${boxHtml(0)}
           <h4>${esc(a.name)}</h4>${boxHtml(1)}
         </div>
-        <footer><button class="mv-btn go" data-do="finish">Save result and continue</button></footer>
+        <footer>${s.talked ? '' : '<button class="mv-btn" data-do="room">Talk to the team</button>'}<button class="mv-btn go" data-do="finish">Continue</button></footer>
       </div>`;
   }
 

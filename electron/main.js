@@ -9,6 +9,13 @@ const unityMatch = require('./unityMatch');
 
 const isSmokeTest = process.env.SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
+const GAME_NAME = 'Basketball Manager';
+
+// The save folder is named after "name" in package.json, from before the game was called Basketball
+// Manager. Careers and the Study Forge file live there, so the folder stays when the name changes.
+const saveFolder = app.getPath('userData');
+app.setName(GAME_NAME);
+app.setPath('userData', saveFolder);
 
 // The self-check starts a new career and resets it, so it must never see the player's save.
 if (isSmokeTest) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'unity-spark-gm-check-')));
@@ -29,6 +36,9 @@ function registerBridgeIpc() {
   ipcMain.on('bm-unity-match-url', (event) => {
     // The smoke test plays a whole game in one go, which only the built-in engine can do.
     event.returnValue = isSmokeTest ? null : unityMatch.url();
+  });
+  ipcMain.on('bm-unity-match-knows', (event, part) => {
+    event.returnValue = !isSmokeTest && unityMatch.knows(String(part));
   });
   ipcMain.on('bm-read-sf-signals', (event) => {
     event.returnValue = readSignalFile(studyForgeExportPath());
@@ -131,7 +141,7 @@ function createWindow() {
     height: Math.min(900, room.height),
     minWidth: Math.min(1024, room.width),
     minHeight: Math.min(680, room.height),
-    title: 'Unity Spark GM — Hoops Front Office',
+    title: GAME_NAME,
     backgroundColor: '#090d16',
     show: false,
     autoHideMenuBar: true,
@@ -202,6 +212,7 @@ function createWindow() {
                 GM.actions.setNav('calendar');
                 GM.actions.setNav('tactics');
                 GM.actions.openPressConference();
+                GM.actions.closePressRoom();
                 GM.actions.closeModal();
                 GM.actions.advanceDay.now();
               }
@@ -210,9 +221,10 @@ function createWindow() {
               var match = null;
               if (window.GM && GM.ui.matchView) {
                 var playedBefore = GM.core.getState().gamesPlayed;
-                GM.actions.openMatch();
+                GM.actions.openMatch(true);
                 var court = GM.ui.matchView.session.court.kind;
                 GM.ui.matchView.run('tip');
+                GM.ui.broadcast.skip();
                 for (var i = 0; i < 40; i++) GM.ui.matchView.step(0.05);
                 var onCourt = GM.ui.matchView.session.playback.frame().players.length;
                 GM.ui.matchView.run('skip:end');

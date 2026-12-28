@@ -24,6 +24,7 @@
 
   function hurt(state, p) {
     p.injury = rollInjury();
+    if (p.teamId === state.userTeamId) GM.fans.hurt(state, p, p.injury.daysLeft);
     p.buckets.physical = GM.core.clamp(p.buckets.physical - p.injury.capHit);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
     if (p.teamId === state.userTeamId) {
@@ -41,11 +42,12 @@
 
   /** Heals everyone by a day, then rolls for new injuries. Free agents heal too, or an injured star could never sign again. */
   function runInjuryDay(state) {
+    const care = Object.fromEntries(state.teams.map(t => [t.id, 1 - (GM.staff.rating(t, 'trainer', 'Preventing injuries') - 78) * 0.008]));
     state.players.forEach(p => {
       if (p.injury) {
         p.injury.daysLeft -= 1;
         if (p.injury.daysLeft <= 0) recover(state, p);
-      } else if (p.teamId && Math.random() < DAILY_RISK * GM.sim.injuryRisk(p).value) {
+      } else if (p.teamId && Math.random() < DAILY_RISK * GM.sim.injuryRisk(p).value * (care[p.teamId] || 1)) {
         hurt(state, p);
       }
     });

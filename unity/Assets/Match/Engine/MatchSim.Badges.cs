@@ -26,10 +26,28 @@ namespace Bm.Match
         /// <summary>Marks a play as settled by a badge, for the name over the player and the commentary. Quiet if they had one in the last minute, or anyone did moments ago, so a name still means something.</summary>
         void Show(Agent a, string badge, bool flaw = false)
         {
-            if (a.Badge(badge) == 0 || lastShown.TryGetValue(a, out float t) && Time - t < 60 || BadgeMoments.Count > 0 && Time - BadgeMoments[BadgeMoments.Count - 1].time < 30) return;
+            if (a.Badge(badge) == 0 || lastShown.TryGetValue(a, out float t) && Time - t < 60 || BadgeMoments.Count > 0 && Time - BadgeMoments[BadgeMoments.Count - 1].time < 36) return;
             lastShown[a] = Time;
             BadgeMoments.Add(new BadgeMoment { time = Time, playerId = a.Spec.id, badge = badge, flaw = flaw });
-            Log("badge", $"{a.Last}: {BadgeName(badge)}.", a.Team, a);
+            Log("badge", BadgeLine(a, badge), a.Team, a);
+        }
+
+        /// <summary>What the badge did, in words, for the play-by-play.</summary>
+        static string BadgeLine(Agent a, string badge)
+        {
+            string name = BadgeName(badge);
+            switch (badge)
+            {
+                case "pick_pocket": return $"{a.Last}'s {name} badge won the ball.";
+                case "clamps": return $"{a.Last}'s {name} badge shut down the drive.";
+                case "brick_wall": return $"{a.Last}'s {name} badge freed the ball handler.";
+                case "ankle_breaker": return $"{a.Last}'s {name} badge shook the defender.";
+                case "break_starter": return $"{a.Last}'s {name} badge started the break.";
+                case "quick_trigger": return $"{a.Last} shot too soon. That is the {name} flaw.";
+                case "disappears_late": return $"{a.Last} went quiet with the game on the line. That is the {name} flaw.";
+                case "reaches_in": return $"{a.Last} reached and got caught. That is the {name} flaw.";
+                default: return $"{a.Last}'s {name} badge made the difference.";
+            }
         }
 
         public static string BadgeName(string id) => badgeNames.TryGetValue(id, out var name) ? name : id;

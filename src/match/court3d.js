@@ -29,14 +29,14 @@
     if (!T) return null;
     let renderer;
     try {
-      renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
     } catch (err) {
       console.warn('3D court unavailable:', err);
       return null;
     }
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
-    let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+    let pixelRatio = Math.min(1.25, window.devicePixelRatio || 1);
     renderer.setPixelRatio(pixelRatio);
 
     const scene = new T.Scene();
@@ -233,7 +233,7 @@
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = '#34d399';
-      g.fillText(`UNITY SPARK GM   •   ${homeShort} vs ${match.sides[1].short}`, w / 2, h / 2 + 3);
+      g.fillText(`BASKETBALL MANAGER   •   ${homeShort} vs ${match.sides[1].short}`, w / 2, h / 2 + 3);
     });
     add(scene, new T.BoxGeometry(17, 2.6, 1.8), [steel, steel, steel, steel, new T.MeshBasicMaterial({ map: ledTexture }), steel], 0, 1.3, -28.6, true);
     const chair = new T.MeshLambertMaterial({ color: '#1b2536' });

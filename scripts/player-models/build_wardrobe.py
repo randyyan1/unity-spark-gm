@@ -3,7 +3,7 @@
     pip install numpy scipy pillow trimesh embreex
     python3 build_wardrobe.py <MakeHuman 1.2.0 data folder> <out folder, normally ../../data/players>
 
-Writes wardrobe.bin and textures/wear_*.webp. The clothes are saved where they sit on the body at rest. The game ties
+Writes wardrobe.bin and textures/wear_*.webp. The clothes are saved where they sit on the plain body at rest. The game ties
 them to the body when it loads (src/figure/wardrobe.js), so players.bin can be rebuilt without rebuilding these.
 
 Every picture holds: red, how light this spot is against the cloth's own colour (half is the same); green, the tie or
@@ -25,6 +25,7 @@ MODELS = Path(__file__).with_name('build_players.py')
 sys.argv = [str(MODELS), str(SRC), tempfile.mkdtemp()]
 G = runpy.run_path(str(MODELS))
 REST, BW, J, NAMES, DM = (G[k] for k in ('REST', 'BW', 'J', 'NAMES', 'DM'))
+REST = REST + G['shapes']['build:plain']  # a coach is not built like his players, so his clothes are cut for a plain man
 proxy, refine, normals, split = (G[k] for k in ('proxy', 'refine', 'normals', 'split'))
 to_tris = G['quads_to_tris']
 
@@ -102,6 +103,48 @@ def smooth(cloth, rounds, k=.5, where=None):
     cloth.pos = G['relax'](cloth.pos, e, rounds, k, where)
 
 
+def hemmed(part, near=.45):
+    """Cuts the lowest edges of a garment to one clean line. The scans they come from are frayed there, which shows as torn cloth."""
+    pos = part['pos']
+    _, first, same = np.unique(np.round(pos, 4), axis=0, return_index=True, return_inverse=True)
+    same = same.ravel()
+    spots = pos[first].copy()
+    t = same[part['tris']]
+    e, n = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0, return_counts=True)
+    edge = e[(n == 1) & (e[:, 0] != e[:, 1])]
+    up = {v: v for v in np.unique(edge)}
+
+    def top(v):
+        while up[v] != v:
+            v = up[v]
+        return v
+    for a, b in edge:
+        up[top(a)] = top(b)
+    loops = {}
+    for v in up:
+        loops.setdefault(top(v), []).append(v)
+    loops = [np.array(v) for v in loops.values() if len(v) > 11 and np.ptp(spots[v][:, 0]) > .4]
+    floor = min(spots[v][:, 1].mean() for v in loops)
+    moved = np.zeros_like(spots)
+    for v in loops:
+        p = spots[v]
+        if p[:, 1].mean() > floor + 1:
+            continue
+        c = p.mean(0)
+        a = np.arctan2((p[:, 0] - c[0]) / np.ptp(p[:, 0]), (p[:, 2] - c[2]) / np.ptp(p[:, 2]))
+        wave = lambda a, k: np.stack([np.ones_like(a), *(f(i * a) for i in range(1, k + 1) for f in (np.sin, np.cos))], 1)
+        fit = lambda y, k: wave(a, k) @ np.linalg.lstsq(wave(a, k), y, rcond=None)[0]
+        line = np.stack([fit(p[:, 0], 3), fit(p[:, 1], 1), fit(p[:, 2], 3)], 1)
+        print(f"{part['name']}: hem of {len(v)} points straightened by up to {np.abs(line - p).max() * 100:.0f} mm")
+        d = np.linalg.norm(spots[:, None] - p[None], axis=2)
+        k = d.argmin(1)
+        w = np.clip(1 - d.min(1) / near, 0, 1)[:, None]
+        w = w * w * (3 - 2 * w)
+        moved = np.where(w > 0, (line - p)[k] * w, moved)
+    part['pos'] = (spots + moved)[same]
+    return part
+
+
 # ---- jacket, shirt, tie and trousers ------------------------------------------------
 neck, hip = J['Neck'], J['ThighL']
 suit = Cloth('male_elegantsuit01')
@@ -150,7 +193,7 @@ for s in range(STEPS + 1):
     t = s / STEPS
     # Up and in towards the neck, then a soft roll outwards at the top.
     p = R.copy()
-    rise = (.62 + .16 * (1 - front)) * t
+    rise = (.36 + .1 * (1 - front)) * t
     squeeze = 1 - (.13 * np.sin(t * 1.5)) + .03 * t ** 4
     p[:, 0] = R[:, 0] * squeeze
     p[:, 2] = c[2] + (R[:, 2] - c[2]) * squeeze + rise * lean[2]
@@ -189,7 +232,28 @@ zip_top = join('ZipTop', top.done('', 0), collar)
 
 shoes, _ = proxy('clothes/shoes03', 'shoes03', None)
 shoes = {'name': 'DressShoes', 'pos': shoes.at(REST), 'bones': shoes.bones, 'uv': shoes.uv, 'tris': shoes.tris, 'region': np.zeros(len(shoes.uv))}
-parts = [jacket, trousers, shirt, zip_top, shoes]
+parts = [jacket, hemmed(trousers), hemmed(shirt), hemmed(zip_top), shoes]
+
+
+def ease_elbows(part, reach=1.0):
+    """Shares a sleeve out between upper arm and forearm over a long stretch (dm to each side). Skin changes over within a few centimetres,
+    and a wide sleeve cut like that breaks into a step when the elbow bends."""
+    for s in 'LR':
+        arm, fore = NAMES.index('Arm' + s), NAMES.index('Forearm' + s)
+        elbow = J['Forearm' + s]
+        way = [(v / np.linalg.norm(v)) for v in (elbow - J['Arm' + s], J['Hand' + s] - elbow)]
+        way = sum(way) / np.linalg.norm(sum(way))
+        both = part['bones'][:, arm] + part['bones'][:, fore]
+        along = (part['pos'] - elbow) @ way
+        t = np.clip((along + reach) / (2 * reach), 0, 1)
+        t = t * t * (3 - 2 * t)
+        was = part['bones'][:, fore] / np.maximum(both, 1e-6)
+        print(f"{part['name']} {s}: the elbow took {np.ptp(along[(both > .9) & (was > .05) & (was < .95)]) * 10:.0f} cm")
+        part['bones'][:, fore], part['bones'][:, arm] = both * t, both * (1 - t)
+
+
+for part in parts[:1] + parts[2:4]:
+    ease_elbows(part)
 
 # ---- pictures ---------------------------------------------------------------------------
 SIZE = 1024

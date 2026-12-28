@@ -76,16 +76,28 @@
     return { ok: !problems.length && diff >= 0, problems, gets, asking, diff, interest, partner };
   }
 
-  /** Cheapest single player or draft pick that would tip the deal, if there is one. */
+  /** Cheapest single asset or 2-asset package (player+pick, 2 players, 2 picks) that passes evaluateTrade. */
   function whatWouldItTake(partnerId, outIds, inIds) {
     const state = GM.core.getState();
     const user = GM.core.getUserTeam();
-    const players = rosterOf(state, user.id).map(p => ({ id: p.id, name: p.name, value: tradeValue(p, user) }));
-    const picks = GM.sim.picksOwnedBy(state, user.id).map(p => ({ id: p.id, name: `your ${GM.sim.pickLabel(state, p)} pick`, value: GM.sim.pickValue(state, p) }));
-    return [...players, ...picks]
-      .filter(x => !outIds.includes(x.id))
-      .sort((a, b) => a.value - b.value)
-      .find(x => evaluateTrade(partnerId, [...outIds, x.id], inIds).ok) || null;
+    const players = rosterOf(state, user.id).map(p => ({ id: p.id, name: p.name, value: tradeValue(p, user), pick: false }));
+    const picks = GM.sim.picksOwnedBy(state, user.id).map(p => ({ id: p.id, name: `your ${GM.sim.pickLabel(state, p)} pick`, value: GM.sim.pickValue(state, p), pick: true }));
+    const pool = [...players, ...picks].filter(x => !outIds.includes(x.id)).sort((a, b) => a.value - b.value);
+    const single = pool.find(x => evaluateTrade(partnerId, [...outIds, x.id], inIds).ok);
+    if (single) return { ...single, ids: [single.id], label: single.name };
+    const top = pool.slice(-8).reverse();
+    let best = null;
+    for (let i = 0; i < top.length; i += 1) {
+      for (let j = i + 1; j < top.length; j += 1) {
+        const a = top[i];
+        const b = top[j];
+        const ids = [a.id, b.id];
+        if (!evaluateTrade(partnerId, [...outIds, ...ids], inIds).ok) continue;
+        const sumVal = a.value + b.value;
+        if (!best || sumVal < best.value) best = { id: a.id, ids, name: `${a.name} and ${b.name}`, label: `${a.name} + ${b.name}`, value: sumVal };
+      }
+    }
+    return best;
   }
 
   /** Finds a fair one-for-one between two clubs that improves positional balance or suits both timelines. */
@@ -134,6 +146,7 @@
       [pool[0], pool[1]].forEach(t => { t.dynamics.cohesion = Math.max(5, t.dynamics.cohesion - 3); });
       const text = `${pool[0].short} trade ${swap.x.name} (${swap.x.overall}) to ${pool[1].short} for ${swap.y.name} (${swap.y.overall}).`;
       leagueNews(state, text);
+      GM.fans.leagueMove(state, ...(swap.x.overall >= swap.y.overall ? [swap.x, pool[1]] : [swap.y, pool[0]]));
       GM.core.pushSocial({ type: 'mail', author: 'League Wire', tag: 'TRADE', title: 'Trade completed', body: text, entityType: 'player', entityId: swap.x.id });
     }
     if (left === 3) {
@@ -152,6 +165,7 @@
     };
     state.tradeOffers = state.tradeOffers || [];
     state.tradeOffers.unshift(offer);
+    GM.fans.rumor(state, partner, mine, theirs);
     GM.core.pushInbox({ category: 'offer', title, body, status: 'open', offerId: offer.id, entityType: 'player', entityId: theirs.id });
   }
 
@@ -338,16 +352,33 @@
     let mult = 1.02 + (q.ambition - 10) * 0.012 - (winPct - 0.5) * 0.12;
     if (own) mult -= (q.loyalty - 10) * 0.01 + ((p.trust == null ? 60 : p.trust) - 60) * 0.002;
     mult -= ((state.manager?.attrs?.negotiation || 10) - 10) * 0.006;
+    // Where a player comes from: what they need most, and what ties them to your club.
+    const needs = GM.story.needs(p);
+    const tie = GM.story.pull(state, p, team.id);
+    mult += needs.contract * 0.03 - tie.points * (0.03 + q.loyalty * 0.001);
     const roster = rosterOf(state, team.id).filter(x => x.id !== p.id).sort((a, b) => b.overall - a.overall);
-    const rank = roster.filter(x => x.overall > p.overall).length;
+    const better = roster.filter(x => x.overall > p.overall).length;
+    const rank = Math.max(0, better - (needs.minutes >= 0.5 ? 1 : 0));
     const squadRole = rank < 2 ? 'star' : rank < 5 ? 'starter' : rank < 6 ? 'sixth' : rank < 9 ? 'rotation' : p.age <= 22 ? 'prospect' : 'depth';
     return {
       salary: Number(Math.max(2, market * mult).toFixed(1)),
-      years: p.age <= 24 ? 3 : p.age <= 30 ? 4 : p.age <= 33 ? 2 : 1,
+      years: Math.min(4, (p.age <= 24 ? 3 : p.age <= 30 ? 4 : p.age <= 33 ? 2 : 1) + GM.story.extraYears(p)),
       squadRole,
+      cares: GM.story.cares(p),
+      ties: tie.reasons,
       playerOption: q.ambition >= 14,
       noTrade: p.overall >= 86 && q.loyalty >= 11
     };
+  }
+
+  /** Why this player's agent will not sit down with you, or '' if they will. */
+  function talksBlocked(p) {
+    const state = GM.core.getState();
+    if (p.league === 'DRAFT') return 'Prospects can only join through the draft.';
+    if (p.teamId && p.teamId !== state.userTeamId) return `${p.name} is under contract elsewhere. You would need a trade.`;
+    if (p.teamId && p.wantsOut) return `${p.name} has asked for a trade and won't discuss a new deal.`;
+    if (p.noTalksUntil && GM.sim.clock(state) < p.noTalksUntil) return `${p.name}'s agent has broken off talks for now.`;
+    return '';
   }
 
   function scoreOffer(p, ask, offer) {
@@ -363,6 +394,7 @@
     return score;
   }
 
+  /** `answer` in the result says how the other side took it: 'signed', 'close', 'low', 'role' or 'walk'. Without one, the offer never reached them. */
   function offerContract(playerId, years, salary, terms = {}) {
     const { getState, findPlayerById, getUserTeam, getTeamPayroll, clamp, saveState, pushInbox } = GM.core;
     const { CBA, SQUAD_ROLES } = GM.data;
@@ -370,12 +402,10 @@
     const p = findPlayerById(playerId);
     const ut = getUserTeam();
     if (!p) return { ok: false, message: 'Player not found.' };
-    if (p.league === 'DRAFT') return { ok: false, message: 'Prospects can only join through the draft.' };
-    if (p.teamId && p.teamId !== ut.id) return { ok: false, message: `${p.name} is under contract elsewhere. You would need a trade.` };
+    const blocked = talksBlocked(p);
+    if (blocked) return { ok: false, message: blocked };
     const own = p.teamId === ut.id;
-    if (own && p.wantsOut) return { ok: false, message: `${p.name} has asked for a trade and won't discuss a new deal.` };
     const now = GM.sim.clock(state);
-    if (p.noTalksUntil && now < p.noTalksUntil) return { ok: false, message: `${p.name}'s agent has broken off talks for now.` };
 
     const ask = contractDemand(p);
     const offer = {
@@ -388,9 +418,11 @@
     };
     if (!(offer.salary > 0)) return { ok: false, message: 'Enter a valid wage.' };
 
-    const current = own && p.league === 'NBA' ? (p.salary || 0) : 0;
+    const current = own ? (p.salary || 0) : 0;
     const budget = ut.finances?.wageBudget || CBA.LUXURY_TAX;
-    if (getTeamPayroll(ut.id) - current + offer.salary > budget) return { ok: false, message: `Offer exceeds the $${budget}M wage budget.` };
+    const baseCap = getTeamPayroll(ut.id) - current + offer.salary;
+    const birdMax = own && (p.contractYears || 0) <= 1 ? Math.max(budget, getTeamPayroll(ut.id) - current + Math.max(current * 1.2, ask.salary * 1.15)) : budget;
+    if (baseCap > birdMax + 0.05) return { ok: false, message: `Offer exceeds the $${budget}M wage budget.` };
     if (!own && rosterOf(state, ut.id).length >= CBA.MAX_ROSTER) return { ok: false, message: 'NBA roster is full.' };
     if (offer.bonus && (ut.finances?.cash || 0) - offer.bonus < 5) return { ok: false, message: 'The club cannot afford that signing bonus.' };
 
@@ -404,13 +436,14 @@
         p.noTalksUntil = now + SULK_DAYS;
         if (own) p.morale = clamp((p.morale || 75) - 4, 1, 100);
         saveState();
-        return { ok: false, message: `${p.name}'s agent walks away from the table.` };
+        return { ok: false, answer: 'walk', message: `${p.name}'s agent walks away from the table.` };
       }
       saveState();
-      const gap = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank
+      const smaller = SQUAD_ROLES[offer.squadRole].rank < SQUAD_ROLES[ask.squadRole].rank;
+      const gap = smaller
         ? `wants to be a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}`
         : `is looking for about $${ask.salary}M over ${GM.core.plural(ask.years, 'year')}`;
-      return { ok: false, message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
+      return { ok: false, answer: smaller ? 'role' : score > 0.92 ? 'close' : 'low', message: `${p.name} ${gap}. ${GM.core.plural(p.talkRounds, 'round')} of talks left.` };
     }
 
     // An extension starts after the current deal, so the summer rollover should not use up its first year.
@@ -440,6 +473,7 @@
     if (offer.bonus) ut.finances.cash = Number((ut.finances.cash - offer.bonus).toFixed(2));
     state.promises.filter(pr => pr.playerId === p.id && pr.kind === 'contract' && pr.status === 'Active').forEach(pr => { pr.current = 1; });
     if (!terms.delegated) GM.core.logDecision('contract', 'signed', { ratio: Number((offer.salary / ask.salary).toFixed(2)), years: offer.years, squadRole: offer.squadRole });
+    GM.fans.signed(state, p, own);
     const extras = [offer.option !== 'none' ? `${offer.option} option` : '', offer.noTrade ? 'no-trade clause' : '', offer.bonus ? `$${offer.bonus}M bonus` : ''].filter(Boolean);
     pushInbox({
       category: 'contract',
@@ -449,7 +483,7 @@
       entityId: p.id
     });
     saveState();
-    return { ok: true, message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
+    return { ok: true, answer: 'signed', message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
   }
 
   /** Runs before contracts tick down. An exercised option adds the year that is about to be used up. */
@@ -516,6 +550,7 @@
     toggleShortlist,
     toggleTradeListed,
     contractDemand,
+    talksBlocked,
     offerContract,
     settleOptions,
     squadPlan

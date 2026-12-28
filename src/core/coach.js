@@ -26,11 +26,11 @@
     ['Ears and neck', [['earSize', 'Ear size'], ['earOut', 'Ears out'], ['neckWidth', 'Neck']]]
   ];
 
-  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Club quarter-zip']];
-  const CLOTH = [['Charcoal', '#474a53'], ['Navy', '#25345a'], ['Black', '#1e1f24'], ['Mid gray', '#6f737d'], ['Light gray', '#a0a3ab'], ['Brown', '#544639'], ['Tan', '#ad9778'], ['Royal blue', '#2a4a8c'], ['Burgundy', '#542431'], ['Forest', '#2a463b'], ['Club color', 'club']];
-  const SHIRTS = [['White', '#eceef2'], ['Sky', '#a9c1de'], ['Pink', '#e2bcc0'], ['Gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
-  const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Red', '#8c1f27'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
-  const SHOES = [['Black', '#121214'], ['Dark brown', '#2e1c12'], ['Tan', '#6e4526']];
+  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Quarter-zip'], ['polo', 'Sideline polo'], ['crew', 'Crewneck sweater'], ['track', 'Track jacket']];
+  const CLOTH = [['Charcoal', '#343840'], ['Obsidian', '#1a1d23'], ['Navy', '#1e2c4d'], ['Slate', '#4c5463'], ['Mid gray', '#6b707a'], ['Light gray', '#9da2ad'], ['Espresso', '#43342a'], ['Camel', '#9f8566'], ['Royal blue', '#23448a'], ['Burgundy', '#4e1f2d'], ['Forest', '#213f34'], ['Club color', 'club']];
+  const SHIRTS = [['White', '#eceef2'], ['Ice blue', '#b4c9e0'], ['Blush', '#dfc0c4'], ['Heather gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
+  const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Burgundy', '#7a1f28'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
+  const SHOES = [['Black', '#121214'], ['Dark brown', '#2e1c12'], ['Tan', '#6e4526'], ['White court', '#e6e7ea']];
   const GLASSES = [['none', 'None'], ['round', 'Round'], ['square', 'Square']];
 
   // Twelve starting faces. People and seed name one face for good, the same way a player's id does.
@@ -58,7 +58,7 @@
   const BMI = { slight: 21.5, guard: 23.7, wing: 25, big: 27.5, heavy: 31 };
 
   /** The natural look of one of the faces at an age, before anyone changes it. */
-  const natural = ({ people, seed }, age, heightCm = 188) => GM.core.lookOf({ id: `coach:${people}:${seed}`, people, nationality: 'USA', pos: 'SG', heightCm, number: 0 }, looksLike(age));
+  const natural = ({ people, seed }, age, heightCm = 188) => GM.core.lookOf({ id: `coach:${people}:${seed}`, people, nationality: 'USA', pos: 'SG', heightCm, number: 0, years: Math.floor(age) }, looksLike(age));
 
   const nearestTone = hex => {
     const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -115,6 +115,8 @@
     const code = JSON.stringify(look);
     const spot = clamp(look.build, 0, 1) * (BUILDS.length - 1);
     const build = Object.fromEntries(BUILDS.map((name, i) => [name, round(Math.max(0, 1 - Math.abs(spot - i)))]));
+    const frame = { frameBroad: 0.1, frameStrong: -0.3, frameWaist: 0.55, frameThick: 0.3, frameHips: -0.1 }; // an ordinary man's shoulders under the jacket
+    build.plain = 0.38; // takes away the training that is in the other builds
     const metres = look.heightCm / 100;
     // The years add grey and take hair on top of what he started with.
     const grey = round(clamp(look.grey + now.grey - then.grey, 0, 1));
@@ -134,10 +136,12 @@
       face: { ...now.face, ...look.genes },
       mood: { smile: look.smile || 0, focus: 0 },
       build,
+      frame,
       heightCm: look.heightCm,
       weightKg: Math.round(BUILDS.reduce((s, name) => s + BMI[name] * build[name], 0) * metres * metres),
       headband: false,
       sleeve: false,
+      gear: null,
       glasses: look.clothes.glasses === 'none' ? null : look.clothes.glasses
     };
   }
@@ -151,10 +155,28 @@
     const dye = hex => ({ club: primary, club2: secondary }[hex] || hex);
     const shirt = dye(c.shirt);
     const seed = (GM.data.TEAM_SEED || []).find(t => t.id === teamId);
-    const outfit = { type: c.type, main: dye(c.type === 'zip' ? 'club' : c.type === 'shirt' ? c.shirt : c.main), shirt, tie: c.tie === 'none' ? shirt : dye(c.tie), trousers: dye(c.type === 'suit' ? c.main : c.trousers), shoes: dye(c.shoes), open: c.tie === 'none' && c.type === 'suit' };
+    const isAth = ['zip', 'polo', 'crew', 'track'].includes(c.type);
+    const outfit = {
+      type: c.type,
+      main: dye(isAth ? (c.zip || 'club') : c.type === 'shirt' ? c.shirt : c.main),
+      shirt,
+      tie: c.tie === 'none' ? shirt : dye(c.tie),
+      trousers: dye(c.type === 'suit' ? c.main : c.trousers),
+      shoes: dye(c.shoes),
+      open: c.tie === 'none' && c.type === 'suit'
+    };
     const trim = Math.abs(light(primary) - light(secondary)) > 0.28 ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
-    if (c.type === 'zip') Object.assign(outfit, { shirt: trim, tie: trim });
-    return { outfit, main: primary, trim, short: seed ? seed.short : '' };
+    if (isAth) Object.assign(outfit, { shirt: trim, tie: trim });
+    // Staff wear the club's dark top: its colour is only in the zip and the badge.
+    const accent = light(primary) > 0.2 ? primary : trim;
+    const quiet = isAth && c.quiet;
+    if (quiet) Object.assign(outfit, { main: c.main, shirt: c.main, tie: accent });
+    // His own color, with the club's in the zip/trim and the badge where it shows.
+    const own = isAth && !quiet && c.zip && c.zip !== 'club';
+    const mark = own && [primary, secondary].find(hex => Math.abs(light(hex) - light(c.zip)) > 0.2) || (own && light(c.zip) > 0.55 ? '#14161c' : '#ffffff');
+    if (own) Object.assign(outfit, { main: c.zip, shirt: c.zip, tie: mark });
+    if (c.type === 'track' && !own && !quiet) Object.assign(outfit, { shirt: secondary, tie: trim });
+    return { outfit, main: primary, trim: own ? mark : quiet ? accent : trim, short: seed ? seed.short : '' };
   }
 
   /** The user's coach as a person the menus can draw: GM.ui.portrait(GM.core.coachPerson()). */

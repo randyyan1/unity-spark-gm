@@ -41,7 +41,7 @@ test('subs wait for a stoppage, then the new player is on the floor', () => {
 test('coaching commands change the game state and are recorded', () => {
   const GM = loadGame();
   const m = newMatch(GM, 4);
-  m.setTactic('defense', '2-3 Zone');
+  m.setTactic('defense', m.sides[0].tactics.defense === '2-3 Zone' ? 'Drop Coverage' : '2-3 Zone');
   m.setMatchup(m.sides[1].lineup[0], m.sides[0].lineup[4]);
   m.setDouble(m.sides[1].lineup[1]);
   m.callPlay('iso', m.sides[0].lineup[2]);
@@ -213,7 +213,8 @@ test('the assistant replaces a tired guard with a guard, even when the best play
   const GM = loadGame();
   const m = newMatch(GM, 11);
   const side = m.sides[0];
-  const tired = side.players[side.lineup.find(id => side.players[id].pos === 'SG')];
+  // Rosters differ from run to run, and not every five has a shooting guard.
+  const tired = Object.assign(side.players[side.lineup[1]], { pos: 'SG' });
   const [center, guard, ...rest] = Object.values(side.players).filter(p => !side.lineup.includes(p.id));
   Object.assign(center, { pos: 'C', overall: 85, energy: 95 });
   Object.assign(guard, { pos: 'SG', overall: 76, energy: 95 });
@@ -221,4 +222,10 @@ test('the assistant replaces a tired guard with a guard, even when the best play
   tired.energy = 40;
   const note = m.advice().find(n => n.action.type === 'sub' && n.action.outId === tired.id);
   assert.equal(note.action.inId, guard.id);
+});
+
+test('team-mates with one surname get an initial', () => {
+  const GM = loadGame();
+  const names = GM.match.shortNames([{ id: 'a', name: 'Jay Broussard' }, { id: 'b', name: 'Tim Broussard' }, { id: 'c', name: 'Leo Ingles' }]);
+  assert.deepEqual({ ...names }, { a: 'J. Broussard', b: 'T. Broussard', c: 'Ingles' });
 });

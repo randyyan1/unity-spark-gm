@@ -102,6 +102,15 @@ function bundleThree() {
   console.log(`Bundled three.js into vendor/three.js (${Math.round(fs.statSync(outfile).size / 1024)} KB).`);
 }
 
+/** Writes down which version this is, for the main menu: the time of its last change, or now outside git. */
+function stampVersion() {
+  const git = require('child_process').spawnSync('git', ['log', '-1', '--format=%cI'], { cwd: ROOT, encoding: 'utf8' });
+  const made = (git.status === 0 && git.stdout.trim()) || new Date().toISOString();
+  fs.writeFileSync(path.join(ROOT, 'vendor', 'made.js'), `window.GM_MADE = ${JSON.stringify(made)};\n`, 'utf8');
+  console.log(`Stamped the version: ${made}`);
+}
+
 collectFontCss();
 writeFlagFonts();
 bundleThree();
+stampVersion();

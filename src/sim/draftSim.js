@@ -324,6 +324,7 @@
     const line = `No. ${slot.no}: ${team.short} take ${p.name} (${p.pos}, ${Math.floor(p.age)}), ranked ${p.draft.rank} by the media.`;
     announce(state, line + (gap >= STEAL ? ' That could be the steal of the night.' : gap <= -STEAL ? ' Few people saw that coming.' : ''), team.id === state.userTeamId ? 'mine' : 'pick');
     join(state, p, team.id, rookieDeal(slot.no), rosterSpot(state, team.id, slot.round));
+    if (team.id === state.userTeamId) GM.fans.drafted(state, p, slot.no);
     state.draft.at += 1;
     state.draft.offers = [];
     if (state.draft.at >= state.draft.order.length) openUndrafted(state);
@@ -406,7 +407,7 @@
     GM.core.pushInbox({
       category: 'draft',
       title,
-      body: `${p.pos}, ${Math.floor(p.age)}, rated ${p.overall} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will learn more about the potential by working together.`,
+      body: `${p.pos}, ${Math.floor(p.age)}, rated ${GM.potential.span(GM.potential.rating(state, p))} with ${GM.potential.say(state, p)}. ${p.name} ${where} on a ${p.contractYears}-year deal at $${p.salary}M. Your coaches will get to know the player by working together. ${p.name} ${GM.story.line(p)}.`,
       entityType: 'player',
       entityId: p.id
     });
@@ -550,9 +551,12 @@
     };
     let score = add(positionNeed(state, teamId, p.pos) * 5, `sees a path to minutes at ${p.pos}`, `sees too many players at ${p.pos}`);
     score += add(((team.facilities?.youth || 5) - 5) * 2, 'likes your G League campus', 'worries about your G League campus');
-    score += add(((team.staff?.headCoach?.rating || 78) - 80) * 0.5, 'rates your head coach', '');
+    score += add(((team.staff?.headCoach?.rating || 78) - 80) * 0.5, 'rates you as a coach', '');
     score += ((team.prestige || 85) - 88) * 0.5;
     score += (GM.core.hash01(`${teamId}:${p.id}:home`) - 0.5) * 12;
+    const tie = GM.story.pull(state, p, teamId);
+    score += tie.points * 5;
+    reasons.push(...tie.reasons);
     if (teamId === state.userTeamId) {
       score += add((p.newgen?.known.length || 0) * 4, 'enjoyed talking to you', '');
       if (p.draft.worked) score += add(9, 'came away from the workout impressed', '');
@@ -674,6 +678,7 @@
       picks: state.draft.order.map(o => entry(o.playerId)),
       undrafted: state.draft.undrafted.map(entry)
     });
+    [...state.draft.order.map(o => o.playerId), ...state.draft.undrafted].forEach(id => GM.records.closeDraftFile(GM.core.findPlayerById(id)));
     state.draftHistory.length = Math.min(state.draftHistory.length, GM.data.DRAFT.HISTORY_YEARS);
     state.draftPicks = state.draftPicks.filter(p => p.year > state.draft.year);
   }

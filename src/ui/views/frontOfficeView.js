@@ -9,7 +9,7 @@
     return GM.core.getTeamPlayers(team.id, league).sort((a, b) => b.overall - a.overall).map(p => {
       const on = picked.includes(p.id);
       return `<button class="pick ${on ? 'on' : ''}" aria-pressed="${on}" onclick="GM.actions.toggleTradePick('${side}', '${p.id}')">
-        ${ovr(mine ? p.overall : GM.ui.knownRating(p))}${face(p)}<span><u onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')" title="Open the player's page">${p.name}</u><small>${p.pos}, age ${Math.floor(p.age)}</small><small>${GM.ui.potentialLine(p)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
+        ${ovr(GM.ui.knownRating(p))}${face(p)}<span><u onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')" title="Open the player's page">${p.name}</u><small>${p.pos}, age ${Math.floor(p.age)}</small><small>${GM.ui.potentialLine(p)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
       </button>`;
     }).join('');
   }
@@ -28,7 +28,7 @@
       <div class="trade">
         <section class="card" style="${GM.ui.clubVars(ut.id)}">
           <header class="trade-club">${crest(ut.id)}<h3>${ut.name} Outgoing</h3></header>
-          <div class="picks">${roster(ut, 'NBA', outIds, 'out')}</div>
+          <div class="picks" data-keep>${roster(ut, 'NBA', outIds, 'out')}</div>
           ${GM.ui.pickButtons(state, ut.id, 'out')}
         </section>
         <div class="trade-table">
@@ -39,7 +39,7 @@
         <section class="card" style="${GM.ui.clubVars(partner.id)}">
           <header class="trade-club">${crest(partner.id)}<h3>${partner.name} Incoming</h3></header>
           <div class="trade-partner">${select(state.teams.filter(t => t.id !== ut.id).map(t => [t.id, `Trade with ${t.name}`]), partner.id, 'GM.actions.setTradePartner(this.value)', 'aria-label="Trade partner"')}</div>
-          <div class="picks">${roster(partner, 'NBA', inIds, 'in')}</div>
+          <div class="picks" data-keep>${roster(partner, 'NBA', inIds, 'in')}</div>
           ${GM.ui.pickButtons(state, partner.id, 'in')}
         </section>
       </div>
@@ -86,29 +86,34 @@
     const talk = (p, label) => button(label, `GM.actions.openContractTalks('${p.id}')`, 'primary');
     return `
       ${card('Roster Deals', `<p class="empty">Offers must fit the wage budget. Players weigh money, playing time, clauses, trust in you and the club's record.</p>${table(['Rating', 'Player', 'Age', 'Salary', 'Years left', 'Market value', 'Morale', ''], list.map(p => [
-        ovr(p.overall), playerCell(p), Math.floor(p.age), `$${p.salary}M`, p.contractYears || 0, `$${GM.sim.marketSalary(p)}M`, `<span data-sort="${p.morale}">${moodTag(p)}</span>`, talk(p, 'Talk Deal')
+        ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), `$${p.salary}M`, p.contractYears || 0, `$${GM.sim.marketSalary(p)}M`, `<span data-sort="${p.morale}">${moodTag(p)}</span>`, talk(p, 'Talk Deal')
       ]))}`)}
       ${card('Free Agents', table(['Rating', 'Player', 'Age', 'Potential', 'Market value', ''], fas.map(p => [ovr(GM.ui.knownRating(p)), playerCell(p), Math.floor(p.age), GM.ui.potential(p), `$${GM.sim.marketSalary(p)}M`, talk(p, 'Offer Deal')]), 'No free agents right now. Expired deals appear here in the offseason.'))}
     `;
   }
 
+  /** The inside of the trade window (src/ui/tradeDesk.js). */
+  function viewTradeDesk(state) {
+    const ut = GM.core.getUserTeam();
+    const picked = GM.core.getTeam(state.trade.partnerId);
+    return tradePane(state, ut, picked && picked.id !== ut.id ? picked : state.teams.find(t => t.id !== ut.id));
+  }
+
   function viewFrontOffice() {
-    const { getState, getUserTeam, getTeam } = GM.core;
+    const { getState, getUserTeam } = GM.core;
     const state = getState();
     const ut = getUserTeam();
-    const rawPartner = getTeam(state.trade.partnerId);
-    const partner = (rawPartner && rawPartner.id !== ut.id) ? rawPartner : state.teams.find(t => t.id !== ut.id);
     const bodies = {
-      trade: () => tradePane(state, ut, partner),
       finance: () => financePane(ut),
       contracts: () => contractPane(state, ut),
       pitch: () => GM.tabs.pitchPlayers(state),
       moves: () => GM.tabs.leagueMoves(state)
     };
-    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'trade';
+    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'finance';
     return GM.ui.page('Front Office, Trades & Contracts', GM.tabs.tradeWindowNote(state),
-      GM.ui.tabs('foTab', tab, [['trade', 'Trades'], ['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
+      GM.ui.button('Open trades', 'GM.actions.openTradeDesk()', 'primary') + GM.ui.tabs('foTab', tab, [['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
   }
 
+  GM.views.tradeDesk = viewTradeDesk;
   GM.views.frontoffice = viewFrontOffice;
 })(window.GM = window.GM || {});

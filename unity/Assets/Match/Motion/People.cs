@@ -12,6 +12,7 @@ namespace Bm.Match
         public Vector3[] Body, Joints;
         public float HeadSize = 1;
         public int Build;
+        public string Wear;         // in a coach's clothes: suit, shirt or zip
     }
 
     public enum Detail { Full, Light, Faint }
@@ -67,6 +68,7 @@ namespace Bm.Match
             rest = Points(nv);
             joints = new ushort[nb][];
             for (int i = 0; i < nb; i++) joints[i] = Shorts(d[o++]);
+            var plain = Joints(rest);
             for (int i = 0; i < ns; i++)
             {
                 string name = Text();
@@ -99,6 +101,8 @@ namespace Bm.Match
                 var seen = new Dictionary<(int, int, int), int>();
                 p.Same = new int[n];
                 var at = Place(p, rest, null);
+                Hands.Share(skeleton, plain, at, p.Bones, p.Weights);
+                Neck.Share(skeleton, plain, at, p.Bones, p.Weights);
                 for (int k = 0; k < n; k++)
                 {
                     var key = ((int)MathF.Round(at[k].X * 2e5f), (int)MathF.Round(at[k].Y * 2e5f), (int)MathF.Round(at[k].Z * 2e5f));
@@ -143,7 +147,9 @@ namespace Bm.Match
             if (look == null || look.shapes == null || look.shapes.Length == 0) look = Anyone(seed, age);
             var p = new Person { Look = look, Body = (Vector3[])rest.Clone(), Build = fixedBuilds + cast.Count, HeadSize = MathF.Pow(2 / heightMetres, 0.35f) };
             for (int i = 0; i < look.shapes.Length && i < look.amounts.Length; i++) Add(p.Body, look.shapes[i], look.amounts[i]);
+            RoundCrown(p.Body);
             Joint(p);
+            Neck.Build(p.Body, p.Joints[skeleton.Find("Neck")], p.Joints[headBone]);
             // Back on the floor, hips over the origin.
             float floor = float.MaxValue, top = 0;
             foreach (var v in Place(Get("Shoes"), p.Body, null)) floor = Math.Min(floor, v.Y);
@@ -166,14 +172,64 @@ namespace Bm.Match
             for (int i = 0, j = 0; i < s.At.Length; i++, j += 3) body[s.At[i]] += new Vector3(s.By[j], s.By[j + 1], s.By[j + 2]) * f;
         }
 
-        void Joint(Person p)
+        int[] skull;
+        int crownAt, chinAt, eyeAt;
+        float eyeLine;
+        const float ToCrown = 0.127f, ToChin = 0.129f;   // from the eye line of the rest body, in metres
+        const int Slices = 12;
+
+        /// <summary>Several shapes together can leave a skull tall and narrow at the top, like an egg. No real one is, so it is
+        /// filled out again, the same way as roundCrown() in src/figure/figureData.js.</summary>
+        void RoundCrown(Vector3[] body)
         {
-            p.Joints = new Vector3[joints.Length];
+            if (skull == null)
+            {
+                float low = float.MaxValue, high = float.MinValue, deep = 0;
+                var eyes = Place(Get("Eyes"), rest, null);
+                foreach (var v in eyes) { low = Math.Min(low, v.Y); high = Math.Max(high, v.Y); deep += v.Z / eyes.Length; }
+                eyeLine = (low + high) / 2;
+                var list = new List<int>();
+                for (int i = 0; i < rest.Length; i++)
+                {
+                    var v = rest[i];
+                    if (v.Y > eyeLine && MathF.Abs(v.X) < 0.12f) list.Add(i);
+                    if (MathF.Abs(v.X) < 0.004f && v.Z > deep - 0.035f && MathF.Abs(v.Y - eyeLine + ToChin) < MathF.Abs(rest[chinAt].Y - eyeLine + ToChin)) chinAt = i;
+                }
+                int Near(float y) { int best = list[0]; foreach (int i in list) if (MathF.Abs(rest[i].Y - y) + MathF.Abs(rest[i].X) < MathF.Abs(rest[best].Y - y) + MathF.Abs(rest[best].X)) best = i; return best; }
+                crownAt = Near(eyeLine + ToCrown);
+                eyeAt = Near(eyeLine + 0.001f);
+                skull = list.ToArray();
+            }
+            float eye = body[eyeAt].Y, rise = (body[crownAt].Y - eye) / ToCrown, squash = Math.Min(1, 1.04f * (eye - body[chinAt].Y) / ToChin / rise);
+            float[] was = new float[Slices + 1], now = new float[Slices + 1], fill = new float[Slices + 1];
+            foreach (int i in skull)
+            {
+                int k = Math.Min(Slices, (int)MathF.Round((rest[i].Y - eyeLine) / ToCrown * Slices));
+                was[k] = Math.Max(was[k], MathF.Abs(rest[i].X));
+                now[k] = Math.Max(now[k], MathF.Abs(body[i].X));
+            }
+            float whole = now[3] / Math.Max(1e-4f, was[3]);
+            for (int k = 0; k <= Slices; k++) fill[k] = k < 3 || now[k] <= 0 ? 1 : Math.Min(1.3f, Math.Max(1, was[k] * whole / now[k]));
+            foreach (int i in skull)
+            {
+                float t = Math.Max(0, Math.Min(Slices - 0.001f, (rest[i].Y - eyeLine) / ToCrown * Slices));
+                int k = (int)t;
+                body[i].X *= fill[k] + (fill[k + 1] - fill[k]) * (t - k);
+                body[i].Y = eye + (body[i].Y - eye) * (1 + (squash - 1) * Math.Min(1, t / 3));
+            }
+        }
+
+        void Joint(Person p) => p.Joints = Joints(p.Body);
+
+        Vector3[] Joints(Vector3[] body)
+        {
+            var at = new Vector3[joints.Length];
             for (int i = 0; i < joints.Length; i++)
             {
-                foreach (ushort v in joints[i]) p.Joints[i] += p.Body[v];
-                p.Joints[i] /= joints[i].Length;
+                foreach (ushort v in joints[i]) at[i] += body[v];
+                at[i] /= joints[i].Length;
             }
+            return Hands.Joints(skeleton, at);
         }
 
         static Vector3[] Place(Piece p, Vector3[] body, Person who)
@@ -218,6 +274,49 @@ namespace Bm.Match
             return to;
         }
 
+        /// <summary>
+        /// Brings muscles out: each normal leans further away from the soft shape round it, and the grooves between muscles get
+        /// darker. Athletes are lean, and the body underneath is smooth. Amount runs from 0, as it is, to about 1.5.
+        /// </summary>
+        public static void Define(Piece p, Vector3[] at, Vector3[] n, float[] groove, Func<int, float> amount)
+        {
+            const int Rounds = 14;
+            int count = at.Length;
+            var deg = new int[count];
+            int[] t = p.Triangles, same = p.Same;
+            for (int i = 0; i < t.Length; i++) deg[same[t[i]]] += 2;
+            Vector3[] soft = new Vector3[count], round = new Vector3[count], sumN = new Vector3[count], sumP = new Vector3[count];
+            for (int i = 0; i < count; i++) { soft[i] = n[same[i]]; round[i] = at[same[i]]; }
+            for (int k = 0; k < Rounds; k++)
+            {
+                Array.Clear(sumN, 0, count);
+                Array.Clear(sumP, 0, count);
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    int a = same[t[i]], b = same[t[i + 1]], c = same[t[i + 2]];
+                    Vector3 all = soft[a] + soft[b] + soft[c], mid = round[a] + round[b] + round[c];
+                    sumN[a] += all - soft[a]; sumN[b] += all - soft[b]; sumN[c] += all - soft[c];
+                    sumP[a] += mid - round[a]; sumP[b] += mid - round[b]; sumP[c] += mid - round[c];
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    if (deg[i] == 0) continue;
+                    soft[i] = Vector3.Normalize(soft[i] + sumN[i] / deg[i]);
+                    round[i] = (round[i] + sumP[i] / deg[i]) * 0.5f;
+                }
+            }
+            for (int i = 0; i < count; i++)
+            {
+                float k = amount(i);
+                if (k <= 0) continue;
+                int s = same[i];
+                // Limbs shrink as they are smoothed, so only what lies deeper than that is a groove.
+                float deep = Vector3.Dot(round[s] - at[s], n[i]);
+                groove[i] = 1 - Math.Clamp((deep + 0.0006f) / 0.0035f, 0, 1) * 0.55f * Math.Min(1, k);
+                n[i] = Vector3.Normalize(n[i] + (n[i] - soft[s]) * k);
+            }
+        }
+
         // ---- people the front office does not know: referees, assistants ---------------------------
 
         /// <summary>An invented face of about this age, always the same for the same seed.</summary>
@@ -236,14 +335,14 @@ namespace Bm.Match
                 hairstyle = bald > 0.6f ? "bald" : tight ? (R() < 0.6f ? "fade" : "buzz") : (R() < 0.5f ? "crop" : "slick"), brows = luck.Next(6)
             };
             if (!shaved && R() < 0.5f) { look.beardStyle = R() < 0.5f ? "stubble" : R() < 0.5f ? "goatee" : "short"; look.beard = look.beardStyle != "stubble"; look.beardAmount = 0.9f; look.beardGrey = Math.Min(1, look.grey * 1.4f); }
-            var names = new List<string> { "ancestry:african", "ancestry:caucasian", "old:african", "old:caucasian", "build:wing", "build:guard", "build:heavy" };
-            var amounts = new List<float> { african, 1 - african, african * old, (1 - african) * old, 0.4f, 0.6f * (1 - size) , 0.6f * size };
+            var names = new List<string> { "ancestry:african", "ancestry:caucasian", "old:african", "old:caucasian", "build:wing", "build:guard", "build:heavy", "build:plain" };
+            var amounts = new List<float> { african, 1 - african, african * old, (1 - african) * old, 0.4f, 0.6f * (1 - size), 0.6f * size, 0.38f };
             foreach (string s in shapes.Keys)
             {
                 if (s.IndexOf(':') >= 0 || !s.EndsWith("+") || s.StartsWith("smile") || s.StartsWith("focus")) continue;
                 float v = (R() + R() + R()) / 1.5f - 1;
                 names.Add(v < 0 ? s.Substring(0, s.Length - 1) + "-" : s);
-                amounts.Add(Math.Abs(v) * 1.1f);
+                amounts.Add(Math.Abs(v) * (s.StartsWith("frame") ? 0.4f : 1.1f));
             }
             look.shapes = names.ToArray();
             look.amounts = amounts.ToArray();

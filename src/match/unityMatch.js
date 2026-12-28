@@ -28,6 +28,14 @@
     return (api && api.unityMatchUrl) || null;
   }
 
+  /** The same page when the build in this copy has that scene, or null. Older ones only know matches. */
+  function urlFor(scene) {
+    const api = typeof window !== 'undefined' && window.desktopAPI;
+    return api && api.unityMatchKnows && api.unityMatchKnows(scene) ? unityUrl() : null;
+  }
+  const practiceUrl = () => urlFor('PracticeScene');
+  const filmUrl = () => urlFor('FilmScene');
+
   // ---- the frame ------------------------------------------------------------
 
   /**
@@ -39,6 +47,16 @@
     frame.id = 'mv-unity';
     frame.title = 'Match';
     frame.src = url;
+    // Starting up is Unity's business. A dark cover hides it until the first news of the scene, which comes after its logo.
+    let cover = document.createElement('div');
+    cover.className = 'unity-cover';
+    const uncover = () => {
+      if (!cover) return;
+      const old = cover;
+      cover = null;
+      old.classList.add('gone');
+      setTimeout(() => old.remove(), 500);
+    };
     const replies = new Map();
     let asked = 0;
 
@@ -49,6 +67,7 @@
       if (e.data.bmKey) return handlers.key && handlers.key(e.data.bmKey);
       if (typeof e.data.bm !== 'string') return;
       const news = JSON.parse(e.data.bm);
+      if (!['loading', 'ready'].includes(news.type)) uncover();
       if (news.type === 'reply') {
         const done = replies.get(news.id);
         replies.delete(news.id);
@@ -62,11 +81,15 @@
     // The page inside holds these until Unity is ready for them.
     frame.addEventListener('load', () => post('Load', JSON.stringify(spec)), { once: true });
     host.innerHTML = '';
-    host.appendChild(frame);
+    host.append(frame, cover);
 
     const send = (name, a = '', b = '', c = '', id = '') => post('Do', JSON.stringify({ id, name, a: String(a ?? ''), b: String(b ?? ''), c: String(c ?? '') }));
     return {
       send,
+      /** Starts over with something else to show. */
+      load: next => post('Load', JSON.stringify(next)),
+      /** The most pictures a second to draw. */
+      pace: fps => post('Pace', String(fps)),
       /** Sends an order and resolves with what the players or the rules said to it. */
       ask(name, a, b, c) {
         const id = `o${++asked}`;
@@ -78,6 +101,7 @@
       dispose() {
         window.removeEventListener('message', onMessage);
         frame.remove();
+        if (cover) cover.remove();
       }
     };
   }
@@ -110,6 +134,7 @@
     m.shots.push(...news.shots);
     m.decisions.push(...news.decisions);
     Object.assign(m.moraleDelta, news.morale);
+    if (news.moves) m.moves = news.moves;
   }
 
   /** Copies the standing orders of the coach's own side. */
@@ -146,6 +171,18 @@
     swap('setDouble', id => stage.send('double', id));
     swap('shout', type => stage.ask('shout', type));
     swap('teamTalk', type => stage.ask('talk', type));
+    // Counted here as well, because nothing more is reported once the game is over.
+    const lift = m.lift;
+    swap('lift', (took, feel, toOne) => {
+      lift(took, feel);
+      stage.send('lift', took.map(([id, delta]) => `${id}:${delta}`).join(','), `${feel.effort}:${feel.calm}:${feel.seconds}`, toOne ? 1 : '');
+    });
+    const teach = m.brief;
+    swap('brief', (playerId, kind, fits, gain) => {
+      teach(playerId, kind, fits, gain);
+      m.decisions.pop();
+      stage.send('brief', playerId, kind, `${fits}:${gain}`);
+    });
     return {
       state: news => mirrorState(m, news),
       orders: news => { m.orderedAt = Date.now(); mirrorOrders(m, news.state); },
@@ -163,5 +200,5 @@
     };
   }
 
-  Object.assign(GM.match, { unityUrl, createUnityStage, followUnity, UNITY_CAMERAS });
+  Object.assign(GM.match, { unityUrl, practiceUrl, filmUrl, createUnityStage, followUnity, UNITY_CAMERAS });
 })(window.GM = window.GM || {});

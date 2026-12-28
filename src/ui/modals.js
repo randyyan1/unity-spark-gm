@@ -70,6 +70,15 @@
     }
   }
 
+  // Escape closes a pop-up, unless a question or something bigger is open on top of it.
+  window.addEventListener('keydown', e => {
+    const backdrop = document.getElementById('generic-modal-backdrop');
+    if (e.key !== 'Escape' || e.defaultPrevented || !backdrop || backdrop.classList.contains('hidden')) return;
+    if (GM.ui.confirmOpen() || GM.ui.dayScreenOpen() || document.querySelector('#practice-view, #press-room, #office, #broadcast')) return;
+    e.preventDefault();
+    closeModal();
+  });
+
   function openTeamPage(teamId) {
     const { OWNER_ARCHETYPES } = GM.data;
     const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;
@@ -99,7 +108,7 @@
         [t.prestige, 'Prestige'],
         [`$${getTeamPayroll(t.id)}M`, 'Payroll'],
         [t.windowState, 'Window'],
-        [t.staff.headCoach.name, 'Head Coach']
+        [GM.core.escapeHtml(t.staff.headCoach.name), 'Head coach']
       ])}
       <div class="split top">
         ${card('NBA Roster', roster(nba))}
@@ -110,14 +119,12 @@
 
   function openQuickSimModal() {
     const { card, button } = GM.ui;
+    const gap = GM.sim.squadGap(GM.core.getState());
     showModal(`
-      ${modalHead('Continue to...', 'Continue stops when a player wants to talk or a trade offer arrives. On holiday, your staff handle everything until the date you pick.')}
-      <div class="tools">
-        ${GM.sim.nextUserMatch(GM.core.getState()) ? button('Coach Next Match', 'GM.actions.closeModal(); GM.actions.openMatch()', 'primary btn-big') : ''}
-        ${button('Advance 1 Day', 'GM.actions.closeModal(); GM.actions.advanceDay()', 'plain btn-big')}
-      </div>
+      ${modalHead('Skip ahead', 'Your assistant coaches the games. It stops when something needs you, except on holiday, when your staff decide everything.')}
+      ${gap ? `<p class="note">Squad too small. Staff sign ${GM.core.plural(gap, 'fill-in')}.</p>` : ''}
       <div class="split">
-        ${[[false, 'Continue until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}
+        ${[[false, 'Play on until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}
       </div>
     `);
   }
@@ -137,41 +144,17 @@
     `);
   }
 
-  function openContractTalks(playerId) {
-    const p = GM.core.findPlayerById(playerId);
-    if (!p) return;
-    const { SQUAD_ROLES } = GM.data;
-    const { field, input, select, button, playerCard, statBand, knownRating } = GM.ui;
-    const ask = GM.sim.contractDemand(p);
-    const rounds = p.talkRounds == null ? 3 : p.talkRounds;
-    // A new deal replaces the current wage, so that money counts as room too.
-    const { userTeamId } = GM.core.getState();
-    const extending = p.teamId === userTeamId && p.league === 'NBA';
-    const room = GM.sim.getWageRoom(userTeamId) + (extending ? p.salary || 0 : 0);
-    const extras = [ask.playerOption ? 'would like a player option' : '', ask.noTrade ? 'wants a no-trade clause' : ''].filter(Boolean).join(' and ');
-    showModal(`
-      ${modalHead(`Contract Talks: ${p.name}`, `${GM.core.personalityLabel(p)}. ${rounds} round${rounds === 1 ? '' : 's'} of talks left.`)}
-      <div class="talks">
-        ${playerCard(p, { rating: knownRating(p), line: `${p.archetype}, age ${Math.floor(p.age)}` })}
-        <div class="stack">
-          ${statBand([
-            [`$${ask.salary}M`, `Asking price, ${GM.core.plural(ask.years, 'year')}`],
-            [`$${GM.sim.marketSalary(p)}M`, 'Market value'],
-            [`$${Math.max(0, room).toFixed(1)}M`, extending ? `Most you can offer. The current $${p.salary}M wage frees up` : 'Your wage room']
-          ])}
-          <p>The agent asks for about <b>$${ask.salary}M over ${ask.years} year${ask.years === 1 ? '' : 's'}</b> as a ${SQUAD_ROLES[ask.squadRole].label.toLowerCase()}${extras ? `, and ${extras}` : ''}.</p>
-          <div class="fields">
-            ${field('Years', input('contract-years', ask.years, 'type="number" min="1" max="4"'))}
-            ${field('Yearly wage ($M)', input('contract-salary', ask.salary, 'type="number" min="1" step="0.1"'))}
-            ${field('Signing bonus ($M)', input('contract-bonus', 0, 'type="number" min="0" step="0.5"'))}
-            ${field('Expected playing time', select(Object.entries(SQUAD_ROLES).map(([id, r]) => [id, `${r.label} (${r.minutes} min)`]), ask.squadRole, '', 'id="contract-role"'))}
-            ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], 'none', '', 'id="contract-option"'))}
-            ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], 'no', '', 'id="contract-ntc"'))}
-          </div>
-          <div class="modal-foot">${button('Submit offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary btn-big')}</div>
-        </div>
-      </div>
-    `);
+  /** Closes the pop-up for something that fills the screen. Call what this returns to bring it back as it was. */
+  function parkModal() {
+    const backdrop = document.getElementById('generic-modal-backdrop');
+    if (!current || backdrop.classList.contains('hidden')) return () => {};
+    const [page, steps] = [current, trail.slice()];
+    closeModal();
+    return () => {
+      page.draw();
+      trail.push(...steps);
+      if (steps.length) page.draw();
+    };
   }
 
   Object.assign(GM.ui, {
@@ -183,6 +166,6 @@
     openTeamPage,
     openQuickSimModal,
     openFibaResultsModal,
-    openContractTalks
+    parkModal
   });
 })(window.GM = window.GM || {});

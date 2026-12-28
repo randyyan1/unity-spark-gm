@@ -45,8 +45,13 @@ namespace Bm.Match.View
             return m;
         }
 
+        /// <summary>One towel a fan, folded away until the shader shows it. Halved the same way as the crowd.</summary>
+        public static Mesh Towels(List<Fan> fans) => Crowd(fans, true);
+
         /// <summary>One quad a fan. Taking every second fan first lets slower machines draw half the crowd.</summary>
-        public static Mesh Crowd(List<Fan> fans)
+        public static Mesh Crowd(List<Fan> fans) => Crowd(fans, false);
+
+        static Mesh Crowd(List<Fan> fans, bool towels)
         {
             var at = new List<Vector3>();
             var uv = new List<Vector2>();
@@ -56,6 +61,9 @@ namespace Bm.Match.View
             for (int i = 0; i < fans.Count; i++)
             {
                 var f = fans[i];
+                // The table crew and photographers never wave a towel.
+                if (towels && f.Luck >= 1) continue;
+                int o = at.Count;
                 for (int k = 0; k < 4; k++)
                 {
                     at.Add(V(f.At));
@@ -63,7 +71,6 @@ namespace Bm.Match.View
                     who.Add(new Vector4(f.Who, f.Yaw, f.Luck, f.Size));
                     col.Add(new Color(f.Shirt.X, f.Shirt.Y, f.Shirt.Z, 1));
                 }
-                int o = i * 4;
                 (i % 2 == 0 ? first : rest).AddRange(new[] { o, o + 1, o + 3, o, o + 3, o + 2 });
             }
             var m = new Mesh { indexFormat = IndexFormat.UInt32, subMeshCount = 2 };

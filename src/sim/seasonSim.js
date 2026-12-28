@@ -12,6 +12,7 @@
     GM.sim.finishSummerTournaments(state);
     GM.sim.runSeasonEnd(state);
     GM.moves.endSeason(state);
+    GM.shoes.endSeason(state);
     // Only players lost this summer are held back from other clubs, so older cases can move on.
     state.players.forEach(p => { if (!p.teamId) p.leftTeamId = null; });
     if (GM.sim.processContractExpiry) GM.sim.processContractExpiry(state);
@@ -23,7 +24,6 @@
     GM.sim.healOverSummer(state);
 
     state.season += 1;
-    state.ui.calendarPage = '';
     state.year += 1;
     state.dayOfYear = 1;
     state.phaseIndex = 0;
@@ -54,6 +54,7 @@
       p.pts = 0;
       p.reb = 0;
       p.ast = 0;
+      p.extra = null;
       p.farm = null;
       p.post = null;
       p.fitness = 92;
@@ -137,7 +138,7 @@
 
   function advanceDay({ liveMatch = null } = {}) {
     const { CBA } = GM.data;
-    const { getState, getUserTeam, pushSocial, pushInbox, saveState } = GM.core;
+    const { getState, getUserTeam, pushInbox, saveState } = GM.core;
     const state = getState();
 
     if (state.job?.status === 'fired') {
@@ -171,7 +172,7 @@
       if (GM.sim.reviewBoard) GM.sim.reviewBoard(state, null);
 
       if (state.gamesPlayed % 5 === 0) {
-        pushSocial({ type: 'fan', tag: 'FAN BUZZ', ...GM.neural.composeSocial(state) });
+        GM.fans.buzz(state);
       }
       if (state.gamesPlayed % 20 === 0 && ut.finances) {
         pushInbox({

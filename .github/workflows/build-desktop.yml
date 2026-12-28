@@ -35,12 +35,12 @@ jobs:
         run: npm run dist:mac -- --x64
 
       - name: Check the signature
-        run: codesign --verify --deep --strict --verbose=2 "dist/mac/Unity Spark GM.app"
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac/Basketball Manager.app"
 
       - name: Play it on this Mac
         run: |
           npm install --no-save playwright-core@1.66.1
-          node scripts/check-desktop.js "dist/mac/Unity Spark GM.app/Contents/MacOS/Unity Spark GM" dist/check
+          node scripts/check-desktop.js "dist/mac/Basketball Manager.app/Contents/MacOS/Basketball Manager" dist/check
 
       - name: Keep the pictures from the check
         if: always()
@@ -52,7 +52,7 @@ jobs:
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unity-spark-gm-macos
+          name: basketball-manager-macos
           path: dist/*.dmg
 
   build-windows:
@@ -83,10 +83,10 @@ jobs:
           npm install --no-save playwright-core@1.66.1
           # An installer that reads memory it shouldn't only crashes now and then, so one good run proves little.
           foreach ($try in 1..3) {
-            $setup = Start-Process 'dist/Unity Spark GM Setup.exe' -ArgumentList '/S', '/currentuser' -Wait -PassThru
+            $setup = Start-Process 'dist/Basketball Manager Setup.exe' -ArgumentList '/S', '/currentuser' -Wait -PassThru
             if ($setup.ExitCode -ne 0) { throw "The installer failed on try ${try}: $($setup.ExitCode)" }
           }
-          $shortcut = Get-Item "$env:USERPROFILE\Desktop\Unity Spark GM.lnk"
+          $shortcut = Get-Item "$env:USERPROFILE\Desktop\Basketball Manager.lnk"
           $game = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut.FullName).TargetPath
           (Get-Item $game).VersionInfo | Format-List ProductName, FileDescription, FileVersion, FileName
           node scripts/check-desktop.js $game dist/check
@@ -100,7 +100,7 @@ jobs:
         env:
           SMOKE_TEST: '1'
         run: |
-          $game = Start-Process 'dist/Unity Spark GM.exe' -PassThru
+          $game = Start-Process 'dist/Basketball Manager.exe' -PassThru
           $null = $game.Handle # without this PowerShell forgets the exit code
           if (-not $game.WaitForExit(120000)) { throw 'The single-file version did not finish its check' }
           if ($game.ExitCode -ne 0) { throw "The single-file version failed its check: $($game.ExitCode)" }
@@ -108,7 +108,7 @@ jobs:
       - name: Photograph the desktop with the game open
         shell: pwsh
         run: |
-          $game = Start-Process 'dist/Unity Spark GM.exe' -PassThru
+          $game = Start-Process 'dist/Basketball Manager.exe' -PassThru
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           foreach ($photo in @{ Wait = 4; Name = '6-desktop-loading' }, @{ Wait = 45; Name = '7-desktop' }) {
@@ -117,7 +117,7 @@ jobs:
             [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $area.Size)
             $picture.Save("$PWD\dist\check\$($photo.Name).png")
           }
-          Get-Process 'Unity Spark GM' | Stop-Process -Force
+          Get-Process 'Basketball Manager' | Stop-Process -Force
 
       - name: Keep the pictures from the check
         if: always()
@@ -129,5 +129,5 @@ jobs:
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: unity-spark-gm-windows
+          name: basketball-manager-windows
           path: dist/*.exe
