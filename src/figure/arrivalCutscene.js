@@ -842,7 +842,7 @@
     wrap.style.setProperty('--arr-primary', plan.primary);
     wrap.style.setProperty('--arr-secondary', plan.secondary);
 
-    const canvas = document.createElement('canvas');
+    let canvas = document.createElement('canvas');
     canvas.className = 'arrival-canvas';
     wrap.appendChild(canvas);
 
@@ -877,7 +877,20 @@
     container.appendChild(wrap);
     const uiState = { camLabel };
 
-    const backend = mountThreeScene(canvas, plan, uiState) || mount2DFallback(canvas, plan, uiState);
+    // Only decoration, so nothing that goes wrong in here may hold up the match behind it.
+    let backend = null;
+    try {
+      backend = mountThreeScene(canvas, plan, uiState);
+      if (backend) backend.render(0);
+    } catch (err) {
+      console.warn('Arrival scene failed:', err);
+      backend = null;
+      // A canvas that has been used for 3D cannot be drawn on in 2D.
+      const fresh = canvas.cloneNode(false);
+      canvas.replaceWith(fresh);
+      canvas = fresh;
+    }
+    if (!backend) backend = mount2DFallback(canvas, plan, uiState);
     const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const tick = now => {
       if (disposed) return;
