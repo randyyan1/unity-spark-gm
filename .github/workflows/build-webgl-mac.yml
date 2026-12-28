@@ -49,80 +49,52 @@ jobs:
     outputs:
       built: ${{ steps.check.outputs.built }}
     steps:
-      - name: Free runner disk space for Unity image
-        if: runner.os == 'Linux'
-        uses: jlumbroso/free-disk-space@v1.3.1
-        with:
-          tool-cache: false
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: false
-          swap-storage: true
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET_REF }}
           fetch-depth: 0
 
-      - name: Check Unity license secrets
+      - name: Find Unity on this Mac
         id: check
         env:
           SHOULD_BUILD: ${{ github.event_name != 'workflow_dispatch' || inputs.rebuild_unity }}
-          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' || secrets.UNITY_SERIAL != '' }}
-          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
-          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
         run: |
           if [ "$SHOULD_BUILD" != "true" ]; then
-            echo "Unity rebuild disabled via workflow input; reusing committed match-web/."
+            echo "::warning::Unity rebuild is switched off: packing the older 3D match committed in match-web/."
             echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$HAS_LICENSE" != "true" ] || [ "$HAS_EMAIL" != "true" ] || [ "$HAS_PASSWORD" != "true" ]; then
-            echo "::warning::Unity credentials are not configured in repository secrets (UNITY_LICENSE or UNITY_SERIAL, plus UNITY_EMAIL and UNITY_PASSWORD). Skipping headless Unity rebuild and using committed match-web/ for the Mac .dmg. See docs/ci-unity-mac-build.md for setup instructions."
-            if [ ! -f match-web/index.html ]; then
-              echo "::error::No committed match-web/index.html found and Unity secrets are missing."
-              exit 1
-            fi
-            echo "built=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          version="$(sed -n 's/^m_EditorVersion: //p' unity/ProjectSettings/ProjectVersion.txt)"
+          unity="/Applications/Unity/Hub/Editor/$version/Unity.app/Contents/MacOS/Unity"
+          if [ ! -x "$unity" ]; then
+            echo "::error::Unity $version is not installed on this Mac. Add it in Unity Hub, with Web Build Support."
+            exit 1
           fi
+          echo "unity=$unity" >> "$GITHUB_OUTPUT"
           echo "built=true" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Unity Library
-        if: steps.check.outputs.built == 'true'
-        uses: actions/cache@v4
-        with:
-          path: unity/Library
-          key: unity-library-webgl-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
-          restore-keys: |
-            unity-library-webgl-
-
-      - name: Cache Unity Bee incremental build artifacts
-        if: steps.check.outputs.built == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/unity3d/bee
-          key: unity-bee-webgl-${{ github.sha }}
-          restore-keys: |
-            unity-bee-webgl-
-
+      # Uses the Unity already signed in on this Mac, so no Unity login is needed in the repository's secrets.
+      # Checkout wipes unity/Library, so it is kept outside the workspace: only the first run imports everything.
       - name: Build Unity WebGL (Bm.Match.EditorTools.WebBuild.Run)
         if: steps.check.outputs.built == 'true'
-        uses: game-ci/unity-builder@v6
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          projectPath: unity
-          targetPlatform: WebGL
-          buildMethod: Bm.Match.EditorTools.WebBuild.Run
-          versioning: None
-          allowDirtyBuild: true
+          UNITY: ${{ steps.check.outputs.unity }}
+        run: |
+          keep="$HOME/Library/Caches/bm-unity-library"
+          if [ -d "$keep" ]; then rm -rf unity/Library; mv "$keep" unity/Library; fi
+          log="$RUNNER_TEMP/unity-build.log"
+          code=0
+          nice -n 10 "$UNITY" -batchmode -quit -projectPath "$PWD/unity" -buildTarget WebGL \
+            -executeMethod Bm.Match.EditorTools.WebBuild.Run -logFile "$log" || code=$?
+          if [ -d unity/Library ]; then mkdir -p "$(dirname "$keep")"; mv unity/Library "$keep"; fi
+          grep "Bm build:" "$log" || true
+          if [ "$code" != 0 ]; then
+            grep -E "error CS|Shader error|rror:|icens" "$log" | sort -u | head -30 || true
+            tail -30 "$log"
+            echo "::error::Unity stopped with exit code $code."
+            exit "$code"
+          fi
 
       - name: Prepare WebGL output
         run: |
