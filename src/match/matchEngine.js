@@ -110,9 +110,10 @@
           name: p.name,
           last: called[p.id],
           number: numbers[p.id],
-          pos: p.pos,
+          pos: GM.core.placeOf(team, p),
+          place: GM.core.effectFor(team, p),
           heightCm: p.heightCm || 200,
-          overall: p.overall,
+          overall: GM.core.ratingAt(p, GM.core.placeOf(team, p)),
           archetype: p.archetype,
           shooting: p.buckets.shooting,
           technical: p.buckets.technical,
@@ -233,7 +234,7 @@
       const tired = p.energy >= 70 ? 1 : 1 - (70 - p.energy) * 0.0042;
       return tired * (1 + (p.confidence - 50) * 0.0009);
     }
-    const skill = (p, key) => p[key] * condition(p);
+    const skill = (p, key) => (p[key] + p.place) * condition(p);
     const defence = p => (skill(p, 'iq') * 0.45 + skill(p, 'physical') * 0.55) + (p.archetype === 'Two-Way Anchor' ? 4 : p.archetype === '3&D Wing' ? 3 : 0);
     const badge = (p, id) => (p.badges[id] || 0);
     const effort = side => (elapsed() < side.effect.until ? side.effect : { effort: 0, calm: 0 });

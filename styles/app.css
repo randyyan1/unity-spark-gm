@@ -1227,9 +1227,28 @@ button.person small { font-weight: 400; }
 
 /* Zero-scroll 3-column FM Tactics Dashboard */
 .tactics-fm { display: grid; grid-template-columns: minmax(290px, 1.05fr) minmax(300px, 1fr) minmax(260px, 0.9fr); gap: 8px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
-.tac-board-card .board { flex: 1 1 auto; min-height: 0; max-height: 360px; margin-bottom: 0; }
+.tac-board-card > .card-body { overflow-y: auto; }
+.tac-board-card .board { flex: 1 1 auto; min-height: 300px; max-height: 360px; margin-bottom: 0; }
 .tac-board-card .floor { width: 100%; height: 100%; object-fit: contain; }
 .tac-height { margin: 0; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; }
+.tac-unit { display: flex; justify-content: space-between; align-items: center; flex: none; }
+.token-name > b { color: var(--act); font-weight: 700; }
+.token-name > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.token-name small.good, .spot-bar b.good { color: var(--good); opacity: 1; }
+.token-name small.bad, .spot-bar b.bad { color: var(--bad); opacity: 1; }
+.token.on .token-name { outline: 2px solid var(--act); }
+.spot-hint, .spot-bar .note { margin: 0; }
+.spot-bar { display: grid; gap: 5px; flex: none; }
+.spot-bar .note b { color: var(--text); }
+.spot-bar .link { margin-left: 8px; }
+.spot-bar > div, .spot-rest { display: flex; flex-wrap: wrap; gap: 4px; }
+.spot-bar > div button { display: flex; flex: 1; justify-content: center; align-items: center; gap: 6px; min-height: 32px; background: rgba(0, 0, 0, 0.2); color: var(--soft); font-size: 13px; border-radius: var(--r-sm); }
+.spot-bar > div button b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.spot-rest { flex: none; }
+.spot-rest button { padding: 5px 9px; background: rgba(0, 0, 0, 0.2); color: var(--soft); font-size: 13px; border-radius: var(--r-sm); }
+.spot-rest button b { color: var(--act); }
+.spot-bar > div button:hover, .spot-rest button:hover { background: var(--raised); color: var(--text); }
+.spot-bar > div button.on, .spot-rest button.on { background: var(--on); color: var(--text); }
 .tac-mid { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
 .tac-mid .card { flex: 0 0 auto; }
 .tac-mid .card-body { padding: 7px 10px; gap: 5px; }

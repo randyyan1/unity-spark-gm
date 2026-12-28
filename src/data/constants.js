@@ -11,6 +11,15 @@
     C: [208, 224]
   };
 
+  // What each position asks of the man who plays it, in shares of 1. His rating somewhere else follows from these.
+  const POSITION_NEEDS = {
+    PG: { handle: 0.24, vision: 0.18, pass: 0.18, speedBall: 0.14, perimD: 0.1, three: 0.08, shotIq: 0.08 },
+    SG: { three: 0.24, handle: 0.14, mid: 0.13, perimD: 0.15, offball: 0.14, layup: 0.1, speed: 0.1 },
+    SF: { three: 0.17, perimD: 0.18, layup: 0.13, offball: 0.13, help: 0.11, agility: 0.1, drb: 0.09, dunk: 0.09 },
+    PF: { drb: 0.18, interiorD: 0.18, strength: 0.16, close: 0.14, help: 0.12, post: 0.11, three: 0.11 },
+    C: { interiorD: 0.22, drb: 0.18, block: 0.18, strength: 0.15, post: 0.1, orb: 0.09, standDunk: 0.08 }
+  };
+
   // `days` is the shortest and longest layoff, `share` how often it happens compared with the others.
   const INJURY_TYPES = [
     { name: 'Ankle Sprain', days: [3, 9], share: 26, physCapHit: 0 },
@@ -62,6 +71,7 @@
 
   Object.assign(GM.data, {
     POS_HEIGHT_RANGES,
+    POSITION_NEEDS,
     INJURY_TYPES,
     FIRST_YEAR,
     CBA,
