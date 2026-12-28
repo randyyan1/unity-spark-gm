@@ -86,7 +86,8 @@
   /** What the club faces next, so the other group can play like them. */
   function nextRival(state) {
     const game = GM.sim.nextUserMatch(state);
-    return game ? GM.core.getTeam(game.homeId === state.userTeamId ? game.awayId : game.homeId) : null;
+    const id = game && (game.homeId === state.userTeamId ? game.awayId : game.homeId);
+    return state.teams.find(t => t.id === id) || null;
   }
 
   // ---- a drill without pictures ------------------------------------------------------

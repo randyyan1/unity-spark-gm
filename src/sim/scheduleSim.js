@@ -279,6 +279,7 @@
       g.played = true;
       g.hScore = hit.hScore;
       g.aScore = hit.aScore;
+      Object.assign(g, GM.sim.keepBook(hit));
     });
   }
 

@@ -172,7 +172,7 @@
       const homeWon = res.hScore > res.aScore;
       if (homeWon === (homeId === s.a)) s.aw += 1;
       else s.bw += 1;
-      s.games = [...(s.games || []), { homeId, awayId, hScore: res.hScore, aScore: res.aScore }];
+      s.games = [...(s.games || []), { homeId, awayId, hScore: res.hScore, aScore: res.aScore, ...GM.sim.keepBook(res) }];
       const needed = s.playIn ? 1 : 4;
       if (s.aw === needed) s.winner = s.a;
       if (s.bw === needed) s.winner = s.b;

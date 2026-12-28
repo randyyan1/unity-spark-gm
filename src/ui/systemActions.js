@@ -101,6 +101,40 @@
     GM.ui.renderAll();
   }
 
+  /** Longer list, same place in it. */
+  function showMoreResults() {
+    const { ui } = GM.core.getState();
+    const at = document.querySelector('.page-body .table-wrap')?.scrollTop || 0;
+    ui.search = { ...(ui.search || {}), shown: (ui.search?.shown || 40) + 60 };
+    GM.ui.renderAll();
+    const list = document.querySelector('.page-body .table-wrap');
+    if (list) list.scrollTop = at;
+  }
+
+  // Main targets. The pop-up stays open while you work through it.
+  const onTarget = (id, result) => { report(result); if (GM.targets.of(GM.core.getState(), id)) GM.ui.openTarget(id); };
+
+  function addTarget(id) {
+    const wasOpen = profileIsOpen();
+    const result = report(GM.targets.add(id));
+    if (wasOpen && result.ok) GM.ui.openTarget(id);
+  }
+
+  function dropTarget(id) {
+    const wasOpen = profileIsOpen();
+    report(GM.targets.remove(id));
+    if (wasOpen) GM.ui.openPlayerModal(id);
+  }
+
+  function watchTarget(id, who) {
+    const wasOpen = profileIsOpen();
+    const result = GM.targets.send(id, who);
+    if (wasOpen) onTarget(id, result);
+    else report(result);
+  }
+
+  const talkAboutTarget = (id, how) => onTarget(id, GM.targets.speak(id, how));
+
   function clearSearch() {
     GM.core.getState().ui.search = {};
     GM.ui.renderAll();
@@ -251,6 +285,13 @@
     toggleDuty,
     runSearch,
     clearSearch,
+    showMoreResults,
+    addTarget,
+    dropTarget,
+    watchTarget,
+    talkAboutTarget,
+    openTarget: id => GM.ui.openTarget(id),
+    askTeammate: (mateId, what, id) => GM.ui.askTeammate(mateId, what, id),
     addRequirement,
     removeRequirement,
     pitchPlayer,

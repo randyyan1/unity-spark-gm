@@ -332,10 +332,14 @@
   }
 
   function assignScout(scoutId, playerId) {
-    if (!playerId) return;
-    const result = GM.sim.assignScout(scoutId, playerId);
+    const result = playerId ? GM.sim.assignScout(scoutId, playerId) : GM.sim.freeScout(scoutId);
     GM.ui.renderAll();
     GM.ui.showToast(result.message);
+  }
+
+  function setScoutJob(scoutId, key, value) {
+    GM.sim.setScoutJob(scoutId, key, value);
+    GM.ui.renderAll();
   }
 
   function setFoTab(tab) {
@@ -398,12 +402,14 @@
     respondToOffer,
     setMatchPlan,
     assignScout,
+    setScoutJob,
     setFoTab,
     openContractTalks,
     takeNewJob,
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,
+    openBoxScore: GM.ui.openBoxScore,
     openPlayerModal: GM.ui.openPlayerModal,
     openCompareModal: GM.ui.openCompareModal,
     openPressConference: GM.ui.openPressConference,

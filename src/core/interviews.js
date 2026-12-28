@@ -650,7 +650,7 @@
     });
     const effect = apply(state, raw, weightOf(conf) * (delegated ? 0.5 : 1));
     const reporter = delegated ? null : impress(state, journalist, question, answerId, moodNow, stale);
-    const reaction = playerReaction(state, question, answerId, conf.seatId);
+    const reaction = question.row === 'target' && !delegated ? GM.targets.heard(state, question.playerId, answerId) : playerReaction(state, question, answerId, conf.seatId);
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
 
     note(state, { topic: question.topic, answer: answerId, text: chosen.text, delegated, playerId: question.playerId || null, ...(question.followUp ? { followUp: true } : {}) });

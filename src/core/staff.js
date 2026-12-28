@@ -8,6 +8,7 @@
    */
 
   const EMPTY = 60;      // What an unfilled job counts as.
+  const AWAY = 4;        // Taken off while the person is out watching a target (GM.targets).
   const BEST_AT = 6;     // Added when the work is what the person is best at.
   const HELP = 0.06;     // What each helper adds, per point above an empty job.
 
@@ -57,7 +58,7 @@
   function rating(team, post, work = null) {
     const list = people(team, post);
     if (!list.length) return EMPTY;
-    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0) + wordFor(p) + GM.bonds.effort(p);
+    const worth = p => p.rating + (suits(p, work) ? BEST_AT : 0) + wordFor(p) + GM.bonds.effort(p) - (p.watching ? AWAY : 0);
     const best = Math.max(...list.map(worth));
     const help = list.reduce((sum, p) => sum + Math.max(0, p.rating - EMPTY) * HELP, 0) - Math.max(0, list[0].rating - EMPTY) * HELP;
     return Math.min(99, best + help);

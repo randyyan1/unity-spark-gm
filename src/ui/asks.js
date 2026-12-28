@@ -110,7 +110,7 @@
 
   function askScout(id) {
     const target = player(id);
-    return target && { title: `Send a scout to watch ${target.name}?`, note: 'Whoever is free goes. If nobody is, one scout leaves the player they are watching now.', yes: 'Send a scout' };
+    return target && { title: `Send a scout to watch ${target.name}?`, note: 'One scout leaves the player they are watching now.', yes: 'Send a scout' };
   }
 
   function askSponsor(id) {
@@ -213,6 +213,17 @@
     toggleShortlist: id => (S().shortlist.includes(id)
       ? { title: `Remove ${name(id)} from your shortlist?`, yes: 'Remove' }
       : { title: `Add ${name(id)} to your shortlist?`, note: 'Free scouts look at your shortlist first.', yes: 'Add' }),
+    dropTarget: id => ({ title: `Drop ${name(id)} as a target?`, note: 'Everyone watching comes home, and the interest you built is lost.', yes: 'Drop', tone: 'danger' }),
+    watchTarget: (id, who) => {
+      if (!who) return null;
+      if (who === 'you') return GM.targets.tripBar(S(), id) ? null : { title: `Go to ${name(id)}'s next game?`, note: 'You see more than a scout would, and they notice that you came.', yes: 'Go' };
+      const person = GM.staff.find(club(), who);
+      return person && { title: `Send ${person.name} to watch ${name(id)}?`, note: 'Their own work suffers while they are away.', yes: 'Send' };
+    },
+    talkAboutTarget: (id, how) => {
+      const line = GM.data.MAIN_TARGETS.MEDIA[how];
+      return GM.targets.mediaWait(S()) ? null : { title: `${line.label}: ${name(id)}?`, note: line.note, yes: 'Say it' };
+    },
     pitchPlayer: askPitch,
     addRequirement: () => ({ title: 'Send this requirement to every club?', note: 'Clubs come to you when they have a match.', rows: [['Position', chosen('req-pos')], ['Rating', `${value('req-ovr')} or better`], ['Age', `${value('req-age')} or younger`], ['Wage', `Up to $${value('req-salary')}M`]], yes: 'Send it' }),
     removeRequirement: () => ({ title: 'Withdraw this requirement?', note: 'Clubs and scouts stop looking for a match.', yes: 'Withdraw', tone: 'danger' }),

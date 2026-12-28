@@ -861,6 +861,13 @@ button.person small { font-weight: 400; }
 /* ---- pop-up contents ------------------------------------------------------ */
 
 #generic-modal:has(> .confirm) { width: min(580px, 100%); }
+.box-table { table-layout: fixed; }
+.table.box-table th, .table.box-table td { padding: 6px 12px 6px 4px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table.box-table th:first-child, .table.box-table td:first-child { width: 24%; padding-left: 12px; text-align: left; }
+.box-table tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
+.box-quarters { width: auto; justify-self: start; }
+.table.box-quarters th, .table.box-quarters td { padding: 5px 14px 5px 0; text-align: right; }
+.table.box-quarters th:first-child, .table.box-quarters td:first-child { text-align: left; }
 .modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
 .club-hero { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 30px; margin: 0 -22px; padding: 24px 66px 22px 24px; overflow: hidden; background: color-mix(in oklab, var(--club) 18%, #1a1c1f); }
 .club-hero > div { position: relative; }
@@ -901,7 +908,7 @@ button.person small { font-weight: 400; }
 @media (max-width: 760px) { .talks { grid-template-columns: minmax(0, 1fr); } .talks .pcard { width: 200px; } .answers button { grid-template-columns: minmax(0, 1fr); } .versus-cards { grid-template-columns: repeat(3, minmax(0, 118px)); } }
 
 /* The matchup bar takes two lines in small windows, so the poster ends higher. */
-@media (max-width: 1270px) { .mu { min-height: 430px; } .mu-side { bottom: 138px; } }
+@media (max-width: 1270px) { .mu-star { width: 300px; } .left .mu-star { left: -4%; } .right .mu-star { right: -4%; } }
 @media (max-width: 560px) { .mu { min-height: 470px; } .mu-side { bottom: 132px; } .mu-team > b { font-size: 30px; } .mu-bar { min-height: 132px; } .mu-actions { gap: 8px; } .mu-actions .btn { padding: 10px 14px; font-size: 14px; } }
 
 /* ---- draft ---------------------------------------------------------------- */
@@ -1203,6 +1210,11 @@ button.person small { font-weight: 400; }
 .card-body > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .page-body > .split, .page-body > .fit-fill { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .page-body > .stack { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+.scout-job { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+/* Only a card with a table gives way when the screen is full. Everything else keeps its height, and the page scrolls. */
+.page-body { overflow-y: auto; }
+.page-body > .card, .page-body > .split.whole { flex: none; overflow: visible; }
+.page-body > .card:has(> .card-body > .table-wrap) { flex: 1 1 auto; min-height: 260px; }
 .table th button { font: 700 13px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); padding: 6px 8px; }
 .table td { padding: 4px 8px; font-size: 13px; line-height: 1.25; }
 .table tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.02); }
@@ -1251,10 +1263,14 @@ button.person small { font-weight: 400; }
 .home-fm { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .home-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 8px; min-height: 0; }
 .home-bottom { display: grid; grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.15fr) minmax(250px, 0.95fr); gap: 8px; min-height: 0; overflow: hidden; }
-.home-fm .mu { min-height: 126px; padding: 8px 12px; }
+/* The head to head keeps its full height; Home scrolls when the window is short. */
+.page-body > .home-fm { flex: 1 0 auto; overflow: visible; }
+.page-body > .home-fm > * { flex: none; }
+.home-fm > .home-bottom { min-height: 240px; }
 .home-fm .game-day { margin: 0; padding: 6px 8px; gap: 4px; }
 .home-fm .mail-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
-.home-fm .mail { padding: 6px 8px; }
+.home-fm .mail { padding: 6px 12px 6px 28px; }
+.home-fm .mail.unread::before { left: 11px; top: 12px; }
 .home-fm .mail span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .press-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: color-mix(in oklab, var(--act) 10%, rgba(0, 0, 0, 0.3)); border: 1px solid color-mix(in oklab, var(--act) 40%, var(--line)); border-radius: 3px; }
 .press-task-row select { max-width: 190px; height: 28px; font-size: 13px; padding: 2px 6px; }

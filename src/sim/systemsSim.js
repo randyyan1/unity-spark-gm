@@ -15,6 +15,8 @@
     GM.sim.ensureClub(state);
     GM.sim.ensureDraft(state);
     GM.story.ensure(state);
+    GM.clubs.note(state);
+    GM.sim.keepScoutsBusy(state);
     GM.fans.ensure(state);
     [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
@@ -30,6 +32,7 @@
     GM.sim.runCareerDay(state);
     GM.sim.runAiTrades(state);
     GM.sim.runMarketDay(state);
+    GM.targets.runDay(state);
     GM.sim.runGrowthDay(state);
     GM.sim.studyOwnPlayers(state);
     GM.sim.runDraftDay(state);
