@@ -206,13 +206,12 @@
     const own = new Set(GM.core.getTeamPlayers(club.id, 'NBA').map(p => p.id));
     const whole = teamSpec(club.id, practice.groups.flat().filter(p => !own.has(p.id)));
     const rival = GM.sim.nextRival(state);
-    const [clubPrimary] = (GM.data.TEAM_COLORS || {})[club.id] || ['#1f5fae', '#ffffff'];
     const sides = practice.groups.map((group, i) => ({
       ...whole,
       id: `${club.id}-${i + 1}`,
       group: i ? '2ND' : '1ST',
-      primary: i ? '#e6e8ec' : '#20242c',
-      secondary: i ? '#20242c' : clubPrimary,
+      // The match dresses side one in white and side two in its primary colour, so the second group is the dark one.
+      ...(i ? { primary: '#20242c', secondary: '#e6e8ec' } : {}),
       tactics: { ...whole.tactics, ...(i && rival ? { offense: rival.tactics.offense, defense: rival.tactics.defense } : {}) },
       players: group.map(p => whole.players.find(x => x.id === p.id)),
       starters: group.slice(0, 5).map(p => p.id)
