@@ -57,6 +57,7 @@
       p.extra = null;
       p.farm = null;
       p.post = null;
+      delete p.posMin;
       p.fitness = 92;
       p.form = 74;
       const cap = GM.potential.trainingCap(p);

@@ -45,11 +45,60 @@
 
   // Each archetype has things it does better and worse than its core ratings suggest.
   const ARCHETYPE_SHAPE = {
+    // Common (16)
     'Shot Creator': { mid: 7, three: 4, handle: 5, layup: 3, help: -5, interiorD: -6, orb: -5 },
     '3&D Wing': { three: 7, perimD: 7, steal: 4, offball: 4, handle: -6, post: -7, vision: -4 },
     'Rim Runner': { dunk: 9, standDunk: 7, vertical: 6, orb: 5, block: 4, three: -14, mid: -10, ft: -9, pass: -6 },
     'Floor General': { pass: 8, vision: 8, handle: 5, shotIq: 4, dunk: -7, block: -6, strength: -4 },
-    'Two-Way Anchor': { interiorD: 8, block: 7, drb: 5, strength: 5, help: 5, three: -10, speedBall: -7, handle: -6 }
+    'Two-Way Anchor': { interiorD: 8, block: 7, drb: 5, strength: 5, help: 5, three: -10, speedBall: -7, handle: -6 },
+    'Sharpshooter': { three: 10, ft: 6, offball: 6, mid: 4, dunk: -7, interiorD: -6, orb: -5 },
+    'Slasher': { layup: 8, dunk: 8, speedBall: 5, vertical: 5, three: -9, post: -5, block: -4 },
+    'Combo Guard': { three: 5, mid: 4, handle: 5, pass: 4, layup: 3, orb: -6, interiorD: -6, block: -5 },
+    'Spot-Up Shooter': { three: 9, offball: 7, shotIq: 4, ft: 4, handle: -6, speedBall: -5, post: -6 },
+    'Perimeter Lockdown': { perimD: 10, steal: 7, agility: 6, help: 5, three: -5, mid: -5, handle: -5 },
+    'Glue Guy': { help: 6, offball: 5, shotIq: 5, perimD: 4, drb: 4, handle: -5, post: -5, dunk: -4 },
+    'Stretch Four': { three: 9, mid: 5, offball: 4, ft: 4, orb: -6, dunk: -5, post: -4 },
+    'Glass Cleaner': { drb: 10, orb: 10, strength: 6, interiorD: 4, three: -12, handle: -7, pass: -5 },
+    'Paint Beast': { standDunk: 9, close: 7, strength: 7, orb: 6, post: 4, three: -13, speedBall: -7, ft: -7 },
+    'Post Scorer': { post: 10, close: 7, mid: 5, strength: 5, ft: 3, speed: -6, three: -7, steal: -5 },
+    '3&D Guard': { three: 7, perimD: 7, steal: 5, shotIq: 4, dunk: -6, post: -7, orb: -5 },
+    // Uncommon (17)
+    '3-Level Scorer': { three: 7, mid: 7, layup: 6, close: 4, handle: 3, help: -6, interiorD: -6 },
+    'Playmaking Shot Creator': { mid: 6, three: 5, handle: 7, pass: 6, vision: 5, interiorD: -6, orb: -6 },
+    'Slashing Playmaker': { layup: 7, dunk: 5, handle: 6, pass: 6, speedBall: 6, three: -7, interiorD: -5 },
+    'Point Forward': { pass: 8, vision: 8, handle: 6, shotIq: 4, drb: 3, standDunk: -5, block: -5 },
+    'Stretch Five': { three: 10, mid: 6, ft: 5, offball: 4, orb: -7, dunk: -6, speedBall: -5 },
+    'Switchable Wing': { perimD: 7, interiorD: 6, agility: 6, help: 5, strength: 4, handle: -5, post: -5 },
+    'High-Flyer': { dunk: 10, vertical: 10, speed: 6, layup: 5, three: -7, shotIq: -5, post: -6 },
+    'Mid-Range Maestro': { mid: 10, shotIq: 6, ft: 5, close: 4, handle: 4, dunk: -6, orb: -5 },
+    'Facilitating Finisher': { layup: 7, pass: 6, vision: 5, dunk: 5, handle: 4, three: -7, block: -5 },
+    'Paint Protector': { block: 10, interiorD: 9, help: 6, drb: 5, three: -12, handle: -7, pass: -5 },
+    'Power Bully': { strength: 9, close: 6, post: 6, standDunk: 6, dunk: 5, three: -10, speed: -6 },
+    'Movement Shooter': { three: 9, offball: 10, stamina: 6, mid: 5, shotIq: 4, dunk: -7, post: -6, strength: -5 },
+    'Ball Hawk': { steal: 10, perimD: 7, agility: 5, speed: 5, help: 4, post: -7, three: -5, strength: -5 },
+    'Small-Ball Five': { perimD: 6, agility: 6, help: 6, drb: 5, three: 4, pass: 3, standDunk: -6, post: -5 },
+    'Two-Way Slasher': { layup: 7, dunk: 6, perimD: 6, steal: 5, speed: 4, three: -8, mid: -6 },
+    'Two-Way Shot Creator': { mid: 6, three: 4, handle: 4, perimD: 6, steal: 4, orb: -6, post: -6 },
+    'Playmaking Wing': { pass: 7, vision: 6, handle: 5, offball: 4, three: 4, standDunk: -6, block: -6 },
+    // Rare (12)
+    '2-Way Slashing Playmaker': { layup: 6, pass: 6, vision: 6, handle: 5, perimD: 6, steal: 5, three: -6, post: -6 },
+    '2-Way 3-Level Scorer': { three: 6, mid: 6, layup: 5, perimD: 6, help: 4, orb: -5, standDunk: -5 },
+    'Point Center': { pass: 11, vision: 11, handle: 5, post: 5, shotIq: 5, speed: -5, perimD: -5 },
+    'Stretch Rim Protector': { three: 8, block: 9, interiorD: 6, help: 4, handle: -6, speedBall: -6 },
+    'Defensive Playmaker': { pass: 7, vision: 7, steal: 7, help: 7, perimD: 6, three: -5, dunk: -5 },
+    '3-Level Point Forward': { pass: 7, vision: 7, three: 5, mid: 5, layup: 5, block: -6, standDunk: -6 },
+    'Post Playmaker': { post: 9, pass: 9, vision: 8, close: 5, mid: 4, speed: -6, steal: -5 },
+    'Deep-Range Playmaker': { three: 10, pass: 8, vision: 7, handle: 6, offball: 4, interiorD: -7, orb: -7, dunk: -6 },
+    'Lockdown Shot Creator': { perimD: 8, steal: 6, mid: 6, handle: 5, three: 4, orb: -6, post: -6 },
+    '2-Way Stretch Four': { three: 8, perimD: 6, interiorD: 5, help: 5, drb: 4, handle: -6, speedBall: -5 },
+    'Glass-Cleaning Playmaker': { drb: 9, orb: 7, pass: 7, vision: 7, strength: 4, three: -9, speedBall: -5 },
+    'Shot-Creating Big': { mid: 8, post: 7, three: 5, close: 5, handle: 4, perimD: -6, steal: -5 },
+    // Unicorn (5)
+    'Unicorn': { three: 9, block: 8, handle: 6, agility: 5, mid: 5, strength: -5 },
+    '2-Way Point Center': { pass: 10, vision: 10, block: 8, interiorD: 7, handle: 5, speed: -5, steal: -4 },
+    'Generational 2-Way Creator': { three: 6, mid: 6, layup: 6, handle: 6, pass: 5, perimD: 6, steal: 5, standDunk: -5 },
+    'Positionless Maestro': { pass: 8, vision: 8, handle: 6, perimD: 5, drb: 5, three: 4, interiorD: 3, post: -4 },
+    '7-Foot Sniper': { three: 13, mid: 10, ft: 8, offball: 5, orb: -5, strength: -5 }
   };
 
   // What a player's takeover is called, by the group they are best at.

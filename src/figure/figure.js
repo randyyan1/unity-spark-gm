@@ -600,14 +600,15 @@
       made.push(cloth);
     }
 
-    // ---- stand at his real height, with a head that does not grow as fast as the rest
+    // ---- stand at a visually perceptible height, with a head that stays natural as height grows
     let top = -9;
     for (let i = 1; i < scalp.pos.length; i += 3) top = Math.max(top, scalp.pos[i]);
     if (floor == null) floor = place('Shoes').reduce((m, v, i) => (i % 3 === 1 && v < m ? v : m), 9);
-    const scale = look.heightCm / 100 / (top - floor);
+    const visCm = visualHeightCm(look.heightCm);
+    const scale = visCm / 100 / (top - floor);
     root.scale.setScalar(scale);
     root.position.y = -floor * scale;
-    byName.Head.scale.setScalar(Math.pow(200 / look.heightCm, 0.35));
+    byName.Head.scale.setScalar(Math.pow(200 / visCm, 0.52));
 
     // A soft shadow where each shoe meets the floor.
     const shade = full ? ['L', 'R'].map(() => {
@@ -617,7 +618,7 @@
       return spot;
     }) : [];
 
-    const figure = { root, bones: byName, at, scale, look, shade, floor, skinMesh, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
+    const figure = { root, bones: byName, at, scale, visualHeightCm: visCm, look, shade, floor, skinMesh, coated: Boolean(kit.outfit), dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
     F.stand(figure);
     if (full && F.shapeHand) {
       ['L', 'R'].forEach(s => { if (figure.bones[`Hand${s}`] && figure.bones[`Fingers${s}`]) F.shapeHand(figure, s, 'rest'); });
@@ -732,10 +733,11 @@
     bend('Head', -0.02 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const swing = own(`arm${s}`);
-      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.97, -0.27 + breath * 0.012 - side * lead * 0.03, -0.09], 'Chest');
-      aim(`Arm${s}`, `Forearm${s}`, [side * (0.15 + swing * 0.02), -1, -0.07 + swing * 0.03 + breath * 0.01], `Clavicle${s}`, side * 0.12);
-      aim(`Forearm${s}`, `Hand${s}`, [side * 0.05, -1, 0.3 + swing * 0.07], `Arm${s}`, side * 0.3);
-      aim(`Hand${s}`, `Fingers${s}`, [side * -0.03, -1, 0.2 + swing * 0.05], `Forearm${s}`, side * 0.4);
+      const coat = figure.coated ? 0.065 : 0.03;
+      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.98, -0.24 + breath * 0.012 - side * lead * 0.03, -0.08], 'Chest');
+      aim(`Arm${s}`, `Forearm${s}`, [side * (0.2 + coat + swing * 0.02), -1, -0.05 + swing * 0.03 + breath * 0.01], `Clavicle${s}`, side * 0.12);
+      aim(`Forearm${s}`, `Hand${s}`, [side * (0.08 + coat * 0.5), -1, 0.28 + swing * 0.07], `Arm${s}`, side * 0.3);
+      aim(`Hand${s}`, `Fingers${s}`, [side * -0.02, -1, 0.2 + swing * 0.05], `Forearm${s}`, side * 0.4);
       bones[`Fingers${s}`].quaternion.identity();
 
       // Feet flat on the floor, then the knee goes wherever the leg's length puts it.
@@ -762,5 +764,10 @@
     figure.root.updateMatrixWorld(true);
   }
 
-  Object.assign(GM.figure, { create, kitFor, stand, headband });
+  /** Amplifies stature spread around 200 cm so guard-vs-center height differences read clearly while remaining natural. */
+  function visualHeightCm(heightCm) {
+    return Math.max(166, Math.min(242, 200 + ((heightCm || 200) - 200) * 1.38));
+  }
+
+  Object.assign(GM.figure, { create, kitFor, stand, headband, visualHeightCm });
 })(window.GM = window.GM || {});

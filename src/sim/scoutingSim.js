@@ -71,7 +71,7 @@
       paLow,
       paHigh,
       exact: !fog || (player.scoutKnowledge || 0) >= 92,
-      notes: `${scoutOpinion(scout, player, seen)} ${player.archetype}, ${player.pos}, rated ${ovrLow} to ${ovrHigh}, ${GM.potential.say(state, player)}.`,
+      notes: `${scoutOpinion(scout, player, seen)} ${player.archetype}, ${GM.core.posLabel(player)}, rated ${ovrLow} to ${ovrHigh}, ${GM.potential.say(state, player)}.`,
       ...(player.league === 'DRAFT' ? prospectReport(state, scout, player) : {})
     };
     state.scoutReports = state.scoutReports || [];

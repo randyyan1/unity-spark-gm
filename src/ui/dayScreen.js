@@ -80,13 +80,15 @@
     return `<ol class="day-strip ${first ? 'rolling' : ''} ${first && moved ? 'moved' : ''}" style="--tile:${TILE}px">${tiles}</ol>`;
   }
 
+  const teamRating = teamId => GM.core.avg([...GM.core.getTeamPlayers(teamId, 'NBA').map(p => p.overall), ...Array(8).fill(70)].sort((a, b) => b - a).slice(0, 8));
+
   function side(state, teamId, score, ahead, cls) {
     const team = GM.core.getTeam(teamId);
     const star = GM.core.getTeamPlayers(teamId, 'NBA').filter(p => !p.injury).sort((a, b) => b.overall - a.overall)[0];
     return `<div class="duel-side ${cls} ${ahead ? 'ahead' : ''}" style="${GM.ui.clubVars(teamId)}">
       <span class="duel-ghost" aria-hidden="true">${team.short}</span>
       ${star ? `<span class="duel-star">${GM.ui.portrait(star)}</span>` : ''}
-      <div><h3>${team.name.split(' ').pop()}</h3><small>${team.name.split(' ').slice(0, -1).join(' ')}</small></div>
+      <div><h3>${team.name.split(' ').pop()}</h3><small>${team.name.split(' ').slice(0, -1).join(' ')}</small><div class="duel-rating" title="Team rating (top 8 rotation)"><span>OVR</span>${GM.ui.ovr(Math.round(teamRating(teamId)))}</div></div>
       <b class="duel-score">${score ?? ''}</b>
     </div>`;
   }
@@ -96,7 +98,26 @@
     if (!match) return '<div class="duel idle"><h3>You have no game today</h3><p>The rest of the league plays on.</p></div>';
     const home = match.homeId === state.userTeamId;
     const [us, them] = home ? [match.hScore, match.aScore] : [match.aScore, match.hScore];
-    return `<div class="duel">${side(state, state.userTeamId, us, us > them, 'left')}${side(state, home ? match.awayId : match.homeId, them, them > us, 'right')}</div>`;
+    const series = match.series || (state.phaseIndex >= 4 && state.playoffs
+      ? GM.sim.playoffRoundsSoFar(state.playoffs).flatMap(r => r.series).find(s => !s.playIn && [s.a, s.b].includes(match.homeId) && [s.a, s.b].includes(match.awayId))
+      : null);
+    const activeSeries = series && !series.playIn ? series : null;
+    const ourWins = activeSeries ? (activeSeries.a === state.userTeamId ? activeSeries.aw : activeSeries.bw) : 0;
+    const oppWins = activeSeries ? (activeSeries.a === state.userTeamId ? activeSeries.bw : activeSeries.aw) : 0;
+    const badge = activeSeries
+      ? `<div class="duel-series-badge" aria-label="Playoff series score"><small>Series</small><span><b>${ourWins}</b><i>–</i><b>${oppWins}</b></span></div>`
+      : '';
+    const games = activeSeries && match.hScore == null && (activeSeries.games || []).length
+      ? `<div class="duel-series-games">${activeSeries.games.map((g, i) => {
+        const [gUs, gThem] = g.homeId === state.userTeamId ? [g.hScore, g.aScore] : [g.aScore, g.hScore];
+        const won = gUs > gThem;
+        const text = `G${i + 1} ${won ? 'W' : 'L'} ${gUs}-${gThem}`;
+        return g.book && g.day != null
+          ? `<button class="mu-game ${won ? 'won' : 'lost'}" onclick="GM.actions.openBoxScore(${g.day})">${text}</button>`
+          : `<span class="mu-game ${won ? 'won' : 'lost'}">${text}</span>`;
+      }).join('')}</div>`
+      : '';
+    return `<div class="duel">${side(state, state.userTeamId, us, us > them, 'left')}${side(state, home ? match.awayId : match.homeId, them, them > us, 'right')}${badge}</div>${games}`;
   }
 
   function scores(results) {

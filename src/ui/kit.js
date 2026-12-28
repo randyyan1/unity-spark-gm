@@ -172,7 +172,7 @@
   }
 
   /** Face, name and a small note: the first cell of any list of players. */
-  function playerCell(p, note = p.pos) {
+  function playerCell(p, note = GM.core.posLabel(p)) {
     const open = `event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')`;
     return `<div class="person opens" onclick="${open}">${face(p)}<div><button class="chip" onclick="${open}">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
   }
@@ -187,7 +187,7 @@
     const [first, ...rest] = p.name.split(' ');
     return `
       <button class="pcard ${Number.isFinite(Number(rating)) ? '' : 'unknown'} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
-        <span class="pcard-top"><b>${rating}</b><i>${p.pos}</i></span>
+        <span class="pcard-top"><b>${rating}</b><i>${GM.core.posLabel(p)}</i></span>
         <span class="pcard-face">${GM.ui.portrait(p)}</span>
         <span class="pcard-name"><small>${first}</small><b>${rest.join(' ') || first}</b></span>
         ${line ? `<span class="pcard-line">${line}</span>` : ''}

@@ -87,7 +87,7 @@
       ${modalHead(`${GM.core.plural(leaving.length, 'player')} will leave when the new season starts`, 'Their contracts run out this summer. Sign the ones you want to keep, or let them go.')}
       ${table(['Rating', 'Player', 'Age', 'Salary', 'Asks for', ''], leaving.map(p => {
         const ask = GM.sim.contractDemand(p);
-        return [ovr(GM.ui.knownRating(p)), playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'main roster' : 'G League'}`), Math.floor(p.age), `$${p.salary}M`, `$${ask.salary}M, ${GM.core.plural(ask.years, 'year')}`, button('Talk', `GM.actions.openContractTalks('${p.id}')`, 'primary')];
+        return [ovr(GM.ui.knownRating(p)), playerCell(p, `${GM.core.posLabel(p)}, ${p.league === 'NBA' ? 'main roster' : 'G League'}`), Math.floor(p.age), `$${p.salary}M`, `$${ask.salary}M, ${GM.core.plural(ask.years, 'year')}`, button('Talk', `GM.actions.openContractTalks('${p.id}')`, 'primary')];
       }))}
       <div class="modal-foot">
         ${button('Not yet', 'GM.actions.closeModal()')}

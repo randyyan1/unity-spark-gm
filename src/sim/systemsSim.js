@@ -48,6 +48,8 @@
     GM.sim.closeCareerYear(state);
     GM.sim.settleOptions(state);
     GM.sim.closeTeamPromises(state);
+    if (GM.core.updateMainPositions) GM.core.updateMainPositions(state, { endOfSeason: true });
+    if (GM.core.reviewArchetypeMutations) GM.core.reviewArchetypeMutations(state);
   }
 
   function runSeasonStart(state) {

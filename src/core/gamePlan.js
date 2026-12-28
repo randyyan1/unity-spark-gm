@@ -245,10 +245,234 @@
     });
   }
 
-  /** What a night together teaches, more with real minutes. */
-  function gameTeaches(rotation) {
-    rotation.players.forEach(p => learnVision(p, 0.25 + (rotation.minutesById[p.id] || 0) * 0.012));
+  const TACTIC_ATTR_CAP = 8;
+  const TACTIC_TOTAL_CAP = 32;
+
+  /** Playing or drilling a tactic naturally develops the attributes and buckets it demands. */
+  function tacticDevelop(p, setName, scale = 1) {
+    const spec = GM.data.TACTIC_GROWTH?.[setName];
+    if (!p || !spec || scale <= 0) return;
+    const age = p.age || 24;
+    const ageMult = age <= 22 ? 1.45 : age <= 26 ? 1.15 : age <= 30 ? 0.85 : 0.45;
+    p.tacticSkill = p.tacticSkill || {};
+    const totalNow = Object.values(p.tacticSkill).reduce((s, v) => s + (v || 0), 0);
+    const totalRoom = Math.max(0, 1 - totalNow / TACTIC_TOTAL_CAP);
+    if (totalRoom > 0) {
+      const ratings = GM.core.attributesFor(p);
+      Object.entries(spec.attrs || {}).forEach(([attr, w]) => {
+        const old = p.tacticSkill[attr] || 0;
+        const attrRoom = Math.max(0, 1 - old / TACTIC_ATTR_CAP);
+        if (attrRoom <= 0) return;
+        const room = GM.core.clamp((99 - (ratings[attr] || 70)) / 18, 0.12, 1);
+        const gain = 0.085 * scale * ageMult * w * room * attrRoom * totalRoom;
+        if (gain > 0) p.tacticSkill[attr] = Number(Math.min(TACTIC_ATTR_CAP, old + gain).toFixed(3));
+      });
+    }
+    if (GM.sim?.develop && p.buckets) {
+      Object.entries(spec.buckets || {}).forEach(([bucket, bw]) => {
+        GM.sim.develop(p, bucket, 0.014 * scale * ageMult * bw);
+      });
+    }
   }
 
-  Object.assign(GM.core, { POINTS_PER_EDGE, planCentres, setFits, squadBalance, evenness, levelOf, counterOf, visionOf, learnVision, planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans, gameTeaches, habitsOf, habitWorth, planFor, planPlayed });
+  /** What a night together teaches, more with real minutes. */
+  function gameTeaches(rotation, team) {
+    const club = team || (rotation.players[0]?.teamId && GM.core.getTeam(rotation.players[0].teamId));
+    rotation.players.forEach(p => {
+      const min = rotation.minutesById[p.id] || 0;
+      learnVision(p, 0.25 + min * 0.012);
+      if (club?.tactics && min >= 6) {
+        const scale = Math.min(1, min / 30);
+        tacticDevelop(p, club.tactics.offense, scale);
+        tacticDevelop(p, club.tactics.defense, scale);
+      }
+    });
+  }
+
+  function scoreArchetype(name, p, emergent, meanE, tacticBoost, tacticTotal) {
+    const def = GM.data.ARCHETYPES[name];
+    const shape = GM.data.ARCHETYPE_SHAPE[name] || {};
+    if (!def) return -999;
+    let shapeSum = 0;
+    let sqSum = 0;
+    Object.entries(shape).forEach(([k, v]) => {
+      sqSum += v * v;
+      const sig = ((emergent[k] - meanE) / 10)
+        + ((p.tacticSkill?.[k] || 0) * 0.35)
+        + ((p.skill?.[k] || 0) * 0.2)
+        + ((tacticBoost[k] || 0) * 0.9);
+      shapeSum += v * sig;
+    });
+    const shapeScore = shapeSum / Math.sqrt(sqSum + 16);
+    const b = p.buckets || { shooting: 70, technical: 70, physical: 70, iq: 70 };
+    const meanB = (b.shooting + b.technical + b.physical + b.iq) / 4;
+    const bucketScore = Object.entries(def.weights).reduce((s, [k, w]) => s + w * ((b[k] - meanB) / 6), 0) * 1.8;
+    const oldShape = GM.data.ARCHETYPE_SHAPE[p.archetype] || {};
+    const contradictsOld = Object.entries(oldShape).some(([k, v]) => v < 0 && (p.tacticSkill?.[k] || 0) >= 2.5);
+    const hybridBonus = tacticTotal >= 6 && contradictsOld && (def.rarity === 'uncommon' || def.rarity === 'rare') ? 0.35 : 0;
+    return shapeScore + bucketScore + hybridBonus;
+  }
+
+  /** Evaluates whether accumulated tactic/skill growth has reshaped a player into a new archetype. */
+  function maybeMutateArchetype(state, p, team) {
+    if (!p || !p.teamId || !p.buckets || (p.age || 24) > 31 || p.mutatedSeason === state.season) return null;
+    const club = team || GM.core.getTeam(p.teamId);
+    const tacticTotal = Object.values(p.tacticSkill || {}).reduce((s, v) => s + (v || 0), 0);
+    const skillTotal = Object.values(p.skill || {}).reduce((s, v) => s + (v || 0), 0);
+    if (tacticTotal < 4.0 && skillTotal < 4.5 && (!p.bornPos || p.pos === p.bornPos)) return null;
+
+    const emergent = GM.core.emergentAttributesFor ? GM.core.emergentAttributesFor(p) : GM.core.attributesFor(p);
+    const vals = Object.values(emergent);
+    const meanE = vals.reduce((s, v) => s + v, 0) / Math.max(1, vals.length);
+
+    const tacticBoost = {};
+    const scale = Math.min(1, tacticTotal / 10);
+    if (club?.tactics) {
+      [club.tactics.offense, club.tactics.defense].forEach(setName => {
+        Object.entries(GM.data.TACTIC_GROWTH?.[setName]?.attrs || {}).forEach(([k, w]) => {
+          tacticBoost[k] = (tacticBoost[k] || 0) + w * scale;
+        });
+      });
+    }
+
+    const candidates = Object.entries(GM.data.ARCHETYPES)
+      .filter(([name, def]) => {
+        if (name === p.archetype) return true;
+        if (!(def.positions || []).includes(p.pos)) return false;
+        if (def.rarity === 'rare') return (p.overall || 0) >= 76 || (p.pa || 0) >= 80;
+        if (def.rarity === 'unicorn') return (p.overall || 0) >= 82 || (p.pa || 0) >= 86;
+        return true;
+      })
+      .map(([name]) => ({ name, score: scoreArchetype(name, p, emergent, meanE, tacticBoost, tacticTotal) }))
+      .sort((a, b) => b.score - a.score);
+
+    const cur = candidates.find(c => c.name === p.archetype) || { name: p.archetype, score: scoreArchetype(p.archetype, p, emergent, meanE, tacticBoost, tacticTotal) };
+    const best = candidates[0];
+    if (!best || best.name === p.archetype || best.score - cur.score < 2.2) return null;
+
+    const oldArch = p.archetype;
+    const oldOvr = p.overall;
+    p.archetype = best.name;
+    p.wasArchetype = oldArch;
+    p.mutatedSeason = state.season;
+    p.overall = GM.core.computeOverall(p.buckets, p.archetype);
+    if (p.overall < oldOvr) {
+      const topBucket = Object.entries(GM.data.ARCHETYPES[p.archetype].weights).sort((a, b) => b[1] - a[1])[0][0];
+      while (p.overall < oldOvr && (p.buckets[topBucket] || 70) < 99) {
+        p.buckets[topBucket] = (p.buckets[topBucket] || 70) + 1;
+        p.overall = GM.core.computeOverall(p.buckets, p.archetype);
+      }
+    }
+    if ((!p.pos2 || p.pos2 === p.pos) && GM.core.secondaryPos) {
+      p.pos2 = GM.core.secondaryPos({ ...p, pos2: null });
+    }
+    if (p.teamId === state.userTeamId && GM.core.pushInbox) {
+      GM.core.pushInbox({
+        category: 'squad',
+        title: `${p.name} developed a new playstyle: ${p.archetype}`,
+        body: `Playing in your ${club?.tactics?.offense || 'team'} / ${club?.tactics?.defense || 'team'} system reshaped ${p.name}'s game from ${oldArch} to ${p.archetype}.`,
+        entityType: 'player',
+        entityId: p.id
+      });
+    }
+    return { from: oldArch, to: p.archetype };
+  }
+
+  function reviewArchetypeMutations(state) {
+    if (!state?.players) return;
+    state.players.forEach(p => {
+      if (p.teamId && p.league === 'NBA') maybeMutateArchetype(state, p, GM.core.getTeam(p.teamId));
+    });
+  }
+
+  // ---- Playbook management --------------------------------------------------
+
+  const MAX_PLAYBOOK = 12;
+  const IN_GAME_PLAYS = 6;
+  const FALLBACK_PLAYBOOK = ['spain_pnr', 'chicago', 'hammer', 'elevator', 'pick_pop', 'iso'];
+
+  const playById = id => (GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[id]) || null;
+
+  function defaultPlaybookFor(offense) {
+    const list = GM.data.DEFAULT_PLAYBOOKS?.[offense] || FALLBACK_PLAYBOOK;
+    return list.filter(id => !GM.data.PLAYBOOK_PLAYS || playById(id)).slice(0, IN_GAME_PLAYS);
+  }
+
+  function ensurePlaybook(team) {
+    if (!team) return FALLBACK_PLAYBOOK.slice();
+    team.tactics = team.tactics || { offense: 'Motion 2K', defense: 'Drop Coverage', pace: 100 };
+    if (!team.tactics.playUsage || typeof team.tactics.playUsage !== 'object') team.tactics.playUsage = {};
+    const seen = new Set();
+    const cleaned = Array.isArray(team.tactics.playbook)
+      ? team.tactics.playbook.filter(id => {
+        if (!playById(id) || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }).slice(0, MAX_PLAYBOOK)
+      : [];
+    team.tactics.playbook = cleaned.length ? cleaned : defaultPlaybookFor(team.tactics.offense);
+    return team.tactics.playbook;
+  }
+
+  /** Returns the top `limit` (default 6) plays in the team's playbook ranked by usage count, breaking ties by playbook order. */
+  function matchPlaybook(team, limit = IN_GAME_PLAYS) {
+    const list = ensurePlaybook(team);
+    const usage = team?.tactics?.playUsage || {};
+    return list
+      .map((id, idx) => ({ id, idx, uses: Number(usage[id]) || 0 }))
+      .sort((a, b) => b.uses - a.uses || a.idx - b.idx)
+      .slice(0, limit)
+      .map(x => x.id);
+  }
+
+  function togglePlaybookPlay(team, playId) {
+    const list = ensurePlaybook(team);
+    if (!playById(playId)) return { ok: false, added: false, reason: 'Unknown play.' };
+    const at = list.indexOf(playId);
+    if (at >= 0) {
+      if (list.length <= 1) return { ok: false, added: false, reason: 'Keep at least one play in your playbook.' };
+      list.splice(at, 1);
+      return { ok: true, added: false };
+    }
+    if (list.length >= MAX_PLAYBOOK) return { ok: false, added: false, reason: `Playbook is full (${MAX_PLAYBOOK} plays max). Remove one first.` };
+    list.push(playId);
+    return { ok: true, added: true };
+  }
+
+  function movePlaybookPlay(team, playId, delta) {
+    const list = ensurePlaybook(team);
+    const at = list.indexOf(playId);
+    const next = at + delta;
+    if (at < 0 || next < 0 || next >= list.length) return false;
+    const [item] = list.splice(at, 1);
+    list.splice(next, 0, item);
+    return true;
+  }
+
+  function recordPlayUsage(team, playId) {
+    if (!team?.tactics || !playById(playId)) return;
+    ensurePlaybook(team);
+    team.tactics.playUsage[playId] = (Number(team.tactics.playUsage[playId]) || 0) + 1;
+  }
+
+  function resetPlaybook(team) {
+    if (!team) return [];
+    team.tactics = team.tactics || { offense: 'Motion 2K', defense: 'Drop Coverage', pace: 100 };
+    team.tactics.playbook = defaultPlaybookFor(team.tactics.offense);
+    return team.tactics.playbook;
+  }
+
+  function resetPlaybookUsage(team) {
+    if (!team?.tactics) return;
+    team.tactics.playUsage = {};
+  }
+
+  Object.assign(GM.core, {
+    POINTS_PER_EDGE, planCentres, setFits, squadBalance, evenness, levelOf, counterOf, visionOf, learnVision,
+    planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans,
+    tacticDevelop, gameTeaches, maybeMutateArchetype, reviewArchetypeMutations,
+    habitsOf, habitWorth, planFor, planPlayed,
+    MAX_PLAYBOOK, IN_GAME_PLAYS, playById, defaultPlaybookFor, ensurePlaybook, matchPlaybook,
+    togglePlaybookPlay, movePlaybookPlay, recordPlayUsage, resetPlaybook, resetPlaybookUsage
+  });
 })(window.GM = window.GM || {});

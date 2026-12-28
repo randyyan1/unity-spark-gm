@@ -396,6 +396,7 @@ namespace Bm.Match
                 if (right) shapeR = s; else shapeL = s;
                 Curl(hand, right ? tipsR : tipsL, f, s);
             }
+            if (sat > 0) ShieldBody(true);
         }
 
         /// <summary>Gives the forearm half of the hand's turn about its length, and leaves the hand as it is.</summary>
@@ -414,16 +415,16 @@ namespace Bm.Match
             Pose.Refresh(body, rest, hand);
         }
 
-        /// <summary>Takes an arm that hangs too close out to the side of a jacket. One that reaches for something only moves its elbow.</summary>
+        /// <summary>Takes an arm that hangs too close out to the side of the trunk or a jacket so sleeves and skin never fuse into the torso.</summary>
         void Clear(int arm, float busy)
         {
-            const float Least = 0.24f;
+            float least = Jacket ? 0.25f : 0.16f;
             float side = arm == armL ? -1 : 1;
             Quaternion trunk = Pose.World[chest];
             Vector3 way = Vector3.Transform(Vector3.Normalize(Pose.Pos[arm + 1] - Pose.Pos[arm]), Quaternion.Conjugate(trunk));
-            float lacks = Least - way.X * side;
+            float lacks = least - way.X * side;
             // An arm that is up or crosses in front is out of the way already.
-            lacks = Math.Max(0, Math.Min(0.5f, lacks)) * Smooth((-way.Y - 0.35f) / 0.4f);
+            lacks = Math.Max(0, Math.Min(0.5f, lacks)) * Smooth((-way.Y - 0.30f) / 0.4f) * Smooth((0.28f - MathF.Abs(way.Z)) / 0.22f);
             if (lacks < 0.002f) return;
             Vector3 hand = Pose.Pos[arm + 2];
             Quaternion fore = Pose.World[arm + 1], holds = Pose.World[arm + 2], turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitZ, trunk), side * lacks);
@@ -434,6 +435,417 @@ namespace Bm.Match
             Pose.World[arm + 2] = holds;
             Pose.Refresh(body, rest, arm + 2);
             if (busy > 0.01f) Pose.Reach(body, rest, arm, hand, busy);
+        }
+
+        static Vector3 ClosestOnSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float len2 = ab.LengthSquared();
+            if (len2 < 1e-6f) return a;
+            float t = Math.Max(0f, Math.Min(1f, Vector3.Dot(p - a, ab) / len2));
+            return a + ab * t;
+        }
+
+        static void ClosestBetweenSegments(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, out Vector3 c1, out Vector3 c2)
+        {
+            Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+            float a = d1.LengthSquared(), e = d2.LengthSquared(), f = Vector3.Dot(d2, r);
+            float s, t;
+            if (a <= 1e-6f && e <= 1e-6f) { c1 = p1; c2 = p2; return; }
+            if (a <= 1e-6f) { s = 0f; t = Math.Max(0f, Math.Min(1f, f / e)); }
+            else
+            {
+                float c = Vector3.Dot(d1, r);
+                if (e <= 1e-6f) { t = 0f; s = Math.Max(0f, Math.Min(1f, -c / a)); }
+                else
+                {
+                    float b = Vector3.Dot(d1, d2), denom = a * e - b * b;
+                    s = denom > 1e-6f ? Math.Max(0f, Math.Min(1f, (b * f - c * e) / denom)) : 0f;
+                    t = (b * s + f) / e;
+                    if (t < 0f) { t = 0f; s = Math.Max(0f, Math.Min(1f, -c / a)); }
+                    else if (t > 1f) { t = 1f; s = Math.Max(0f, Math.Min(1f, (b - c) / a)); }
+                }
+            }
+            c1 = p1 + d1 * s;
+            c2 = p2 + d2 * t;
+        }
+
+        static Vector3 RepelFromCapsule(Vector3 p, Vector3 a, Vector3 b, float radius, Vector3 fallback)
+        {
+            Vector3 q = ClosestOnSegment(p, a, b), d = p - q;
+            float dist = d.Length();
+            if (dist >= radius) return p;
+            Vector3 dir = dist > 1e-4f ? d / dist : Vector3.Normalize(fallback);
+            float pen = radius - dist;
+            // Smooth C1 ramp near the outer boundary so limbs glide round the forcefield without snapping on contact.
+            float soft = radius * 0.25f;
+            float move = pen < soft ? pen * pen / (2f * soft) + pen * 0.5f : pen;
+            return p + dir * move;
+        }
+
+        Vector3 OutsideTrunk(Vector3 p, float skin)
+        {
+            Vector3 still = rest[chest] + Vector3.Transform(p - Pose.Pos[chest], Quaternion.Conjugate(Pose.World[chest]));
+            Vector3 free = Shirt.Out(still, skin);
+            p = free == still ? p : Pose.Pos[chest] + Vector3.Transform(free - rest[chest], Pose.World[chest]);
+            // Pelvis / shorts capsule so hands and forearms never sink into the hips or waist.
+            Vector3 pelA = Pose.Pos[0] - Vector3.Transform(new Vector3(0, 0.06f, 0), Pose.World[0]);
+            Vector3 pelB = Pose.Pos[1] + Vector3.Transform(new Vector3(0, 0.04f, 0), Pose.World[1]);
+            return RepelFromCapsule(p, pelA, pelB, 0.155f + skin, Vector3.Transform(Vector3.UnitZ, Pose.World[0]));
+        }
+
+        static Vector3 SafeSeatedWrist(Vector3 shoulder, Vector3 target)
+        {
+            Vector3 v = target - shoulder;
+            float n = v.Length();
+            if (n >= 0.16f) return target;
+            Vector3 dir = n > 1e-4f ? v / n : Vector3.UnitY;
+            return shoulder + dir * 0.16f;
+        }
+
+        /// <summary>
+        /// Self-collision forcefield: keeps hands, wrists, forearms, elbows and upper arms from perforating the body's own
+        /// thighs, knees, shins, torso, head, or opposite arm when sitting, standing, walking or gesturing.
+        /// </summary>
+        void ShieldBody(bool includeGripped = false)
+        {
+            if (tumble > 0.15f) return;
+            bool seated = sat > 0;
+            Clear(armL, Math.Max(grabL.Have, grabL.Grip));
+            Clear(armR, Math.Max(grabR.Have, grabR.Grip));
+
+            float jacket = Jacket ? 0.022f : 0f;
+            float thighR_rad = (seated ? 0.132f : 0.112f) + jacket * 0.5f;
+            float shinR_rad = (seated ? 0.092f : 0.082f) + jacket * 0.3f;
+            float headR_rad = 0.110f;
+            float foreR = 0.048f + jacket * 0.5f;
+            float handR_rad = 0.042f;
+            float elbowR = 0.054f + jacket * 0.5f;
+
+            Vector3 chestUp = Vector3.Transform(Vector3.UnitY, Pose.World[chest]);
+            Vector3 chestFwd = Vector3.Transform(Vector3.UnitZ, Pose.World[chest]);
+            Vector3 headA = Pose.Pos[neck], headB = Pose.Pos[head] + Vector3.Transform(new Vector3(0, 0.08f, 0.02f), Pose.World[head]);
+
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+            {
+                int arm = sideIdx == 0 ? armL : armR;
+                int fore = arm + 1, hand = arm + 2;
+                float side = sideIdx == 0 ? -1f : 1f;
+                ref var g = ref (sideIdx == 0 ? ref grabL : ref grabR);
+                ref var laid = ref (sideIdx == 0 ? ref laidL : ref laidR);
+                if (!includeGripped && (g.Gripped || Recorded > 0.35f)) continue;
+
+                Vector3 shoulder = Pose.Pos[arm], elbow = Pose.Pos[fore], wrist = Pose.Pos[hand];
+                Quaternion handRot = Pose.World[hand];
+                float upperLen = Vector3.Distance(shoulder, elbow), lowerLen = Vector3.Distance(elbow, wrist);
+                if (upperLen < 1e-4f || lowerLen < 1e-4f) continue;
+
+                Vector3 escapeOut = Vector3.Normalize(Vector3.Transform(new Vector3(side * 0.75f, 0.45f, 0.5f), Pose.World[chest]));
+                Vector3 newWrist = wrist;
+
+                // 1. Push wrist and palm out of torso, pelvis, head, thighs, and shins (two passes so neither thigh pushes into the other).
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    if (laid.Have.X < 0.25f)
+                        newWrist = OutsideTrunk(newWrist, handR_rad * 0.7f + jacket);
+                    newWrist = RepelFromCapsule(newWrist, headA, headB, headR_rad + handR_rad * 0.45f, escapeOut);
+
+                    for (int leg = 0; leg < 2; leg++)
+                    {
+                        int thigh = leg == 0 ? thighL : thighR;
+                        int shin = thigh + 1, foot = thigh + 2;
+                        Vector3 hipP = Pose.Pos[thigh], kneeP = Pose.Pos[shin], ankleP = Pose.Pos[foot];
+                        Vector3 legUp = seated ? Vector3.Normalize(new Vector3(leg == 0 ? -0.25f : 0.25f, 1.0f, 0.2f)) : escapeOut;
+
+                        // Wrist vs thigh & knee & shin
+                        Vector3 qThigh = ClosestOnSegment(newWrist, hipP, kneeP);
+                        Vector3 dT = newWrist - qThigh;
+                        float distT = dT.Length(), needT = thighR_rad + handR_rad * 0.65f;
+                        if (distT < needT)
+                        {
+                            Vector3 dir = distT > 1e-4f ? dT / distT : legUp;
+                            if (seated && dir.Y < 0.25f) dir = Vector3.Normalize(new Vector3(dir.X * 0.55f, Math.Max(0.6f, MathF.Abs(dir.Y)), Math.Max(0f, dir.Z)));
+                            newWrist = qThigh + dir * needT;
+                        }
+
+                        Vector3 qShin = ClosestOnSegment(newWrist, kneeP, ankleP);
+                        Vector3 dS = newWrist - qShin;
+                        float distS = dS.Length(), needS = shinR_rad + handR_rad * 0.55f;
+                        if (distS < needS)
+                        {
+                            Vector3 dir = distS > 1e-4f ? dS / distS : legUp;
+                            newWrist = qShin + dir * needS;
+                        }
+
+                        // Forearm mid-segment vs thigh/knee capsule (stops forearm slicing through knee while wrist is past it)
+                        ClosestBetweenSegments(elbow, newWrist, hipP, kneeP, out Vector3 cFore, out Vector3 cLeg);
+                        Vector3 dFL = cFore - cLeg;
+                        float distFL = dFL.Length(), needFL = thighR_rad + foreR * 0.85f;
+                        if (distFL < needFL)
+                        {
+                            Vector3 dir = distFL > 1e-4f ? dFL / distFL : legUp;
+                            if (seated && dir.Y < 0.25f) dir = Vector3.Normalize(new Vector3(dir.X * 0.6f + side * 0.3f, 0.7f, Math.Max(0.1f, dir.Z)));
+                            newWrist += dir * ((needFL - distFL) * 0.9f);
+                        }
+                    }
+                }
+
+                if (Vector3.DistanceSquared(newWrist, wrist) > 1e-7f)
+                {
+                    Vector3 target = seated ? SafeSeatedWrist(shoulder, newWrist) : Unfolded(arm, newWrist);
+                    Pose.Reach(body, rest, arm, target, 1f);
+                    Pose.World[hand] = handRot;
+                    Pose.Refresh(body, rest, hand);
+                    elbow = Pose.Pos[fore];
+                    wrist = Pose.Pos[hand];
+                }
+
+                // 2. Elbow & forearm swivel forcefield: swing elbow about shoulder->wrist axis to clear thighs, knees, shins, and trunk.
+                Vector3 axis = wrist - shoulder;
+                float axisLen = axis.Length();
+                if (axisLen > 0.08f)
+                {
+                    axis /= axisLen;
+                    Vector3 radial = elbow - shoulder - axis * Vector3.Dot(elbow - shoulder, axis);
+                    float rLen = radial.Length();
+                    float bendWeight = Smooth((rLen - 0.025f) / 0.055f);
+                    if (bendWeight > 0.01f)
+                    {
+                        Vector3 push = Vector3.Zero;
+
+                        // Elbow vs torso / ribs
+                        Vector3 elbowOut = OutsideTrunk(elbow, elbowR + jacket * 0.6f);
+                        push += (elbowOut - elbow);
+
+                        // Forearm midpoint vs torso
+                        if (laid.Have.X < 0.25f)
+                        {
+                            Vector3 midFore = (elbow + wrist) * 0.5f;
+                            Vector3 midOut = OutsideTrunk(midFore, foreR * 0.8f + jacket * 0.4f);
+                            push += (midOut - midFore) * 0.8f;
+                        }
+
+                        // Elbow & upper/lower arm segments vs both thighs and shins
+                        for (int leg = 0; leg < 2; leg++)
+                        {
+                            int thigh = leg == 0 ? thighL : thighR;
+                            Vector3 hipP = Pose.Pos[thigh], kneeP = Pose.Pos[thigh + 1], ankleP = Pose.Pos[thigh + 2];
+
+                            ClosestBetweenSegments(shoulder, elbow, hipP, kneeP, out Vector3 cU, out Vector3 cLT);
+                            float needU = thighR_rad + elbowR;
+                            Vector3 dU = cU - cLT;
+                            if (dU.Length() < needU)
+                            {
+                                Vector3 dir = dU.Length() > 1e-4f ? dU / dU.Length() : escapeOut;
+                                if (seated && dir.Y < 0.25f) dir = Vector3.Normalize(new Vector3(dir.X + side * 0.45f, 0.7f, dir.Z));
+                                push += dir * (needU - dU.Length());
+                            }
+
+                            ClosestBetweenSegments(elbow, wrist, hipP, kneeP, out Vector3 cF, out Vector3 cLF);
+                            float needF = thighR_rad + foreR;
+                            Vector3 dF = cF - cLF;
+                            if (dF.Length() < needF)
+                            {
+                                Vector3 dir = dF.Length() > 1e-4f ? dF / dF.Length() : escapeOut;
+                                if (seated && dir.Y < 0.25f) dir = Vector3.Normalize(new Vector3(dir.X + side * 0.45f, 0.7f, dir.Z));
+                                push += dir * (needF - dF.Length());
+                            }
+
+                            ClosestBetweenSegments(elbow, wrist, kneeP, ankleP, out Vector3 cFS, out Vector3 cLS);
+                            float needFS = shinR_rad + foreR;
+                            Vector3 dFS = cFS - cLS;
+                            if (dFS.Length() < needFS)
+                            {
+                                Vector3 dir = dFS.Length() > 1e-4f ? dFS / dFS.Length() : escapeOut;
+                                push += dir * (needFS - dFS.Length());
+                            }
+                        }
+
+                        if (push.LengthSquared() > 1e-6f)
+                        {
+                            Vector3 wantRadial = radial + push * bendWeight - axis * Vector3.Dot(push * bendWeight, axis);
+                            if (wantRadial.LengthSquared() > 1e-5f)
+                            {
+                                float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(radial, wantRadial), axis), Vector3.Dot(radial, wantRadial));
+                                angle = Math.Max(-0.95f, Math.Min(0.95f, angle)) * bendWeight;
+                                if (MathF.Abs(angle) > 0.003f)
+                                {
+                                    Swing(arm, axis, angle);
+                                    elbow = Pose.Pos[fore];
+                                    wrist = Pose.Pos[hand];
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Arm-vs-arm self-clearance when hands aren't intentionally clasping/clapping.
+            if (!grabL.Gripped && !grabR.Gripped && !greeting)
+            {
+                ClosestBetweenSegments(Pose.Pos[armL + 1], Pose.Pos[handL], Pose.Pos[armR + 1], Pose.Pos[handR], out Vector3 cL, out Vector3 cR);
+                Vector3 dArms = cL - cR;
+                float armDist = dArms.Length(), minArm = foreR * 1.6f;
+                float wristDist = Vector3.Distance(Pose.Pos[handL], Pose.Pos[handR]);
+                float claspFade = Smooth((wristDist - 0.13f) / 0.08f);
+                if (armDist < minArm && claspFade > 0.01f)
+                {
+                    Vector3 sep = armDist > 1e-4f ? dArms / armDist : Vector3.Transform(-Vector3.UnitX, Pose.World[chest]);
+                    float half = (minArm - armDist) * 0.5f * claspFade;
+                    Quaternion hL = Pose.World[handL], hR = Pose.World[handR];
+                    Vector3 tL = Pose.Pos[handL] + sep * half, tR = Pose.Pos[handR] - sep * half;
+                    Pose.Reach(body, rest, armL, seated ? SafeSeatedWrist(Pose.Pos[armL], tL) : Unfolded(armL, tL), 1f);
+                    Pose.World[handL] = hL; Pose.Refresh(body, rest, handL);
+                    Pose.Reach(body, rest, armR, seated ? SafeSeatedWrist(Pose.Pos[armR], tR) : Unfolded(armR, tR), 1f);
+                    Pose.World[handR] = hR; Pose.Refresh(body, rest, handR);
+                }
+            }
+
+            // Final guarantee when seated (after arm-vs-arm): lift wrists, forearms, and elbows cleanly above both thighs.
+            if (seated)
+            {
+                for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+                {
+                    int arm = sideIdx == 0 ? armL : armR;
+                    int fore = arm + 1, hand = arm + 2;
+                    float side = sideIdx == 0 ? -1f : 1f;
+                    ref var g = ref (sideIdx == 0 ? ref grabL : ref grabR);
+                    if (!includeGripped && (g.Gripped || Recorded > 0.35f)) continue;
+
+                    Vector3 shoulder = Pose.Pos[arm], elbow = Pose.Pos[fore], wrist = Pose.Pos[hand];
+                    Quaternion handRot = Pose.World[hand];
+                    Vector3 escapeOut = Vector3.Normalize(new Vector3(side * 0.35f, 1.0f, 0.15f));
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        for (int leg = 0; leg < 2; leg++)
+                        {
+                            int thigh = leg == 0 ? thighL : thighR;
+                            Vector3 hipP = Pose.Pos[thigh], kneeP = Pose.Pos[thigh + 1];
+                            float needW = thighR_rad + handR_rad * 0.55f;
+                            Vector3 qW = ClosestOnSegment(wrist, hipP, kneeP);
+                            Vector3 dW = wrist - qW;
+                            float distW = dW.Length();
+                            if (distW < needW)
+                            {
+                                Vector3 dir = distW > 1e-4f ? dW / distW : escapeOut;
+                                dir = Vector3.Normalize(new Vector3(dir.X, Math.Max(0.75f, dir.Y), dir.Z));
+                                Vector3 lifted = qW + dir * (needW + 0.008f);
+                                Pose.Reach(body, rest, arm, SafeSeatedWrist(shoulder, lifted), 1f);
+                                Pose.World[hand] = handRot;
+                                Pose.Refresh(body, rest, hand);
+                                elbow = Pose.Pos[fore];
+                                wrist = Pose.Pos[hand];
+                            }
+
+                            ClosestBetweenSegments(elbow, wrist, hipP, kneeP, out Vector3 cF2, out Vector3 cL2);
+                            float needF = thighR_rad + foreR * 0.90f;
+                            Vector3 dF2 = cF2 - cL2;
+                            float distF2 = dF2.Length();
+                            if (distF2 < needF)
+                            {
+                                Vector3 dir = distF2 > 1e-4f ? dF2 / distF2 : escapeOut;
+                                dir = Vector3.Normalize(new Vector3(dir.X * 0.5f + side * 0.25f, Math.Max(0.75f, dir.Y), Math.Max(0f, dir.Z)));
+                                Vector3 lifted = wrist + dir * (needF - distF2 + 0.01f);
+                                Pose.Reach(body, rest, arm, SafeSeatedWrist(shoulder, lifted), 1f);
+                                Pose.World[hand] = handRot;
+                                Pose.Refresh(body, rest, hand);
+                                elbow = Pose.Pos[fore];
+                                wrist = Pose.Pos[hand];
+                            }
+
+                            Vector3 qE = ClosestOnSegment(elbow, hipP, kneeP);
+                            float needE = thighR_rad + elbowR * 0.85f;
+                            Vector3 dE = elbow - qE;
+                            float distE = dE.Length();
+                            if (distE < needE)
+                            {
+                                void SwivelOut()
+                                {
+                                    Vector3 axis2 = wrist - shoulder;
+                                    float len2 = axis2.Length();
+                                    if (len2 <= 0.08f) return;
+                                    axis2 /= len2;
+                                    Vector3 rad2 = elbow - shoulder - axis2 * Vector3.Dot(elbow - shoulder, axis2);
+                                    if (rad2.LengthSquared() <= 1e-4f) return;
+                                    Vector3 goalDir = new Vector3(side * 0.95f, 0.85f, 0.05f);
+                                    Vector3 want2 = goalDir - axis2 * Vector3.Dot(goalDir, axis2);
+                                    if (want2.LengthSquared() <= 1e-5f) return;
+                                    float angFull = MathF.Atan2(Vector3.Dot(Vector3.Cross(rad2, want2), axis2), Vector3.Dot(rad2, want2));
+                                    angFull = Math.Max(-1.85f, Math.Min(1.85f, angFull));
+                                    float chosen = angFull;
+                                    for (int k = 1; k <= 6; k++)
+                                    {
+                                        float testAngle = angFull * (k / 6f);
+                                        Vector3 testElbow = shoulder + Vector3.Transform(elbow - shoulder, Quaternion.CreateFromAxisAngle(axis2, testAngle));
+                                        if (Vector3.Distance(testElbow, ClosestOnSegment(testElbow, hipP, kneeP)) >= needE)
+                                        {
+                                            chosen = testAngle;
+                                            break;
+                                        }
+                                    }
+                                    Swing(arm, axis2, chosen);
+                                    elbow = Pose.Pos[fore];
+                                    wrist = Pose.Pos[hand];
+                                }
+
+                                SwivelOut();
+                                qE = ClosestOnSegment(elbow, hipP, kneeP);
+                                distE = Vector3.Distance(elbow, qE);
+                                if (distE < needE)
+                                {
+                                    Vector3 lifted = wrist + Vector3.Normalize(new Vector3(side * 0.7f, 0.85f, 0.15f)) * (needE - distE + 0.02f);
+                                    Pose.Reach(body, rest, arm, SafeSeatedWrist(shoulder, lifted), 1f);
+                                    Pose.World[hand] = handRot;
+                                    Pose.Refresh(body, rest, hand);
+                                    elbow = Pose.Pos[fore];
+                                    wrist = Pose.Pos[hand];
+                                    if (Vector3.Distance(elbow, ClosestOnSegment(elbow, hipP, kneeP)) < needE)
+                                    {
+                                        SwivelOut();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Keep knees/shins from passing through each other when standing or walking.
+            if (!Sitting && act < 0.35f)
+            {
+                ClosestBetweenSegments(Pose.Pos[thighL], Pose.Pos[footL], Pose.Pos[thighR], Pose.Pos[footR], out Vector3 legCL, out Vector3 legCR);
+                float legDist = Vector3.Distance(legCL, legCR);
+                const float MinLeg = 0.145f;
+                if (legDist < MinLeg)
+                {
+                    Vector3 lat = Vector3.Transform(Vector3.UnitX, Pose.World[0]);
+                    float pushK = (MinLeg - legDist) * 0.5f * Smooth((MinLeg - legDist) / 0.04f);
+                    for (int leg = 0; leg < 2; leg++)
+                    {
+                        int thigh = leg == 0 ? thighL : thighR, shin = thigh + 1, foot = thigh + 2;
+                        Vector3 axisL = Pose.Pos[foot] - Pose.Pos[thigh];
+                        if (axisL.LengthSquared() < 0.04f) continue;
+                        axisL = Vector3.Normalize(axisL);
+                        Vector3 rad = Pose.Pos[shin] - Pose.Pos[thigh];
+                        rad -= axisL * Vector3.Dot(rad, axisL);
+                        float radLen = rad.Length();
+                        if (radLen < 0.025f) continue;
+                        Vector3 want = rad + lat * (leg == 0 ? -pushK : pushK);
+                        want -= axisL * Vector3.Dot(want, axisL);
+                        if (want.LengthSquared() < 1e-5f) continue;
+                        float ang = MathF.Atan2(Vector3.Dot(Vector3.Cross(rad, want), axisL), Vector3.Dot(rad, want));
+                        ang = Math.Max(-0.35f, Math.Min(0.35f, ang)) * Smooth((radLen - 0.025f) / 0.05f);
+                        var turn = Quaternion.CreateFromAxisAngle(axisL, ang);
+                        Quaternion footRot = Pose.World[foot], shinRot = Pose.World[shin];
+                        Pose.World[thigh] = Quaternion.Normalize(turn * Pose.World[thigh]);
+                        Pose.Refresh(body, rest, thigh);
+                        Pose.World[shin] = Quaternion.Normalize(turn * shinRot);
+                        Pose.Refresh(body, rest, shin);
+                        Pose.World[foot] = footRot;
+                        Pose.Refresh(body, rest, foot);
+                    }
+                }
+            }
         }
 
         readonly float[] rolled = new float[4];

@@ -150,7 +150,8 @@
         defIntensity: plan.defIntensity,
         crashBoards: plan.crashBoards,
         philosophy: team.tactics.philosophy || '',
-        ...GM.core.habitsOf(team.tactics)
+        ...GM.core.habitsOf(team.tactics),
+        playbook: GM.core.matchPlaybook ? GM.core.matchPlaybook(team, 6) : []
       },
       balance: GM.core.squadBalance(GM.core.planOf(team, { players: rotation, minutesById }).ratings).worth * GM.data.PLAN_WEIGHTS.balance,
       knownOffense: known(team, 'offense'),
@@ -167,6 +168,7 @@
           number: numbers[p.id],
           pos: GM.core.placeOf(team, p),
           archetype: p.archetype,
+          archetypeFamily: GM.core.archetypeFamily(p.archetype),
           heightCm: p.heightCm || 200,
           overall: GM.core.ratingAt(p, GM.core.placeOf(team, p)),
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),

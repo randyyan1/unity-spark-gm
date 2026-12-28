@@ -127,6 +127,10 @@
           ${pair('Strong at', rep.strengths.map(s => s.label).join(' and '))}
           ${pair('Weak at', rep.weaknesses.map(s => s.label).join(' and '))}
           ${rep.next.series && !rep.next.series.playIn ? pair('This series', GM.sim.seriesLine(rep.next.series)) : ''}
+          ${rep.next.series && !rep.next.series.playIn && rep.next.series.games?.length ? pair('Series games', rep.next.series.games.map((g, i) => {
+            const [us, them] = g.homeId === state.userTeamId ? [g.hScore, g.aScore] : [g.aScore, g.hScore];
+            return `G${i + 1} ${us > them ? 'W' : 'L'} ${us}-${them}`;
+          }).join(', ')) : ''}
           ${pair(rep.next.isPlayoff ? 'Regular season against you' : 'This season against you', rep.meetings.length ? rep.meetings.slice(-3).map(m => `${m.won ? 'W' : 'L'} ${m.forPts}-${m.agPts}`).join(', ') : 'Not played yet')}
           ${rep.injured.length ? pair('Injured', rep.injured.map(p => p.name).join(', ')) : ''}
         `)}
@@ -140,7 +144,7 @@
       </div>
       ${card('Key players', table(['Player', 'Pos', 'Points', 'Rebounds', 'Assists', 'Play style'], rep.keyMen.map(p => {
         const s = GM.sim.perGame(p);
-        return [playerCell(p), p.pos, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), p.archetype];
+        return [playerCell(p), GM.core.posLabel(p), s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), p.archetype];
       })))}
     `;
   }

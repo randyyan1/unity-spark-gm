@@ -75,9 +75,20 @@
 .duel-side > div { position: relative; }
 .duel h3 { font: italic 800 38px/0.95 var(--display); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
 .duel small { font-size: 14px; font-weight: 500; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.duel-rating { display: flex; width: fit-content; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 4px 2px 8px; border-radius: 9px; background: rgba(0, 0, 0, 0.58); color: #fff; }
+.duel-rating span { font: 600 10px/1 var(--copy); letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78); }
+.duel-rating .ovr { min-width: 32px; height: 22px; padding: 0 6px; border-radius: 7px; }
+.duel-rating .ovr b { font: italic 800 17px/1 var(--display); }
+.right .duel-rating { flex-direction: row-reverse; margin-left: auto; padding: 2px 8px 2px 4px; }
 .duel-score { position: relative; font: italic 800 112px/0.78 var(--display); font-variant-numeric: tabular-nums; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5); transition: opacity 0.3s var(--ease), transform 0.3s var(--ease); }
 .duel-side:not(.ahead) .duel-score { color: color-mix(in oklab, #fff, var(--club) 32%); }
 .waiting .duel-score { opacity: 0; transform: translateY(18px); }
+.duel-series-badge { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2; display: grid; justify-items: center; gap: 1px; padding: 5px 14px 6px; border-radius: 12px; background: rgba(0, 0, 0, 0.78); color: #fff; pointer-events: none; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); transition: opacity 0.3s var(--ease); }
+.duel-series-badge small { font: 600 10px/1 var(--copy); letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); }
+.duel-series-badge span { display: flex; align-items: baseline; gap: 6px; font: italic 800 28px/1 var(--display); font-variant-numeric: tabular-nums; }
+.duel-series-badge i { font-style: normal; opacity: 0.65; font-size: 20px; }
+.waiting .duel-series-badge { opacity: 0; }
+.duel-series-games { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .waiting .day-strip .today span { opacity: 0; }
 .duel.idle { display: grid; align-content: end; gap: 8px; height: 236px; padding: 26px; background: color-mix(in oklab, var(--club) 18%, #1a1c1f); }
 .duel.idle h3 { font: 600 28px/1.15 var(--copy); }
@@ -129,6 +140,7 @@
   .duel { height: 220px; }
   .duel-side { padding: 16px 20px 18px; }
   .duel h3 { font-size: 30px; }
+  .duel-rating { margin-top: 4px; }
   .duel-score { font-size: 82px; }
   .duel-ghost { font-size: 170px; }
   .duel-star { width: 176px; }

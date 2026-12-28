@@ -145,7 +145,7 @@ namespace Bm.Match
         public int Cast(LookSpec look, float heightMetres, int seed, float age)
         {
             if (look == null || look.shapes == null || look.shapes.Length == 0) look = Anyone(seed, age);
-            var p = new Person { Look = look, Body = (Vector3[])rest.Clone(), Build = fixedBuilds + cast.Count, HeadSize = MathF.Pow(2 / heightMetres, 0.35f) };
+            var p = new Person { Look = look, Body = (Vector3[])rest.Clone(), Build = fixedBuilds + cast.Count, HeadSize = MathF.Pow(2f / heightMetres, 0.55f) };
             for (int i = 0; i < look.shapes.Length && i < look.amounts.Length; i++) Add(p.Body, look.shapes[i], look.amounts[i]);
             RoundCrown(p.Body);
             Joint(p);

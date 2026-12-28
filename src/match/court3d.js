@@ -350,8 +350,11 @@
         add(l.mid, shared('shoe', () => new T.BoxGeometry(0.056, 0.038, 0.125)), shoeMat, 0, -0.222, 0.026, true);
       });
       root.scale.setScalar(height);
+      head.scale.setScalar(Math.pow(6.56 / Math.max(4.5, height), 0.55));
       return { root, body, hips, chest, head, armL, armR, legL, legR, height };
     }
+
+    const visualHeightFt = cm => clamp(200 + ((cm || 200) - 200) * 1.45, 166, 242) / 30.48;
 
     const figures = new Map();
     function figureFor(side, id) {
@@ -361,7 +364,7 @@
         const h = hash(id);
         const texture = kitTexture(side, info.number);
         f = buildFigure({
-          height: info.heightCm / 30.48,
+          height: visualHeightFt(info.heightCm),
           skin: SKIN[h % SKIN.length],
           hair: HAIR[(h >>> 3) % HAIR.length],
           bald: h % 7 === 0,

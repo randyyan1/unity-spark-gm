@@ -43,7 +43,7 @@
     const list = GM.targets.list(state);
     return card(`Main targets (${list.length} of ${GM.data.MAIN_TARGETS.MAX})`, table(['Rating', 'Player', 'Potential', 'Contract', 'Watched', 'Interest', 'Watching', ''], list.map(([t, p]) => [
       ovr(GM.ui.knownRating(p)),
-      playerCell(p, `${p.pos}, ${clubOf(p)}`),
+      playerCell(p, `${GM.core.posLabel(p)}, ${clubOf(p)}`),
       GM.ui.potential(p),
       p.teamId ? `<span class="nowrap">$${p.salary}M, ${GM.core.plural(p.contractYears || 0, 'year')}</span>` : '',
       watched(t),
@@ -97,7 +97,7 @@
       ${modalHead(`Main target: ${p.name}`)}
       <div class="split">
         ${card('Player', `
-          ${playerCell(p, `${p.pos}, ${clubOf(p)}, rated ${GM.ui.knownRating(p)}`)}
+          ${playerCell(p, `${GM.core.posLabel(p)}, ${clubOf(p)}, rated ${GM.ui.knownRating(p)}`)}
           <dl class="facts">${factsOf(state, t, p).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         `)}
         ${card('Next step', `
@@ -128,7 +128,7 @@
       ${last ? `<div class="quote"><b>"${last.said}"</b></div>` : ''}
       ${last?.suggests && !GM.targets.of(state, last.suggests) ? `<div class="tools">${button(`Make ${GM.core.findPlayerById(last.suggests).name} a target`, `GM.actions.addTarget('${last.suggests}')`)}</div>` : ''}
       ${list.length ? `<div class="form-line">
-        ${field('Target', select(list.map(([, x]) => [x.id, `${x.name} (${x.pos})`]), chosen, '', 'id="talk-target"'))}
+        ${field('Target', select(list.map(([, x]) => [x.id, `${x.name} (${GM.core.posLabel(x)})`]), chosen, '', 'id="talk-target"'))}
         ${button('What do you think?', `GM.actions.askTeammate('${p.id}', 'about', ${id})`)}
         ${button(bar ? `Talk up in media (${bar.toLowerCase()})` : 'Talk up in media', `GM.actions.askTeammate('${p.id}', 'vouch', ${id})`, 'plain', !!bar)}
       </div>` : ''}

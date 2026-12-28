@@ -80,7 +80,7 @@
       media: (a, b) => a.draft.rank - b.draft.rank,
       gems: (a, b) => (seen.get(b.id).verdict === 'gem') - (seen.get(a.id).verdict === 'gem') || gap(b) - gap(a)
     };
-    const list = ours.filter(p => !pos || p.pos === pos).sort(sorters[sort] || sorters.ours);
+    const list = ours.filter(p => !pos || p.pos === pos || GM.core.secondaryPos(p) === pos).sort(sorters[sort] || sorters.ours);
     const full = ours.filter(p => seen.get(p.id).known >= 0.75).length;
     const controls = `
       ${select([['ours', 'Our order'], ['media', 'Media order'], ['gems', 'Where we disagree']], sort, "GM.actions.setTab('draftSort', this.value)", 'aria-label="Order"')}
@@ -96,7 +96,7 @@
       </section>
       ${card('Big board', table(['Us', 'Media', 'Prospect', 'Age', 'Rating', 'Potential', 'Scouted', 'Our view', 'My board'], list.map(p => {
         const s = seen.get(p.id);
-        return [place(at.get(p.id)), `<span class="moved">${p.draft.rank} ${trend(p)}</span>`, playerCell(p, `${p.pos}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), knownMeter(s), verdictTag(p, s), `<div class="acts start">${boardButtons(state, p)} ${scoutButton(state, p, s)}</div>`];
+        return [place(at.get(p.id)), `<span class="moved">${p.draft.rank} ${trend(p)}</span>`, playerCell(p, `${GM.core.posLabel(p)}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), knownMeter(s), verdictTag(p, s), `<div class="acts start">${boardButtons(state, p)} ${scoutButton(state, p, s)}</div>`];
       }), undefined, list.map(p => (state.draft.avoid.includes(p.id) ? 'class="ruled-out"' : state.draft.board.includes(p.id) ? 'class="mine"' : ''))), controls)}
     `;
   }
@@ -225,7 +225,7 @@
       return `<div class="draft-slot ${isCur ? 'now' : ''} ${isMine ? 'mine' : ''}">
         <b class="fig">${o.no}</b>
         ${crest(o.owner)}
-        <span>${picked ? `<b>${picked.name}</b> <small>${picked.pos}</small>` : isCur ? '<b>ON THE CLOCK</b>' : `<small>${o.from !== o.owner ? `from ${o.from}` : `Rd ${o.round}`}</small>`}</span>
+        <span>${picked ? `<b>${picked.name}</b> <small>${GM.core.posLabel(picked)}</small>` : isCur ? '<b>ON THE CLOCK</b>' : `<small>${o.from !== o.owner ? `from ${o.from}` : `Rd ${o.round}`}</small>`}</span>
         ${!picked && !isMine ? button('Trade', `GM.actions.askPickPrice('${o.pickId}')`) : !picked && isMine ? button('Shop', `GM.actions.openPickOffers('${o.pickId}')`) : ''}
       </div>`;
     }).join('');
@@ -266,7 +266,7 @@
             <header class="card-head"><h3>Best Available Prospects</h3><div class="card-side">${mine ? tag('Pick to Draft', 'good') : tag(`${otcTeam.short} Picking`, 'info')}</div></header>
             <div class="card-body">${table(['Med', 'Prospect', 'Rating', 'Potential', 'View', ''], list.map(p => {
               const s = reads.get(p.id);
-              return [place(p.draft.rank), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`), now(s), top(p, s), verdictTag(p, s), mine ? acts(button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary')) : ''];
+              return [place(p.draft.rank), playerCell(p, `${GM.core.posLabel(p)}, age ${Math.floor(p.age)}`), now(s), top(p, s), verdictTag(p, s), mine ? acts(button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary')) : ''];
             }))}</div>
           </section>
           <section class="card">
@@ -290,7 +290,7 @@
         ${table(['Media', 'Player', 'Age', 'Rating', 'Potential', 'Our view', 'Wants', 'Why', ''], GM.draftClass.boardOrder(state).map(p => {
           const s = GM.draftClass.read(state, p);
           const i = GM.sim.interestIn(state, p);
-          return [place(p.draft.rank), playerCell(p, `${p.pos}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), verdictTag(p, s), tag(i.label, i.yes ? 'good' : i.close ? 'warn' : 'slate'), muted(i.reasons.slice(0, 2).join(', ') || 'No strong feelings'), acts(button('Offer two-way deal', `GM.actions.offerTwoWay('${p.id}')`, 'primary', !left))];
+          return [place(p.draft.rank), playerCell(p, `${GM.core.posLabel(p)}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), verdictTag(p, s), tag(i.label, i.yes ? 'good' : i.close ? 'warn' : 'slate'), muted(i.reasons.slice(0, 2).join(', ') || 'No strong feelings'), acts(button('Offer two-way deal', `GM.actions.offerTwoWay('${p.id}')`, 'primary', !left))];
         }), 'Every undrafted player has signed.')}
       `, button('Close signings', 'GM.actions.stepDraft()'))}
       ${newsCard(state)}

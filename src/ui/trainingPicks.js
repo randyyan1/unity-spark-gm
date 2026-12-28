@@ -127,7 +127,7 @@
     const rows = roster.map(p => {
       const program = GM.data.WEIGHT_PROGRAMS[GM.sim.programOf(p) || GM.sim.weightAdvice(p).program];
       return [
-        playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`),
+        playerCell(p, `${GM.core.posLabel(p)}, age ${Math.floor(p.age)}`),
         `<button class="control pick-open" onclick="GM.actions.pickWeights('${p.id}')" aria-label="Program for ${p.name}: ${program.label}. Change it">${program.label}</button>`,
         `<span data-sort="${p.fitness}">${Math.round(p.fitness)}</span>${meter(p.fitness)}`,
         ...['strength', 'vertical', 'speed', 'stamina'].map(key => cell(p, key))

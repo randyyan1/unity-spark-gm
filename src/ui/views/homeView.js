@@ -47,15 +47,33 @@
           <div class="mu-team">
             <b>${GM.core.nickname(team)}</b>
             <span>${team.name.replace(GM.core.nickname(team), '').trim()}, ${team.w}-${team.l}</span>
+            <div class="mu-rating" title="Team rating (top 8 rotation)"><small>OVR</small>${ovr(Math.round(topEight(team.id)))}</div>
             ${star ? `<button class="mu-player" onclick="GM.actions.openPlayerModal('${star.id}')"><span class="mu-name">${star.name} ${ovr(GM.ui.knownRating(star))}</span>${starStats(state, star)}</button>` : ''}
           </div>
         </div>`;
     };
+    const series = next.series && !next.series.playIn ? next.series : null;
+    const ourWins = series ? (series.a === ut.id ? series.aw : series.bw) : 0;
+    const oppWins = series ? (series.a === ut.id ? series.bw : series.aw) : 0;
+    const seriesBadge = series
+      ? `<div class="mu-series-badge" aria-label="Playoff series score"><small>Series</small><span><b>${ourWins}</b><i>–</i><b>${oppWins}</b></span></div>`
+      : '';
+    const seriesGames = series && (series.games || []).length
+      ? `<div class="mu-series-games">${series.games.map((g, i) => {
+        const [us, them] = g.homeId === ut.id ? [g.hScore, g.aScore] : [g.aScore, g.hScore];
+        const won = us > them;
+        const text = `G${i + 1} ${won ? 'W' : 'L'} ${us}-${them}`;
+        return g.book && g.day != null
+          ? `<button class="mu-game ${won ? 'won' : 'lost'}" onclick="GM.actions.openBoxScore(${g.day})">${text}</button>`
+          : `<span class="mu-game ${won ? 'won' : 'lost'}">${text}</span>`;
+      }).join('')}</div>`
+      : '';
     return `
       <section class="mu">
-        ${side(ut, 'left')}${side(opp, 'right')}
+        ${side(ut, 'left')}${side(opp, 'right')}${seriesBadge}
         <div class="mu-bar">
           <div><b>${next.label}${chance(state)}</b><span>${next.series ? `${GM.sim.seriesLine(next.series)}. ` : ''}${home ? 'At home' : 'On the road'}. Team rating ${topEight(ut.id).toFixed(0)} against ${topEight(opp.id).toFixed(0)}.</span></div>
+          ${seriesGames}
         </div>
       </section>`;
   }

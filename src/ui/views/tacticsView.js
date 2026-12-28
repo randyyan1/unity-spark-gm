@@ -61,7 +61,7 @@
     if (onBench && starters.includes(p)) return `<p class="note spot-hint">Press who comes in for ${p.name} at ${placeOf(team, p)}. <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Cancel</button></p>`;
     const now = placeOf(team, p);
     return `<div class="spot-bar">
-      <p class="note"><b>${p.name}</b> <button class="link" onclick="GM.actions.openPlayerModal('${p.id}')">Player page</button> <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Done</button></p>
+      <p class="note"><b>${p.name}</b> <small>${GM.core.posLabel(p)}</small> <button class="link" onclick="GM.actions.openPlayerModal('${p.id}')">Player page</button> <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Done</button></p>
       <div>${POSITIONS.map(pos => `<button class="${pos === now ? 'on' : ''}" aria-pressed="${pos === now}" title="${pos === p.pos ? 'His own position' : ''}" onclick="GM.actions.setSpot('${p.id}', '${pos}')"><span>${pos}</span><b class="${toneOf(placeEffect(p, pos))}">${ratingAt(p, pos)}</b></button>`).join('')}</div>
     </div>`;
   }
@@ -198,15 +198,154 @@
     return card('Badges in this rotation', table(['Player', 'Badges'], busiest.map(p => [playerCell(p), GM.ui.badgeStrip(p, true)])), '<button class="link" onclick="GM.actions.setTab(\'trainTab\', \'badges\', \'training\')">Badge guide</button>');
   }
 
+  // ---- Playbook tab ---------------------------------------------------------
+
+  function arrowHead(x1, y1, x2, y2, size = 12) {
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    const p1x = x2 - Math.cos(a - 0.52) * size;
+    const p1y = y2 - Math.sin(a - 0.52) * size;
+    const p2x = x2 - Math.cos(a + 0.52) * size;
+    const p2y = y2 - Math.sin(a + 0.52) * size;
+    return `${p1x.toFixed(1)},${p1y.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`;
+  }
+
+  function screenBar(x1, y1, x2, y2, half = 11) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const px = (-dy / len) * half;
+    const py = (dx / len) * half;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fde047" stroke-width="5" stroke-linecap="round"/><line x1="${(x2 + px).toFixed(1)}" y1="${(y2 + py).toFixed(1)}" x2="${(x2 - px).toFixed(1)}" y2="${(y2 - py).toFixed(1)}" stroke="#fde047" stroke-width="6" stroke-linecap="round"/>`;
+  }
+
+  /** Half-court mini diagram for a single play (500x430 space, rim at 250, 52). */
+  function playDiagram(play) {
+    const d = play.diagram || { at: [], screens: [], cuts: [], passes: [] };
+    const cuts = (d.cuts || []).map(([[x1, y1], [x2, y2]]) =>
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f8fafc" stroke-width="5.5" stroke-linecap="round"/><polyline points="${arrowHead(x1, y1, x2, y2, 16)}" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`
+    ).join('');
+    const passes = (d.passes || []).map(([[x1, y1], [x2, y2]]) =>
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#5eead4" stroke-width="4.5" stroke-dasharray="10 9" stroke-linecap="round"/><polyline points="${arrowHead(x1, y1, x2, y2, 14)}" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+    ).join('');
+    const screens = (d.screens || []).map(([[x1, y1], [x2, y2]]) => screenBar(x1, y1, x2, y2, 13)).join('');
+    const dots = (d.at || []).map(([x, y], i) =>
+      `<g><circle cx="${x}" cy="${y}" r="18" fill="${i === 0 ? 'var(--club, #2563eb)' : '#1e293b'}" stroke="#f8fafc" stroke-width="3.5"/><text x="${x}" y="${y + 7}" text-anchor="middle" fill="#fff" font-size="20" font-weight="800" font-family="system-ui, sans-serif">${i + 1}</text></g>`
+    ).join('');
+    return `<svg viewBox="0 0 500 430" class="pb-diagram" aria-hidden="true">
+      <rect width="500" height="430" rx="18" fill="#5e5144"/>
+      <rect x="170" y="0" width="160" height="190" fill="color-mix(in oklab, var(--club, #2563eb) 36%, #3f3b36)"/>
+      <g fill="none" stroke="#e4e0d9" stroke-width="3" opacity="0.65"><path d="M2 0H498"/><rect x="170" y="0" width="160" height="190"/><circle cx="250" cy="190" r="60"/><path d="M30 0V140A237 237 0 0 0 470 140V0"/><path d="M210 40V52A40 40 0 0 0 290 52V40"/></g>
+      <path d="M220 40H280" stroke="#e4e0d9" stroke-width="6"/><circle cx="250" cy="52" r="9" fill="none" stroke="#f59e0b" stroke-width="4.5"/>
+      ${passes}${cuts}${screens}${dots}
+    </svg>`;
+  }
+
+  function playCard(play, { inBook, slot, uses, idx, total }) {
+    const esc = GM.core.escapeHtml;
+    const beats = (play.bestAgainst || []).length ? `<span class="pb-tag good">Beats ${esc(play.bestAgainst.join(', '))}</span>` : '';
+    const slotBadge = slot >= 0
+      ? `<span class="pb-slot on">In-Game #${slot + 1}</span>`
+      : inBook
+        ? `<span class="pb-slot">Reserve</span>`
+        : '';
+    const controls = inBook
+      ? `<button class="btn small plain" onclick="GM.actions.movePlaybook('${play.id}', -1)" ${idx <= 0 ? 'disabled' : ''} aria-label="Move ${esc(play.label)} earlier">←</button>
+         <button class="btn small plain" onclick="GM.actions.movePlaybook('${play.id}', 1)" ${idx >= total - 1 ? 'disabled' : ''} aria-label="Move ${esc(play.label)} later">→</button>
+         <button class="btn small plain" onclick="GM.actions.togglePlaybook('${play.id}')">Remove</button>`
+      : `<button class="btn small primary" onclick="GM.actions.togglePlaybook('${play.id}')">+ Add to Playbook</button>`;
+    return `<article class="pb-card ${slot >= 0 ? 'active' : ''}">
+      ${playDiagram(play)}
+      <div class="pb-info">
+        <div class="pb-head-row">
+          <h4>${esc(play.label)}</h4>
+          ${slotBadge}
+        </div>
+        <div class="pb-meta">
+          <span class="pb-tag">${esc(play.category)}</span>
+          ${inBook ? `<span class="pb-tag">Used ${uses}x</span>` : ''}
+          ${beats}
+        </div>
+        <p class="pb-hint">${esc(play.hint)}</p>
+        <p class="pb-wants">Needs: ${esc(play.wants)}</p>
+        <div class="pb-actions">${controls}</div>
+      </div>
+    </article>`;
+  }
+
+  function playbookTab(state, team) {
+    const { card } = GM.ui;
+    const book = GM.core.ensurePlaybook(team);
+    const active = GM.core.matchPlaybook(team, GM.core.IN_GAME_PLAYS || 6);
+    const usage = team.tactics.playUsage || {};
+    const max = GM.core.MAX_PLAYBOOK || 12;
+    const cats = ['All', ...(GM.data.PLAYBOOK_CATEGORIES || [])];
+    const cat = cats.includes(state.ui.playbookCat) ? state.ui.playbookCat : 'All';
+    const allPlays = Object.values(GM.data.PLAYBOOK_PLAYS || {});
+    const library = cat === 'All' ? allPlays : allPlays.filter(p => p.category === cat);
+    const bookSet = new Set(book);
+
+    const yourCards = book.map((id, idx) => {
+      const play = GM.core.playById(id);
+      return play ? playCard(play, { inBook: true, slot: active.indexOf(id), uses: Number(usage[id]) || 0, idx, total: book.length }) : '';
+    }).join('');
+
+    const libCards = library.map(play =>
+      playCard(play, { inBook: bookSet.has(play.id), slot: active.indexOf(play.id), uses: Number(usage[play.id]) || 0, idx: book.indexOf(play.id), total: book.length })
+    ).join('');
+
+    const bookActions = `<div class="pb-top-actions"><button class="btn small plain" onclick="GM.actions.resetPlaybook()">Load ${GM.core.escapeHtml(team.tactics.offense)} defaults</button><button class="btn small plain" onclick="GM.actions.resetPlaybookUsage()">Reset counts</button></div>`;
+    const filterBar = `<div class="pb-filters" role="group" aria-label="Filter plays by category">${cats.map(c => `<button class="${c === cat ? 'on' : ''}" aria-pressed="${c === cat}" onclick="GM.actions.setTab('playbookCat', '${c.replace(/'/g, "\\'")}')">${c}</button>`).join('')}</div>`;
+
+    return `
+      ${card(`Your Playbook — ${book.length}/${max} plays`, `
+        <p class="note pb-intro">The <b>6 most-used plays</b> in your playbook replace the default in-game calls (keys <b>1–6</b>). Ties follow your playbook order below. In auto mode, your team mixes these plays into its offense.</p>
+        <div class="pb-legend"><span><i class="cut"></i>Cut / drive</span><span><i class="pass"></i>Pass</span><span><i class="screen"></i>Screen</span></div>
+        <div class="pb-grid">${yourCards}</div>
+      `, bookActions)}
+      ${card(`Play Library — ${allPlays.length} Plays`, `
+        ${filterBar}
+        <div class="pb-grid">${libCards}</div>
+      `)}
+    `;
+  }
+
+  function togglePlaybook(playId) {
+    const res = GM.core.togglePlaybookPlay(GM.core.getUserTeam(), playId);
+    if (!res.ok) {
+      if (GM.ui.showToast && res.reason) GM.ui.showToast(res.reason);
+      return;
+    }
+    const play = GM.core.playById(playId);
+    if (GM.ui.showToast && play) GM.ui.showToast(res.added ? `Added ${play.label} to your playbook.` : `Removed ${play.label} from your playbook.`);
+    applied();
+  }
+
+  function movePlaybook(playId, delta) {
+    if (GM.core.movePlaybookPlay(GM.core.getUserTeam(), playId, Number(delta))) applied();
+  }
+
+  function resetPlaybook() {
+    const team = GM.core.getUserTeam();
+    GM.core.resetPlaybook(team);
+    if (GM.ui.showToast) GM.ui.showToast(`Loaded ${team.tactics.offense} default playbook.`);
+    applied();
+  }
+
+  function resetPlaybookUsage() {
+    GM.core.resetPlaybookUsage(GM.core.getUserTeam());
+    if (GM.ui.showToast) GM.ui.showToast('Play usage counts reset.');
+    applied();
+  }
+
   GM.actions = GM.actions || {};
-  Object.assign(GM.actions, { pickSpot, setSpot, resetSpots });
+  Object.assign(GM.actions, { pickSpot, setSpot, resetSpots, togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage });
 
   GM.views.tactics = function viewTactics() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const tab = state.ui.tacTab || 'plan';
-    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics'], ['opponent', 'Next Opponent'], ['badges', 'Rotation Badges']]);
-    const body = tab === 'opponent' ? GM.tabs.nextOpponent(state) : tab === 'badges' ? badgesTab(team) : planTab(state, team);
+    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics'], ['playbook', 'Playbook'], ['opponent', 'Next Opponent'], ['badges', 'Rotation Badges']]);
+    const body = tab === 'playbook' ? playbookTab(state, team) : tab === 'opponent' ? GM.tabs.nextOpponent(state) : tab === 'badges' ? badgesTab(team) : planTab(state, team);
     return GM.ui.page('Tactics', `${team.tactics.offense} / ${team.tactics.defense}`, tabBar, body);
   };
 })(window.GM = window.GM || {});

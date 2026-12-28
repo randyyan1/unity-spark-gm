@@ -9,7 +9,7 @@
     return GM.core.getTeamPlayers(team.id, league).sort((a, b) => b.overall - a.overall).map(p => {
       const on = picked.includes(p.id);
       return `<button class="pick ${on ? 'on' : ''}" aria-pressed="${on}" onclick="GM.actions.toggleTradePick('${side}', '${p.id}')">
-        ${ovr(GM.ui.knownRating(p))}${face(p)}<span><u onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')" title="Open the player's page">${p.name}</u><small>${p.pos}, age ${Math.floor(p.age)}</small><small>${GM.ui.potentialLine(p)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
+        ${ovr(GM.ui.knownRating(p))}${face(p)}<span><u onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')" title="Open the player's page">${p.name}</u><small>${GM.core.posLabel(p)}, age ${Math.floor(p.age)}</small><small>${GM.ui.potentialLine(p)}</small></span><b>$${p.salary}M<small>${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</small></b>
       </button>`;
     }).join('');
   }

@@ -32,6 +32,7 @@
       return `<button ${press(o.name)} class="${o.name === current ? 'on' : ''}" aria-pressed="${o.name === current}" title="${needs[o.name].about} Wants ${needs[o.name].wants}.">
         <b>${o.name}</b><em class="${tone(o.fit)}">${GM.core.fitWord(o.fit)}</em>
         <small>${needs[o.name].about}</small>
+        ${GM.data.TACTIC_GROWTH?.[o.name] ? `<small>Develops: ${GM.data.TACTIC_GROWTH[o.name].label}</small>` : ''}
         <small>Squad knows it ${Math.round(known?.[o.name] ?? 25)}%</small>${meets}
       </button>`;
     }).join('')}</div>`;

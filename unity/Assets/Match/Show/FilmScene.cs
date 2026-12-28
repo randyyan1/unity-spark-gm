@@ -84,7 +84,7 @@ namespace Bm.Match
         /// <summary>The same man a second time: one of him sits in the room while the other is in the film.</summary>
         static Actor Sitter(Actor a, Agent who, MotionLibrary library, Skeleton body) => new Actor
         {
-            Body = new Performer(library, body, a.Body.Build, who.Spec.heightCm / 100f, a.Body.Lefty), Player = who, Name = a.Name, Outfit = a.Outfit, Near = true
+            Body = new Performer(library, body, a.Body.Build, Performer.VisualHeight(who.Spec.heightCm / 100f), a.Body.Lefty), Player = who, Name = a.Name, Outfit = a.Outfit, Near = true
         };
 
         static void Put(Actor a, Vector2 at, float yaw)

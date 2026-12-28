@@ -21,9 +21,11 @@
   // Ratings are asked for many times a day, so remember them until the core buckets change.
   const cache = new WeakMap();
 
+  const mapKey = obj => (obj ? Object.keys(obj).sort().map(k => `${k}:${obj[k]}`).join(',') : '');
+
   function attributesFor(p) {
     const b = p.buckets || {};
-    const key = `${p.pos}|${p.archetype}|${b.shooting}|${b.technical}|${b.iq}|${b.physical}|${p.gym ? Object.values(p.gym).join() : ''}|${p.skill ? Object.values(p.skill).join() : ''}`;
+    const key = `${p.pos}|${p.archetype}|${b.shooting}|${b.technical}|${b.iq}|${b.physical}|${mapKey(p.gym)}|${mapKey(p.skill)}|${mapKey(p.tacticSkill)}`;
     let hit = cache.get(p);
     if (!hit || hit.key !== key) {
       hit = { key, attrs: deriveAttributes(p) };
@@ -37,18 +39,23 @@
     return v <= 80 ? v : 80 + 20 * (1 - Math.exp((80 - v) / 22));
   }
 
-  function deriveAttributes(p) {
+  function deriveAttributes(p, useShape = true) {
     const { ATTRIBUTES, ARCHETYPE_SHAPE } = GM.data;
     const slot = POS_INDEX[p.pos] || 0;
-    const shape = ARCHETYPE_SHAPE[p.archetype] || {};
+    const shape = useShape ? (ARCHETYPE_SHAPE[p.archetype] || {}) : {};
     const out = {};
     Object.entries(ATTRIBUTES).forEach(([key, def]) => {
       const base = Object.entries(def.mix).reduce((sum, [bucket, w]) => sum + (p.buckets?.[bucket] || 70) * w, 0);
       const spread = (hash01(`${p.id}:${key}`) - 0.5) * 22;
-      // What he has added in the weight room and by his own work comes on top.
-      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread) + (p.gym?.[key] || 0) + (p.skill?.[key] || 0), 25, 99));
+      // What he has added in the weight room, by his own work, and through team tactics comes on top.
+      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread) + (p.gym?.[key] || 0) + (p.skill?.[key] || 0) + (p.tacticSkill?.[key] || 0), 25, 99));
     });
     return out;
+  }
+
+  /** Attributes without ARCHETYPE_SHAPE so playstyle mutations measure actual emergent growth. */
+  function emergentAttributesFor(p) {
+    return deriveAttributes(p, false);
   }
 
   /** Average rating for each attribute group, such as Playmaking. */
@@ -158,6 +165,7 @@
   Object.assign(GM.core, {
     hash01,
     attributesFor,
+    emergentAttributesFor,
     easeTop,
     ensurePersonality,
     personalityLabel,

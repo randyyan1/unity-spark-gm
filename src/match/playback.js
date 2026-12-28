@@ -64,7 +64,7 @@
         a = {
           id, side, x: spot.x, z: spot.z + 3, vx: 0, vz: 0, y: 0, heading: 0,
           stride: Math.random() * 6, seed: Math.random() * 6.28, action: null, actionT: 0,
-          stance: false, height: match.sides[side].players[id].heightCm / 30.48
+          stance: false, height: clamp(200 + ((match.sides[side].players[id].heightCm || 200) - 200) * 1.45, 166, 242) / 30.48
         };
         agents.set(id, a);
       }
@@ -296,15 +296,54 @@
           return { ...flip(finish.x, finish.z), by: remaining };
         }
       }
-      if (rec.play === 'pnr' && remaining < 5 && remaining > 1.8) {
-        const five = rec.lineups[rec.side];
+      const engine = (GM.data && GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[rec.play]?.engine) || rec.play;
+      const five = rec.lineups[rec.side];
+      if (['pnr', 'spain_pnr', 'horns_twist', 'double_drag', 'pick_pop', 'ghost_screen'].includes(engine) && remaining < 5.5 && remaining > 1.7) {
         const screener = five[4] === phase.holder ? five[3] : five[4];
-        if (a.id === screener) return { ...flip(24, 3.5) };
-        if (a.id === phase.holder) return { ...flip(22, 0) };
+        const screener2 = five.find(id => id !== phase.holder && id !== screener);
+        if (a.id === screener) return { ...flip(engine === 'ghost_screen' && remaining < 3.4 ? 26 : 24, engine === 'ghost_screen' && remaining < 3.4 ? 16 : 3.5) };
+        if (['spain_pnr', 'horns_twist', 'double_drag'].includes(engine) && a.id === screener2) {
+          return { ...flip(engine === 'spain_pnr' ? 32 : 27, engine === 'horns_twist' ? -5.5 : -1.5) };
+        }
+        if (a.id === phase.holder) return { ...flip(21, engine === 'horns_twist' && remaining < 3.6 ? -3 : 0) };
       }
-      if (rec.play === 'post' && a.id === phase.holder && remaining < 6) return { ...flip(36.5, 8.5) };
-      if (rec.play === 'iso' && remaining < 6) {
+      if (['three', 'elevator', 'hammer', 'floppy', 'stagger_away', 'flare_slip'].includes(engine) && remaining < 5.5 && remaining > 1.8) {
+        const s1 = five[4] === phase.holder ? five[3] : five[4];
+        const s2 = five[3] === phase.holder || five[3] === s1 ? five[2] : five[3];
+        if (engine === 'elevator') {
+          if (a.id === s1) return { ...flip(29, 3.2) };
+          if (a.id === s2) return { ...flip(29, -3.2) };
+          if (a.id === phase.holder) return { ...flip(20, 0) };
+        } else if (engine === 'hammer') {
+          if (a.id === s1) return { ...flip(36.5, -15) };
+          if (a.id === phase.holder) return { ...flip(40, -21.5) };
+        } else {
+          if (a.id === s1) return { ...flip(31, 12) };
+          if (['floppy', 'stagger_away'].includes(engine) && a.id === s2) return { ...flip(32.5, engine === 'floppy' ? -12 : 16) };
+          if (a.id === phase.holder) return { ...flip(24, 17.5) };
+        }
+      }
+      if (['chicago', 'zoom_dho', 'split_cuts', 'princeton_chin', 'cut', 'drive_kick'].includes(engine) && remaining < 5.5 && remaining > 1.6) {
+        const hub = five[4] === phase.holder ? five[3] : five[4];
+        if (engine === 'drive_kick' && a.id === phase.holder) return { ...flip(34, Math.sin(t * 2) * 2) };
+        if (['chicago', 'zoom_dho'].includes(engine)) {
+          if (a.id === hub) return { ...flip(25, 14) };
+          if (a.id === phase.holder) return { ...flip(23, 16) };
+        }
+        if (['split_cuts', 'princeton_chin'].includes(engine)) {
+          if (a.id === hub) return { ...flip(engine === 'split_cuts' ? 35 : 27, 7) };
+          if (a.id === phase.holder && remaining < 3.5) return { ...flip(38, 2) };
+        }
+        if (engine === 'cut' && a.id === phase.holder && remaining < 3.6) return { ...flip(39, 1.5) };
+      }
+      if (['post', 'high_low', 'duck_in', 'elbow_get'].includes(engine) && remaining < 6) {
+        const hi = five[3] === phase.holder ? five[4] : five[3];
+        if (engine === 'high_low' && a.id === hi) return { ...flip(27.5, 4) };
+        if (a.id === phase.holder) return { ...flip(engine === 'elbow_get' ? 28 : 36.5, engine === 'elbow_get' ? 7.5 : 8.5) };
+      }
+      if (['iso', 'mismatch_hunt'].includes(engine) && remaining < 6) {
         if (a.id === phase.holder) return { ...flip(24, Math.sin(t * 2) * 3) };
+        if (engine === 'mismatch_hunt' && remaining > 4.2 && a.id === five[1]) return { ...flip(22, 3) };
         return { ...flip(spot.x, spot.z > 0 ? 20 : -20) };
       }
       // Bringing it up: the first handler walks it over half court, wings sprint ahead.

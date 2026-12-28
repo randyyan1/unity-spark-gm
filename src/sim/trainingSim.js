@@ -113,6 +113,12 @@
       });
       const now = known[active] == null ? 25 : known[active];
       known[active] = Number(clamp(now + gain * (1 - now / 115) - 0.12, 5, 100).toFixed(2));
+      const installKey = side === 'offense' ? 'offense_install' : 'defense_install';
+      if (sessions.includes(installKey) && GM.core.tacticDevelop) {
+        roster.forEach(p => {
+          if (!p.injury && p.league === 'NBA') GM.core.tacticDevelop(p, active, 0.35 * worth);
+        });
+      }
     });
     const talk = day.reduce((s, x) => s + (x.famOff || 0) + (x.famDef || 0), 0);
     roster.forEach(p => {

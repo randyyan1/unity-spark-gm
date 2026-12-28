@@ -142,6 +142,7 @@ namespace Bm.Match
         /// <summary>How the players decide, -1 to 1: patient, share the ball, pull up, lean on the stars, gamble on defence.</summary>
         public string philosophy = "";
         public int shot, ball, look, star, risk;
+        public string[] playbook = new string[0];
     }
 
     [Serializable]
@@ -153,6 +154,7 @@ namespace Bm.Match
         public int number;
         public string pos = "SF";
         public string archetype = "Shot Creator";
+        public string archetypeFamily = "";
         public float heightCm = 200;
         public float overall = 75;
         public bool rookie;

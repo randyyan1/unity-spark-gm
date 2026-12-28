@@ -119,7 +119,7 @@
     return `
       <li class="rot-man ${p.id === picked ? 'on' : ''} ${swap ? 'can-swap' : ''} ${minutes ? '' : 'idle'}" data-man="${p.id}" draggable="true">
         <button class="rot-who" aria-pressed="${p.id === picked}" onclick="GM.actions.pickRotation('${p.id}')">
-          ${face(p)}<span><b>${p.name}</b><small>${GM.core.placeOf(club(), p)}, ${GM.core.ratingAt(p, GM.core.placeOf(club(), p))}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
+          ${face(p)}<span><b>${p.name}</b><small>${GM.core.placeOf(club(), p) !== p.pos ? `${GM.core.placeOf(club(), p)} (${GM.core.posLabel(p)})` : GM.core.posLabel(p)}, ${GM.core.ratingAt(p, GM.core.placeOf(club(), p))}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
         </button>
         <span class="rot-figs">${attr(Math.round(p.fitness || 90))}${attr(Math.round(p.form || 74))}${attr(vision)}</span>
         <span class="rot-min">${step(-2, 'Fewer')}<input type="number" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.typeRotation('${p.id}', this.value)" />${step(2, 'More')}</span>

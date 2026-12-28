@@ -86,7 +86,11 @@ namespace Bm.Match
         }
 
         public string Last => Spec.last;
-        public string Archetype => Spec.archetype;
+        public string Archetype =>
+            Spec.archetype == "Shot Creator" || Spec.archetype == "3&D Wing" || Spec.archetype == "Rim Runner"
+            || Spec.archetype == "Floor General" || Spec.archetype == "Two-Way Anchor"
+            ? Spec.archetype
+            : !string.IsNullOrEmpty(Spec.archetypeFamily) ? Spec.archetypeFamily : Spec.archetype;
         public Ratings Rt => Spec.ratings;
         public StyleSpec Style => Spec.style ?? plain;
         static readonly StyleSpec plain = new StyleSpec();

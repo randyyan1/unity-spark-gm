@@ -4,9 +4,10 @@
   GM.ui = GM.ui || {};
 
   const SPEEDS = [1, 2, 4, 8];
-  const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
   const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
+  const DEFAULT_PLAYS = ['pnr', 'iso', 'post', 'three', 'cut'];
+  const playInfo = id => (GM.data && GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[id]) || (GM.match && GM.match.PLAYS && GM.match.PLAYS[id]) || { id, label: id, short: id, hint: '' };
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
   let s = null;
@@ -28,12 +29,15 @@
       GM.ui.showToast(state.phaseIndex === 6 ? 'It is the offseason. Start the next season to play again.' : 'No game for your team today. Advance the day to continue.');
       return false;
     }
-    const match = GM.match.createMatch({ ...fixture, userTeamId: getUserTeam().id });
+    const userTeam = getUserTeam();
+    const playbook = GM.core.matchPlaybook ? GM.core.matchPlaybook(userTeam, 6) : DEFAULT_PLAYS.slice();
+    const match = GM.match.createMatch({ ...fixture, userTeamId: userTeam.id });
     match.autoSubs = true;
     const fallback = ['#475569', '#e2e8f0'];
     s = {
       match,
       fixture,
+      playbook,
       speech: null,
       talked: false,
       playback: GM.match.createPlayback(match),
@@ -406,7 +410,7 @@
     s.playback.load(record, { cut: skipped || s.viewing === 'key' || !s.started });
     if ((skipped || !s.started) && s.court.cut) s.court.cut();
     s.started = true;
-    showBanner(s.viewing === 'key' ? record.highlight : record.called ? GM.match.PLAYS[record.play].label : null);
+    showBanner(s.viewing === 'key' ? record.highlight : record.called ? playInfo(record.play).label : null);
     refresh();
   }
 
@@ -865,9 +869,13 @@
       s.timeoutAsked = !s.timeoutAsked;
     },
     play(type) {
+      if (!type) return;
       const target = onUserFloor(s.selected) ? s.selected : null;
       s.match.callPlay(type, type === 'auto' ? null : target, s.keepPlay && type !== 'auto');
-      if (type !== 'auto') signal();
+      if (type !== 'auto') {
+        if (GM.core.recordPlayUsage) GM.core.recordPlayUsage(GM.core.getUserTeam(), type);
+        signal();
+      }
     },
     keep() {
       s.keepPlay = !s.keepPlay;
@@ -1018,7 +1026,8 @@
       run(`camera:${views[(views.indexOf(s.camera) + 1) % views.length]}`);
     }
     else if (k === 'h') run('panels');
-    else if (k >= '1' && k <= '6') run(`play:${PLAY_KEYS[Number(k) - 1]}`);
+    else if (k === '0') run('play:auto');
+    else if (k >= '1' && k <= '6' && s.playbook[Number(k) - 1]) run(`play:${s.playbook[Number(k) - 1]}`);
     else if (k === '+' || k === '=') run(`speed:${SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(s.speed) + 1)]}`);
     else if (k === '-') run(`speed:${SPEEDS[Math.max(0, SPEEDS.indexOf(s.speed) - 1)]}`);
     else if (k === 'escape') run('leave');
@@ -1100,6 +1109,10 @@
 
   function topHtml() {
     const [h, a] = s.match.sides;
+    const series = s.fixture?.series && !s.fixture.series.playIn ? s.fixture.series : null;
+    const hw = series ? (series.a === h.id ? series.aw : series.bw) : 0;
+    const aw = series ? (series.a === a.id ? series.aw : series.bw) : 0;
+    const seriesTag = series ? `<em class="mv-series" title="${esc(GM.sim.seriesLine(series))}">Series ${hw}–${aw}</em>` : '';
     const team = (side, i) => `
       <div class="mv-team" style="--kit:${s.colors[i][0]};--trim:${s.colors[i][1]}">
         <b>${side.short}</b><span id="mv-score${i}">0</span>
@@ -1117,7 +1130,7 @@
       </div>
       <div class="mv-bug">
         ${team(h, 0)}
-        <div class="mv-clock"><b id="mv-q"></b><span id="mv-time"></span><i id="mv-shot"></i></div>
+        <div class="mv-clock"><b id="mv-q"></b><span id="mv-time"></span><i id="mv-shot"></i>${seriesTag}</div>
         ${team(a, 1)}
         <div class="mv-mom" title="Momentum"><i id="mv-mom"></i></div>
       </div>
@@ -1174,7 +1187,7 @@
     if (box.pf >= 4) return [`${box.pf} fouls`, box.pf >= 5 ? 'bad' : 'warn'];
     if (c.energy < 55) return ['Tired', 'bad'];
     const [feel, tone] = mood(c.confidence, box);
-    return ['Hot', 'Unsure', 'Rattled'].includes(feel) ? [feel, tone] : [p.pos, ''];
+    return ['Hot', 'Unsure', 'Rattled'].includes(feel) ? [feel, tone] : [p.posLabel || p.pos, ''];
   }
 
   /** One line per player. Picking him, or Details, opens the rest. */
@@ -1192,7 +1205,7 @@
         ${shirt(p, c.energy)}
         <b>${esc(p.last)}</b><em class="${tone}">${note}</em><strong title="Points">${b.pts}</strong>
         ${queued ? `<span class="more">${esc(user().players[queued.inId].last)} comes on at the next stoppage</span>` : ''}
-        ${on || s.details ? `<span class="more"><span>${p.pos}, ${Math.round(p.overall)}. <em class="${feelTone}">${feel}</em>${rating == null ? '' : `, form ${rating.toFixed(1)}`}</span><span>${b.oreb + b.dreb} reb, ${b.ast} ast, ${b.pf} ${b.pf === 1 ? 'foul' : 'fouls'}</span></span>` : ''}
+        ${on || s.details ? `<span class="more"><span>${p.posLabel || p.pos}, ${Math.round(p.overall)}. <em class="${feelTone}">${feel}</em>${rating == null ? '' : `, form ${rating.toFixed(1)}`}</span><span>${b.oreb + b.dreb} reb, ${b.ast} ast, ${b.pf} ${b.pf === 1 ? 'foul' : 'fouls'}</span></span>` : ''}
       </button>`;
   }
 
@@ -1242,7 +1255,7 @@
               const c = mine.cond[p.id];
               const queued = us.subQueue.find(q => q.inId === p.id);
               const call = queued ? `unsub:${queued.outId}` : `${out ? 'subin' : 'pick'}:${p.id}`;
-              return `<button class="mv-man ${s.selected === p.id ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''}>${shirt(p, c.energy)}<b>${esc(p.last)}</b><em>${p.pos}</em><small>${queued ? 'Cancel' : Math.round(c.energy) + '%'}</small></button>`;
+              return `<button class="mv-man ${s.selected === p.id ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''}>${shirt(p, c.energy)}<b>${esc(p.last)}</b><em>${p.posLabel || p.pos}</em><small>${queued ? 'Cancel' : Math.round(c.energy) + '%'}</small></button>`;
             }).join('')}
           </div>
         </div>
@@ -1307,7 +1320,7 @@
         return `
           <button class="mv-man mv-sub ${p === coming ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''} title="${b.pts} points, ${b.pf} fouls">
             ${shirt(p, c.energy)}
-            <b>${esc(p.last)}</b><em>${p.pos}, ${Math.round(p.overall)}</em>
+            <b>${esc(p.last)}</b><em>${p.posLabel || p.pos}, ${Math.round(p.overall)}</em>
             ${c.out ? '<small class="bad">Fouled out</small>' : `<small ${queued || out ? 'class="mv-go"' : ''}>${queued ? 'Cancel' : out ? 'Bring on' : played}</small>`}
             ${out && !queued && !c.out ? `<span class="more">Played ${played}, energy ${Math.round(c.energy)}%</span>` : ''}
           </button>`;
@@ -1329,7 +1342,7 @@
         return `
           <div class="mv-opp ${s.selected === id ? 'on' : ''}">
             <p><select data-matchup="${id}" aria-label="Who guards ${esc(p.last)}">${mine.map(d => `<option value="${d}" ${map[id] === d ? 'selected' : ''}>${esc(user().players[d].last)}</option>`).join('')}</select> guards <b>${esc(p.last)}</b></p>
-            <small>No. ${p.number}, ${p.pos}, ${Math.round(p.heightCm)} cm. ${b.pts} pts on ${b.fgm}/${b.fga}</small>
+            <small>No. ${p.number}, ${p.posLabel || p.pos}, ${Math.round(p.heightCm)} cm. ${b.pts} pts on ${b.fgm}/${b.fga}</small>
             <button class="mv-link ${doubled ? 'warn' : ''}" data-do="double:${id}" aria-pressed="${doubled}">${doubled ? 'Doubling' : 'Double'}</button>
             ${s.selected === id ? badgesHtml(p) : ''}
           </div>`;
@@ -1374,14 +1387,19 @@
 
   function bottomHtml() {
     const asked = s.unity ? s.match.timeoutAsked : s.timeoutAsked;
-    const { PLAYS, SHOUTS } = GM.match;
+    const { SHOUTS } = GM.match;
     const call = user().play;
     const target = onUserFloor(s.selected) ? user().players[s.selected] : null;
-    const called = call.type !== 'auto' ? `${PLAYS[call.type].label}${call.playerId ? ` for ${esc(user().players[call.playerId].last)}` : ''} is on ${call.keep ? 'until you change it' : 'next time you have the ball'}` : target ? `The next call goes to ${esc(target.last)}` : 'Pick a player to run a play for them';
+    const activeInfo = playInfo(call.type);
+    const called = call.type !== 'auto' ? `${esc(activeInfo.label)}${call.playerId ? ` for ${esc(user().players[call.playerId].last)}` : ''} is on ${call.keep ? 'until you change it' : 'next time you have the ball'}` : target ? `The next call goes to ${esc(target.last)}` : 'Pick a player to run a play for them';
+    const bookButtons = s.playbook.map((k, i) => {
+      const p = playInfo(k);
+      return `<button data-do="play:${k}" class="${call.type === k ? 'on' : ''}" title="${esc(p.label)}${p.hint ? ` — ${esc(p.hint)}` : ''}"><kbd>${i + 1}</kbd>${esc(p.short || p.label)}</button>`;
+    }).join('');
     return `
       <div class="mv-group">
         <h4>Call a play <small>${called}</small></h4>
-        <div class="mv-plays">${PLAY_KEYS.map((k, i) => `<button data-do="play:${k}" class="${call.type === k ? 'on' : ''}" title="${PLAYS[k].hint}"><kbd>${i + 1}</kbd>${PLAYS[k].label}</button>`).join('')}
+        <div class="mv-plays"><button data-do="play:auto" class="${call.type === 'auto' ? 'on' : ''}" title="Run your playbook automatically (0)"><kbd>0</kbd>Auto</button>${bookButtons}
           <button class="mv-keep ${s.keepPlay ? 'on' : ''}" data-do="keep" title="Run the call every time instead of once">Repeat</button></div>
       </div>
       <div class="mv-group">
@@ -1454,7 +1472,7 @@
     return `
       <div class="mv-ask">
         ${known}${reply}
-        <p class="mv-says" title="${p.pos}, ${esc(p.archetype)}. ${GM.ui.visionWord(p.vision)}, ${Math.round(p.vision)}%."><b>${esc(p.last)}:</b> “${esc(q.text)}”</p>
+        <p class="mv-says" title="${p.posLabel || p.pos}, ${esc(p.archetype)}. ${GM.ui.visionWord(p.vision)}, ${Math.round(p.vision)}%."><b>${esc(p.last)}:</b> “${esc(q.text)}”</p>
         ${alone && stands() ? '' : `<div class="mv-talks">${q.options.map(o => `<button data-do="answer:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('')}
           <button class="quiet" data-do="letplay" title="They play their own game">You decide</button></div>`}
       </div>`;

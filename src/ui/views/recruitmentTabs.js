@@ -92,7 +92,7 @@
       const sorted = [...mine].sort((a, b) => (b.pos === r.pos) - (a.pos === r.pos));
       return row(
         `<div class="person">${GM.ui.clubCell(r.team, `Want a ${r.pos} rated ${r.minOvr}+, ${r.maxAge} or younger`)}${tag(r.team.windowState)}</div>`,
-        select(sorted.map(p => [p.id, `${p.name} (${p.pos}, ${GM.ui.knownRating(p)})`]), sorted[0]?.id, '', `id="pitch-${r.team.id}" aria-label="Player to pitch to ${r.team.short}"`) + button('Pitch player', `GM.actions.pitchPlayer('${r.team.id}')`, 'primary')
+        select(sorted.map(p => [p.id, `${p.name} (${GM.core.posLabel(p)}, ${GM.ui.knownRating(p)})`]), sorted[0]?.id, '', `id="pitch-${r.team.id}" aria-label="Player to pitch to ${r.team.short}"`) + button('Pitch player', `GM.actions.pitchPlayer('${r.team.id}')`, 'primary')
       );
     }).join(''));
   }

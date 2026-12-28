@@ -16,19 +16,54 @@
     return Math.round(clamp(val, 55, 99));
   }
 
-  // How often each archetype turns up at a position. A center who plays like a point guard is rare, not one in five.
-  const POSITION_ARCHETYPES = {
-    PG: { 'Floor General': 48, 'Shot Creator': 38, '3&D Wing': 12, 'Rim Runner': 2 },
-    SG: { 'Shot Creator': 46, '3&D Wing': 38, 'Floor General': 14, 'Rim Runner': 2 },
-    SF: { '3&D Wing': 48, 'Shot Creator': 30, 'Rim Runner': 12, 'Two-Way Anchor': 5, 'Floor General': 5 },
-    PF: { 'Rim Runner': 32, 'Two-Way Anchor': 32, '3&D Wing': 24, 'Shot Creator': 12 },
-    C: { 'Two-Way Anchor': 52, 'Rim Runner': 42, 'Shot Creator': 4, 'Floor General': 2 }
-  };
+  const BASE_FAMILIES = ['Shot Creator', '3&D Wing', 'Rim Runner', 'Floor General', 'Two-Way Anchor'];
+  const RARITY_BUDGET = { common: 58, uncommon: 28, rare: 11.5, unicorn: 2.5 };
+
+  /** Builds rarity-weighted archetype odds for each position from GM.data.ARCHETYPES. */
+  function buildPositionArchetypes() {
+    const out = {};
+    ['PG', 'SG', 'SF', 'PF', 'C'].forEach(pos => {
+      const odds = {};
+      const byTier = { common: [], uncommon: [], rare: [], unicorn: [] };
+      Object.entries(GM.data.ARCHETYPES).forEach(([name, def]) => {
+        if ((def.positions || []).includes(pos)) {
+          (byTier[def.rarity || 'common'] || byTier.common).push(name);
+        }
+      });
+      Object.entries(RARITY_BUDGET).forEach(([tier, budget]) => {
+        const list = byTier[tier];
+        if (!list.length) return;
+        const weights = list.map(name => (tier === 'common' && BASE_FAMILIES.includes(name) ? 1.8 : 1));
+        const totalW = weights.reduce((s, w) => s + w, 0);
+        list.forEach((name, i) => {
+          odds[name] = Number(((budget * weights[i]) / totalW).toFixed(4));
+        });
+      });
+      const sum = Object.values(odds).reduce((s, v) => s + v, 0) || 1;
+      Object.keys(odds).forEach(name => {
+        odds[name] = Number(((odds[name] / sum) * 100).toFixed(4));
+      });
+      out[pos] = odds;
+    });
+    return out;
+  }
+
+  // How often each archetype turns up at a position. Rarer archetypes appear less often.
+  const POSITION_ARCHETYPES = buildPositionArchetypes();
 
   function archetypeFor(pos) {
     const odds = Object.entries(POSITION_ARCHETYPES[pos] || POSITION_ARCHETYPES.SF);
-    let roll = Math.random() * 100;
+    const total = odds.reduce((s, [, share]) => s + share, 0) || 1;
+    let roll = Math.random() * total;
     return (odds.find(([, share]) => (roll -= share) < 0) || odds[0])[0];
+  }
+
+  function archetypeFamily(name) {
+    return GM.data.ARCHETYPES[name]?.family || (BASE_FAMILIES.includes(name) ? name : 'Shot Creator');
+  }
+
+  function archetypeRarity(name) {
+    return GM.data.ARCHETYPES[name]?.rarity || 'common';
   }
 
   function createPlayer({
@@ -58,6 +93,7 @@
       id: nextId(),
       name: randName(nationality, teammates),
       pos,
+      bornPos: pos,
       archetype,
       age,
       nationality,
@@ -96,6 +132,7 @@
     if (isProspect && GM.newgen) {
       GM.newgen.shapeProspect(player, { baseOvr, state: GM.core.peekState ? GM.core.peekState() : null });
     }
+    player.pos2 = GM.core.secondaryPos ? GM.core.secondaryPos(player) : null;
     GM.core.giveBadges(player);
     return player;
   }
@@ -104,6 +141,8 @@
     computeOverall,
     POSITION_ARCHETYPES,
     archetypeFor,
+    archetypeFamily,
+    archetypeRarity,
     createPlayer
   });
 })(window.GM = window.GM || {});

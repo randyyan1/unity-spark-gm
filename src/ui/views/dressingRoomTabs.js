@@ -60,7 +60,7 @@
 
   function groups(team) {
     const { card, playerCell } = GM.ui;
-    return `<div class="split">${GM.sim.getSocialGroups(team.id).map(g => card(`${g.label} (${g.members.length})`, `<div class="people">${g.members.map(p => playerCell(p, `${p.pos}, ${GM.core.personalityLabel(p)}`)).join('')}</div>`)).join('')}</div>`;
+    return `<div class="split">${GM.sim.getSocialGroups(team.id).map(g => card(`${g.label} (${g.members.length})`, `<div class="people">${g.members.map(p => playerCell(p, `${GM.core.posLabel(p)}, ${GM.core.personalityLabel(p)}`)).join('')}</div>`)).join('')}</div>`;
   }
 
   function happiness(state, team) {

@@ -149,6 +149,8 @@
     if (state.growthMark === key) return;
     state.growthMark = key;
     reviewGrowth(state);
+    if (GM.core.updateMainPositions) GM.core.updateMainPositions(state, { endOfSeason: false });
+    if (GM.core.reviewArchetypeMutations) GM.core.reviewArchetypeMutations(state);
     promoteYoung(state);
   }
 

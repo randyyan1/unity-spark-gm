@@ -46,7 +46,7 @@
   function askToPick(state, slot) {
     const p = GM.sim.staffChoice(state);
     GM.ui.showModal(`
-      ${GM.ui.modalHead(`You are on the clock at No. ${slot.no}`, `Your staff would take ${p.name} (${p.pos}), ranked No. ${p.draft.rank} by the media.`)}
+      ${GM.ui.modalHead(`You are on the clock at No. ${slot.no}`, `Your staff would take ${p.name} (${GM.core.posLabel(p)}), ranked No. ${p.draft.rank} by the media.`)}
       <div class="modal-foot confirm">
         ${GM.ui.button('I will choose', 'GM.actions.closeModal()')}
         ${GM.ui.button('Trade this pick', `GM.actions.openPickOffers('${slot.pickId}')`)}
@@ -147,7 +147,7 @@
       ${card('For a player', table(['Club', 'They send', 'Rating', 'Potential', 'Salary', 'Value', ''], players.map(o => {
         const p = playerIn(o);
         const plus = GM.sim.assetNames(state, o.give.filter(id => id !== p.id));
-        return [crest(o.teamId), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), GM.ui.potential(p), `$${p.salary}M`, Math.round(o.value), accept(o)];
+        return [crest(o.teamId), playerCell(p, `${GM.core.posLabel(p)}, age ${Math.floor(p.age)}${plus.length ? `, plus ${plus[0]}` : ''}`), ovr(GM.ui.knownRating(p)), GM.ui.potential(p), `$${p.salary}M`, Math.round(o.value), accept(o)];
       }), 'Nobody has a player who fits your wage budget for this one.'))}
       <div class="modal-foot">
         ${button('Keep the pick', 'GM.actions.closeModal()')}

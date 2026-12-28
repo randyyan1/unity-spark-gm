@@ -36,10 +36,17 @@ namespace Bm.Match
 
         Drive drive;
         string play = "";
-        Agent playMan, screener;
+        Agent playMan, screener, screener2;
         int playStage;
         float playSince, secondChance, screenSide = 1;
         bool calledPlay, spotsSet;
+
+        static bool IsBallScreen(string p) => p == "pnr" || p == "spain_pnr" || p == "horns_twist" || p == "double_drag" || p == "pick_pop" || p == "ghost_screen";
+        static bool IsOffBallScreen(string p) => p == "three" || p == "elevator" || p == "hammer" || p == "floppy" || p == "stagger_away" || p == "flare_slip";
+        static bool IsPostPlay(string p) => p == "post" || p == "high_low" || p == "duck_in" || p == "elbow_get";
+        static bool IsIsoPlay(string p) => p == "iso" || p == "mismatch_hunt";
+        static bool IsCutPlay(string p) => p == "cut" || p == "princeton_chin";
+        static bool IsDhoPlay(string p) => p == "chicago" || p == "zoom_dho" || p == "split_cuts" || p == "drive_kick";
 
         // No two trips feel the same: what a five is looking for shifts a little each time down.
         readonly float[] tripTaste = new float[3];
@@ -48,7 +55,7 @@ namespace Bm.Match
         {
             for (int i = 0; i < 3; i++) tripTaste[i] = rng.Gauss() * 0.15f;
             play = "";
-            playMan = screener = null;
+            playMan = screener = screener2 = null;
             playStage = 0;
             calledPlay = false;
             spotsSet = false;
@@ -83,14 +90,14 @@ namespace Bm.Match
             var side = Sides[Offense];
             if (!spotsSet)
             {
-                var spots = play == "iso" ? isoSpots : formations.TryGetValue(side.Tactics.offense, out var f) ? f : formations["Motion 2K"];
+                var spots = IsIsoPlay(play) ? isoSpots : play == "drive_kick" ? formations["5-Out Pace"] : formations.TryGetValue(side.Tactics.offense, out var f) ? f : formations["Motion 2K"];
                 var free = side.Five.ToList();
                 // Mirrored at random, so the same set does not always lean the same way, and nobody crosses the floor for his place without a reason.
                 float mirror = rng.Chance(0.5f) ? 1 : -1, dir = Dir(Offense);
                 for (int i = 0; i < 5; i++)
                 {
                     int slot = i;
-                    var a = i == 0 && play == "iso" && playMan != null ? playMan : Pick(free, p => SpotFit(p, spots[slot], slot) - 0.012f * MathF.Abs(p.Pos.z * dir - spots[slot].z * mirror));
+                    var a = i == 0 && (IsIsoPlay(play) || play == "drive_kick") && playMan != null ? playMan : Pick(free, p => SpotFit(p, spots[slot], slot) - 0.012f * MathF.Abs(p.Pos.z * dir - spots[slot].z * mirror));
                     free.Remove(a);
                     a.Spot = new Vec2(spots[i].x, spots[i].z * mirror);
                 }
@@ -109,7 +116,7 @@ namespace Bm.Match
                 if (Phase == Phase.Live && a.Pos.x * Dir(Offense) < 4 && a != inbounder) { RunLane(a, guard); continue; }
                 a.Target = At(Offense, a.Spot.x, a.Spot.z);
                 bool there = Vec2.Distance(a.Pos, a.Target) < 2;
-                if (!there && a != offScreener && a != offRunner && a != screener) a.Target = Round(a, a.Target);
+                if (!there && a != offScreener && a != offRunner && a != screener && a != screener2) a.Target = Round(a, a.Target);
                 if (there) a.Hustle = 0;
                 a.Effort = MathF.Max(MathF.Max(effort, a.Hustle), InFrontcourt(a.Pos, Offense) ? 0.5f : 0.55f + 0.3f * M.R(a.Rt.motor));
             }
@@ -123,7 +130,7 @@ namespace Bm.Match
             playSince = Time;
             playStage = 0;
             calledPlay = s.PlayType != "auto";
-            playMan = null;
+            playMan = screener = screener2 = null;
             if (one != null) { playMan = one; play = one.Big && one.Rt.post > 62 ? "post" : "iso"; calledPlay = false; return; }
             if (calledPlay)
             {
@@ -151,34 +158,82 @@ namespace Bm.Match
                     case "Motion 2K": w["motion"] *= 1.6f; w["cut"] *= 1.6f; break;
                     case "5-Out Pace": w["motion"] *= 1.4f; w["three"] *= 1.4f; w["post"] *= 0.3f; break;
                 }
+                if (s.Tactics.playbook != null && s.Tactics.playbook.Length > 0)
+                {
+                    foreach (var pb in s.Tactics.playbook)
+                    {
+                        if (string.IsNullOrEmpty(pb) || pb == "auto") continue;
+                        w[pb] = (w.TryGetValue(pb, out float cur) ? cur : 0f) + 0.7f;
+                    }
+                }
                 float roll = rng.Next() * w.Values.Sum();
                 foreach (var kv in w) { roll -= kv.Value; play = kv.Key; if (roll <= 0) break; }
             }
             var h = Ball.Holder;
-            switch (play)
+            if (IsBallScreen(play))
             {
-                case "pnr":
-                    var lead = playMan != null && !playMan.Big ? playMan : null;
-                    screener = playMan != null && playMan.Big ? playMan
-                        : Pick(s.Five.Where(a => a != h && a != lead), a => (a.Big ? 1 : 0) + M.R(a.Rt.strength) + (a.Archetype == "Rim Runner" ? 0.8f : 0) + (a.Archetype == "Two-Way Anchor" ? 0.4f : 0) + rng.Next() * 0.3f);
-                    playMan = lead ?? (h != screener ? h : Handler(s));
-                    if (playMan == screener) playMan = s.Five.First(a => a != screener);
-                    break;
-                case "iso":
-                    playMan = playMan ?? Pick(s.Five, a => M.R(a.Rt.handle) + M.R(a.Rt.mid) * 0.7f + (a.Archetype == "Shot Creator" ? 0.5f : 0) + Mismatch(a) + rng.Next() * 0.3f);
+                var lead = playMan != null && !playMan.Big ? playMan : null;
+                screener = playMan != null && playMan.Big && play != "ghost_screen" ? playMan
+                    : Pick(s.Five.Where(a => a != h && a != lead), a =>
+                        play == "ghost_screen" ? a.Gravity * 1.3f + M.R(a.Rt.speed) * 0.4f + rng.Next() * 0.3f
+                        : play == "pick_pop" ? a.Gravity * 1.1f + (a.Big ? 0.6f : 0) + M.R(a.Rt.strength) * 0.5f + rng.Next() * 0.25f
+                        : (a.Big ? 1 : 0) + M.R(a.Rt.strength) + (a.Archetype == "Rim Runner" ? 0.8f : 0) + (a.Archetype == "Two-Way Anchor" ? 0.4f : 0) + rng.Next() * 0.3f);
+                playMan = lead ?? (h != screener ? h : Handler(s));
+                if (playMan == screener) playMan = s.Five.First(a => a != screener);
+                if (play == "spain_pnr" || play == "horns_twist" || play == "double_drag")
+                {
+                    var others = s.Five.Where(a => a != playMan && a != screener).ToList();
+                    if (others.Count > 0)
+                        screener2 = Pick(others, a => play == "spain_pnr" ? a.Gravity * 1.4f + M.R(a.Rt.offball) * 0.4f : (a.Big ? 0.8f : 0) + M.R(a.Rt.strength));
+                }
+            }
+            else if (IsIsoPlay(play))
+            {
+                playMan = playMan ?? Pick(s.Five, a => M.R(a.Rt.handle) + M.R(a.Rt.mid) * 0.7f + (a.Archetype == "Shot Creator" ? 0.5f : 0) + Mismatch(a) + rng.Next() * 0.3f);
+                if (play == "mismatch_hunt")
+                    screener = s.Five.Where(a => a != playMan).OrderBy(a => M.R(a.Rt.handle)).FirstOrDefault();
+                spotsSet = false;
+            }
+            else if (IsPostPlay(play))
+            {
+                playMan = playMan ?? Pick(s.Five, a => M.R(a.Rt.post) + (a.Big ? 0.4f : 0) + Mismatch(a) + rng.Next() * 0.2f);
+                float side = playMan.Spot.z >= 0 ? 1 : -1;
+                playMan.Spot = play == "elbow_get" ? new Vec2(28f, 7.5f * side) : new Vec2(35.5f, 8.5f * side);
+                if (play == "high_low" || play == "duck_in")
+                {
+                    var others = s.Five.Where(a => a != h && a != playMan).ToList();
+                    if (others.Count > 0)
+                        screener = Pick(others, a => (a.Big ? 1 : 0) + M.R(a.Rt.pass) * 0.6f);
+                    if (play == "duck_in")
+                        screener2 = s.Five.Where(a => a != h && a != playMan && a != screener).OrderByDescending(a => M.R(a.Rt.strength)).FirstOrDefault();
+                }
+            }
+            else if (IsOffBallScreen(play))
+            {
+                playMan = playMan ?? Pick(s.Five.Where(a => a != h), a => a.Gravity * 1.5f + (a.Archetype == "3&D Wing" ? 0.3f : 0) + rng.Next() * 0.35f);
+                screener = Pick(s.Five.Where(a => a != h && a != playMan), a => (a.Big ? 1 : 0) + M.R(a.Rt.strength));
+                if (play == "elevator" || play == "floppy" || play == "stagger_away")
+                    screener2 = s.Five.Where(a => a != h && a != playMan && a != screener).OrderByDescending(a => (a.Big ? 1 : 0) + M.R(a.Rt.strength)).FirstOrDefault();
+            }
+            else if (IsDhoPlay(play))
+            {
+                if (play == "drive_kick")
+                {
+                    playMan = playMan ?? (h ?? Handler(s));
                     spotsSet = false;
-                    break;
-                case "post":
-                    playMan = playMan ?? Pick(s.Five, a => M.R(a.Rt.post) + (a.Big ? 0.4f : 0) + Mismatch(a) + rng.Next() * 0.2f);
-                    playMan.Spot = new Vec2(35.5f, 8.5f * (playMan.Spot.z >= 0 ? 1 : -1));
-                    break;
-                case "three":
-                    playMan = playMan ?? Pick(s.Five.Where(a => a != h), a => a.Gravity * 1.5f + (a.Archetype == "3&D Wing" ? 0.3f : 0) + rng.Next() * 0.35f);
-                    screener = Pick(s.Five.Where(a => a != h && a != playMan), a => (a.Big ? 1 : 0) + M.R(a.Rt.strength));
-                    break;
-                case "cut":
-                    playMan = playMan ?? Pick(s.Five.Where(a => a != h), a => M.R(a.Rt.offball) + M.R(a.Rt.speed) * 0.5f + rng.Next() * 0.6f);
-                    break;
+                }
+                else
+                {
+                    playMan = playMan ?? Pick(s.Five.Where(a => a != h), a => M.R(a.Rt.offball) + a.Gravity * 0.9f + rng.Next() * 0.3f);
+                    screener = Pick(s.Five.Where(a => a != h && a != playMan), a => (a.Big ? 1 : 0) + M.R(a.Rt.pass) * 0.6f);
+                    screener2 = s.Five.Where(a => a != h && a != playMan && a != screener).OrderByDescending(a => M.R(a.Rt.strength) + M.R(a.Rt.offball)).FirstOrDefault();
+                }
+            }
+            else if (IsCutPlay(play))
+            {
+                playMan = playMan ?? Pick(s.Five.Where(a => a != h), a => M.R(a.Rt.offball) + M.R(a.Rt.speed) * 0.5f + rng.Next() * 0.6f);
+                if (play == "princeton_chin")
+                    screener = s.Five.Where(a => a != h && a != playMan).OrderByDescending(a => (a.Big ? 0.6f : 0) + M.R(a.Rt.pass)).FirstOrDefault();
             }
         }
 
@@ -198,12 +253,16 @@ namespace Bm.Match
             if (play == "" && h != null && InFrontcourt(h.Pos, Offense) && h.Pos.x * Dir(Offense) > 12 && Time > secondChance) CallPlay();
             if (h == null) return;
             float age = Time - playSince;
-            if (play != "" && play != "motion" && age > 9) { play = "motion"; screener = null; }
+            if (play != "" && play != "motion" && age > 9) { play = "motion"; screener = screener2 = null; }
             // One action flows into the next.
-            bool spent = play == "motion" ? age > 5 : play == "pnr" ? playStage == 2 && age > 2.6f : play == "three" ? playStage >= 2 && age > 3 : play == "cut" && playStage == 1 && age > 3;
+            bool spent = play == "motion" ? age > 5
+                : IsBallScreen(play) ? playStage >= 2 && age > 2.6f
+                : IsOffBallScreen(play) ? playStage >= 2 && age > 3f
+                : IsDhoPlay(play) ? playStage >= 2 && age > 2.8f
+                : IsCutPlay(play) && playStage == 1 && age > 3f;
             if (spent && drive == null && !calledPlay && Ball.State == BallState.Held && ShotClock > 5) { CallPlay(); age = 0; }
 
-            if (play == "pnr" && screener != null && h == playMan && h != screener)
+            if (IsBallScreen(play) && screener != null && h == playMan && h != screener)
             {
                 var d = Guarding(h);
                 if (playStage == 0 && d != null)
@@ -211,49 +270,181 @@ namespace Bm.Match
                     screenSide = screener.Pos.z >= h.Pos.z ? 1 : -1;
                     Vec2 spot = d.Pos + new Vec2(-Dir(Offense) * 0.3f, screenSide * 2.3f);
                     screener.Target = spot;
-                    screener.Effort = 0.85f;
+                    screener.Effort = 0.88f;
                     screener.ScreenUntil = Time + 0.3f;
-                    if (Vec2.Distance(screener.Pos, spot) < 1.6f && Vec2.Distance(h.Pos, d.Pos) < 8)
+                    if (play == "horns_twist" && screener2 != null)
+                    {
+                        screener2.Spot = new Vec2(27, -7.5f * screenSide * Dir(Offense));
+                    }
+                    else if (play == "double_drag" && screener2 != null)
+                    {
+                        screener2.Spot = new Vec2(23, -3.5f * screenSide * Dir(Offense));
+                    }
+                    else if (play == "spain_pnr" && screener2 != null)
+                    {
+                        screener2.Spot = new Vec2(31.5f, 0);
+                    }
+                    if (Vec2.Distance(screener.Pos, spot) < 1.8f && Vec2.Distance(h.Pos, d.Pos) < 8)
                     {
                         playStage = 1;
                         playSince = Time;
-                        screener.Do(Act.Screen, 0.95f, Guarding(playMan));
-                        screener.ScreenUntil = Time + 0.95f;
-                        ScreenContact(d, screener, true);
+                        float hold = play == "ghost_screen" ? 0.35f : 0.95f;
+                        screener.Do(Act.Screen, hold, Guarding(playMan));
+                        screener.ScreenUntil = Time + hold;
+                        if (play != "ghost_screen") ScreenContact(d, screener, true);
                         StartDrive(h, screener.Pos + new Vec2(Dir(Offense) * 1.5f, screenSide * 3.2f));
                     }
                 }
                 else if (playStage == 1 && Time > screener.ScreenUntil)
                 {
                     playStage = 2;
-                    bool pop = screener.Rt.three > 76 && screener.Archetype != "Rim Runner" && rng.Chance(screener.Gravity);
-                    if (pop) screener.Spot = new Vec2(20, 12 * screenSide * Dir(Offense));
-                    else { screener.CutUntil = Time + 2.2f; screener.Spot = new Vec2(37, screenSide * 8 * Dir(Offense)); }
+                    bool pop = play == "pick_pop" || play == "ghost_screen"
+                        || (play != "spain_pnr" && screener.Rt.three > 76 && screener.Archetype != "Rim Runner" && rng.Chance(screener.Gravity));
+                    if (pop) screener.Spot = new Vec2(20.5f, 13f * screenSide * Dir(Offense));
+                    else { screener.CutUntil = Time + 2.2f; screener.Spot = new Vec2(37.5f, screenSide * 6 * Dir(Offense)); }
+
+                    if (screener2 != null)
+                    {
+                        if (play == "spain_pnr")
+                        {
+                            var rollerDef = Guarding(screener);
+                            screener2.Do(Act.Screen, 0.85f, rollerDef);
+                            screener2.ScreenUntil = Time + 0.85f;
+                            if (rollerDef != null) ScreenContact(rollerDef, screener2, false);
+                            screener2.Spot = new Vec2(19.5f, -4f * screenSide * Dir(Offense));
+                        }
+                        else if (play == "horns_twist" || play == "double_drag")
+                        {
+                            float flip = play == "horns_twist" ? -screenSide : screenSide;
+                            screener2.Do(Act.Screen, 0.8f, d);
+                            screener2.ScreenUntil = Time + 0.8f;
+                            if (d != null) ScreenContact(d, screener2, true);
+                            screener2.Spot = new Vec2(play == "double_drag" ? 21f : 23f, flip * 12f * Dir(Offense));
+                        }
+                    }
                 }
             }
-            if (play == "three" && screener != null && playMan != null && playMan != h)
+            if (IsOffBallScreen(play) && screener != null && playMan != null && playMan != h)
             {
+                float z = MathF.Sign(playMan.Spot.z == 0 ? 1 : playMan.Spot.z);
                 if (playStage == 0)
                 {
-                    // The shooter comes up from the baseline, the screener waits at the elbow.
-                    float z = MathF.Sign(playMan.Spot.z == 0 ? 1 : playMan.Spot.z);
-                    screener.Spot = new Vec2(31, 13 * z);
-                    playMan.Spot = new Vec2(24, 18.5f * z);
+                    if (play == "elevator" && screener2 != null)
+                    {
+                        screener.Spot = new Vec2(27.5f, 3.3f);
+                        screener2.Spot = new Vec2(27.5f, -3.3f);
+                        playMan.Spot = new Vec2(18.5f, 0);
+                    }
+                    else if (play == "hammer")
+                    {
+                        StartDrive(h, At(Offense, 34, 15 * z));
+                        screener.Spot = new Vec2(36.5f, -15f * z);
+                        playMan.Spot = new Vec2(40.2f, -22.2f * z);
+                    }
+                    else if (play == "floppy" || play == "stagger_away")
+                    {
+                        screener.Spot = new Vec2(31f, 12f * z);
+                        if (screener2 != null) screener2.Spot = new Vec2(play == "floppy" ? 31f : 29f, play == "floppy" ? -12f * z : 16f * z);
+                        playMan.Spot = new Vec2(23.5f, 18.5f * z);
+                    }
+                    else
+                    {
+                        // three, flare_slip
+                        screener.Spot = new Vec2(play == "flare_slip" ? 28f : 31f, 13f * z);
+                        playMan.Spot = new Vec2(24f, 18.5f * z);
+                    }
                     playStage = 1;
                 }
-                else if (playStage == 1 && Vec2.Distance(playMan.Pos, screener.Pos) < 7)
+                else if (playStage == 1 && (Vec2.Distance(playMan.Pos, screener.Pos) < 7.5f || age > 2.2f))
                 {
                     playStage = 2;
-                    screener.Do(Act.Screen, 0.9f, Guarding(playMan));
-                    screener.ScreenUntil = Time + 0.9f;
                     var d = Guarding(playMan);
+                    screener.Do(Act.Screen, 0.9f, d);
+                    screener.ScreenUntil = Time + 0.9f;
                     if (d != null) ScreenContact(d, screener, false);
+                    if (screener2 != null && (play == "elevator" || play == "stagger_away" || play == "floppy"))
+                    {
+                        screener2.Do(Act.Screen, 0.9f, d);
+                        screener2.ScreenUntil = Time + 0.9f;
+                        if (d != null) ScreenContact(d, screener2, false);
+                    }
+                    if (play == "flare_slip")
+                    {
+                        screener.CutUntil = Time + 1.9f;
+                        screener.Spot = new Vec2(38f, 3f * z);
+                    }
                 }
             }
-            if (play == "cut" && playMan != null && playMan != h && playStage == 0 && age > 0.8f)
+            if (IsDhoPlay(play) && playMan != null)
+            {
+                if (play == "drive_kick")
+                {
+                    if (playStage == 0 && h == playMan)
+                    {
+                        playStage = 1;
+                        StartDrive(h, At(Offense, 33, rng.Chance(0.5f) ? 4 : -4));
+                    }
+                }
+                else if (screener != null && playMan != h)
+                {
+                    float z = MathF.Sign(playMan.Spot.z == 0 ? 1 : playMan.Spot.z);
+                    if (playStage == 0)
+                    {
+                        screener.Spot = play == "split_cuts" ? new Vec2(34.5f, 8.5f * z) : new Vec2(25f, 14f * z);
+                        if (screener2 != null) screener2.Spot = new Vec2(play == "split_cuts" ? 28.5f : 31f, 11.5f * z);
+                        playMan.Spot = new Vec2(23f, 17f * z);
+                        playStage = 1;
+                    }
+                    else if (playStage == 1 && (Vec2.Distance(playMan.Pos, screener.Pos) < 8 || age > 2.2f))
+                    {
+                        playStage = 2;
+                        if (screener2 != null)
+                        {
+                            var d = Guarding(playMan);
+                            screener2.Do(Act.Screen, 0.85f, d);
+                            screener2.ScreenUntil = Time + 0.85f;
+                            if (d != null) ScreenContact(d, screener2, false);
+                        }
+                        if (play == "split_cuts") StartCut(playMan, 0.2f);
+                    }
+                }
+            }
+            if ((play == "high_low" || play == "duck_in") && playMan != null && playStage == 0 && age > 0.6f)
+            {
+                float z = MathF.Sign(playMan.Spot.z == 0 ? 1 : playMan.Spot.z);
+                playMan.Spot = new Vec2(37f, 4.5f * z);
+                if (screener != null && play == "high_low") screener.Spot = new Vec2(26.5f, 3.5f * z);
+                if (screener2 != null && play == "duck_in")
+                {
+                    var d = Guarding(playMan);
+                    screener2.Do(Act.Screen, 0.9f, d);
+                    screener2.ScreenUntil = Time + 0.9f;
+                    if (d != null) ScreenContact(d, screener2, false);
+                }
+                playStage = 1;
+            }
+            if (play == "mismatch_hunt" && screener != null && h == playMan && playStage == 0)
+            {
+                var d = Guarding(h);
+                if (d != null)
+                {
+                    screener.Target = d.Pos + new Vec2(-Dir(Offense) * 0.2f, 2.0f);
+                    screener.Effort = 0.85f;
+                    if (Vec2.Distance(screener.Pos, d.Pos) < 3.5f || age > 2.2f)
+                    {
+                        playStage = 1;
+                        screener.Do(Act.Screen, 0.7f, d);
+                        screener.ScreenUntil = Time + 0.7f;
+                        ScreenContact(d, screener, true);
+                        screener.Spot = new Vec2(26f, -18f * Dir(Offense));
+                    }
+                }
+            }
+            if (IsCutPlay(play) && playMan != null && playMan != h && playStage == 0 && age > 0.8f)
             {
                 playStage = 1;
-                StartCut(playMan, 0.15f);
+                if (play == "princeton_chin" && screener != null) screener.Spot = new Vec2(26.5f, 2.5f);
+                StartCut(playMan, play == "princeton_chin" ? 0.28f : 0.15f);
             }
         }
 
@@ -309,7 +500,11 @@ namespace Bm.Match
                     }
                     continue;
                 }
-                bool busy = play == "pnr" && a == screener || play == "three" && (a == playMan || a == screener) || play == "post" && a == playMan || play == "iso";
+                bool busy = (IsBallScreen(play) && (a == screener || a == screener2))
+                    || (IsOffBallScreen(play) && (a == playMan || a == screener || a == screener2))
+                    || (IsDhoPlay(play) && (a == playMan || a == screener || a == screener2))
+                    || (IsPostPlay(play) && (a == playMan || a == screener || a == screener2))
+                    || IsIsoPlay(play);
                 if (busy || play == "") continue;
                 float want = 0.008f + 0.025f * M.R(a.Rt.offball) + (a.Archetype == "Rim Runner" ? 0.015f : 0) - a.Gravity * 0.012f;
                 if (play == "motion") want *= 1.5f;
@@ -358,7 +553,7 @@ namespace Bm.Match
                 if (Milking(Offense)) h.Effort = 0.35f;
                 return;
             }
-            if (play == "post" && h == playMan) { h.Target = h.Pos; h.Effort = 0.5f; return; }
+            if (IsPostPlay(play) && h == playMan) { h.Target = h.Pos; h.Effort = 0.5f; return; }
             if (secondChance > Time) { h.Target = h.Pos; return; }
             // A caught ball is held a beat, then worked off the dribble.
             if (Time - caughtAt < 0.55f && movesSinceCatch == 0 && Time > h.ProbeUntil) { h.Target = h.Pos; h.Effort = 0.4f; return; }
@@ -468,9 +663,9 @@ namespace Bm.Match
             }
             // Even without a shot, a better ball handler or a post-up is worth giving the ball to.
             float keep = waiting - 0.07f + (to.Playmaking - from.Playmaking) * 0.0035f;
-            if (play == "post" && to == playMan && RimDistance(to) < 14) keep = waiting + 0.12f;
-            if (play == "iso" && to == playMan) keep = waiting + 0.15f;
-            if (play == "pnr" && to == playMan && playStage == 0) keep = waiting + 0.1f;
+            if (IsPostPlay(play) && to == playMan && RimDistance(to) < 14) keep = waiting + 0.12f;
+            if (IsIsoPlay(play) && to == playMan) keep = waiting + 0.15f;
+            if (IsBallScreen(play) && to == playMan && playStage == 0) keep = waiting + 0.1f;
             // The ball is only moved on for its own sake once he has had a real go himself.
             if (!settled) return v;
             return MathF.Max(v, keep);
@@ -548,10 +743,10 @@ namespace Bm.Match
                 else if (drive.Stuck > 0.5f || Time - drive.Start > 3) drive = null;
                 return;
             }
-            if (play == "post" && h == playMan && dist < 15) { BackDown(h, near); return; }
-            bool screenComing = play == "pnr" && playStage == 0 && h == playMan && Time - playSince < 3.5f;
+            if (IsPostPlay(play) && h == playMan && dist < 15) { BackDown(h, near); return; }
+            bool screenComing = IsBallScreen(play) && playStage == 0 && h == playMan && Time - playSince < 3.5f;
             if (attack > waiting && !screenComing) { Attack(h, near); return; }
-            if (!screenComing && near != null && Time > h.WorkedAt + 1.5f && rng.Chance(0.06f + 0.12f * M.R(h.Rt.handle) + (play == "iso" && h == playMan ? 0.25f : 0))) DribbleMove(h, near, false);
+            if (!screenComing && near != null && Time > h.WorkedAt + 1.5f && rng.Chance(0.06f + 0.12f * M.R(h.Rt.handle) + (IsIsoPlay(play) && h == playMan ? 0.25f : 0))) DribbleMove(h, near, false);
         }
 
         void Advance(Agent h)
@@ -611,7 +806,7 @@ namespace Bm.Match
             float v = finish * 2 * 0.82f - 0.04f + tripTaste[0] + edge * 0.34f - crowd * 0.12f;
             if (h.Archetype == "Shot Creator") v += 0.05f;
             if (h.Archetype == "3&D Wing") v -= 0.04f;
-            if (play == "iso" && h == playMan) v += 0.12f;
+            if (IsIsoPlay(play) && h == playMan) v += 0.12f;
             if (h.Big && h.Rt.handle < 60) v -= 0.18f;
             v -= h.Team.Tactics.look * 0.05f + h.Team.Tactics.ball * 0.02f;
             return v - Hogging(h);

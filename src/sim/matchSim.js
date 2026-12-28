@@ -226,12 +226,16 @@
     if (!playIn) {
       applyBoxScore(hRot.players, hLines, isPlayoff);
       applyBoxScore(aRot.players, aLines, isPlayoff);
+      if (GM.core.recordPositionMinutes) {
+        GM.core.recordPositionMinutes(ht, hRot.players, hRot.minutesById);
+        GM.core.recordPositionMinutes(at, aRot.players, aRot.minutesById);
+      }
     }
 
     GM.core.planPlayed(ht.tactics);
     GM.core.planPlayed(at.tactics);
-    GM.core.gameTeaches(hRot);
-    GM.core.gameTeaches(aRot);
+    GM.core.gameTeaches(hRot, ht);
+    GM.core.gameTeaches(aRot, at);
     if (GM.sim.applyPostGameCondition) {
       GM.sim.applyPostGameCondition(ht, hRot.players, hRot.minutesById, hScore > aScore, hLines);
       GM.sim.applyPostGameCondition(at, aRot.players, aRot.minutesById, aScore > hScore, aLines);

@@ -34,8 +34,9 @@ namespace Bm.Match
             if (cast.TryGetValue(a, out var p)) return p;
             // Lean builds for guards, heavy ones for strong bigs.
             int build = a.Big && a.Rt.strength > 72 ? 2 : a.Spec.pos == "PG" || a.Spec.pos == "SG" && a.Rt.strength < 72 ? 0 : 1;
-            if (body.People != null) build = body.People.Cast(a.Spec.look, a.Spec.heightCm / 100f, a.Spec.number + (a.Spec.id ?? "").Length * 100, 26);
-            p = new Performer(library, body, build, a.Spec.heightCm / 100f, a.Spec.look != null && a.Spec.look.lefty);
+            float tall = Performer.VisualHeight(a.Spec.heightCm / 100f);
+            if (body.People != null) build = body.People.Cast(a.Spec.look, tall, a.Spec.number + (a.Spec.id ?? "").Length * 100, 26);
+            p = new Performer(library, body, build, tall, a.Spec.look != null && a.Spec.look.lefty);
             cast[a] = p;
             return p;
         }

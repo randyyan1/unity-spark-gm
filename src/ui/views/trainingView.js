@@ -21,7 +21,7 @@
     return `<div class="split wide-left fit-fill">
       ${card('Weekly Training & Badges', table(['OVR', 'Player', 'Works on', 'Rating', 'Badges', 'Tok', 'Trn', 'Gain'], roster.map(p => [
         ovr(GM.ui.knownRating(p)),
-        playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'GL'}`),
+        playerCell(p, `${GM.core.posLabel(p)}, ${p.league === 'NBA' ? 'NBA' : 'GL'}`),
         GM.ui.workButton(p),
         workCell(p),
         `<div data-sort="${p.badges.reduce((n, b) => n + b.tier, 0)}">${GM.ui.badgeStrip(p, true)}</div>`,
@@ -52,7 +52,7 @@
       <p class="note">Young players take on their mentor's habits, good and bad.</p>
       ${table(['Young player', 'Personality', 'Professionalism', 'Determination', 'Recommended', 'Mentor'], young.map(p => {
         const group = team.training.mentoring.find(g => g.menteeIds.includes(p.id));
-        return [playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`), GM.core.personalityLabel(p), attr(GM.core.traitRating(p.personality.professionalism)), attr(GM.core.traitRating(p.personality.determination)), advised(p, advice[p.id], group), select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
+        return [playerCell(p, `${GM.core.posLabel(p)}, age ${Math.floor(p.age)}`), GM.core.personalityLabel(p), attr(GM.core.traitRating(p.personality.professionalism)), attr(GM.core.traitRating(p.personality.determination)), advised(p, advice[p.id], group), select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
       }), 'You have no players aged 24 or younger.')}
     `, Object.keys(advice).length ? button('Use recommendations', 'GM.actions.takeMentorAdvice()') : '');
   }

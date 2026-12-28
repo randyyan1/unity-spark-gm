@@ -299,7 +299,7 @@
     const potential = p => reads.get(p) || reads.set(p, GM.potential.read(state, p)).get(p);
     const rows = pool.filter(p => (
       (!text || p.name.toLowerCase().includes(text))
-      && (!f.pos || p.pos === f.pos)
+      && (!f.pos || p.pos === f.pos || GM.core.secondaryPos(p) === f.pos)
       && (!f.minOvr || (known(p) && p.overall >= Number(f.minOvr)))
       && (!f.maxAge || p.age <= Number(f.maxAge))
       && (!f.maxSalary || (p.salary || 0) <= Number(f.maxSalary))

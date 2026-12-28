@@ -37,7 +37,7 @@
       return [
         ovr(GM.ui.knownRating(p)),
         `<div class="person">${face(p)}<div><button class="chip" onclick="event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')">${p.name}</button>${heat.active ? `<svg class="flame" viewBox="0 0 20 24" role="img" aria-label="Takeover"><title>Takeover: ${heat.name}</title><path d="M11 1 C18 8 20 12 18 17 C16 22.500 5 23 2 17 C.4 13 3 10 5 8 C5.500 11 8 11.500 8.500 9 C9 6 8 4 11 1 Z"/></svg>` : ''}<small>${p.archetype}${note ? `, ${note}` : ''}</small></div></div>`,
-        `<span class="stacked nowrap" data-sort="${GM.draftClass.POSITIONS.indexOf(p.pos) * 1000 + p.heightCm}">${p.pos}<small>${GM.core.formatHeight(p.heightCm).split(' (')[0]}</small></span>`,
+        `<span class="stacked nowrap" data-sort="${GM.draftClass.POSITIONS.indexOf(p.pos) * 1000 + p.heightCm}">${GM.core.posLabel(p)}<small>${GM.core.formatHeight(p.heightCm).split(' (')[0]}</small></span>`,
         Math.floor(p.age),
         GM.ui.potential(p),
         `<span>${p.squadRole ? GM.data.SQUAD_ROLES[p.squadRole].label : ''}</span>`,

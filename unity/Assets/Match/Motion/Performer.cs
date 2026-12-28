@@ -62,6 +62,9 @@ namespace Bm.Match
         /// <summary>How far loose cloth trails the body, in metres across the world.</summary>
         public Vector3 Sway { get; private set; }
 
+        /// <summary>Amplifies stature spread around 2.00 m so guard-vs-center height differences read clearly from broadcast distance while staying anatomically natural.</summary>
+        public static float VisualHeight(float heightMetres) => MathF.Max(1.66f, MathF.Min(2.42f, 2.00f + (heightMetres - 2.00f) * 1.45f));
+
         public Performer(MotionLibrary library, Skeleton body, int build, float heightMetres, bool lefty)
         {
             this.library = library;
@@ -226,6 +229,9 @@ namespace Bm.Match
         /// </summary>
         public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1, string way = null)
         {
+            // Down onto it from standing right in front of the chair, never teleported into the air from across the room.
+            bool fromStanding = started && Vector2.Distance(at, new Vector2(World.X, World.Z)) < 0.75f && Lift < 0.04f;
+            if (!fromStanding && sat <= 0) Restart();
             if (way != sitting && sat > 0 && !started) { Blend(5, 5); }
             sitting = way;
             World = new Vector3(at.X, Ground, at.Y);
@@ -257,11 +263,10 @@ namespace Bm.Match
                 Pose.Local[chest] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.28f) * Pose.Local[chest];
                 Pose.Local[head] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -fold * 0.9f);
             }
-            // Down onto it, not dropped into it: from standing just in front, hips back and lower.
-            if (sat <= 0 && started) { Blend(); slow = 1; }
-            sat = started || sat > 0 ? Math.Min(1, sat + dt / 0.8f) : 1;
+            if (sat <= 0 && fromStanding) { Blend(); slow = 1; }
+            sat = fromStanding || sat > 0 ? Math.Min(1, sat + dt / 0.8f) : 1;
             float s = Smooth(sat);
-            Pose.Hips = new Vector3(0, rest[0].Y + (seat / Scale + 0.12f - rest[0].Y) * s, 0.3f * (1 - s));
+            Pose.Hips = new Vector3(0, rest[0].Y + (seat / Scale + 0.12f - rest[0].Y) * s, 0.28f * (1 - s));
             Shown(idle, f, 0);
             Settle(dt);
             Pose.Solve(body, rest);
@@ -270,13 +275,14 @@ namespace Bm.Match
             {
                 int foot = k == 0 ? footL : footR;
                 float side = k == 0 ? -1 : 1;
-                // Knees ahead of the hips, shins close to upright.
-                Pose.World[foot - 2] = Quaternion.CreateFromYawPitchRoll(side * 0.16f, -1.42f * s, 0);
+                // Knees ahead of the hips, shins close to upright; feet stay planted on the floor as he sits down.
+                float footZ = 0.30f + (0.17f + 0.06f * MathF.Sin(at.X * 7 + side)) * s;
+                Pose.World[foot - 2] = Quaternion.CreateFromYawPitchRoll(side * 0.16f, -0.25f - 1.17f * s, 0);
                 Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
                 Pose.Refresh(body, rest, foot - 2);
                 Pose.World[foot - 1] = Quaternion.CreateFromYawPitchRoll(side * 0.12f, 0.12f, 0);
                 Pose.Refresh(body, rest, foot - 1);
-                Pose.Reach(body, rest, foot - 2, new Vector3(side * wide, rest[foot].Y, 0.47f + 0.06f * MathF.Sin(at.X * 7 + side)), 1);
+                Pose.Reach(body, rest, foot - 2, new Vector3(side * wide, rest[foot].Y, footZ), 1);
                 Pose.World[foot] = Pose.World[foot + 1] = Quaternion.CreateFromYawPitchRoll(side * 0.2f, 0, 0);
                 Pose.Refresh(body, rest, foot);
             }
@@ -285,15 +291,15 @@ namespace Bm.Match
                 for (int k = 0; k < 2; k++)
                 {
                     if ((k == 0 ? wantL : wantR) > 0) continue;
-                    Vector3 lies = Pose.Pos[k == 0 ? handL : handR], hip = Pose.Pos[thighL], knee = Pose.Pos[thighL + 1];
+                    Vector3 lies = Pose.Pos[k == 0 ? handL : handR], hip = Pose.Pos[k == 0 ? thighL : thighR], knee = Pose.Pos[k == 0 ? thighL + 1 : thighR + 1];
                     float along = Math.Max(0, (lies.Z - hip.Z) / Math.Max(0.1f, knee.Z - hip.Z));
-                    float top = hip.Y + (knee.Y - hip.Y) * Math.Min(1, along) + 0.115f - 0.5f * Math.Max(0, along - 1.3f);
-                    if (along > 0 && lies.Y < top && MathF.Abs(lies.X) < 0.3f) Reach((k == 0) == Lefty, ToWorld(new Vector3(lies.X, top, lies.Z)), 1);
+                    float top = hip.Y + (knee.Y - hip.Y) * Math.Min(1, along) + 0.135f - 0.5f * Math.Max(0, along - 1.3f);
+                    if (along > 0 && lies.Y < top && MathF.Abs(lies.X) < 0.34f) Reach((k == 0) == Lefty, ToWorld(new Vector3(lies.X, top, lies.Z)), 1);
                 }
             if (handsOnKnees > 0 && wantL <= 0 && wantR <= 0)
             {
-                Reach(Lefty, ToWorld(Pose.Pos[thighL + 1] + new Vector3(0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
-                Reach(!Lefty, ToWorld(Pose.Pos[thighR + 1] + new Vector3(-0.05f + sway, 0.09f, -0.02f)), handsOnKnees);
+                Reach(Lefty, ToWorld(Pose.Pos[thighL + 1] + new Vector3(0.05f + sway, 0.11f, -0.02f)), handsOnKnees);
+                Reach(!Lefty, ToWorld(Pose.Pos[thighR + 1] + new Vector3(-0.05f + sway, 0.11f, -0.02f)), handsOnKnees);
             }
             Raise(dt);
             Arms(dt);
@@ -310,6 +316,7 @@ namespace Bm.Match
             Fingers(HandShape.Loose, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
+            ShieldBody();
             Unwring(armL);
             Unwring(armR);
             Gaze(dt);
@@ -318,6 +325,7 @@ namespace Bm.Match
             shownHips = shownHipsBefore = Pose.Hips;
             stood = 0;
             started = false;
+            Lift = 0;
         }
         float sat, slow, spun;
         string sitting;
@@ -419,7 +427,6 @@ namespace Bm.Match
             Straighten(c, dt);
             Raise(dt);
             Arms(dt);
-            if (Jacket) { Clear(armL, grabL.Have); Clear(armR, grabR.Have); }
             Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
@@ -427,6 +434,7 @@ namespace Bm.Match
             Touch(handR, palmR, ref laidR, ref grabR, dt);
             // Hands that meet somebody else's are timed by the recording.
             if (show) steadied = 0; else Steady(dt);
+            ShieldBody();
             Unwring(armL);
             Unwring(armR);
             Gaze(dt);

@@ -32,21 +32,98 @@
     turnWorld(bone, new T.Quaternion().setFromUnitVectors(from, to.clone().sub(at).normalize()));
   }
 
-  /** Puts a hand somewhere, with the elbow down and a little out. */
+  /** Closest point on segment [a, b] to p. */
+  function closestOnSeg(p, a, b) {
+    const ab = b.clone().sub(a);
+    const len2 = ab.lengthSq();
+    if (len2 < 1e-6) return a.clone();
+    const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / len2));
+    return a.clone().addScaledVector(ab, t);
+  }
+
+  /** Pushes point p outside capsule [a, b] of radius r, biased upward/outward via fallback. */
+  function clearCapsule(p, a, b, r, fallback) {
+    const q = closestOnSeg(p, a, b);
+    const d = p.clone().sub(q);
+    const dist = d.length();
+    if (dist >= r) return p;
+    const dir = dist > 1e-4 ? d.divideScalar(dist) : fallback.clone().normalize();
+    if (dir.y < 0.15 && fallback.y > 0.2) {
+      dir.y = Math.max(0.3, Math.abs(dir.y));
+      dir.normalize();
+    }
+    return q.addScaledVector(dir, r);
+  }
+
+  /** Puts a hand somewhere, with a forcefield keeping wrist, elbow, and forearm out of the body's own trunk, thighs, knees, and shins. */
   function reach(figure, side, target, out) {
     const T = T3();
-    const { bones } = figure;
+    const { bones, scale = 1, coated } = figure;
     const [arm, fore, hand] = [`Arm${side}`, `Forearm${side}`, `Hand${side}`].map(n => bones[n]);
+    const coat = (coated ? 0.018 : 0) * scale;
+    const trunkR = 0.165 * scale + coat;
+    const thighR = 0.125 * scale + coat * 0.5;
+    const shinR = 0.09 * scale + coat * 0.3;
+    const elbowR = 0.055 * scale + coat * 0.5;
+    const handR = 0.042 * scale;
+    const sgn = side === 'L' ? 1 : -1;
+
+    const chestQ = worldQ(bones.Chest);
+    const escape = new T.Vector3(sgn * 0.75, 0.45, 0.5).applyQuaternion(chestQ).normalize();
+    const trunkA = worldP(bones.Hips);
+    const trunkB = worldP(bones.Chest).add(new T.Vector3(0, 0.18 * scale, 0).applyQuaternion(chestQ));
+    const legs = ['L', 'R'].map(ls => [
+      worldP(bones[`Thigh${ls}`]),
+      worldP(bones[`Shin${ls}`]),
+      worldP(bones[`Foot${ls}`])
+    ]);
+
+    let goal = clearCapsule(target.clone(), trunkA, trunkB, trunkR + handR * 0.6, escape);
+    legs.forEach(([hip, knee, ankle]) => {
+      goal = clearCapsule(goal, hip, knee, thighR + handR * 0.7, escape);
+      goal = clearCapsule(goal, knee, ankle, shinR + handR * 0.5, escape);
+    });
+
     const a = worldP(arm);
     const upper = worldP(fore).distanceTo(a);
     const lower = worldP(hand).distanceTo(worldP(fore));
-    const line = target.clone().sub(a);
-    const far = Math.min(line.length(), (upper + lower) * 0.985);
-    line.normalize();
-    const along = (far * far + upper * upper - lower * lower) / (2 * far);
-    const bend = out.clone().projectOnPlane(line).normalize();
-    point(arm, fore, a.clone().addScaledVector(line, along).addScaledVector(bend, Math.sqrt(Math.max(0, upper * upper - along * along))));
-    point(fore, hand, a.clone().addScaledVector(line, far));
+    const solveArm = (wristGoal, poleVec) => {
+      const line = wristGoal.clone().sub(a);
+      const far = Math.min(line.length(), (upper + lower) * 0.985);
+      line.normalize();
+      const along = (far * far + upper * upper - lower * lower) / (2 * far);
+      let bend = poleVec.clone().projectOnPlane(line);
+      if (bend.lengthSq() < 1e-6) bend = escape.clone().projectOnPlane(line);
+      bend.normalize();
+      const rad = Math.sqrt(Math.max(0, upper * upper - along * along));
+      return { line, far, along, rad, elbow: a.clone().addScaledVector(line, along).addScaledVector(bend, rad) };
+    };
+
+    let pole = out.clone();
+    let solved = solveArm(goal, pole);
+    // Forcefield pass on elbow & forearm midpoint against trunk, thighs, knees, and shins
+    for (let pass = 0; pass < 2; pass++) {
+      let elbowGoal = clearCapsule(solved.elbow, trunkA, trunkB, trunkR + elbowR, escape);
+      const wristAt = a.clone().addScaledVector(solved.line, solved.far);
+      const midFore = elbowGoal.clone().add(wristAt).multiplyScalar(0.5);
+      let midClear = clearCapsule(midFore, trunkA, trunkB, trunkR + elbowR * 0.75, escape);
+      legs.forEach(([hip, knee, ankle]) => {
+        elbowGoal = clearCapsule(elbowGoal, hip, knee, thighR + elbowR, escape);
+        elbowGoal = clearCapsule(elbowGoal, knee, ankle, shinR + elbowR * 0.85, escape);
+        midClear = clearCapsule(midClear, hip, knee, thighR + elbowR * 0.85, escape);
+      });
+      const push = elbowGoal.sub(solved.elbow).add(midClear.sub(midFore));
+      if (push.lengthSq() < 1e-6) break;
+      pole = solved.elbow.clone().add(push).sub(a);
+      // If forearm still slices through a thigh when nearly extended, lift wrist goal slightly too
+      if (midClear.distanceTo(midFore) > 0.005) {
+        goal.addScaledVector(midClear.clone().sub(midFore), 0.65);
+      }
+      solved = solveArm(goal, pole);
+    }
+
+    point(arm, fore, solved.elbow);
+    point(fore, hand, a.clone().addScaledVector(solved.line, solved.far));
   }
 
   /** The turn that takes one pair of directions to another. The first of each pair is kept exactly. */

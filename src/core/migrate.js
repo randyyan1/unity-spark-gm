@@ -25,6 +25,8 @@
     if (p.contractYears == null) p.contractYears = p.isProspect || p.league === 'DRAFT' ? 0 : 2;
     if (p.scoutKnowledge == null) p.scoutKnowledge = p.scouted ? 100 : 0;
     if (p.reSignedThisOffseason == null) p.reSignedThisOffseason = false;
+    if (p.buckets && !p.bornPos) p.bornPos = p.pos;
+    if (p.buckets && p.pos2 === undefined && GM.core.secondaryPos) p.pos2 = GM.core.secondaryPos(p);
     if (opts.ownRoster) {
       p.scouted = true;
       p.scoutKnowledge = 100;
@@ -40,6 +42,7 @@
     if (!DEF_INTENSITY.includes(team.tactics.matchPlan.defIntensity)) team.tactics.matchPlan.defIntensity = 'Balanced';
     if (team.tactics.matchPlan.restStars == null) team.tactics.matchPlan.restStars = false;
     if (!Array.isArray(team.tactics.rotation)) team.tactics.rotation = [];
+    if (GM.core.ensurePlaybook) GM.core.ensurePlaybook(team);
 
     const payroll = Math.round(
       (players || []).filter(p => p.teamId === team.id && p.league === 'NBA').reduce((sum, p) => sum + (p.salary || 0), 0)

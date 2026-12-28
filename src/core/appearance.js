@@ -123,7 +123,8 @@
   function buildAt(p, age) {
     const physical = (p.buckets && p.buckets.physical) || 75;
     const height = ((p.heightCm || 200) - 200) / 60;
-    const size = clamp((SIZE_BY_POS[p.pos] == null ? 0.45 : SIZE_BY_POS[p.pos]) + height * 0.4 + (roll(p, 'frame') - 0.5) * 0.4 + (physical - 76) / 130);
+    const homePos = p.bornPos || p.pos;
+    const size = clamp((SIZE_BY_POS[homePos] == null ? 0.45 : SIZE_BY_POS[homePos]) + height * 0.4 + (roll(p, 'frame') - 0.5) * 0.4 + (physical - 76) / 130);
     const mix = { slight: 0, guard: Math.max(0, 1 - size * 2), wing: 1 - Math.abs(size * 2 - 1), big: Math.max(0, size * 2 - 1), heavy: 0 };
     const raw = (1 - ease(18, 25.5, age)) * (0.55 + roll(p, 'latebody') * 0.4);
     const older = ease(29, 41, age) * (0.15 + roll(p, 'weight') * 0.4) + Math.max(0, size - 0.8) * roll(p, 'heavy') * ease(20, 27, age);
@@ -218,7 +219,7 @@
     const age = Math.floor(at == null ? 24 : at);
     const physical = Math.round(((p.buckets && p.buckets.physical) || 75) / 4) * 4;
     const cg = p.customGear ? JSON.stringify(p.customGear) : '';
-    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}|${cg}`;
+    const key = `${p.id}|${age}|${p.people || p.nationality}|${p.bornPos || p.pos}|${p.heightCm}|${physical}|${p.number}|${p.shoes || ''}|${p.years || ''}|${cg}`;
     if (memo.has(key)) return memo.get(key);
 
     const r = trait => roll(p, trait);

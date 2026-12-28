@@ -343,7 +343,7 @@
       <div class="talks">
         ${playerCard(p, { rating: knownRating(p), line: p.archetype })}
         <div class="stack">
-          <p>${p.pos}, ${Math.floor(p.age)}, ${GM.core.formatHeight(p.heightCm)}. From ${esc(GM.story.of(p).town)}, played for ${esc(p.story.school)}.</p>
+          <p>${GM.core.posLabel(p)}, ${Math.floor(p.age)}, ${GM.core.formatHeight(p.heightCm)}. From ${esc(GM.story.of(p).town)}, played for ${esc(p.story.school)}.</p>
           ${GM.story.known(state(), p) ? `<p>${esc(GM.story.tell(p).text)}</p>` : ''}
           ${quote ? `<div class="question"><small>${esc(p.name)}</small><p>${esc(quote)}</p></div>` : ''}
           <div class="tools">

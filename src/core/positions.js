@@ -36,7 +36,8 @@
       const { ATTRIBUTES, ARCHETYPE_SHAPE, POSITION_NEEDS } = GM.data;
       norms = Object.fromEntries(POSITIONS.map(at => {
         const kinds = Object.entries(GM.core.POSITION_ARCHETYPES[at]);
-        const usual = key => kinds.reduce((s, [name, share]) => s + GM.core.easeTop(TYPICAL + ATTRIBUTES[key].tilt * step(at) + (ARCHETYPE_SHAPE[name][key] || 0)) * share / 100, 0);
+        const total = kinds.reduce((s, [, share]) => s + share, 0) || 1;
+        const usual = key => kinds.reduce((s, [name, share]) => s + GM.core.easeTop(TYPICAL + ATTRIBUTES[key].tilt * step(at) + (ARCHETYPE_SHAPE[name]?.[key] || 0)) * share / total, 0);
         return [at, Object.entries(POSITION_NEEDS[at]).reduce((s, [key, w]) => s + w * usual(key), 0) - (EASIER[at] || 0)];
       }));
     }
@@ -59,6 +60,82 @@
 
   /** A player's rating at a position. */
   const ratingAt = (p, pos) => GM.core.clamp(Math.round(p.overall + placeEffect(p, pos)), 25, 99);
+
+  /** Best alternate position a player can reasonably cover, or null if strictly one-position. */
+  function secondaryPos(p) {
+    if (!p || !p.pos) return null;
+    if (p.pos2 && POSITIONS.includes(p.pos2) && p.pos2 !== p.pos) return p.pos2;
+    if (!p.buckets) return null;
+    const heightFit = pos => {
+      const [low, high] = GM.data.POS_HEIGHT_RANGES[pos] || [195, 205];
+      const h = p.heightCm || (low + high) / 2;
+      return Math.max(0, low - h, h - high);
+    };
+    const alts = POSITIONS.filter(pos => pos !== p.pos)
+      .map(pos => ({ pos, eff: placeEffect(p, pos), dist: Math.abs(step(pos) - step(p.pos)), hOff: heightFit(pos) }))
+      .sort((a, b) => b.eff - a.eff || a.dist - b.dist || a.hOff - b.hOff);
+    return alts[0] && alts[0].eff >= -12 ? alts[0].pos : null;
+  }
+
+  /** Position label formatted as MAIN|SEC (e.g. PG|SG), or just MAIN if no secondary. */
+  function posLabel(p) {
+    if (!p || !p.pos) return '';
+    const sec = secondaryPos(p);
+    return sec ? `${p.pos}|${sec}` : p.pos;
+  }
+
+  /** Accumulates season minutes played at each court slot. */
+  function recordPositionMinutes(team, players, minutesById) {
+    if (!team || !players || !minutesById) return;
+    players.forEach(p => {
+      const min = minutesById[p.id] || 0;
+      if (min <= 0) return;
+      const pos = placeOf(team, p);
+      p.posMin = p.posMin || {};
+      p.posMin[pos] = Math.round(((p.posMin[pos] || 0) + min) * 10) / 10;
+    });
+  }
+
+  /** Promotes the main position a player actually plays across the season to p.pos. */
+  function updateMainPositions(state, { endOfSeason = false } = {}) {
+    if (!state || !state.players) return;
+    state.players.forEach(p => {
+      if (!p.posMin) return;
+      const entries = Object.entries(p.posMin).filter(([pos, m]) => POSITIONS.includes(pos) && m > 0).sort((a, b) => b[1] - a[1]);
+      if (!entries.length) return;
+      const totalMin = entries.reduce((s, [, m]) => s + m, 0);
+      const [topPos, topMin] = entries[0];
+      const curMin = p.posMin[p.pos] || 0;
+      const promote = endOfSeason
+        ? (totalMin >= 150 && topPos !== p.pos && topMin > curMin)
+        : (totalMin >= 360 && topPos !== p.pos && topMin >= 260 && topMin / totalMin >= 0.60);
+      if (promote) {
+        if (!p.bornPos) p.bornPos = p.pos;
+        const oldPos = p.pos;
+        p.pos = topPos;
+        const second = entries.find(([pos]) => pos !== topPos);
+        p.pos2 = (second && second[1] / totalMin >= 0.15) ? second[0] : oldPos;
+        const team = p.teamId ? GM.core.getTeam(p.teamId) : null;
+        if (team?.tactics?.spots?.[p.id] === p.pos) {
+          delete team.tactics.spots[p.id];
+        }
+        if (p.teamId === state.userTeamId && GM.core.pushInbox) {
+          GM.core.pushInbox({
+            category: 'squad',
+            title: `${p.name} is now a primary ${p.pos}`,
+            body: `After spending most of the season at ${p.pos}, ${p.name} is now listed as ${posLabel(p)}.`,
+            entityType: 'player',
+            entityId: p.id
+          });
+        }
+        return;
+      }
+      const second = entries.find(([pos]) => pos !== p.pos);
+      if (second && second[1] >= 100 && second[1] / totalMin >= 0.20) {
+        p.pos2 = second[0];
+      }
+    });
+  }
 
   /** Where a player plays for his club. Only your own club moves anyone. */
   function placeOf(team, p) {
@@ -107,5 +184,5 @@
     return true;
   }
 
-  Object.assign(GM.core, { POSITIONS, placeEffect, ratingAt, placeOf, effectFor, byPlace, unitsOf, setSpot, bringIn });
+  Object.assign(GM.core, { POSITIONS, placeEffect, ratingAt, secondaryPos, posLabel, recordPositionMinutes, updateMainPositions, placeOf, effectFor, byPlace, unitsOf, setSpot, bringIn });
 })(window.GM = window.GM || {});

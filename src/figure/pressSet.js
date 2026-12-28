@@ -295,10 +295,10 @@
         const side = s === 'L' ? 1 : -1;
         const free = talks && (atTable ? Math.sin(t * 0.5 + x * 3) > (s === 'R' ? -0.45 : 0.55) : s === 'R');
         const k = c.wave[s] = mix(c.wave[s], free ? 1 : 0, 0.1);
-        const still = atTable ? [side * 0.13, 0.8, 0.42] : [side * 0.1, 0.63, 0.34];
-        const up = atTable ? [side * 0.21, 0.93 + Math.sin(t * 2.6 + side) * 0.035, 0.4 + Math.sin(t * 1.9) * 0.03] : [side * 0.2, 0.86 + Math.sin(t * 2.4) * 0.03, 0.4];
+        const still = atTable ? [side * 0.13, 0.8, 0.42] : [side * 0.13, 0.67, 0.34];
+        const up = atTable ? [side * 0.21, 0.93 + Math.sin(t * 2.6 + side) * 0.035, 0.4 + Math.sin(t * 1.9) * 0.03] : [side * 0.21, 0.87 + Math.sin(t * 2.4) * 0.03, 0.4];
         const at = still.map((v, n) => mix(v, up[n], k));
-        reach(c.figure, s, spot(...at), from(side * 0.85, -0.7, -0.45));
+        reach(c.figure, s, spot(...at), from(side * 0.9, -0.55, -0.35));
         point(bones[`Hand${s}`], bones[`Fingers${s}`], spot(at[0] - side * mix(0.09, 0.03, k), at[1] + mix(-0.012, 0.05, k), at[2] + mix(0.1, 0.12, k)));
       });
     }

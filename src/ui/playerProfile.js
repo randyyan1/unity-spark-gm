@@ -298,9 +298,11 @@
         <div class="hero-face">${GM.figure.stage(p)}</div>
         <div class="hero-main">
           <h3><small>${first}</small>${rest.join(' ') || first}</h3>
-          <p>${p.pos}, ${formatHeight(p.heightCm)}, ${formatWeight(lookOf(p).weightKg)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
+          <p>${GM.core.posLabel(p)}, ${formatHeight(p.heightCm)}, ${formatWeight(lookOf(p).weightKg)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
           <div class="hero-tags">
             ${seen ? tag(personalityLabel(p), 'info') : ''}
+            ${GM.core.archetypeRarity(p.archetype) === 'unicorn' ? tag('Unicorn', 'warn') : GM.core.archetypeRarity(p.archetype) === 'rare' ? tag('Rare archetype', 'good') : ''}
+            ${p.wasArchetype ? tag(`Evolved from ${p.wasArchetype}`, 'slate') : ''}
             ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
             ${mine ? moodTag(p) + GM.ui.bondWord('player', p) : ''}
             ${mine && p.squadRole ? tag(SQUAD_ROLES[p.squadRole].label) : ''}
@@ -343,7 +345,7 @@
       ${GM.ui.modalHead(`${players[0].name} and ${players[1].name}`)}
       <div class="compare">${players.map(p => GM.ui.playerCard(p, { rating: known(p) ? Math.round(p.overall) : knownRating(p) })).join('<b>vs</b>')}</div>
       ${GM.ui.table(['', players[0].name, players[1].name], [
-        ['Position and age', ...players.map(p => `${p.pos}, ${Math.floor(p.age)}`)],
+        ['Position and age', ...players.map(p => `${GM.core.posLabel(p)}, ${Math.floor(p.age)}`)],
         ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}`)],
         line('Overall', players.map(p => Math.round(p.overall))),
         ['Potential', ...players.map(p => GM.ui.potential(p))],

@@ -68,5 +68,59 @@ static class RoomRun
             }
         }
         check(near > 0.5f, $"leaving: nobody comes nearer to the staff than {near:0.00} m");
+
+        // Seated players start seated (no mid-air drop onto chairs) and no elbow/forearm/hand perforates a thigh or torso.
+        {
+            var spec = JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(Res + "sample-match.json"), new JsonSerializerOptions { IncludeFields = true });
+            var show = new Show(spec, bodies, moves, letters);
+            for (int i = 0; i < 15; i++) show.Update(1 / 30f); // players were standing/moving on court first
+            var skel = bodies.Skeleton;
+            int armL = skel.Find("ArmL"), armR = skel.Find("ArmR"), thighL = skel.Find("ThighL"), thighR = skel.Find("ThighR"), chest = skel.Find("Chest");
+            float maxSitHip = 0f, minLimbLeg = 9f, minArmSide = 9f;
+            string limbWho = "";
+            foreach (string m in new[] { "pre", "half", "post" })
+            {
+                show.Command("", "room", m, "0", "");
+                for (int step = 0; step < 45; step++)
+                {
+                    show.Update(1 / 30f);
+                    if (step == 18) show.Command("", "roomnext", "", "", "");
+                    foreach (var a in show.Actors)
+                    {
+                        var b = a.Body;
+                        if (b.Sitting && m != "half") maxSitHip = Math.Max(maxSitHip, b.Joint(0).Y);
+                        for (int s = 0; s < 2; s++)
+                        {
+                            int arm = s == 0 ? armL : armR;
+                            var elbow = b.Pose.Pos[arm + 1];
+                            var wrist = b.Pose.Pos[arm + 2];
+                            if (!b.Sitting)
+                            {
+                                var way = System.Numerics.Vector3.Transform(System.Numerics.Vector3.Normalize(elbow - b.Pose.Pos[arm]), System.Numerics.Quaternion.Conjugate(b.Pose.World[chest]));
+                                if (-way.Y > 0.75f && MathF.Abs(way.Z) < 0.1f) minArmSide = Math.Min(minArmSide, way.X * (s == 0 ? -1 : 1));
+                            }
+                            for (int l = 0; l < 2; l++)
+                            {
+                                int th = l == 0 ? thighL : thighR;
+                                var hip = b.Pose.Pos[th];
+                                var knee = b.Pose.Pos[th + 1];
+                                var ab = knee - hip;
+                                float len2 = ab.LengthSquared();
+                                if (len2 < 1e-5f) continue;
+                                foreach (var (tag, pt) in new[] { ("elbow", elbow), ("fore", (elbow + wrist) * 0.5f), ("wrist", wrist) })
+                                {
+                                    float t = Math.Max(0f, Math.Min(1f, System.Numerics.Vector3.Dot(pt - hip, ab) / len2));
+                                    float d = System.Numerics.Vector3.Distance(pt, hip + ab * t);
+                                    if (d < minLimbLeg) { minLimbLeg = d; limbWho = $"{a.Name} sit={b.Sitting} m={m} step={step} {tag} s={s} l={l}"; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            check(maxSitHip < 0.72f, $"seated players never spawn or drop from standing height (max seated hip {maxSitHip:0.00} m)");
+            check(minLimbLeg > 0.115f, $"elbows, forearms and hands clear thighs and knees (closest {minLimbLeg * 100f:0.0} cm; {limbWho})");
+            check(minArmSide > 0.12f, $"hanging arms stay clear of the trunk without fusing ({minArmSide:0.00})");
+        }
     }
 }

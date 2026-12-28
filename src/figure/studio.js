@@ -141,15 +141,20 @@
     if (studio && !GM.figure.live.size) studio.renderer.setSize(16, 16, false);
   }
 
-  /** The two framings used in the app: head and shoulders, and head to toe. */
+  /** The two framings used in the app: head and shoulders, and head to toe (fixed world scale so heights compare directly). */
   function framing(figure, kind) {
     const T = window.THREE;
     const head = new T.Vector3().setFromMatrixPosition(figure.bones.Head.matrixWorld);
-    if (kind === 'full') return { centre: [0, figure.look.heightCm / 200 - 0.01, 0], tall: figure.look.heightCm / 100 * 1.09 };
-    // Wide enough for his shoulders, with room above for the tallest hair.
+    if (kind === 'full') return { centre: [0, 1.18, 0], tall: 2.52 };
+    // Keep a consistent camera scale so tall players don't get zoomed out, and shift vertical framing
+    // subtly by visual height so side-by-side Head-to-Head stars show their real stature difference.
     const [left, right] = ['ArmL', 'ArmR'].map(n => new T.Vector3().setFromMatrixPosition(figure.bones[n].matrixWorld));
-    const tall = Math.max(0.54, left.x - right.x + 0.17);
-    return { centre: [(head.x + (left.x + right.x) / 2) / 2, head.y + 0.232 - tall / 2, head.z], tall };
+    const visCm = figure.visualHeightCm || (GM.figure.visualHeightCm ? GM.figure.visualHeightCm(figure.look.heightCm) : figure.look.heightCm || 200);
+    const dh = (visCm - 200) / 100;
+    const shoulderSpan = Math.max(0.54, left.x - right.x + 0.17);
+    const tall = Math.max(0.62, 0.65 * 0.65 + shoulderSpan * 0.35);
+    const heightShift = Math.max(-0.085, Math.min(0.115, -dh * 0.34));
+    return { centre: [(head.x + (left.x + right.x) / 2) / 2, head.y + 0.232 - tall / 2 + heightShift, head.z], tall };
   }
 
   Object.assign(GM.figure, { canDraw, ready, shoot, framing, rest, kept });

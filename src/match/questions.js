@@ -46,7 +46,7 @@
   const TOPICS = [
     {
       topic: 'last-shot',
-      when: (m, p, e) => (crucial(m) && m.clock < 150 && (p.archetype === 'Shot Creator' || p.ratings.clutch >= 78) ? 95 + p.ratings.clutch / 10 : 0),
+      when: (m, p, e) => (crucial(m) && m.clock < 150 && (GM.core.archetypeFamily(p.archetype) === 'Shot Creator' || p.ratings.clutch >= 78) ? 95 + p.ratings.clutch / 10 : 0),
       suggestion: true,
       make(m, p, e) {
         const mate = e.five.filter(x => x.id !== p.id && x.pos !== p.pos).sort((a, b) => b.ratings.dunk - a.ratings.dunk)[0];
@@ -66,7 +66,7 @@
       topic: 'counter-set',
       when: (m, p, e) => {
         const now = GM.core.counterOf(e.us.tactics.offense, e.them.tactics.defense);
-        return (p.archetype === 'Floor General' || p.pos === 'PG' || p.ratings.vision >= 85) && now <= 0.1 ? 60 - now * 20 + (crucial(m) ? 25 : 0) : 0;
+        return (GM.core.archetypeFamily(p.archetype) === 'Floor General' || p.pos === 'PG' || p.ratings.vision >= 85) && now <= 0.1 ? 60 - now * 20 + (crucial(m) ? 25 : 0) : 0;
       },
       suggestion: true,
       make(m, p, e) {

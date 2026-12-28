@@ -163,7 +163,7 @@
     const clubs = state.teams.filter(t => hit(t.name) || hit(t.short)).map(t => ({ label: t.name, note: `${t.w}-${t.l}`, call: `GM.actions.openTeamPage('${t.id}')` }));
     const players = [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].filter(p => hit(p.name)).map(p => ({
       label: p.name,
-      note: `${p.pos}, ${p.teamId ? GM.core.getTeam(p.teamId).short : p.league === 'FA' ? 'free agent' : p.league === 'DRAFT' ? 'draft prospect' : p.league}`,
+      note: `${GM.core.posLabel(p)}, ${p.teamId ? GM.core.getTeam(p.teamId).short : p.league === 'FA' ? 'free agent' : p.league === 'DRAFT' ? 'draft prospect' : p.league}`,
       call: `GM.actions.openPlayerModal('${p.id}')`
     }));
     return [...screens, ...clubs, ...players].slice(0, 9);

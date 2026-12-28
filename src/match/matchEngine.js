@@ -17,14 +17,25 @@
   const FOUL_LIMIT = 6;
   const BONUS = 5;
 
-  const PLAYS = {
-    auto: { label: 'Auto', hint: 'Run the called offense' },
-    pnr: { label: 'Pick & Roll', hint: 'Your ball handler off a big screen' },
-    iso: { label: 'Isolation', hint: 'Clear out for one player' },
-    post: { label: 'Post Up', hint: 'Feed a big on the block' },
-    three: { label: 'Spot-Up 3', hint: 'Screen a shooter open' },
-    cut: { label: 'Backdoor Cut', hint: 'Punish tight or pressing defenses' }
+  const BASE_PLAYS = {
+    auto: { label: 'Auto', short: 'Auto', hint: 'Run the called offense' },
+    pnr: { label: 'Pick & Roll', short: 'Pick & Roll', hint: 'Your ball handler off a big screen' },
+    iso: { label: 'Isolation', short: 'Isolation', hint: 'Clear out for one player' },
+    post: { label: 'Post Up', short: 'Post Up', hint: 'Feed a big on the block' },
+    three: { label: 'Spot-Up 3', short: 'Spot-Up 3', hint: 'Screen a shooter open' },
+    cut: { label: 'Backdoor Cut', short: 'Backdoor', hint: 'Punish tight or pressing defenses' }
   };
+  const PLAYS = { ...BASE_PLAYS };
+  function syncPlays() {
+    if (GM.data && GM.data.PLAYBOOK_PLAYS) Object.assign(PLAYS, GM.data.PLAYBOOK_PLAYS);
+    return PLAYS;
+  }
+  function playDef(id) {
+    if (!id) return null;
+    syncPlays();
+    return (GM.data && GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[id]) || BASE_PLAYS[id] || null;
+  }
+  syncPlays();
 
   const SHOUTS = {
     encourage: { label: 'Encourage', hint: 'Lifts players low on confidence' },
@@ -111,10 +122,12 @@
           last: called[p.id],
           number: numbers[p.id],
           pos: GM.core.placeOf(team, p),
+          posLabel: GM.core.posLabel(p),
           place: GM.core.effectFor(team, p),
           heightCm: p.heightCm || 200,
           overall: GM.core.ratingAt(p, GM.core.placeOf(team, p)),
           archetype: p.archetype,
+          archetypeFamily: GM.core.archetypeFamily(p.archetype),
           shooting: p.buckets.shooting,
           technical: p.buckets.technical,
           physical: p.buckets.physical,
@@ -147,7 +160,8 @@
           ...defaultMatchPlan(),
           ...(team.tactics.matchPlan || {}),
           philosophy: team.tactics.philosophy || '',
-          ...GM.core.habitsOf(team.tactics)
+          ...GM.core.habitsOf(team.tactics),
+          playbook: GM.core.matchPlaybook ? GM.core.matchPlaybook(team, 6) : ['pnr', 'iso', 'post', 'three', 'cut']
         },
         players,
         lineup,
@@ -235,7 +249,7 @@
       return tired * (1 + (p.confidence - 50) * 0.0009);
     }
     const skill = (p, key) => (p[key] + p.place) * condition(p);
-    const defence = p => (skill(p, 'iq') * 0.45 + skill(p, 'physical') * 0.55) + (p.archetype === 'Two-Way Anchor' ? 4 : p.archetype === '3&D Wing' ? 3 : 0);
+    const defence = p => (skill(p, 'iq') * 0.45 + skill(p, 'physical') * 0.55) + ((p.archetypeFamily || GM.core.archetypeFamily(p.archetype)) === 'Two-Way Anchor' ? 4 : (p.archetypeFamily || GM.core.archetypeFamily(p.archetype)) === '3&D Wing' ? 3 : 0);
     const badge = (p, id) => (p.badges[id] || 0);
     const effort = side => (elapsed() < side.effect.until ? side.effect : { effort: 0, calm: 0 });
 
@@ -245,7 +259,8 @@
 
     function zoneMix(side, play) {
       const base = SET_MIX[side.tactics.offense] || SET_MIX['Motion 2K'];
-      const mix = (PLAY_MIX[play] ? base.map((v, i) => v * 0.3 + PLAY_MIX[play][i] * 0.7) : base).slice();
+      const pMix = playDef(play)?.mix || PLAY_MIX[play];
+      const mix = (pMix ? base.map((v, i) => v * 0.3 + pMix[i] * 0.7) : base).slice();
       const shift = side.tactics.threeVolume === 'High' ? 0.08 : side.tactics.threeVolume === 'Low' ? -0.08 : 0;
       mix[2] = clamp(mix[2] + shift, 0.03, 0.9);
       mix[0] = Math.max(0.05, mix[0] - shift * 0.6);
@@ -529,11 +544,15 @@
       if (helped) p += 0.035;
       if (doubled) p -= 0.075;
       if (rushed) p -= 0.08;
-      if (play === 'cut' && (defSide.tactics.defIntensity === 'Aggressive' || defSide.tactics.defense === 'Full-Court Press')) p += 0.05;
-      if (play === 'cut' && defSide.tactics.defense === '2-3 Zone') p -= 0.05;
-      if (play === 'three' && defSide.tactics.defense === '2-3 Zone') p += 0.025;
-      if (play === 'iso' && defSide.tactics.defense === 'Switch Everything') p += 0.02;
-      if (play === 'pnr' && defSide.tactics.defense === 'Switch Everything') p -= 0.02;
+      const pDef = playDef(play);
+      if (pDef && pDef.makeBonus) p += pDef.makeBonus;
+      if (pDef && pDef.bestAgainst && pDef.bestAgainst.includes(defSide.tactics.defense)) p += 0.035;
+      if (pDef && pDef.weakAgainst && pDef.weakAgainst.includes(defSide.tactics.defense)) p -= 0.025;
+      if ((play === 'cut' || play === 'princeton_chin') && (defSide.tactics.defIntensity === 'Aggressive' || defSide.tactics.defense === 'Full-Court Press')) p += 0.03;
+      if (play === 'cut' && defSide.tactics.defense === '2-3 Zone') p -= 0.025;
+      if (play === 'three' && defSide.tactics.defense === '2-3 Zone') p += 0.015;
+      if (play === 'iso' && defSide.tactics.defense === 'Switch Everything') p += 0.015;
+      if (play === 'pnr' && defSide.tactics.defense === 'Switch Everything') p -= 0.01;
       return clamp(p, 0.08, 0.93);
     }
 
@@ -545,6 +564,11 @@
         if (!called.keep) offSide.play = { type: 'auto', playerId: null, keep: false };
         return play;
       }
+      const book = offSide.tactics.playbook;
+      if (Array.isArray(book) && book.length) {
+        if (rng() < 0.55) return { type: book[Math.floor(rng() * book.length)], playerId: null, called: false };
+        return { type: 'auto', playerId: null, called: false };
+      }
       const bySet = { 'Pick & Roll Spread': ['pnr', 'pnr', 'three'], 'Triangle Split': ['post', 'cut', 'auto'], 'Horns Flare': ['three', 'pnr', 'auto'] };
       const options = bySet[offSide.tactics.offense] || ['auto', 'auto', 'pnr', 'cut', 'iso', 'three'];
       return { type: options[Math.floor(rng() * options.length)], playerId: null, called: false };
@@ -552,13 +576,18 @@
 
     function pickShooter(offSide, play, zone) {
       const five = onFloor(offSide);
-      if (play.playerId && chance(play.type === 'pnr' ? 0.55 : 0.8)) return offSide.players[play.playerId];
+      const pDef = playDef(play.type);
+      const role = pDef?.role || '';
+      if (play.playerId && chance(role === 'roller' || play.type === 'pnr' ? 0.55 : 0.8)) return offSide.players[play.playerId];
       const w = p => {
         let v = Math.pow(usage(p), 1 + (offSide.tactics.star || 0) * 0.25);
         if (zone === 'three') v *= Math.pow(p.shooting / 75, 4);
         if (zone === 'rim') v *= Math.pow((p.physical + p.technical) / 150, 2);
-        if (play.type === 'post') v *= p.pos === 'C' || p.pos === 'PF' ? 3 : 0.5;
-        if (play.type === 'pnr') v *= p.pos === 'PG' || p.pos === 'C' ? 1.8 : 0.9;
+        if (role === 'big' || play.type === 'post') v *= p.pos === 'C' || p.pos === 'PF' ? 2.8 : 0.55;
+        else if (role === 'roller' || play.type === 'pnr') v *= p.pos === 'PG' || p.pos === 'C' || p.pos === 'PF' ? 1.75 : 0.85;
+        else if (role === 'shooter') v *= Math.pow(p.shooting / 72, 2.2);
+        else if (role === 'cutter') v *= Math.pow((p.iq + p.physical) / 145, 1.8);
+        else if (role === 'handler' || role === 'iso') v *= Math.pow((p.technical + p.shooting) / 145, 1.5);
         if (offSide.focusTarget === p.id) v *= 1.6;
         v *= { shoot: 1.35, attack: zone === 'rim' ? 1.35 : 1, space: zone === 'three' ? 1.35 : 0.9, feed: 0.7, rest: 0.6 }[p.brief.kind] || 1;
         return v;
@@ -572,7 +601,9 @@
       const handler = firstId && five.includes(firstId) ? firstId : five[0];
       const chain = [handler];
       if (firstId && handler !== five[0] && startType === 'rebound' && dur > 6) chain.push(five[0]);
-      const extra = play.type === 'iso' ? 0 : dur > 9 ? Math.floor(rng() * (3 + (offSide.tactics.ball || 0))) : 0;
+      const pDef = playDef(play.type);
+      const minPasses = pDef && typeof pDef.passes === 'number' ? pDef.passes : (play.type === 'iso' ? 0 : 1);
+      const extra = minPasses === 0 ? 0 : dur > 9 ? Math.floor(rng() * (3 + (offSide.tactics.ball || 0))) + (dur > 6 ? minPasses : 0) : (dur > 6 ? minPasses : 0);
       for (let i = 0; i < extra; i++) {
         const options = five.filter(id => id !== chain[chain.length - 1] && id !== shooter.id);
         // Playmakers touch the ball more, so the best passers collect the assists.
@@ -737,7 +768,7 @@
 
         const defender = defSide.players[matchup[shooter.id]];
         const passer = touches.length > 1 ? offSide.players[touches[touches.length - 2].playerId] : null;
-        const helped = passer && chance(clamp(0.64 + (skill(passer, 'technical') - 75) * 0.014 + badge(passer, 'dime_dropper') * 0.03, 0.3, 0.93));
+        const helped = passer && chance(clamp(0.64 + (skill(passer, 'technical') - 75) * 0.014 + badge(passer, 'dime_dropper') * 0.03 + (playDef(play.type)?.assistBonus || 0), 0.25, 0.96));
         const p = makeChance({ shooter, defender, zone, offSide, defSide, play: play.type, transition: transition && guardLoop === 1, helped: helped || openLook, doubled, rushed: expiring && dur < 4 });
         const made = chance(p);
         const three = zone === 'three';
@@ -955,7 +986,7 @@
     }
 
     function callPlay(type, playerId = null, keep = false) {
-      if (!PLAYS[type]) return;
+      if (!playDef(type)) return;
       user().play = { type, playerId: playerId || null, keep: !!keep };
       if (type !== 'auto') decide('play', { type, playerId, keep: !!keep });
     }

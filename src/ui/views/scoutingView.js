@@ -61,7 +61,7 @@
       const take = p.league === 'DRAFT' && GM.draftClass?.scoutTake ? GM.draftClass.scoutTake(state, p) : '';
       return [
         ovr(GM.ui.knownRating(p)),
-        playerCell(p, `${p.pos}, ${showLeague ? p.league : p.nationality}`),
+        playerCell(p, `${GM.core.posLabel(p)}, ${showLeague ? p.league : p.nationality}`),
         Math.floor(p.age),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm)}</span>`,
         p.archetype,
@@ -87,7 +87,7 @@
           const target = sc.targetId && GM.core.findPlayerById(sc.targetId);
           const progress = target ? Math.floor(GM.potential.knowledge(state, target)) : 0;
           return card(sc.name, `
-            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>Nobody left to scout</b></div></div>`}
+            ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${GM.core.posLabel(target)}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>Nobody left to scout</b></div></div>`}
             ${meter(progress, 'known')}
             <div class="scout-job">${Object.entries(GM.data.SCOUT_JOBS).map(([key, j]) => field(j.label, select(j.options, sc.job?.[key] || '', `GM.actions.setScoutJob('${sc.id}', '${key}', this.value)`))).join('')}</div>
             ${GM.sim.jobIsDone(state, sc) ? '<small class="note">Nobody left for this assignment. Helping out elsewhere.</small>' : ''}

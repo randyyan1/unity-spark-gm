@@ -5,7 +5,7 @@
 
   function chipPlayer(p) {
     if (!p) return '';
-    return `<button onclick="GM.actions.openPlayerModal('${p.id}')" class="chip">${p.name} <small>${p.pos}</small></button>`;
+    return `<button onclick="GM.actions.openPlayerModal('${p.id}')" class="chip">${p.name} <small>${GM.core.posLabel(p)}</small></button>`;
   }
 
   function chipGLeague(t) {

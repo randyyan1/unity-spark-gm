@@ -117,8 +117,8 @@ namespace Bm.Match
             shot = -1;
             all = 0;
             ballAt = -9;
-            // Those who would rather stand are on their feet before anybody looks in.
-            if (moment == "pre") foreach (var s in seats) Settle(s);
+            // Those who sit or stand in the room are already in their places before anybody looks in.
+            if (moment != "half" && !(moment == "post" && won)) foreach (var s in seats) Settle(s);
             NextShot();
         }
 
@@ -131,6 +131,9 @@ namespace Bm.Match
             w.Yaw = w.Face = yaw;
             w.Via.Clear();
             w.Snap = 1.7f;
+            a.Body.Ground = 0;
+            a.Body.World = new Vector3(at.X, 0, at.Y);
+            a.Body.Yaw = yaw;
             a.Body.Restart();
         }
 
@@ -189,9 +192,18 @@ namespace Bm.Match
         /// <summary>In their chairs or on their feet, each by their own locker.</summary>
         void Settle(Seat s)
         {
-            s.Up = s.Stands ? all : -1;
+            Vector2 wantAt = s.Stands ? s.Spot : s.Stall.Seat;
             Vector2 to = Stand - s.Spot;
-            Place(s.Who, s.Stands ? s.Spot : s.Stall.Seat, s.Stands ? MathF.Atan2(to.X, to.Y) + 0.22f * MathF.Sin(s.Job * 2.9f) : s.Stall.Yaw);
+            float wantYaw = s.Stands ? MathF.Atan2(to.X, to.Y) + 0.22f * MathF.Sin(s.Job * 2.9f) : s.Stall.Yaw;
+            // Somebody already sitting in his own chair stays seated smoothly without restarting his pose.
+            if (!s.Stands && s.Up < 0 && s.Who.Body.Sitting && Vector2.Distance(s.Who.Walk.At, wantAt) < 0.2f)
+            {
+                s.Who.Walk.At = s.Who.Walk.Goal = wantAt;
+                s.Who.Walk.Yaw = s.Who.Walk.Face = wantYaw;
+                return;
+            }
+            s.Up = s.Stands ? all : -1;
+            Place(s.Who, wantAt, wantYaw);
         }
 
         void Say(string what) => show.Outbox.Enqueue(new Json().Open().Add("type", "room").Add("moment", Moment).Add("beat", what).Close().ToString());
@@ -236,7 +248,7 @@ namespace Bm.Match
         {
             Length = length,
             // Whoever it is about is in their chair by now, however soon the last shot was cut.
-            Begin = () => { if (Moment != "post" || !won) { s.Up = -1; Place(s.Who, s.Stall.Seat, s.Stall.Yaw); } },
+            Begin = () => { if (Moment != "post" || !won) { if (s.Up >= 0 || !s.Who.Body.Sitting) Place(s.Who, s.Stall.Seat, s.Stall.Yaw); s.Up = -1; } },
             Look = (t, eye) =>
             {
                 Vector3 f = s.Who.Body.Forward, r = new Vector3(f.Z, 0, -f.X), head = s.Who.Body.Chest + new Vector3(0, 0.18f - low, 0);
@@ -622,7 +634,7 @@ namespace Bm.Match
         }
 
         /// <summary>Where a ball sits in the hands of somebody in a chair.</summary>
-        static Vector3 Lap(Performer b) => b.Chest + b.Forward * (0.35f * b.Scale) - new Vector3(0, 0.24f, 0);
+        static Vector3 Lap(Performer b) => b.Chest + b.Forward * (0.35f * b.Scale) - new Vector3(0, 0.17f, 0);
 
         /// <summary>A water bottle squeezed over the pile.</summary>
         void Spray(Performer b, int who)

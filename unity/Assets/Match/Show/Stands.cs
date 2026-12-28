@@ -104,7 +104,7 @@ namespace Bm.Match
         {
             if (poses.TryGetValue(a, out var p)) return p;
             var who = show.ActorOf(a);
-            p = new Performer(library, body, who.Body.Build, a.Spec.heightCm / 100f, false);
+            p = new Performer(library, body, who.Body.Build, Performer.VisualHeight(a.Spec.heightCm / 100f), false);
             var w = new Walker();
             p.LookAt = new Vector3(0, a.Spec.heightCm / 100f * 0.93f, 6);
             for (int i = 0; i < 20; i++) w.Update(p, i / 30f, 1 / 30f);
