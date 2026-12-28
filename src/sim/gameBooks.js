@@ -8,7 +8,12 @@
 
   const KEYS = ['min', 'pts', 'reb', 'ast', 'stl', 'blk', 'to', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'pf'];
 
-  /** Shots, turnovers and fouls for a simulated line. The shots always add up to the points it already has. */
+  const misses = mean => Math.max(0, Math.round(mean + GM.sim.gauss() * Math.sqrt(mean) * 0.5));
+
+  /**
+   * Shots, turnovers and fouls for a simulated line. The shots always add up to the points it already has.
+   * Misses come mostly with minutes, so the side that scored more usually shot better.
+   */
   function fillLine(line) {
     const { chanceCount } = GM.sim;
     const rest = line.pts - line.tpm * 3;
@@ -16,12 +21,12 @@
     if ((rest - ftm) % 2) ftm += 1;
     const twos = (rest - ftm) / 2;
     const fgm = twos + line.tpm;
-    const tpa = line.tpm + chanceCount(line.tpm * 1.1 + line.min * 0.04);
+    const tpa = line.tpm + misses(line.tpm * 0.35 + line.min * 0.077);
     return {
       ...line,
       to: chanceCount(line.min * 0.055),
       fgm,
-      fga: twos + chanceCount(twos * 0.85 + line.min * 0.012) + tpa,
+      fga: twos + misses(twos * 0.3 + line.min * 0.07) + tpa,
       tpa,
       ftm,
       fta: ftm + chanceCount(ftm * 0.28),
