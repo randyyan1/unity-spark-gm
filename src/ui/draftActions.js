@@ -98,7 +98,8 @@
     const label = GM.sim.pickLabel(state, pick);
     const club = GM.core.getTeam(pick.owner);
     if (!give) {
-      GM.ui.showToast(`Your picks are not enough to get ${label}. Try adding a player on the trade desk.`);
+      buildPickDeal(pickId);
+      GM.ui.showToast(`Your picks are not enough to get ${label}. Add a player.`);
       return;
     }
     GM.ui.showModal(`
@@ -109,6 +110,7 @@
       </div>
       <div class="modal-foot confirm">
         ${GM.ui.button('Walk away', 'GM.actions.closeModal()')}
+        ${GM.ui.button('Build your own deal', `GM.actions.buildPickDeal('${pickId}')`)}
         ${GM.ui.button('Make the trade', `GM.actions.tradeUp('${pickId}')`, 'primary')}
       </div>
     `);
@@ -161,11 +163,13 @@
     return GM.actions.executeTrade.now();
   }
 
-  /** Opens the trade desk with the pick already in the deal. */
+  /** Opens the trade desk with the pick already in the deal, on whichever side owns it. */
   function buildPickDeal(pickId) {
     const state = GM.core.getState();
-    const partner = state.teams.find(t => t.id === state.trade.partnerId && t.id !== state.userTeamId) || state.teams.find(t => t.id !== state.userTeamId);
-    state.trade = { partnerId: partner.id, outIds: [pickId], inIds: [] };
+    const { owner } = GM.sim.findPick(state, pickId);
+    const mine = owner === state.userTeamId;
+    const partner = state.teams.find(t => t.id === (mine ? state.trade.partnerId : owner) && t.id !== state.userTeamId) || state.teams.find(t => t.id !== state.userTeamId);
+    state.trade = { partnerId: partner.id, outIds: mine ? [pickId] : [], inIds: mine ? [] : [pickId] };
     GM.ui.closeModal();
     GM.actions.setTab('foTab', 'trade', 'frontoffice');
   }

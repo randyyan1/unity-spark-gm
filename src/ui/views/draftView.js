@@ -213,7 +213,7 @@
     const next = state.draft.order.find(o => !o.playerId && o.owner === state.userTeamId);
     const offers = state.draft.offers.map(o => `
       <div class="offer" style="${GM.ui.clubVars(o.teamId)}">
-        ${crest(o.teamId)}<p><b>${GM.core.getTeam(o.teamId).name} call!</b> Offer: ${GM.core.listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))} (${o.wants})</p>
+        ${crest(o.teamId)}<p><b>${GM.core.getTeam(o.teamId).name} call!</b> Offer: ${GM.core.listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))}</p>
         ${button('Accept Trade', `GM.actions.acceptPickOffer('${o.id}')`, 'primary')}
       </div>`).join('');
     const list = GM.draftClass.boardOrder(state, GM.sim.availableProspects(state)).slice(0, 28);
@@ -250,8 +250,8 @@
           <div class="tools">
             ${!mine ? button(`Trade for #${slot.no}`, `GM.actions.askPickPrice('${slot.pickId}')`, 'plain') : button('Trade This Pick', `GM.actions.openPickOffers('${slot.pickId}')`, 'plain')}
             ${next && !mine ? button(`Shop #${next.no}`, `GM.actions.openPickOffers('${next.pickId}')`, 'plain') : ''}
-            ${!mine ? button('Next Pick', "GM.actions.runDraft('one')", 'primary') : ''}
-            ${!mine && next ? button('Skip to My Pick', "GM.actions.runDraft('mine')", 'plain') : ''}
+            ${!mine ? button('Next Pick', "GM.actions.runDraft('one')", next ? 'plain' : 'primary') : ''}
+            ${!mine && next ? button('Go to My Pick', "GM.actions.runDraft('mine')", 'primary') : ''}
             ${button(next ? 'Auto-Finish' : 'Finish Draft', "GM.actions.runDraft('all')", 'plain')}
             ${button('Big Board', "GM.actions.setTab('draftTab','board')", 'plain')}
           </div>
@@ -264,9 +264,9 @@
           </section>
           <section class="card">
             <header class="card-head"><h3>Best Available Prospects</h3><div class="card-side">${mine ? tag('Pick to Draft', 'good') : tag(`${otcTeam.short} Picking`, 'info')}</div></header>
-            <div class="card-body">${table(['Med', 'Prospect', 'Age', 'Rating', 'Potential', 'Scouted', 'View', ''], list.map(p => {
+            <div class="card-body">${table(['Med', 'Prospect', 'Rating', 'Potential', 'View', ''], list.map(p => {
               const s = reads.get(p.id);
-              return [place(p.draft.rank), playerCell(p, `${p.pos}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), knownMeter(s), verdictTag(p, s), mine ? acts(button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary')) : ''];
+              return [place(p.draft.rank), playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`), now(s), top(p, s), verdictTag(p, s), mine ? acts(button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary')) : ''];
             }))}</div>
           </section>
           <section class="card">

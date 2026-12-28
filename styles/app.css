@@ -1295,7 +1295,8 @@ button.person small { font-weight: 400; }
 .hl-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #10151d; border-top: 1px solid var(--line); }
 
 /* Full-screen Draft Night War Room */
-.draft-warroom { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
+/* Below the full windows (45) and pop-ups (50): trades and player pages open on top of the draft. */
+.draft-warroom { position: fixed; inset: 0; z-index: 44; background: var(--bg); display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
 .draft-otc { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: linear-gradient(90deg, color-mix(in oklab, var(--club) 55%, #0b0f16), #0d121a); border-bottom: 2px solid var(--act); }
 .draft-otc.mine { background: linear-gradient(90deg, color-mix(in oklab, var(--act) 30%, #0d1418), #0d121a); }
 .draft-otc small { font: 700 12px/1 var(--display); letter-spacing: 0.06em; color: var(--act); }
@@ -1313,6 +1314,8 @@ button.person small { font-weight: 400; }
 .draft-slot.mine { border-right: 3px solid var(--good); }
 .draft-slot > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draft-desk-body { gap: 8px; overflow-y: auto; }
+.draft-desk-body .offer { padding: 10px 12px; gap: 8px; }
+.draft-desk-body .offer p { flex: 1 1 200px; }
 .draft-needs { display: flex; gap: 5px; margin-top: 4px; }
 .draft-need { flex: 1; text-align: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 2px; font-size: 12px; background: rgba(255, 255, 255, 0.03); }
 .draft-need.low { border-color: var(--warn); color: var(--warn); }
