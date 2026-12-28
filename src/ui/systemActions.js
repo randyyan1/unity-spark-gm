@@ -54,6 +54,8 @@
 
   const setMentor = (mentorId, menteeId) => report(GM.sim.setMentor(mentorId, menteeId));
 
+  const takeMentorAdvice = () => report(GM.sim.takeMentorAdvice());
+
   // Staff
   const hireStaff = id => report(GM.sim.hireStaff(id));
   /** Closes the person's pop-up once it is done, and leaves it open when it could not be. */
@@ -277,6 +279,7 @@
     setTrainingSlot,
     applyTrainingTemplate,
     setMentor,
+    takeMentorAdvice,
     hireStaff,
     sendStaffOnCourse,
     letStaffGo,
