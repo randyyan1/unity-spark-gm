@@ -114,7 +114,6 @@ async function main() {
     });
     await pause(3000);
   };
-  await page.evaluate(() => GM.ui.matchView.run('intro'));
   // The locker room: scenes, then what the coach says, then out to the show.
   // Some nights the courtside camera is waiting before it.
   await page.waitForFunction(() => {

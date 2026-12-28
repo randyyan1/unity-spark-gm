@@ -67,7 +67,7 @@ test('a past changes needs, demands, voice and moves', () => {
   const GM = loadGame();
   const state = GM.core.getState();
   const team = GM.core.getUserTeam();
-  const p = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => a.overall - b.overall)[0];
+  const p = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => a.overall - b.overall)[6]; // good enough to ask for more than the minimum
   Object.assign(p.story, { town: 'Omaha, Nebraska', fan: null, school: 'nowhere' });
   Object.assign(p, { avgMin: 0, squadRole: 'star' });
   past(p, 'prodigy');

@@ -7,7 +7,6 @@
   const PLAY_KEYS = ['auto', 'pnr', 'iso', 'post', 'three', 'cut'];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
   const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
-  const TABS = [['tactics', 'Tactics'], ['bench', 'Bench'], ['matchups', 'Matchups'], ['stats', 'Stats'], ['feed', 'Feed']];
 
   /** The match in progress, or null. Everything on screen is drawn from this. */
   let s = null;
@@ -48,8 +47,7 @@
       stage: 'live',
       overlay: null,
       modal: null,
-      tab: 'desk',
-      word: null,
+      held: false,
       details: false,
       selected: null,
       keepPlay: false,
@@ -70,6 +68,7 @@
       ask: null,
       sound: true,
       announcers: false, // off until the voices are chosen
+      pregame: true,
       quality: 'auto',
       panels: true,
       drawTimer: 0
@@ -92,6 +91,7 @@
     AWAY.forEach(kind => window.addEventListener(kind, onAway));
     document.addEventListener('visibilitychange', onAway);
     const url = GM.match.unityUrl();
+    if (url && s.pregame) s.stage = 'pre';
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
     else {
       startLocal();
@@ -193,14 +193,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, announcers, quality, panels, details };
+      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false, pregame = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, announcers, quality, panels, details, pregame };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details, pregame: s.pregame }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -216,9 +216,8 @@
       s.unity.send('speed', s.speed);
       s.unity.send('volume', s.sound ? 0.7 : 0);
       s.unity.send('quality', detail());
+      if (s.pregame) return commands.intro();
       s.started = true;
-      s.stage = 'live';
-      s.overlay = null;
       s.unity.send('start');
       s.air.tip();
       refresh();
@@ -273,7 +272,8 @@
   function onUnityBreak({ kind, side }) {
     const m = s.match;
     s.talk = null;
-    s.paused = false;
+    s.paused = s.held = false;
+    s.modal = null;
     s.replay = null;
     s.started = true;
     s.breakSide = side;
@@ -308,6 +308,7 @@
 
   /** Unity could not run here, or stopped. The game carries on from the same score on the built-in engine. */
   function leaveUnity() {
+    const before = !s.started;
     s.unity.dispose();
     s.link.release();
     s.unity = s.link = s.replay = null;
@@ -324,6 +325,12 @@
     s.started = false;
     takeSnapshot();
     startLocal();
+    // The simpler court has no show before the tip, so it starts with the game or with the talk that was under way.
+    if (before && !s.speech && s.overlay !== 'leave') {
+      GM.ui.broadcast.drop();
+      s.started = true;
+      resume();
+    }
     refresh();
   }
 
@@ -733,11 +740,16 @@
     },
     voices() { if (s.speech) s.speech.choosing = !s.speech.choosing; },
     voice(who) { if (s.speech && s.speech.ready && !s.speech.leaving) giveFloor(Number(who)); },
+    /** A sheet over the game holds the clock, and closing it starts the clock again unless it was stopped before. */
     modal(kind) {
       s.modal = !kind || s.modal === kind ? null : kind;
-      if (s.modal && s.stage === 'live' && !s.paused && !s.overlay) {
-        s.paused = true;
-        if (s.unity) s.unity.send('pause', 1);
+      if (s.stage !== 'live' || s.overlay) return;
+      if (s.modal && !s.paused) {
+        commands.pause();
+        s.held = true;
+      } else if (!s.modal && s.held) {
+        if (s.paused) commands.pause();
+        s.held = false;
       }
     },
     syncplan() {
@@ -783,14 +795,11 @@
       if (s.stage === 'live' && !s.paused && !s.overlay) commands.pause();
       GM.actions.openPlayerModal(id);
     },
-    /** Opens the choices behind a word of the plan, or folds them away. */
-    word(id) { s.word = s.word === id ? null : id; },
     details() {
       s.details = !s.details;
       savePrefs();
     },
     style(id) {
-      s.word = null;
       const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
       ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'].forEach(k => s.match.setTactic(k, p[k]));
       GM.ui.showToast(`${p.label}. The players know the plan.`);
@@ -798,6 +807,7 @@
     resume() { resume(); },
     pause() {
       if (s.overlay || s.stage !== 'live') return;
+      s.held = false;
       s.paused = !s.paused;
       if (s.paused) s.air.hush();
       if (s.unity) s.unity.send('pause', s.paused ? 1 : 0);
@@ -828,6 +838,10 @@
       savePrefs();
       s.unity.send('volume', s.sound ? 0.7 : 0);
     },
+    pregame() {
+      s.pregame = !s.pregame;
+      savePrefs();
+    },
     announcers() {
       s.announcers = !s.announcers;
       if (!s.announcers) s.air.hush();
@@ -844,7 +858,6 @@
       s.want3d = v === '3d';
       startCourt();
     },
-    tab(v) { s.tab = v; },
     pick(id) { pick(id); },
     timeout() {
       const record = s.playback.record;
@@ -926,7 +939,7 @@
       });
     },
     leave() {
-      if (s.modal) { s.modal = null; return; }
+      if (s.modal) return commands.modal('');
       if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();
       s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' && !s.lastWord ? 'break' : null)) : 'leave';
@@ -939,7 +952,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip', 'modal', 'syncplan'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip', 'modal', 'syncplan', 'pregame'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -997,7 +1010,8 @@
     const k = e.key.toLowerCase();
     if (k === ' ') {
       e.preventDefault();
-      if (s.stage === 'intro') run('nextintro');
+      if (s.modal) run('modal:');
+      else if (s.stage === 'intro') run('nextintro');
       else if (s.overlay === 'speech') run(!s.speech.ready ? 'nextscene' : s.speech.leaving ? 'roomskip' : s.speech.step ? '' : 'roomout');
       else if (s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
@@ -1056,7 +1070,7 @@
     root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
     root().classList.toggle('panels', !!s.panels);
     root().classList.toggle('over', s.stage === 'final');
-    root().classList.toggle('before', false);
+    root().classList.toggle('before', s.stage === 'pre');
     root().classList.toggle('between', !s.overlay && !s.modal && (s.stage === 'break' || s.stage === 'final'));
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
@@ -1082,6 +1096,7 @@
         ${s.unity ? `<span>Graphics</span><select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <span>Sound</span><button class="mv-btn" data-do="sound">${s.sound ? 'On' : 'Off'}</button>` : `<span>Court</span>${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}`}
         ${s.sound ? `<span>Announcers</span><button class="mv-btn" data-do="announcers">${s.announcers ? 'On' : 'Off'}</button>` : ''}
+        ${s.unity ? `<span>Pregame show</span><button class="mv-btn" data-do="pregame" title="Interview, locker room and introductions before the tip">${s.pregame ? 'On' : 'Off'}</button>` : ''}
         <span>Side panels</span><button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'}</button>
       </div>`;
   }
@@ -1235,7 +1250,7 @@
           </div>
         </div>
         <div class="mv-desk-box">
-          <h5>Box Snapshot</h5>
+          <h5>Box Snapshot <button class="mv-link" data-do="modal:stats">Box score</button></h5>
           <div class="mv-desk-stats">
             <div><small>FG%</small><b>${pct(usS.fgm, usS.fga)} / ${pct(thS.fgm, thS.fga)}</b></div>
             <div><small>3PT</small><b>${usS.tpm}/${usS.tpa} – ${thS.tpm}/${thS.tpa}</b></div>
@@ -1246,7 +1261,7 @@
           </div>
         </div>
         <div class="mv-desk-box">
-          <h5>Play-by-Play</h5>
+          <h5>Play-by-Play <button class="mv-link" data-do="modal:feed">All</button></h5>
           <div class="mv-desk-feed">
             ${feed.map(e => `<p><b>${e.clock}</b>${esc(e.text)}</p>`).join('') || '<p>Tip-off underway…</p>'}
           </div>
@@ -1254,48 +1269,7 @@
       </div>`;
   }
 
-  // The plan reads as the coach would say it. Every underlined word opens the choices behind it.
-  const SAY = {
-    pace: { 92: 'walk it up', 96: 'stay patient', 100: 'run when it is there', 105: 'push the tempo', 110: 'run on everything' },
-    threeVolume: { Low: 'few threes', Balanced: 'open threes', High: 'plenty of threes' },
-    defIntensity: { Conservative: 'no gambling', Balanced: 'steady pressure', Aggressive: 'heavy pressure' },
-    crashBoards: { 'Get Back': 'get back on defense', Balanced: 'send two to the glass', Crash: 'crash the boards' }
-  };
-
-  function tacticsHtml() {
-    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
-    const us = user();
-    const them = s.match.sides[1 - s.match.userSide];
-    const t = us.tactics;
-    const five = s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings);
-    const pace = GM.core.tempoOf(t.pace).pace;
-    const press = field => v => `data-do="tactic:${field}:${v}"`;
-    const list = (field, now, items) => `<div class="mv-picks">${items.map(([v, label, hint]) => `<button ${press(field)(v)} class="${v === now ? 'on' : ''}" aria-pressed="${v === now}"><b>${label}</b><small>${hint}</small></button>`).join('')}</div>`;
-    const said = (field, options) => list(field, t[field], options.map(o => [o, o, SAY[field][o]]));
-    const sets = side => GM.ui.planSets({ side, current: t[side], five, theirs: them.tactics[side === 'offense' ? 'defense' : 'offense'], known: us.known[side], press: press(side), even: s.match.even });
-    const style = PHILOSOPHIES.find(p => ['offense', 'defense', 'threeVolume', 'defIntensity', 'crashBoards'].every(k => p[k] === t[k]) && p.pace === pace);
-    const choices = {
-      style: () => GM.ui.planStyles(t, id => `data-do="style:${id}"`),
-      offense: () => sets('offense'),
-      pace: () => list('pace', pace, TEMPOS.map(x => [x.pace, x.label, x.hint])),
-      threeVolume: () => said('threeVolume', THREE_VOLUME),
-      defense: () => sets('defense'),
-      defIntensity: () => said('defIntensity', DEF_INTENSITY),
-      crashBoards: () => said('crashBoards', CRASH_BOARDS)
-    };
-    const say = (id, text) => `<button class="mv-word ${s.word === id ? 'on' : ''}" data-do="word:${id}" aria-expanded="${s.word === id}">${esc(text)}</button>`;
-    const line = (text, ids) => `<p>${text}</p>${ids.includes(s.word) ? `<div class="mv-choices">${choices[s.word]()}</div>` : ''}`;
-    return `
-      <div class="mv-plan">
-        ${line(`Tonight we play ${say('style', style ? style.label : 'our own mix')}.`, ['style'])}
-        ${line(`With the ball we run ${say('offense', t.offense)}, ${say('pace', SAY.pace[pace])} and take ${say('threeVolume', SAY.threeVolume[t.threeVolume])}.`, ['offense', 'pace', 'threeVolume'])}
-        ${line(`Without it we play ${say('defense', t.defense)} with ${say('defIntensity', SAY.defIntensity[t.defIntensity])}.`, ['defense', 'defIntensity'])}
-        ${line(`When a shot goes up we ${say('crashBoards', SAY.crashBoards[t.crashBoards])}.`, ['crashBoards'])}
-      </div>
-      <p class="mv-hint">They run ${esc(them.tactics.offense)} and defend with ${esc(them.tactics.defense)}. Changes start on the next possession and last for this game.</p>`;
-  }
   commands.tactic = arg => {
-    s.word = null;
     const i = arg.indexOf(':');
     const field = arg.slice(0, i);
     s.match.setTactic(field, field === 'pace' ? Number(arg.slice(i + 1)) : arg.slice(i + 1));
@@ -1386,10 +1360,6 @@
     return `<table class="mv-table"><thead><tr><th>${s.match.sides[0].short}</th><th></th><th>${s.match.sides[1].short}</th></tr></thead><tbody>${rows.map(([k, x, y]) => `<tr><td>${x}</td><th>${k}</th><td>${y}</td></tr>`).join('')}</tbody></table>`;
   }
 
-  function statsHtml() {
-    return `${s.started ? quarterTable() : ''}${teamTable()}<h4>${esc(user().name)}</h4>${boxHtml(s.match.userSide, true)}`;
-  }
-
   function boxHtml(i, compact) {
     const side = s.match.sides[i];
     const ids = Object.keys(side.players).filter(id => s.snap.box[id].min > 0).sort((a, b) => s.snap.box[b].min - s.snap.box[a].min);
@@ -1430,7 +1400,7 @@
   /** The locker room. In Unity a card along the bottom leaves the room in view; on the simpler court it is a sheet. */
   function speechHtml() {
     const talk = s.speech;
-    if (!talk.ready) return '<div class="mv-skip"><button class="mv-btn" data-do="nextscene" title="Space">Next</button></div>';
+    if (!talk.ready) return `<div class="mv-skip"><button class="mv-btn" data-do="nextscene" title="Space">Next</button>${talk.moment === 'pre' ? '<button class="mv-btn go" data-do="tip">Skip to tip-off</button>' : ''}</div>`;
     if (talk.leaving) return '<div class="mv-skip"><button class="mv-btn" data-do="roomskip" title="Space">Skip</button></div>';
     const { step, said, moment } = talk;
     const by = stands();
@@ -1520,6 +1490,7 @@
       <div class="mv-sheet mv-modal-full">
         <p class="mv-kicker">Tactics Menu (Live Import)</p>
         <h2>${esc(us.name)} vs ${esc(them.name)}</h2>
+        <p class="mv-hint">They run ${esc(them.tactics.offense)} and defend with ${esc(them.tactics.defense)}. Changes start on the next possession.</p>
         <div class="mv-modal-grid">
           <div>
             <h4>Philosophy</h4>
@@ -1563,9 +1534,33 @@
       </div>`;
   }
 
+  function statsModalHtml() {
+    const { userSide, sides } = s.match;
+    return `
+      <div class="mv-sheet mv-modal-full">
+        <p class="mv-kicker">Box score</p>
+        <div class="mv-scroll">
+          <div class="mv-cols"><div>${quarterTable()}</div><div>${teamTable()}</div></div>
+          ${[userSide, 1 - userSide].map(i => `<h4>${esc(sides[i].name)}</h4>${boxHtml(i)}`).join('')}
+        </div>
+        <footer><button class="mv-btn go" data-do="modal:">Back to Game</button></footer>
+      </div>`;
+  }
+
+  function feedModalHtml() {
+    return `
+      <div class="mv-sheet">
+        <p class="mv-kicker">Play-by-Play</p>
+        <div class="mv-scroll">${feedHtml()}</div>
+        <footer><button class="mv-btn go" data-do="modal:">Back to Game</button></footer>
+      </div>`;
+  }
+
   function overlayHtml() {
     if (s.modal === 'tactics') return tacticsModalHtml();
     if (s.modal === 'rotation') return rotationModalHtml();
+    if (s.modal === 'stats') return statsModalHtml();
+    if (s.modal === 'feed') return feedModalHtml();
     if (s.unity && s.loaded < 1 && !s.overlay) {
       return `<div class="mv-loading-pill">Opening arena ${Math.round(s.loaded * 100)}%…</div>`;
     }
