@@ -33,19 +33,28 @@
     </div>`;
   }
 
+  /** Who the staff would give him, and why. One click makes the pair. */
+  function advised(p, advice, group) {
+    if (!advice) return '<span class="text-slate-400">Nobody suitable</span>';
+    const name = GM.core.findPlayerById(advice.mentorId).name;
+    const who = group?.mentorId === advice.mentorId ? `<b>${name}</b>` : `<button class="link mentor-advice" onclick="GM.actions.setMentor('${advice.mentorId}', '${p.id}')" aria-label="Make ${name} the mentor of ${p.name}">${name}</button>`;
+    return `${who}<br><small>${advice.why}</small>`;
+  }
+
   function mentoringTab(team) {
-    const { card, table, playerCell, select, attr } = GM.ui;
+    const { card, table, playerCell, select, attr, button } = GM.ui;
     const roster = GM.core.getTeamPlayers(team.id);
-    const mentors = roster.filter(p => p.age >= 27).sort((a, b) => b.personality.leadership - a.personality.leadership);
-    const young = roster.filter(p => p.age <= 24);
+    const mentors = roster.filter(GM.sim.isMentor).sort((a, b) => b.personality.leadership - a.personality.leadership);
+    const young = roster.filter(GM.sim.isPupil);
+    const advice = GM.sim.mentorAdvice(team);
     const options = [['', 'No mentor'], ...mentors.map(m => [m.id, `${m.name} (${GM.core.personalityLabel(m)})`])];
     return card('Mentoring', `
-      <p class="note">Young players slowly pick up their mentor's professionalism, determination, temperament and leadership. A poor role model does harm.</p>
-      ${table(['Young player', 'Personality', 'Professionalism', 'Determination', 'Mentor'], young.map(p => {
+      <p class="note">Young players take on their mentor's habits, good and bad.</p>
+      ${table(['Young player', 'Personality', 'Professionalism', 'Determination', 'Recommended', 'Mentor'], young.map(p => {
         const group = team.training.mentoring.find(g => g.menteeIds.includes(p.id));
-        return [playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`), GM.core.personalityLabel(p), attr(GM.core.traitRating(p.personality.professionalism)), attr(GM.core.traitRating(p.personality.determination)), select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
+        return [playerCell(p, `${p.pos}, age ${Math.floor(p.age)}`), GM.core.personalityLabel(p), attr(GM.core.traitRating(p.personality.professionalism)), attr(GM.core.traitRating(p.personality.determination)), advised(p, advice[p.id], group), select(options, group?.mentorId || '', `GM.actions.setMentor(this.value, '${p.id}')`, `aria-label="Mentor for ${p.name}"`)];
       }), 'You have no players aged 24 or younger.')}
-    `);
+    `, Object.keys(advice).length ? button('Use recommendations', 'GM.actions.takeMentorAdvice()') : '');
   }
 
   function medicalTab(team) {

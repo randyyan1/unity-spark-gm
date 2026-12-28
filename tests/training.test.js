@@ -313,3 +313,22 @@ test('own work: the staff see the biggest gap, and saves from before still know 
   assert.strictEqual(GM.sim.workOf({ pos: 'PG', trainingFocus: 'Shooting' }), 'three');
   assert.strictEqual(GM.sim.workOf({ pos: 'PG', trainingFocus: 'Balanced' }), null);
 });
+
+test('mentoring: the staff pair young players with somebody who does them good, three to a mentor', () => {
+  const { state, team } = newGame();
+  const squad = GM.core.getTeamPlayers(state.userTeamId);
+  squad.forEach((p, i) => {
+    GM.core.ensurePersonality(p);
+    p.age = i < 5 ? 21 : 29;
+    const v = i < 5 ? 10 : i < 7 ? 18 : 3;
+    Object.assign(p.personality, { professionalism: v, determination: v, temperament: v, leadership: v });
+  });
+  const advice = GM.sim.mentorAdvice(team);
+  assert.strictEqual(Object.keys(advice).length, 5);
+  assert.ok(Object.values(advice).every(a => [squad[5].id, squad[6].id].includes(a.mentorId) && /^[A-Z][a-z]+ \d+$/.test(a.why)), 'never one who does harm');
+  GM.sim.takeMentorAdvice();
+  assert.ok(team.training.mentoring.every(g => g.menteeIds.length <= 3));
+  assert.deepStrictEqual(team.training.mentoring.flatMap(g => plain(g.menteeIds)).sort(), squad.slice(0, 5).map(p => p.id).sort());
+  squad.slice(5).forEach(p => Object.assign(p.personality, { professionalism: 3, determination: 3, temperament: 3, leadership: 3 }));
+  assert.strictEqual(Object.keys(GM.sim.mentorAdvice(team)).length, 0, 'nobody is better than a bad example');
+});

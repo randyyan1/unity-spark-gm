@@ -132,7 +132,7 @@
         if (!mentor || !g.menteeIds.length) return false;
         g.menteeIds.forEach(id => {
           const mentee = state.players.find(p => p.id === id);
-          ['professionalism', 'determination', 'temperament', 'leadership'].forEach(key => {
+          HABITS.forEach(key => {
             const gap = mentor.personality[key] - mentee.personality[key];
             const chance = 0.05 + mentor.personality.leadership * 0.008;
             if (gap && Math.random() < chance) mentee.personality[key] += Math.sign(gap);
@@ -189,13 +189,55 @@
     team.training.schedule = cloneTemplate(id);
   }
 
+  const HABITS = ['professionalism', 'determination', 'temperament', 'leadership'];
+  const PUPILS = 3;
+  const isPupil = p => p.age <= 24;
+  const isMentor = p => p.age >= 27;
+
+  /** What a mentor would do for him: { worth, why }. Bad habits rub off as well, so they count against a mentor. */
+  function mentorFit(mentor, p) {
+    const gaps = HABITS.map(key => [key, mentor.personality[key] - p.personality[key]]);
+    const habits = gaps.reduce((sum, [key, gap]) => sum + (gap > 0 ? gap : gap * 1.5) * (key === 'professionalism' ? 1.5 : 1), 0);
+    const badges = mentor.badges.filter(b => b.tier > (p.badges.find(x => x.id === b.id)?.tier || 0) && !GM.core.badgeDef(b.id)?.flaw).length;
+    const [best] = gaps.sort((a, b) => b[1] - a[1]);
+    const worth = habits * (0.05 + mentor.personality.leadership * 0.008) + Math.min(badges, 4) * 0.15 + (mentor.pos === p.pos ? 0.3 : 0);
+    return { worth: habits > 0 ? worth : 0, why: `${best[0][0].toUpperCase()}${best[0].slice(1)} ${GM.core.traitRating(mentor.personality[best[0]])}` };
+  }
+
+  /** The pairs the staff would make, best first, with three players to a mentor at most: { menteeId: { mentorId, why } }. */
+  function mentorAdvice(team = GM.core.getUserTeam()) {
+    const roster = GM.core.getTeamPlayers(team.id);
+    roster.forEach(p => GM.core.ensurePersonality(p));
+    const pairs = roster.filter(isPupil).flatMap(p => roster.filter(isMentor).map(m => ({ p, m, ...mentorFit(m, p) })));
+    const advice = {};
+    const taken = {};
+    pairs.filter(x => x.worth > 0).sort((a, b) => b.worth - a.worth).forEach(({ p, m, why }) => {
+      if (advice[p.id] || (taken[m.id] || 0) >= PUPILS) return;
+      advice[p.id] = { mentorId: m.id, why };
+      taken[m.id] = (taken[m.id] || 0) + 1;
+    });
+    return advice;
+  }
+
+  /** Puts the staff's pairs in place. A player they have nobody for keeps the mentor he has, if there is still room. */
+  function takeMentorAdvice() {
+    const team = GM.core.getUserTeam();
+    const pairs = Object.fromEntries(Object.entries(mentorAdvice(team)).map(([id, a]) => [id, a.mentorId]));
+    const count = id => Object.values(pairs).filter(x => x === id).length;
+    team.training.mentoring.forEach(g => g.menteeIds.forEach(id => { if (!pairs[id] && count(g.mentorId) < PUPILS) pairs[id] = g.mentorId; }));
+    team.training.mentoring = [...new Set(Object.values(pairs))].map(mentorId => ({ mentorId, menteeIds: Object.keys(pairs).filter(id => pairs[id] === mentorId) }));
+    GM.core.logDecision('training', 'mentoring', {});
+    GM.core.saveState();
+    return { ok: true, message: 'The staff made the mentoring pairs.' };
+  }
+
   function setMentor(mentorId, menteeId) {
     const team = GM.core.getUserTeam();
     const groups = team.training.mentoring;
     groups.forEach(g => { g.menteeIds = g.menteeIds.filter(id => id !== menteeId); });
     if (mentorId && mentorId !== menteeId) {
       const found = groups.find(g => g.mentorId === mentorId);
-      if (found && found.menteeIds.length >= 3) return { ok: false, message: 'A mentor can take three players at most.' };
+      if (found && found.menteeIds.length >= PUPILS) return { ok: false, message: 'A mentor can take three players at most.' };
       if (found) found.menteeIds.push(menteeId);
       else groups.push({ mentorId, menteeIds: [menteeId] });
     }
@@ -213,6 +255,10 @@
     injuryRisk,
     setTrainingSlot,
     setTrainingTemplate,
-    setMentor
+    setMentor,
+    mentorAdvice,
+    takeMentorAdvice,
+    isPupil,
+    isMentor
   });
 })(window.GM = window.GM || {});
