@@ -473,6 +473,10 @@ input[type='checkbox'] { accent-color: var(--act); }
 .letter h3 { margin: 14px 0 12px; font: 600 27px/1.2 var(--copy); text-wrap: balance; }
 .letter p { max-width: 66ch; font-size: 15.5px; line-height: 1.55; color: var(--soft); }
 .letter-cards { display: grid; grid-template-columns: repeat(auto-fill, 172px); gap: 14px; margin-top: 24px; }
+.after-game { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 24px 32px; margin: 22px 0 14px; }
+.after-game .table :is(th, td) { padding: 7px 0 7px 12px; text-align: right; }
+.after-game .table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.after-game .table thead th { font-size: 13px; font-weight: 500; color: var(--dim); }
 .letter-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 
 .feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 12px; align-items: start; }
