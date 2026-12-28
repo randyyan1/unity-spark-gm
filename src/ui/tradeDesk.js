@@ -40,7 +40,7 @@
         <div><h4>Leaving</h4>${cards(out)}</div>
       </div>
       <p class="note">Payroll is now $${GM.core.getTeamPayroll(state.userTeamId)}M.</p>
-      <div class="modal-foot">${GM.ui.button('Done', "GM.actions.closeModal(); GM.actions.closeTradeDesk(); GM.ui.dropFromTrail && GM.ui.dropFromTrail('trades'); GM.actions.navigate('home')", 'go')}</div>
+      <div class="modal-foot">${GM.ui.button('Done', `GM.actions.closeModal(); GM.actions.closeTradeDesk(); GM.ui.dropFromTrail && GM.ui.dropFromTrail('trades'); ${state.ui.view === 'draft' ? '' : "GM.actions.navigate('home')"}`, 'go')}</div>
     `);
     document.querySelector('#generic-modal .btn-go')?.focus({ preventScroll: true });
   }
