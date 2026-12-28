@@ -16,7 +16,7 @@ jobs:
   build-macos:
     if: github.event_name == 'push' || inputs.platform != 'windows'
     # Intel, because an Intel build can only be played properly on an Intel Mac.
-    runs-on: macos-15-intel
+    runs-on: self-hosted
     timeout-minutes: 40
     steps:
       - name: Checkout repository
@@ -57,7 +57,7 @@ jobs:
 
   build-windows:
     if: github.event_name == 'push' || inputs.platform != 'mac'
-    runs-on: windows-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
