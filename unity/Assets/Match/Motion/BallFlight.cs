@@ -16,7 +16,8 @@ namespace Bm.Match
         Ball.Flight flight;
         int leg;
         bool landed;
-        Vector3 lift, home, spin, rubbed;
+        Vector3 lift, home, homeSpeed, spin, rubbed;
+        int homeLeg = -1;
         /// <summary>The two rims, the one at the far right first.</summary>
         public readonly Hoop[] Hoops = { new Hoop(1), new Hoop(-1) };
         float faced;
@@ -50,7 +51,8 @@ namespace Bm.Match
                 flight = way;
                 landed = false;
                 leg = way.LegAt(t, out _);
-                home = Vector3.Zero;
+                home = homeSpeed = Vector3.Zero;
+                homeLeg = -1;
                 lift = t < 0.2f && dt > 0.001f ? Ball - Along(way, t) : Vector3.Zero;
                 if (lift.Length() > 3) lift = Vector3.Zero;
                 Release(way);
@@ -68,11 +70,14 @@ namespace Bm.Match
             if (k == 0) at += lift * (1 - part);
             if (k == 0 && way.Kind == BallState.Shot) at = Stuffed(f, at, part);
             bool low = way.Kind == BallState.Loose && way.Legs[k].Y < 6;
-            if ((way.Kind == BallState.Pass || low) && k == way.Legs.Length - 1 && f.Target >= 0 && OnFloor[f.Target] != null)
+            int target = f.Flight == way && f.Target >= 0 ? f.Target : next.Flight == way && next.Target >= 0 ? next.Target : f.Target;
+            if ((way.Kind == BallState.Pass || low) && k == way.Legs.Length - 1 && target >= 0 && OnFloor[target] != null)
             {
                 // Slowly, since he is moving and breathing while it comes.
-                Vector3 there = Meet(OnFloor[f.Target]) - Along(way, way.Length);
-                home = fresh && !low ? there : home + (there - home) * (1 - MathF.Exp(-dt * 9));
+                Vector3 there = Meet(OnFloor[target]) - Along(way, way.Length);
+                if (low) home += (there - home) * (1 - MathF.Exp(-dt * 9));
+                else if (homeLeg != k) { home = there; homeSpeed = Vector3.Zero; homeLeg = k; }
+                else { Vector3 hGap = home - there; Performer.Fade(ref hGap, ref homeSpeed, 14f, dt); home = there + hGap; }
                 float far = home.Length();
                 if (far < 3) at += home * (part * Math.Min(1, (3 - far) / 0.6f));
             }

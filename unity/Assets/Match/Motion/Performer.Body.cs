@@ -137,12 +137,14 @@ namespace Bm.Match
             to -= line * Vector3.Dot(to, line);
             Vector3 had = pole - line * Vector3.Dot(pole, line);
             float bent = to.Length();
+            if (busy <= 0.005f) { if (bent > 0.02f) pole = to / bent; return; }
             if (pole == Vector3.Zero || had.LengthSquared() < 1e-4f || bent < 1e-4f) { if (bent > 0.02f) pole = to / bent; return; }
             had = Vector3.Normalize(had);
             float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(to, had), line), Vector3.Dot(to, had));
             float stay = MathF.Exp(-dt * (45 - 29 * busy) * Smooth(bent / 0.07f)), turn = angle * stay, most = 16 * dt;
             // Never faster than an elbow can swing.
             if (MathF.Abs(angle - turn) > most) turn = angle - MathF.Sign(angle) * most;
+            turn *= Smooth(Math.Min(1f, busy / 0.25f));
             Swing(arm, line, turn);
             pole = Vector3.Transform(to / bent, Quaternion.CreateFromAxisAngle(line, turn));
         }
@@ -241,7 +243,10 @@ namespace Bm.Match
 
         void Break(int hand, in Hands.Frame f, float weight)
         {
-            Vector3 down = Vector3.Normalize(new Vector3(0, -0.3f, 0.95f)), palm = Vector3.Normalize(new Vector3(0, -0.95f, -0.3f));
+            Vector3 cf = Vector3.Transform(Vector3.UnitZ, Pose.World[chest]);
+            Quaternion cy = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(cf.X, cf.Z));
+            Vector3 down = Vector3.Transform(Vector3.Normalize(new Vector3(0, -0.3f, 0.95f)), cy);
+            Vector3 palm = Vector3.Transform(Vector3.Normalize(new Vector3(0, -0.95f, -0.3f)), cy);
             var turn = Quaternion.Normalize(Frame(down, palm) * Quaternion.Conjugate(Frame(f.Along, f.Out)));
             if (Quaternion.Dot(turn, Pose.World[hand]) < 0) turn = Quaternion.Negate(turn);
             Pose.World[hand] = Quaternion.Normalize(Quaternion.Slerp(Pose.World[hand], turn, weight));
@@ -345,6 +350,14 @@ namespace Bm.Match
         /// </summary>
         public void Grasp(Vector3 ball, float radius, bool strong, bool weak, float set = 0)
         {
+            GraspCore(ball, radius, strong, weak, set, 1f, lastDt);
+            Unwring(armL);
+            Unwring(armR);
+        }
+
+        void GraspCore(Vector3 ball, float radius, bool strong, bool weak, float set, float maxWeight, float dt)
+        {
+            float stepDt = dt > 1e-4f ? dt : lastDt;
             for (int e = 0; e < 2; e++)
             {
                 bool right = e == 1, shooting = right != Lefty;
@@ -355,7 +368,7 @@ namespace Bm.Match
                 float r = radius / Scale, gap = away.Length() - r, w = Smooth(1 - (gap - 0.05f) / 0.16f);
                 ref var g = ref (right ? ref grabR : ref grabL);
                 // It closes on the ball over a few pictures.
-                w = g.Grip = Math.Min(w, g.Grip + lastDt * 9);
+                w = g.Grip = Math.Min(Math.Min(w, maxWeight), g.Grip + stepDt * 11f);
                 w = Smooth(w);
                 // Nor before the body has stood anywhere, when all the joints are still in one place.
                 if (w <= 0.01f || away.LengthSquared() < 1e-6f || Vector3.DistanceSquared(Pose.Pos[hand], Pose.Pos[hand - 1]) < 1e-6f) continue;
@@ -376,16 +389,16 @@ namespace Bm.Match
                 var turn = Quaternion.Normalize(Frame(dir, -u) * Quaternion.Conjugate(Frame(f.Along, f.Out)));
                 turn = Quaternion.Normalize(Quaternion.Slerp(Pose.World[hand], turn, w));
                 // The palm rolls over the ball; it does not flip.
-                if (g.Holds && lastDt > 0.001f)
+                if (g.Holds && stepDt > 0.001f)
                 {
                     Vector3 lacks = Turned(Quaternion.Conjugate(turn) * g.Held);
-                    Fade(ref lacks, ref g.HeldSpeed, 34, lastDt);
+                    Fade(ref lacks, ref g.HeldSpeed, 34, stepDt);
                     turn = Quaternion.Normalize(turn * Turning(lacks));
                 }
                 Vector3 wrist = centre + u * (r + 0.004f) - Vector3.Transform(f.Palm, turn);
                 Pose.Reach(body, rest, hand - 2, Unfolded(hand - 2, wrist), w);
                 Elbow(hand - 2, w);
-                Steer(hand - 2, ref g.Pole, 1, lastDt);
+                Steer(hand - 2, ref g.Pole, 1, stepDt);
                 Pose.World[hand] = turn;
                 Pose.Refresh(body, rest, hand);
                 Forearm(hand);

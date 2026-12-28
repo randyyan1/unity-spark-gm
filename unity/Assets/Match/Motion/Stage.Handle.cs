@@ -167,7 +167,8 @@ namespace Bm.Match
             if (stroke.Way != 0)
             {
                 float down = MathF.Sin(MathF.PI / 2 * (stroke.Way < 0 ? stroke.Part : 1 - stroke.Part));
-                palm = Spot(h, stroke.Hand.X, stroke.Hand.Y, stroke.Hand.Z) + new Vector3(0, 0.12f - 0.1f * down, 0) - fwd * 0.03f;
+                Vector3 waitPalm = Spot(h, stroke.Hand.X, stroke.Hand.Y, stroke.Hand.Z) + new Vector3(0, 0.12f - 0.1f * down, 0) - fwd * 0.03f;
+                palm = Vector3.Lerp(waitPalm, palm, hold);
             }
             bouncing = stroke.Way != 0;
             float hands = stroke.Way != 0 ? stroke.Hand.X : here.X;
@@ -176,11 +177,12 @@ namespace Bm.Match
             h.Reach(strong, palm, 0.8f + 0.2f * hold);
             // The other arm guards it when somebody is close.
             if (guarded > 0) h.Reach(!strong, Spot(h, strong ? -0.34f : 0.34f, 1.12f, 0.42f), 0.6f * guarded);
+            dribbleHold = hold;
             return world;
         }
         Vector3 here;
         bool strongHand = true;
-        float guarded;
+        float guarded, dribbleHold;
 
         static Vector3 Flip(Vector3 p, float side) { p.X *= side; return p; }
         public static float FloorAt(Act a) => a == Act.BehindBack ? 0.58f : a == Act.InOut ? 0.66f : a == Act.Hesitation ? 0.75f : a == Act.Spin ? 0.76f : a == Act.Stepback ? 0.45f : 0.5f;

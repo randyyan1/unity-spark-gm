@@ -311,13 +311,17 @@ namespace Bm.Match
                 bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
                 // Somebody who only moves a little may do it with any slow walk.
                 bool near = (c.Tags & tags) != 0, slow = !near && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
-                if (!near && !slow || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
+                bool isNow = frameClip[i] == nowClip;
+                if ((!near && !slow && !isNow) || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
                 if (frameIndex[i] > c.Length - 6) continue;
-                float cost = ((c.Tags & tags) == tags ? 0 : slow ? 0.15f : 0.4f) + upright * crouched[i];
+                bool stayFrame = isNow && Math.Abs(frameIndex[i] - nowFrame) <= 2;
+                float tagCost = (c.Tags & tags) == tags ? 0 : near ? 0.4f : slow ? 0.15f : 0.85f;
+                float cost = tagCost + upright * crouched[i];
                 int o = i * Features;
-                for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
-                if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
-                if (cost < best) { best = cost; at = i; }
+                float limit = stayFrame ? Math.Max(best, stay) : best;
+                for (int j = 0; j < Features && cost < limit; j++) { float d = features[o + j] - q[j]; cost += d * d; }
+                if (stayFrame) stay = Math.Min(stay, cost);
+                if ((near || slow) && cost < best) { best = cost; at = i; }
             }
             clip = at < 0 ? nowClip : frameClip[at];
             frame = at < 0 ? nowFrame : frameIndex[at];
@@ -378,13 +382,15 @@ namespace Bm.Match
             if (weight <= 0.001f) return;
             int mid = root + 1, end = root + 2;
             Vector3 a = Pos[root], b = Pos[mid], c = Pos[end];
+            bool isLeg = rest[end].Y < 0.3f;
             Vector3 goal = target;
             if (weight < 0.999f && (c - a).LengthSquared() > 1e-4f && (target - a).LengthSquared() > 1e-4f)
             {
                 // Part of the way there is part of the way round the shoulder, not straight through it.
                 float reach = Vector3.Distance(c, a), far = Math.Min(Vector3.Distance(target, a), Vector3.Distance(a, b) + Vector3.Distance(b, c));
-                Vector3 from = (c - a) / reach, to = Vector3.Normalize(target - a), way = Vector3.Transform(from, Quaternion.Slerp(Quaternion.Identity, Between(from, to), weight));
-                // From hanging down to straight up, an arm goes by the front.
+                Vector3 from = (c - a) / reach, to = Vector3.Normalize(target - a), way;
+                way = Vector3.Transform(from, Quaternion.Slerp(Quaternion.Identity, Between(from, to), weight));
+                // From hanging down to straight up, a limb goes round the front, not straight through.
                 float turned = Math.Max(0, Math.Min(1, (-0.2f - Vector3.Dot(from, to)) / 0.6f));
                 if (turned > 0) way = Vector3.Normalize(Vector3.Lerp(way, from * ((1 - weight) * (1 - weight)) + Vector3.UnitZ * (2 * weight * (1 - weight)) + to * (weight * weight), turned));
                 goal = a + way * (reach + (far - reach) * weight);
@@ -394,7 +400,6 @@ namespace Bm.Match
             }
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
-            bool isLeg = rest[end].Y < 0.3f;
             float Give = isLeg ? 0.04f : 0.015f;
             float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
             if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
@@ -407,11 +412,16 @@ namespace Bm.Match
             // A knee that is all but straight tracks over the toes with a slight anatomical outward bias.
             if (isLeg)
             {
-                float straight = 1f - Math.Min(1f, pole.Length() / 0.16f);
-                Vector3 toeDir = Pos[end + 1] - Pos[end];
-                Vector3 toePole = (toeDir.LengthSquared() > 1e-6f ? Vector3.Normalize(toeDir) * 0.08f : Vector3.Zero)
-                    + Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.02f : 0.02f, 0, 0.05f), World[0]);
-                pole += toePole * (0.35f + 0.65f * straight);
+                float len = pole.Length();
+                if (len < 0.07f)
+                {
+                    float t = 1f - len / 0.07f;
+                    float straight = t * t * (3f - 2f * t);
+                    Vector3 toeDir = Pos[end + 1] - Pos[end];
+                    Vector3 toePole = (toeDir.LengthSquared() > 1e-6f ? Vector3.Normalize(toeDir) * 0.08f : Vector3.Zero)
+                        + Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.015f : 0.015f, 0, 0.06f), World[0]);
+                    pole += toePole * straight;
+                }
             }
             if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));

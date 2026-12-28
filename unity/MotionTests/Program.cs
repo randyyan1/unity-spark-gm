@@ -34,7 +34,7 @@ static class Program
         var was = new Vector3[10, bone.Length]; var speedWas = new Vector3[10, bone.Length]; var pushWas = new Vector3[10, bone.Length];
         var whoWas = new Agent[10]; var known = new int[10]; int jumps = 0; float worst = 0; var thrown = new Dictionary<string, int>();
         // The ball: never faster than it can be thrown, never bent in the air except by gravity, floor and iron.
-        Vector3 ballWas = default, ballSpeed = default; int leaps = 0, bends = 0, airborne = 0, throughOnMiss = 0, floorHits = 0, rimHits = 0; float fastest = 0; int lastTotal = 0, netAt = -99, sinceNet = 0; double catchGap = 0; int catches = 0; var stateWas = BallState.Dead;
+        Vector3 ballWas = default, ballSpeed = default; int leaps = 0, bends = 0, airborne = 0, throughOnMiss = 0, floorHits = 0, rimHits = 0; float fastest = 0; int lastTotal = 0, netAt = -99, sinceNet = 0; double catchGap = 0; int catches = 0; var stateWas = BallState.Dead; int clearAir = 0; Ball.Flight flightWas = null;
         while (play < tape.End - 0.5f)
         {
             stage.Update(tape, play, dt);
@@ -50,7 +50,8 @@ static class Program
                     }
                     fastest = Math.Max(fastest, v.Length());
                     if (v.Length() > 22) { leaps++; if (args.Length > 1) Console.WriteLine($"  t={play:0.00} ball at {v.Length():0} m/s, {g.Ball} {g.Phase} holder {g.Holder} act {(g.Holder >= 0 ? g.Agents[g.Holder].Act : Act.None)}"); }
-                    if (g.Flight != null && stateWas == g.Ball && stage.Touched.Count == 0 && play - dt - g.Flight.Began > 0.04f && play - dt - g.Flight.Began < g.Flight.Length - 0.02f)
+                    if (g.Flight == null || g.Flight != flightWas || stateWas != g.Ball || stage.Touched.Count > 0) clearAir = 0; else clearAir++;
+                    if (clearAir >= 2 && g.Flight != null && play - dt - g.Flight.Began > 0.04f && play - dt - g.Flight.Began < g.Flight.Length - 0.02f)
                     {
                         airborne++;
                         var a = (v - ballSpeed) / dt + new Vector3(0, 9.81f, 0);
@@ -64,7 +65,7 @@ static class Program
                     if (sinceNet > 0) sinceNet--;
                     if (inNet && sinceNet == 0 && netAt < frames - 30 && v.Y < 0) { throughOnMiss++; netAt = frames; if (args.Length > 1) Console.WriteLine($"  t={play:0.00} through the net without a score, {g.Phase} {g.Ball}"); }
                 }
-                ballWas = stage.Ball; ballSpeed = v; stateWas = g.Ball;
+                ballWas = stage.Ball; ballSpeed = v; stateWas = g.Ball; flightWas = g.Flight;
             }
             play += dt; frames++;
             var fr = tape[tape.IndexAt(play - dt)];
