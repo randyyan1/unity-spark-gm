@@ -1232,6 +1232,8 @@ button.person small { font-weight: 400; }
 /* Zero-scroll 3-column FM Tactics Dashboard */
 .tactics-fm { display: grid; grid-template-columns: minmax(290px, 1.05fr) minmax(300px, 1fr) minmax(260px, 0.9fr); gap: 8px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .tac-board-card > .card-body { overflow-y: auto; }
+/* What the plan is worth keeps its height, or a low window squeezes it down to its heading. The column scrolls instead. */
+.tac-board-card > .card-body > .card { flex: none; }
 .tac-board-card .board { flex: 1 1 auto; min-height: 300px; max-height: 360px; margin-bottom: 0; }
 .tac-board-card .floor { width: 100%; height: 100%; object-fit: contain; }
 .tac-height { margin: 0; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; }
