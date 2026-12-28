@@ -68,7 +68,8 @@
       morale: 76,
       form: 74,
       fitness: 92,
-      contractYears: isProspect ? 0 : 1 + Math.floor(Math.random() * 3),
+      // Somewhere between the first and the last year of a deal that fits the player.
+      contractYears: isProspect ? 0 : 1 + Math.floor(Math.random() * GM.sim.dealLength({ age, overall }, true)),
       scoutKnowledge: isProspect ? 0 : 100,
       buckets,
       overall,
