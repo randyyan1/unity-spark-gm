@@ -37,7 +37,7 @@
       e.stopImmediatePropagation();
       return onward();
     }
-    if (room.step !== 'question' || !/^[1-5]$/.test(e.key)) return undefined;
+    if (room.step !== 'question' || !/^[1-7]$/.test(e.key)) return undefined;
     const answer = room.conf.questions[room.conf.index].answers[Number(e.key) - 1];
     if (answer) {
       e.stopImmediatePropagation();
@@ -58,7 +58,8 @@
     const people = [{ p: coach, id: 'coach', name: coach.name && coach.name !== 'You' ? coach.name : 'Head coach' }];
     if (seat) {
       const game = room.post ? GM.interviews.ensurePress(state()).lastGame : GM.interviews.nextGame(state());
-      people.push({ p: seat, id: seat.id, name: seat.name, home: !!(game && game.home) });
+      const kit = GM.figure && GM.figure.pregameKit ? GM.figure.pregameKit(seat, seat.teamId) : undefined;
+      people.push({ p: seat, id: seat.id, name: seat.name, home: !!(game && game.home), kit });
     }
     if (room.set) return void room.set.ready.then(ok => { if (ok && room && room.seated === key) room.set.sit(people); });
     const row = GM.interviews.frontRow(state()).map(j => ({ id: j.id, p: { isCoach: true, id: j.id, name: j.name, look: j.look, age: j.age, teamId: null } }));
@@ -207,6 +208,7 @@
       ${q.player ? `<p class="pr-note">${esc(GM.core.findPlayerById(q.playerId).name)} steps up to answer...</p>` : `
       <div class="pr-answers" role="group" aria-label="Your answer">
         ${q.answers.map((a, i) => `<button data-tone="${a.id}" onclick="GM.actions.answerPress('${a.id}')"><kbd>${i + 1}</kbd><b>${a.label}</b><span>${esc(a.text)}</span></button>`).join('')}
+        ${GM.interviews.cycleAnswers ? '<button class="pr-more" onclick="GM.ui.cyclePress()">More options ↻</button>' : ''}
       </div>`}`, '');
     // Pertinent, calm broadcast camera flow: walk-up wide room -> reporter row -> slow pan to table.
     const to = q.player ? q.playerId : 'coach';
@@ -365,6 +367,15 @@
     else GM.ui.showToast(result.message);
   }
 
+  function cyclePress() {
+    if (!room || !room.conf || room.step !== 'question') return;
+    const q = room.conf.questions[room.conf.index];
+    if (GM.interviews.cycleAnswers) {
+      GM.interviews.cycleAnswers(q, (q.page || 0) + 1, false);
+      renderQuestion();
+    }
+  }
+
   Object.assign(GM.ui, {
     openPressConference,
     openPressLobby: lobby,
@@ -372,6 +383,7 @@
     startPress,
     choosePress,
     answerPress,
+    cyclePress,
     nextPress: onward,
     closePressRoom,
     leavePress,

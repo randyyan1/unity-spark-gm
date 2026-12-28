@@ -14,7 +14,7 @@ namespace Bm.Match
     public sealed partial class MatchSim
     {
         static readonly string[] order = { "PG", "SG", "SF", "PF", "C" };
-        static readonly string[] shoutNames = { "encourage", "demand", "calm", "praise" };
+        static readonly string[] shoutNames = { "encourage", "demand", "calm", "praise", "focus", "push", "share", "fire" };
         static readonly string[] talkNames = { "calm", "fire", "praise", "focus" };
 
         Side Mine => Sides[UserSide];
@@ -336,6 +336,31 @@ namespace Bm.Match
                 SetEffect(s, 0, pull, 180);
                 message = "They settle down and value the ball.";
             }
+            else if (type == "focus")
+            {
+                SetEffect(s, 0.4f * pull, 0.65f * pull, 180);
+                message = "Rotations tighten immediately.";
+            }
+            else if (type == "push")
+            {
+                bool tired = s.Five.Average(a => a.Energy) < 62;
+                SetEffect(s, (tired ? 0.35f : 0.85f) * pull, 0, 160);
+                message = tired ? "Heavy legs struggle to push tempo." : "They explode out in transition.";
+            }
+            else if (type == "share")
+            {
+                SetEffect(s, 0.1f * pull, 0.75f * pull, 180);
+                Lift(a => 2.5f * pull);
+                message = "Ball movement picks up immediately.";
+            }
+            else if (type == "fire")
+            {
+                bool risky = diff > 10;
+                SetEffect(s, (risky ? 0.25f : 1.15f) * pull, risky ? -0.2f : 0, 180);
+                Lift(a => risky ? -3 : 6 * pull);
+                s.Momentum = M.Clamp(s.Momentum + (risky ? -4 : 10 * pull), -100, 100);
+                message = risky ? "They look overheated." : "The sideline erupts with intensity!";
+            }
             else
             {
                 bool earned = s.Run >= 5 || diff > 0;
@@ -343,7 +368,7 @@ namespace Bm.Match
                 message = earned ? "They feed off the praise." : "It rings hollow with the way this is going.";
             }
             if (pull < 0.3f) message = "They have heard it all before tonight.";
-            string label = type == "demand" ? "Demand More" : type == "calm" ? "Calm Down" : type == "praise" ? "Praise" : "Encourage";
+            string label = type == "demand" ? "Demand More" : type == "calm" ? "Calm Down" : type == "praise" ? "Praise" : type == "focus" ? "Lock In" : type == "push" ? "Push Pace" : type == "share" ? "Move the Ball" : type == "fire" ? "Fire Them Up" : "Encourage";
             Decide("shout", $"{{\"type\":\"{type}\"}}");
             Log("shout", $"{label}: {message}", s);
             return Yes(message);

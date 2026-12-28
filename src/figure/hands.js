@@ -17,7 +17,12 @@
   const SHAPES = {
     grip: { fingers: [[74, 152, 232], [77, 156, 236], [80, 160, 238], [84, 164, 242]], thumb: { to: [-0.55, 0.5, 0.67], base: 0.5, tip: 34 }, close: 0.14 },
     rest: { fingers: [[30, 66, 88], [35, 74, 98], [40, 80, 104], [44, 84, 108]], thumb: { to: [-0.3, 0.75, 0.58], base: 0.3, tip: 8 } },
-    card: { fingers: [[52, 96, 112], [56, 102, 120], [62, 112, 132], [66, 118, 140]], thumb: { to: [-0.3, 0.86, 0.42], base: 0.3, tip: 0 } }
+    card: { fingers: [[52, 96, 112], [56, 102, 120], [62, 112, 132], [66, 118, 140]], thumb: { to: [-0.3, 0.86, 0.42], base: 0.3, tip: 0 } },
+    open: { fingers: [[10, 18, 22], [12, 20, 26], [15, 24, 30], [18, 28, 34]], thumb: { to: [-0.25, 0.88, 0.4], base: 0.25, tip: 4 }, close: -0.08 },
+    point: { fingers: [[6, 10, 14], [76, 144, 210], [82, 154, 222], [88, 162, 232]], thumb: { to: [-0.48, 0.54, 0.69], base: 0.46, tip: 28 }, close: 0.1 },
+    wave: { fingers: [[6, 12, 16], [8, 14, 18], [10, 18, 24], [14, 22, 28]], thumb: { to: [-0.22, 0.9, 0.38], base: 0.2, tip: 2 }, close: -0.1 },
+    sign: { fingers: [[58, 112, 142], [66, 122, 160], [74, 138, 185], [82, 148, 200]], thumb: { to: [-0.46, 0.68, 0.56], base: 0.42, tip: 22 }, close: 0.08 },
+    fist: { fingers: [[82, 160, 236], [84, 164, 240], [86, 166, 242], [88, 168, 244]], thumb: { to: [-0.58, 0.44, 0.68], base: 0.56, tip: 38 }, close: 0.18 }
   };
   // The middle of a handle in a closed hand, from the wrist.
   const HANDLE = { along: 0.121, palm: 0.0385, lean: 0.22 };
@@ -105,21 +110,59 @@
     const middleOf = list => list.reduce((s, i) => s.map((v, k) => v + raw[i][k] / list.length), [0, 0, 0]);
 
     // The three long fingers come apart first, then the little one, and the thumb is off on its own lower down.
-    const three = part(0.152).slice(0, 3).map(list => ({ list, mid: middleOf(list) }));
+    let three = [];
+    for (const cut of [0.152, 0.145, 0.138, 0.162]) {
+      const found = part(cut).slice(0, 3);
+      if (found.length >= 3) { three = found.map(list => ({ list, mid: middleOf(list) })); break; }
+    }
     const thumbs = part(0.1);
-    const thumb = thumbs[thumbs.length - 1];
-    if (three.length < 3 || !thumb || !thumb.length) return null;
-    const toThumb = sub(middleOf(thumb), three.reduce((s, f) => s.map((v, k) => v + f.mid[k] / 3), [0, 0, 0]));
-    let far = [0, 0, 0];
-    three.forEach(a => three.forEach(b => { const d = sub(a.mid, b.mid); if (Math.hypot(...d) > Math.hypot(...far)) far = d; }));
-    if (dot(far, toThumb) < 0) far = far.map(v => -v);
-    const over = unit(far.map((v, k) => v - along[k] * dot(far, along)));
-    let palm = cross(along, over);
-    if (dot(palm, middleOf(three[0].list)) < 0) palm = palm.map(v => -v);
-    three.sort((a, b) => dot(b.mid, over) - dot(a.mid, over));
-    const ringAt = dot(three[2].mid, over);
-    const little = part(0.136).map(list => ({ list, mid: middleOf(list) })).filter(f => dot(f.mid, over) < ringAt - 0.012 * long)[0];
-    if (!little) return null;
+    let thumb = thumbs[thumbs.length - 1];
+    let over, palm, little;
+    if (three.length >= 3 && thumb && thumb.length) {
+      const toThumb = sub(middleOf(thumb), three.reduce((s, f) => s.map((v, k) => v + f.mid[k] / 3), [0, 0, 0]));
+      let far = [0, 0, 0];
+      three.forEach(a => three.forEach(b => { const d = sub(a.mid, b.mid); if (Math.hypot(...d) > Math.hypot(...far)) far = d; }));
+      if (dot(far, toThumb) < 0) far = far.map(v => -v);
+      over = unit(far.map((v, k) => v - along[k] * dot(far, along)));
+      palm = cross(along, over);
+      if (dot(palm, middleOf(three[0].list)) < 0) palm = palm.map(v => -v);
+      three.sort((a, b) => dot(b.mid, over) - dot(a.mid, over));
+      const ringAt = dot(three[2].mid, over);
+      little = part(0.136).map(list => ({ list, mid: middleOf(list) })).filter(f => dot(f.mid, over) < ringAt - 0.012 * long)[0];
+    }
+    if (three.length < 3 || !thumb || !thumb.length || !little) {
+      // Spatial fallback for low-poly, merged, or non-standard hand topologies.
+      let farthest = [0, 0, 0];
+      for (let i = 0; i < raw.length; i++) {
+        const perp = raw[i].map((v, k) => v - along[k] * high[i]);
+        if (Math.hypot(...perp) > Math.hypot(...farthest)) farthest = perp;
+      }
+      if (Math.hypot(...farthest) < 1e-5) return null;
+      over = unit(farthest);
+      palm = cross(along, over);
+      const upper = [], lower = [];
+      for (let i = 0; i < raw.length; i++) {
+        if (same[i] !== i) continue;
+        const w = dot(raw[i], over);
+        if (high[i] > 0.115 * long) upper.push({ i, w });
+        else if (w > 0.025 * long && high[i] > 0.03 * long) lower.push(i);
+      }
+      if (upper.length < 4 || !lower.length) return null;
+      const hiMean = upper.reduce((s, e) => s + high[e.i], 0) / upper.length;
+      if (lower.reduce((s, i) => s + high[i], 0) / lower.length > hiMean) return null;
+      const maxW = Math.max(...upper.map(e => e.w));
+      const minW = Math.min(...upper.map(e => e.w));
+      const span = Math.max(1e-5, maxW - minW);
+      const bins = [[], [], [], []];
+      upper.forEach(e => {
+        const idx = Math.min(3, Math.max(0, Math.floor(((maxW - e.w) / span) * 4)));
+        bins[idx].push(e.i);
+      });
+      if (bins.some(b => !b.length)) return null;
+      three = bins.slice(0, 3).map(list => ({ list, mid: middleOf(list) }));
+      little = { list: bins[3], mid: middleOf(bins[3]) };
+      thumb = lower;
+    }
     const flat = raw.map(p => [dot(p, over), dot(p, along), dot(p, palm)]);
     const turned = ids.map(i => { const n = [normal.getX(i), normal.getY(i), normal.getZ(i)]; return [dot(n, over), dot(n, along), dot(n, palm)]; });
     const all = list => { const set = new Set(list); return flat.map((_, i) => i).filter(i => set.has(same[i])); };
@@ -370,6 +413,8 @@
     return (h / 997) * Math.PI * 2;
   };
 
+  const prevHandOsc = new WeakMap();
+
   /**
    * Organic continuous finger + thumb + subtle wrist articulation for live 3D views.
    * Always deforms from the cached pristine bind-pose rig so oscillations never drift or fail after shapeHand().
@@ -379,56 +424,73 @@
     const personSeed = seedOf(figure.look?.key);
     const params = mood === 'talk'
       ? { speed: 2.8, lag: 0.58, a0: 22, a1: 34, a2: 38, closeMid: -0.04, closeAmp: 0.1, wrist: 0.055, knuckle: 0.11 }
-      : mood === 'table'
-        ? { speed: 1.75, lag: 0.75, a0: 14, a1: 22, a2: 26, closeMid: 0.0, closeAmp: 0.07, wrist: 0.035, knuckle: 0.075 }
-        : { speed: 1.55, lag: 0.58, a0: 16, a1: 25, a2: 30, closeMid: 0.0, closeAmp: 0.08, wrist: 0.04, knuckle: 0.085 };
+      : mood === 'wave'
+        ? { speed: 3.4, lag: 0.42, a0: 12, a1: 18, a2: 20, closeMid: -0.08, closeAmp: 0.06, wrist: 0.085, knuckle: 0.06 }
+        : mood === 'sign'
+          ? { speed: 4.2, lag: 0.35, a0: 8, a1: 12, a2: 14, closeMid: 0.06, closeAmp: 0.04, wrist: 0.075, knuckle: 0.05 }
+          : mood === 'point'
+            ? { speed: 2.1, lag: 0.5, a0: 6, a1: 10, a2: 12, closeMid: 0.04, closeAmp: 0.04, wrist: 0.045, knuckle: 0.04 }
+            : mood === 'table'
+              ? { speed: 1.75, lag: 0.75, a0: 14, a1: 22, a2: 26, closeMid: 0.0, closeAmp: 0.07, wrist: 0.035, knuckle: 0.075 }
+              : { speed: 1.55, lag: 0.58, a0: 16, a1: 25, a2: 30, closeMid: 0.0, closeAmp: 0.08, wrist: 0.04, knuckle: 0.085 };
+    const moodBase = mood === 'wave' ? SHAPES.wave.fingers
+      : mood === 'sign' ? SHAPES.sign.fingers
+        : mood === 'point' ? SHAPES.point.fingers
+          : BASE_FREE;
 
     ['L', 'R'].forEach((side, sIdx) => {
       const rig = getRig(figure, side);
-      if (!rig) return;
-      const held = holds && holds[side];
-      const basePhase = personSeed + sIdx * 2.15;
-      if (held && SHAPES[held]) {
-        const ref = SHAPES[held];
-        const fingers = ref.fingers.map((degs, f) => {
-          const w = Math.sin(seconds * 1.9 + basePhase + f * 0.7);
-          const micro = (f === 0 || f === 3) ? 6.5 : 4.2;
-          return [degs[0] + w * micro * 0.55, degs[1] + w * micro * 0.85, degs[2] + w * micro];
-        });
-        const tw = Math.sin(seconds * 1.3 + basePhase + 0.9);
-        applyPose(rig, {
-          fingers,
-          thumb: { to: ref.thumb.to, base: ref.thumb.base, tip: ref.thumb.tip + tw * 4 },
-          close: ref.close || 0
-        });
-        return;
-      }
-
-      const pulse = Math.pow(Math.max(0, Math.sin(seconds * 0.87 + basePhase * 0.7)), 3);
-      const fingers = BASE_FREE.map((degs, f) => {
-        const p = seconds * params.speed + basePhase + f * params.lag;
-        const wave = Math.sin(p) * 0.72 + Math.sin(p * 0.43 + f * 0.35) * 0.28 + (pulse - 0.2) * (mood === 'talk' ? -0.55 : -0.35);
-        return [
-          degs[0] + wave * params.a0,
-          degs[1] + wave * params.a1,
-          degs[2] + wave * params.a2
-        ];
-      });
-      const tw = Math.sin(seconds * (params.speed * 0.75) + basePhase + 1.2);
-      const tw2 = Math.sin(seconds * (params.speed * 0.38) + basePhase + 0.4);
-      const thumbTo = mood === 'talk'
-        ? [-0.30 + tw * 0.14, 0.755 + tw2 * 0.105, 0.56 + tw * 0.12]
-        : [-0.31 + tw * 0.11, 0.76 + tw2 * 0.08, 0.57 + tw * 0.09];
-      const thumbTip = 15 + tw * 11;
-      const close = params.closeMid + Math.sin(seconds * (params.speed * 0.55) + basePhase) * params.closeAmp;
-
-      applyPose(rig, { fingers, thumb: { to: thumbTo, base: 0.32 + tw2 * 0.08, tip: thumbTip }, close });
-
       const handBone = figure.bones[`Hand${side}`];
       const fingerBone = figure.bones[`Fingers${side}`];
+      const basePhase = personSeed + sIdx * 2.15;
+      if (rig) {
+        const held = holds && holds[side];
+        if (held && SHAPES[held]) {
+          const ref = SHAPES[held];
+          const fingers = ref.fingers.map((degs, f) => {
+            const w = Math.sin(seconds * 1.9 + basePhase + f * 0.7);
+            const micro = (f === 0 || f === 3) ? 6.5 : 4.2;
+            return [degs[0] + w * micro * 0.55, degs[1] + w * micro * 0.85, degs[2] + w * micro];
+          });
+          const tw = Math.sin(seconds * 1.3 + basePhase + 0.9);
+          applyPose(rig, {
+            fingers,
+            thumb: { to: ref.thumb.to, base: ref.thumb.base, tip: ref.thumb.tip + tw * 4 },
+            close: ref.close || 0
+          });
+          return;
+        }
+
+        const pulse = Math.pow(Math.max(0, Math.sin(seconds * 0.87 + basePhase * 0.7)), 3);
+        const fingers = moodBase.map((degs, f) => {
+          const p = seconds * params.speed + basePhase + f * params.lag;
+          const wave = Math.sin(p) * 0.72 + Math.sin(p * 0.43 + f * 0.35) * 0.28 + (pulse - 0.2) * (mood === 'talk' ? -0.55 : -0.35);
+          return [
+            degs[0] + wave * params.a0,
+            degs[1] + wave * params.a1,
+            degs[2] + wave * params.a2
+          ];
+        });
+        const tw = Math.sin(seconds * (params.speed * 0.75) + basePhase + 1.2);
+        const tw2 = Math.sin(seconds * (params.speed * 0.38) + basePhase + 0.4);
+        const thumbTo = mood === 'talk'
+          ? [-0.30 + tw * 0.14, 0.755 + tw2 * 0.105, 0.56 + tw * 0.12]
+          : mood === 'sign'
+            ? [-0.46 + tw * 0.08, 0.68 + tw2 * 0.06, 0.56 + tw * 0.06]
+            : [-0.31 + tw * 0.11, 0.76 + tw2 * 0.08, 0.57 + tw * 0.09];
+        const thumbTip = (mood === 'sign' ? 22 : 15) + tw * 11;
+        const close = params.closeMid + Math.sin(seconds * (params.speed * 0.55) + basePhase) * params.closeAmp;
+
+        applyPose(rig, { fingers, thumb: { to: thumbTo, base: 0.32 + tw2 * 0.08, tip: thumbTip }, close });
+      }
+
       if (handBone) {
-        handBone.rotateX(Math.sin(seconds * params.speed * 0.8 + basePhase) * params.wrist);
-        handBone.rotateZ(Math.sin(seconds * params.speed * 0.52 + basePhase + 1.1) * params.wrist * 0.7);
+        const nextX = Math.sin(seconds * params.speed * 0.8 + basePhase) * params.wrist;
+        const nextZ = Math.sin(seconds * params.speed * 0.52 + basePhase + 1.1) * params.wrist * 0.7;
+        const prev = prevHandOsc.get(handBone) || { x: 0, z: 0 };
+        handBone.rotateX(nextX - prev.x);
+        handBone.rotateZ(nextZ - prev.z);
+        prevHandOsc.set(handBone, { x: nextX, z: nextZ });
       }
       if (fingerBone) {
         fingerBone.quaternion.identity();
@@ -438,5 +500,5 @@
     });
   }
 
-  Object.assign(GM.figure, { shapeHand, animateHands });
+  Object.assign(GM.figure, { shapeHand, animateHands, HAND_SHAPES: SHAPES });
 })(window.GM = window.GM || {});

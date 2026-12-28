@@ -342,7 +342,30 @@
       const legLow = shared('legLow', () => new T.CapsuleGeometry(0.029, 0.17, 3, 8));
       const armL = limb(chest, 0.128, 0.255, 0, armTop, sleeve, armLow, sleeve, 0.165);
       const armR = limb(chest, -0.128, 0.255, 0, armTop, sleeve, armLow, sleeve, 0.165);
-      [armL, armR].forEach(a => add(a.mid, shared('hand', () => new T.SphereGeometry(0.026, 8, 6)), skinMat, 0, -0.18, 0));
+      const makeHand = isLeft => {
+        const handGroup = new T.Group();
+        handGroup.position.set(0, -0.175, 0);
+        add(handGroup, shared('palm', () => new T.BoxGeometry(0.036, 0.036, 0.016)), skinMat, 0, -0.008, 0);
+        const fingersJoint = new T.Group();
+        fingersJoint.position.set(0, -0.024, 0);
+        const fGeo = shared('finger', () => new T.BoxGeometry(0.0068, 0.026, 0.008));
+        const fLens = [0.88, 1.0, 0.94, 0.76];
+        for (let i = 0; i < 4; i++) {
+          const fx = (isLeft ? -1 : 1) * (-0.0135 + i * 0.009);
+          const f = add(fingersJoint, fGeo, skinMat, fx, -0.012 * fLens[i], 0);
+          f.scale.y = fLens[i];
+        }
+        handGroup.add(fingersJoint);
+        const thumbJoint = new T.Group();
+        thumbJoint.position.set(isLeft ? -0.02 : 0.02, -0.01, 0.006);
+        add(thumbJoint, shared('thumb', () => new T.BoxGeometry(0.009, 0.024, 0.009)), skinMat, 0, -0.01, 0.004);
+        handGroup.add(thumbJoint);
+        return { group: handGroup, fingers: fingersJoint, thumb: thumbJoint, side: isLeft ? -1 : 1 };
+      };
+      const handL = makeHand(true);
+      const handR = makeHand(false);
+      armL.mid.add(handL.group);
+      armR.mid.add(handR.group);
       const legL = limb(hips, 0.05, -0.02, 0, legTop, long ? shortMat : skinMat, legLow, long ? shortMat : skinMat, 0.235);
       const legR = limb(hips, -0.05, -0.02, 0, legTop, long ? shortMat : skinMat, legLow, long ? shortMat : skinMat, 0.235);
       [legL, legR].forEach(l => {
@@ -351,7 +374,7 @@
       });
       root.scale.setScalar(height);
       head.scale.setScalar(Math.pow(6.56 / Math.max(4.5, height), 0.55));
-      return { root, body, hips, chest, head, armL, armR, legL, legR, height };
+      return { root, body, hips, chest, head, armL, armR, handL, handR, legL, legR, height };
     }
 
     const visualHeightFt = cm => clamp(200 + ((cm || 200) - 200) * 1.45, 166, 242) / 30.48;
@@ -446,6 +469,35 @@
       f.chest.rotation.x = lean;
       f.head.rotation.x = -lean * 0.7;
       if (!p.action || p.action === 'pass') f.root.position.y += Math.abs(Math.sin(p.stride)) * run * 0.14;
+      if (f.handL && f.handR) {
+        const wave = Math.sin(time * 2.8 + (p.seed || 0)) * 0.14;
+        const dWave = p.ballY == null ? 0 : (0.5 - p.ballY) * 0.55;
+        let lCurl = 0.35 + run * 0.35 + wave;
+        let rCurl = 0.35 + run * 0.35 - wave;
+        let lThumb = 0.25;
+        let rThumb = 0.25;
+        if (p.stance) { lCurl = rCurl = 0.12 + wave * 0.5; lThumb = rThumb = 0.65; }
+        if (p.hasBall && !p.action) { rCurl = clamp(0.18 + dWave, 0.05, 0.55); rThumb = 0.72; lCurl = 0.22 + wave * 0.5; }
+        if (p.action === 'shoot' || p.action === 'layup') {
+          const k = p.actionT || 0;
+          rCurl = k > 0.45 ? 0.65 : 0.18;
+          lCurl = 0.12;
+          rThumb = 0.68;
+        } else if (p.action === 'dunk') {
+          rCurl = lCurl = 0.95;
+          rThumb = lThumb = 0.35;
+        } else if (p.action === 'pass') {
+          lCurl = rCurl = 0.14;
+          lThumb = rThumb = 0.7;
+        } else if (p.reach || p.action === 'reach') {
+          lCurl = rCurl = 0.08;
+          lThumb = rThumb = 0.65;
+        }
+        f.handL.fingers.rotation.x = -lCurl;
+        f.handR.fingers.rotation.x = -rCurl;
+        f.handL.thumb.rotation.z = -lThumb;
+        f.handR.thumb.rotation.z = rThumb;
+      }
     }
 
     function seat(f, x, time, seed) {
@@ -458,6 +510,13 @@
       setLimb(f.legR, -1.5, -0.1, 1.5);
       setLimb(f.armL, -0.7, 0.05, -0.7);
       setLimb(f.armR, -0.7, -0.05, -0.7);
+      if (f.handL && f.handR) {
+        const w = Math.sin(time * 1.4 + seed) * 0.15;
+        f.handL.fingers.rotation.x = -(0.3 + w);
+        f.handR.fingers.rotation.x = -(0.3 - w);
+        f.handL.thumb.rotation.z = -0.25;
+        f.handR.thumb.rotation.z = 0.25;
+      }
     }
 
     const coaches = [0, 1].map(i => {

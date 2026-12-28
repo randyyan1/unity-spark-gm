@@ -60,6 +60,9 @@ namespace Bm.Match
             calledPlay = false;
             spotsSet = false;
             drive = null;
+            dribbleStarted = false;
+            dribbleDead = false;
+            walkNoDribble = 0;
             ResetFlow();
         }
 
@@ -536,6 +539,15 @@ namespace Bm.Match
             Vec2 rim = Rim(Offense);
             h.Stance = false;
             h.Look = rim;
+            if (Dribbling) dribbleStarted = true;
+            if (dribbleDead)
+            {
+                h.Target = h.Pos;
+                h.Effort = 0.2f;
+                h.Vel *= 0.25f;
+                if (h.Vel.Length < 0.8f) h.Vel = new Vec2(0, 0);
+                return;
+            }
             if (drive != null && drive.By == h)
             {
                 if (!drive.Turned && Vec2.Distance(h.Pos, drive.Via) < 3.5f) drive.Turned = true;
@@ -556,7 +568,14 @@ namespace Bm.Match
             if (IsPostPlay(play) && h == playMan) { h.Target = h.Pos; h.Effort = 0.5f; return; }
             if (secondChance > Time) { h.Target = h.Pos; return; }
             // A caught ball is held a beat, then worked off the dribble.
-            if (Time - caughtAt < 0.55f && movesSinceCatch == 0 && Time > h.ProbeUntil) { h.Target = h.Pos; h.Effort = 0.4f; return; }
+            if (Time - caughtAt < 0.45f && movesSinceCatch == 0 && Time > h.ProbeUntil && !dribbleStarted)
+            {
+                h.Target = h.Pos;
+                h.Effort = 0.2f;
+                h.Vel *= 0.25f;
+                if (h.Vel.Length < 0.8f) h.Vel = new Vec2(0, 0);
+                return;
+            }
             if (handTo != null) { h.Target = h.Probe; h.Effort = 0.55f; return; }
             h.Target = ProbeSpot(h);
             h.Effort = h.ProbeEffort;
@@ -738,9 +757,16 @@ namespace Bm.Match
                 {
                     if (shot > waiting - 0.35f || open == null) StartShot(h, act);
                     else if (best > waiting - 0.15f) ThrowPass(h, open, false, lob);
-                    else drive = null;
+                    else { drive = null; dribbleDead = true; }
                 }
-                else if (drive.Stuck > 0.5f || Time - drive.Start > 3) drive = null;
+                else if (drive.Stuck > 0.5f || Time - drive.Start > 3) { drive = null; dribbleDead = true; }
+                return;
+            }
+            if (dribbleDead)
+            {
+                if (open != null && best > shot - 0.15f) { ThrowPass(h, open, false, lob); return; }
+                if (shot > waiting - 0.3f || sc < 4.5f) { StartShot(h, act); return; }
+                if (open != null) { ThrowPass(h, open, false, lob); return; }
                 return;
             }
             if (IsPostPlay(play) && h == playMan && dist < 15) { BackDown(h, near); return; }
@@ -860,6 +886,7 @@ namespace Bm.Match
             }
             else if (edge > 0.05f) man.StunUntil = Time + 0.2f + edge * 0.6f;
             else if (edge < -0.42f && rng.Chance(0.1f * (0.4f + man.Skill(man.Rt.steal)))) { Strip(h, man); return; }
+            else if (edge < -0.5f && h.Rt.handle < 74 && rng.Chance(0.035f)) { Turnover(h, null, $"{h.Spec.name} is called for traveling."); Restart("side", 1 - Offense, ClampToSide(h.Pos)); return; }
             // Creating room for a jumper instead of going by.
             float pull = M.Clamp(Moves.Share(h.Style, Moves.Dribble, Moves.Stepback) * 1.8f, 0, 0.5f);
             if (!thenGo && Phase == Phase.Live && h.Rt.mid > 74 && flair > 0.55f && edge > -0.1f && rng.Chance(pull) && RimDistance(h) < 27 && ShotClock < 17)
@@ -874,6 +901,7 @@ namespace Bm.Match
                 h.ProbeUntil = Time + 0.6f;
                 h.DecideAt = Time + 0.34f;
                 h.PullUp = true;
+                dribbleDead = true;
                 man.StunUntil = MathF.Max(man.StunUntil, Time + 0.45f);
             }
             else if (!thenGo && edge < 0.5f && Phase == Phase.Live) Chain(h, man);
@@ -882,6 +910,9 @@ namespace Bm.Match
         void BackDown(Agent h, Agent near)
         {
             var man = Guarding(h) ?? near;
+            dribbleStarted = true;
+            dribbleDead = false;
+            movesSinceCatch++;
             h.Do(Act.PostBack, 0.5f);
             h.DecideAt = Time + 0.45f;
             if (man == null) return;
@@ -892,6 +923,7 @@ namespace Bm.Match
             h.ShoveUntil = man.ShoveUntil = Time + 0.42f;
             if (edge > 0.22f) man.StunUntil = Time + 0.35f + edge * 0.6f;
             if (edge < -0.4f && rng.Chance(0.16f * man.Skill(man.Rt.steal))) Strip(h, man);
+            else if (edge < -0.5f && h.Rt.handle < 74 && rng.Chance(0.035f)) { Turnover(h, null, $"{h.Spec.name} is called for traveling."); Restart("side", 1 - Offense, ClampToSide(h.Pos)); }
         }
 
         void Strip(Agent h, Agent man)

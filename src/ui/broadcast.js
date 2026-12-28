@@ -24,7 +24,13 @@
       if (!live) return;
       const answer = e.target.closest('[data-answer]');
       if (e.target.closest('[data-leave]')) finish();
-      else if (answer) say(answer.dataset.answer);
+      else if (e.target.closest('[data-more]')) {
+        const qObj = live.conf.questions[live.conf.index];
+        if (GM.interviews.cycleAnswers) {
+          GM.interviews.cycleAnswers(qObj, (qObj.page || 0) + 1, true);
+          ask();
+        }
+      } else if (answer) say(answer.dataset.answer);
       else if (!live.asking) next();
     });
     return el;
@@ -32,7 +38,7 @@
 
   window.addEventListener('keydown', e => {
     if (!live || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!/^([1-3]|Enter| |Escape)$/.test(e.key)) return;
+    if (!/^([1-6]|Enter| |Escape)$/.test(e.key)) return;
     e.stopImmediatePropagation();
     // A focused button answers Enter and Space by itself.
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#broadcast button')) return;
@@ -122,7 +128,7 @@
     Object.assign(live, { asking: true, then: null });
     q('.tv-words').innerHTML = `
       <p class="tv-line asks">${esc(question.text)}</p>
-      <div class="tv-answers">${question.answers.map((a, i) => `<button data-answer="${a.id}"><kbd>${i + 1}</kbd><b>${a.label}</b><span>${esc(a.text)}</span></button>`).join('')}</div>`;
+      <div class="tv-answers">${question.answers.map((a, i) => `<button data-answer="${a.id}"><kbd>${i + 1}</kbd><b>${a.label}</b><span>${esc(a.text)}</span></button>`).join('')}${GM.interviews.cycleAnswers ? '<button class="tv-more" data-more="1">More options ↻</button>' : ''}</div>`;
     return undefined;
   }
 
@@ -158,7 +164,8 @@
     const canvas = document.createElement('canvas');
     old.replaceWith(canvas);
     const crew = { isCoach: true, id: 'reporter', name: conf.reporter.name, look: conf.reporter.look, age: conf.reporter.age, teamId: null };
-    run.set = GM.figure.interviewSet(canvas, [{ p: crew, id: 'reporter' }, { p, id, home: run.home }], run.colours);
+    const kit = !p.isCoach && GM.figure && GM.figure.pregameKit ? GM.figure.pregameKit(p, p.teamId) : undefined;
+    run.set = GM.figure.interviewSet(canvas, [{ p: crew, id: 'reporter' }, { p, id, home: run.home, kit }], run.colours);
     run.set.cut('reporter', 'two');
     return then();
   }

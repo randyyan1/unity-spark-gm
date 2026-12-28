@@ -4,7 +4,7 @@
   GM.ui = GM.ui || {};
 
   const SPEEDS = [1, 2, 4, 8];
-  const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise'];
+  const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise', 'focus', 'push', 'share', 'fire'];
   const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
   const DEFAULT_PLAYS = ['pnr', 'iso', 'post', 'three', 'cut'];
   const playInfo = id => (GM.data && GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[id]) || (GM.match && GM.match.PLAYS && GM.match.PLAYS[id]) || { id, label: id, short: id, hint: '' };
@@ -772,6 +772,12 @@
     },
     nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
     roomout() { leaveRoom(); },
+    roommore() {
+      if (s.speech && GM.match.cycleSpeechOptions) {
+        GM.match.cycleSpeechOptions(s.speech);
+        refresh();
+      }
+    },
     /** Straight on, without waiting for them to walk out. */
     roomskip() {
       if (!s.speech) return;
@@ -957,7 +963,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip', 'modal', 'syncplan', 'pregame'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roommore', 'roomskip', 'modal', 'syncplan', 'pregame'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -1424,7 +1430,7 @@
     const title = talk.choosing ? 'Who talks to them?' : by && step ? `${esc(by.name)} has the floor` : step ? esc(step.title) : asking ? 'Their turn' : 'That is all';
     const choices = talk.choosing
       ? talk.crew.map((p, i) => `<button data-do="voice:${i}"><b>${esc(p.name)}</b><span>${esc(GM.data.STAFF_POSTS[p.role].label)}</span></button>`).join('')
-      : step && !by ? step.options.map(o => `<button data-do="say:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('') : '';
+      : step && !by ? step.options.map(o => `<button data-do="say:${o.id}" title="${esc(o.hint)}">${esc(o.label)}</button>`).join('') + (step.id === 'open' && GM.match.cycleSpeechOptions ? '<button class="mv-more" data-do="roommore">More options ↻</button>' : '') : '';
     const landed = said && !talk.choosing ? `<p class="mv-said ${said.tone}">${by ? `“${esc(said.label)}” ` : ''}<b>${esc(said.verdict)}</b></p>` : '';
     const hand = talk.choosing ? '<button class="mv-link" data-do="voices">Never mind</button>'
       : by ? (!step && !asking ? '' : '<button class="mv-link" data-do="voice:-1">Take over</button>')
@@ -1577,6 +1583,7 @@
     if (s.modal === 'stats') return statsModalHtml();
     if (s.modal === 'feed') return feedModalHtml();
     if (s.unity && s.loaded < 1 && !s.overlay) {
+      if (GM.figure && GM.figure.arrivalCutscene) return '';
       return `<div class="mv-loading-pill">Opening arena ${Math.round(s.loaded * 100)}%…</div>`;
     }
     if (!s.overlay) return '';

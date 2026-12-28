@@ -119,3 +119,8 @@ body:has(#broadcast:not(.hidden)) #match-view > :not(:has(canvas, iframe)):not(c
 .pr-stories b { font-weight: 600; }
 /* Messages go over the picture, never over the buttons. */
 body:has(#press-room:not(.hidden)) #toast-container { right: auto; bottom: auto; left: 22px; top: 22px; }
+
+.pr-answers button.pr-more { display: flex; align-items: center; justify-content: center; padding: 8px 14px; font: 600 13px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--soft); background: transparent; border-style: dashed; }
+.pr-answers button.pr-more:hover { color: #fff; background: var(--on); border-style: solid; border-color: var(--act); }
+.tv-answers button.tv-more { grid-column: 1 / -1; justify-self: end; display: inline-flex; align-items: center; padding: 8px 14px; font: 600 13px/1.2 var(--copy); color: var(--soft); border: 1px dashed rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.06); }
+.tv-answers button.tv-more:hover, .tv-answers button.tv-more:focus-visible { color: #fff; background: var(--on); border-style: solid; border-color: var(--act); }

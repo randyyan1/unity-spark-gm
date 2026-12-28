@@ -47,15 +47,33 @@
     frame.id = 'mv-unity';
     frame.title = 'Match';
     frame.src = url;
-    // Starting up is Unity's business. A dark cover hides it until the first news of the scene, which comes after its logo.
+    // Live moving arrival cutscene hides Unity startup until the first frame of the arena is ready.
     let cover = document.createElement('div');
     cover.className = 'unity-cover';
+    const userIdx = spec && typeof spec.userSide === 'number' ? spec.userSide : 0;
+    const userSpec = (spec && Array.isArray(spec.teams) && spec.teams[userIdx]) || null;
+    const teamColors = userSpec && Array.isArray(userSpec.colors) ? userSpec.colors : null;
+    let cutscene = null;
+    if (GM.figure && GM.figure.arrivalCutscene && GM.figure.arrivalCutscene.mount) {
+      cutscene = GM.figure.arrivalCutscene.mount(cover, {
+        teamId: userSpec && userSpec.id,
+        teamName: userSpec && userSpec.name,
+        primary: teamColors && teamColors[0],
+        secondary: teamColors && teamColors[1],
+        players: userSpec && Array.isArray(userSpec.players) ? userSpec.players : undefined
+      });
+    }
     const uncover = () => {
       if (!cover) return;
       const old = cover;
+      const oldCut = cutscene;
       cover = null;
+      cutscene = null;
       old.classList.add('gone');
-      setTimeout(() => old.remove(), 500);
+      setTimeout(() => {
+        if (oldCut && oldCut.dispose) oldCut.dispose();
+        old.remove();
+      }, 500);
     };
     const replies = new Map();
     let asked = 0;
@@ -67,6 +85,9 @@
       if (e.data.bmKey) return handlers.key && handlers.key(e.data.bmKey);
       if (typeof e.data.bm !== 'string') return;
       const news = JSON.parse(e.data.bm);
+      if (news.type === 'loading' && cutscene && cutscene.setProgress) {
+        cutscene.setProgress(Math.round((news.progress || 0) * 100), 'Opening arena…');
+      }
       if (!['loading', 'ready'].includes(news.type)) uncover();
       if (news.type === 'reply') {
         const done = replies.get(news.id);
@@ -101,7 +122,8 @@
       dispose() {
         window.removeEventListener('message', onMessage);
         frame.remove();
-        if (cover) cover.remove();
+        if (cutscene && cutscene.dispose) { cutscene.dispose(); cutscene = null; }
+        if (cover) { cover.remove(); cover = null; }
       }
     };
   }

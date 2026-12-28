@@ -240,14 +240,24 @@
   function stepOf(talk) {
     while (talk.at < 3) {
       const [id, title, make] = STEPS[talk.moment][talk.at];
-      const options = make(talk.facts);
+      let options = make(talk.facts);
       if (options.length) {
+        if (id === 'open' && GM.dialogueEngine && GM.dialogueEngine.expandSpeechOpen) {
+          options = GM.dialogueEngine.expandSpeechOpen(talk.moment, options, talk.facts, talk.page || 0);
+        }
         const words = title || (talk.won ? 'The game ball' : 'One player');
         return { id, title: words, options: options.map(o => (id === 'open' && o.id === talk.heard ? { ...o, stale: true, hint: 'They heard this one last time' } : o)) };
       }
       talk.at++;
     }
     return null;
+  }
+
+  function cycleSpeechOptions(talk) {
+    if (!talk || !talk.step) return null;
+    talk.page = (talk.page || 0) + 1;
+    talk.step = stepOf(talk);
+    return talk.step;
   }
 
   const moodOf = d => (d >= 4 ? 'Fired up' : d >= 1 ? 'Focused' : d >= -1 ? 'Unmoved' : 'Deflated');
@@ -321,5 +331,5 @@
     return talk.said;
   }
 
-  Object.assign(GM.match, { openTalk, sayInTalk: say, staffLine, staffAnswer });
+  Object.assign(GM.match, { openTalk, sayInTalk: say, staffLine, staffAnswer, cycleSpeechOptions });
 })(window.GM = window.GM || {});

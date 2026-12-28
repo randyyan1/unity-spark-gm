@@ -98,7 +98,10 @@
     move(p, 'trust', right ? 1.5 : -1.5, 60);
     if (right) move(p, 'morale', 1, 75);
     const better = q.options.find(o => o[0] === q.right)[1];
-    return { right, text: right ? 'Got it, Coach.' : said === 'later' ? 'He wanted an answer.' : `Better: ${better}` };
+    const extra = right && GM.dialogueEngine && GM.data.DIALOGUE_BANK?.FILM_LINES
+      ? ` ${GM.dialogueEngine.pickOne('film', GM.data.DIALOGUE_BANK.FILM_LINES)}`
+      : '';
+    return { right, text: right ? `Got it, Coach.${extra}` : said === 'later' ? 'He wanted an answer.' : `Better: ${better}` };
   }
 
   /** An assistant takes the question. It spares the coach a guess, is worth less, and depends on how good he is. */

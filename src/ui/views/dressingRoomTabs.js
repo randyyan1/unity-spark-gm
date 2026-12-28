@@ -25,7 +25,13 @@
           const p = GM.core.findPlayerById(c.playerId);
           if (!p) return '';
           return `<div class="concern"><div>${playerCell(p, `${GM.core.personalityLabel(p)}, ${GM.sim.happinessLabel(p).toLowerCase()}`)}${tag(KIND[c.kind], 'warn')}</div><div class="tools">${[
-              ['promise', c.kind === 'minutes' ? 'Promise minutes' : c.kind === 'contract' ? 'Promise new deal' : 'Promise results', 'primary'], ['explain', 'Explain'], ['list', 'Trade block'], ['dismiss', 'Dismiss', 'danger']
+              ['promise', c.kind === 'minutes' ? 'Promise minutes' : c.kind === 'contract' ? 'Promise new deal' : 'Promise results', 'primary'],
+              ['explain', 'Explain'],
+              ['reassure', 'Reassure'],
+              ['challenge', 'Challenge'],
+              ['tactical_role', 'Map role'],
+              ['list', 'Trade block'],
+              ['dismiss', 'Dismiss', 'danger']
             ].map(([id, label, kind]) => button(label, `GM.actions.answerConcern('${c.id}', '${id}')`, kind || 'plain')).join('')}</div></div>`;
         }).join('') || empty('Nobody has a complaint right now.'))}
         ${card('Team meeting', `
@@ -34,6 +40,11 @@
             ${button('Demand more', "GM.actions.holdTeamMeeting('demand')")}
             ${button('Praise the group', "GM.actions.holdTeamMeeting('praise')")}
             ${button('Take the pressure off', "GM.actions.holdTeamMeeting('relax')")}
+            ${button('Lock in details', "GM.actions.holdTeamMeeting('focus')")}
+            ${button('Defense first', "GM.actions.holdTeamMeeting('defense')")}
+            ${button('Trust the pass', "GM.actions.holdTeamMeeting('unselfish')")}
+            ${button('Turn the page', "GM.actions.holdTeamMeeting('reset')")}
+            ${button('Title standard', "GM.actions.holdTeamMeeting('championship')")}
           </div>
         `)}
       </div>

@@ -174,8 +174,13 @@ namespace Bm.Match
             bool strong = moving && lastMove == Act.BehindBack ? side > 0 : MathF.Abs(hands) > 0.08f ? hands > 0 : side > 0;
             strongHand = strong;
             h.Reach(strong, palm, 0.8f + 0.2f * hold);
+            h.Shape(strong, stroke.Way < 0 ? HandShape.BallPush : stroke.Way > 0 ? HandShape.BallCatch : HandShape.Ready);
             // The other arm guards it when somebody is close.
-            if (guarded > 0) h.Reach(!strong, Spot(h, strong ? -0.34f : 0.34f, 1.12f, 0.42f), 0.6f * guarded);
+            if (guarded > 0)
+            {
+                h.Reach(!strong, Spot(h, strong ? -0.34f : 0.34f, 1.12f, 0.42f), 0.6f * guarded);
+                h.Shape(!strong, HandShape.Ready);
+            }
             return world;
         }
         Vector3 here;
@@ -204,7 +209,7 @@ namespace Bm.Match
         {
             var who = f.Agents[i].Who;
             float into = c.Now - c.ActStart, u = into / Math.Max(0.1f, c.ActLength), hand = p.Lefty ? -1 : 1;
-            if (f.Holder == i && f.Dribbling)
+            if (ShouldDribble(f, i, speed))
             {
                 string h = who.Style.handle;
                 float still = 1 - Math.Min(1, speed / 6);
@@ -315,8 +320,13 @@ namespace Bm.Match
                 p.ReachFrom(true, Aim(at + new Vector3(0.13f, 0, -0.06f)), w);
                 p.ReachFrom(false, Aim(at + new Vector3(-0.13f, 0, -0.06f)), w);
                 if (into > 0) { p.Shape(true, HandShape.Ready); p.Shape(false, HandShape.Ready); }
+                else { p.Shape(true, HandShape.Ball); p.Shape(false, HandShape.Ball); }
             }
-            else p.ReachFrom(true, Aim(at - new Vector3(0, 0.02f, 0.12f)), w);
+            else
+            {
+                p.ReachFrom(true, Aim(at - new Vector3(0, 0.02f, 0.12f)), w);
+                p.Shape(true, into > 0 ? HandShape.Follow : HandShape.Ball);
+            }
             if (has) carry = Aim(at);
             oneHand = !two;
             // Eyes the other way.
@@ -361,6 +371,7 @@ namespace Bm.Match
             {
                 // Arms, legs and wrists are the recorded shot; the ball lies in his hands. What is added is how high this shooter goes and how he drifts.
                 if (rel > 0) p.Follow(true, Smooth01(rel / 0.11f) * (1 - Smooth01((rel - 0.3f) / 0.2f)));
+                else { p.Shape(true, HandShape.Ball); p.Shape(false, HandShape.Flat); }
                 if (c.Act == Act.FreeThrow) return;
                 float far = Vector3.Distance(p.World, new Vector3(MathF.Sign(p.World.X) * MatchSim.RimX * Foot, 0, 0));
                 p.Leap = c.Form == "push" ? 0.16f : (c.Form == "high" ? 0.45f : c.Form == "compact" ? 0.31f : 0.38f) - 0.08f * Smooth01((far - 5) / 2);
@@ -416,6 +427,8 @@ namespace Bm.Match
             p.ReachFrom(true, rel < 0 ? spot + Vector3.Lerp(new Vector3(0.12f, -0.02f, -0.05f), below, Smooth01((rel + 0.4f) / 0.2f)) : last + below * (1 - 0.6f * Smooth01(rel / 0.12f)), ready * stays);
             p.ReachFrom(false, Vector3.Lerp(spot + new Vector3(-0.13f, 0, -0.03f), shield, free), ready * stays * (1 - 0.35f * free));
             if (rel > 0 && !under) p.Follow(true, Smooth01(rel / 0.11f) * stays);
+            else p.Shape(true, rel > 0 ? HandShape.Flat : HandShape.Ball);
+            p.Shape(false, rel > alone ? HandShape.Ready : HandShape.Ball);
         }
 
         /// <summary>The ball through a finish: gathered, brought up, carried to the rim and let go.</summary>

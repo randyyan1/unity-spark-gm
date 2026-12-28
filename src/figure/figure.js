@@ -547,7 +547,8 @@
     if (!kit.outfit) wear(simple('Jersey'), M.cloth(T, { ...dye, uHasPrint: ONE, uBand: { value: 0.013 } }));
     if (full && !kit.outfit) wear(simple('Shorts'), M.cloth(T, { ...dye, uHasPrint: { value: 0 }, uBand: { value: 0.014 } }));
     if (full && floor == null) {
-      const chosen = kit.outfit ? null : look.shoe;
+      const casual = !!(kit.outfit && kit.outfit.casualShoes);
+      const chosen = kit.outfit && !casual ? null : look.shoe;
       const named = c => ({ white: '#ececea', black: '#17181b', gum: '#b07f4c', team: kit.main, second: kit.second }[c] || c || '#ececea');
       const [base, accent, sole] = (chosen ? chosen.colours.map(named) : kit.outfit ? ['#17181b', '#2b2d33', '#17181b'] : shoesFor(look, kit)).map(colour);
       const pair = simple('Shoes');
@@ -769,5 +770,30 @@
     return Math.max(166, Math.min(242, 200 + ((heightCm || 200) - 200) * 1.38));
   }
 
-  Object.assign(GM.figure, { create, kitFor, stand, headband, visualHeightCm });
+  /** Off-court pregame/tunnel/interview clothes for a player using the shared wardrobe mesh. */
+  function pregameKit(p, teamId) {
+    const tid = teamId || (p && p.teamId);
+    const [primary, secondary] = (tid && GM.data.TEAM_COLORS[tid]) || ['#2b3142', '#c9ced8'];
+    const seed = (GM.data.TEAM_SEED || []).find(t => t.id === tid);
+    const owned = (GM.core && GM.core.ownClothes ? GM.core.ownClothes(p, tid) : null) || {
+      clothes: { type: 'suit', main: '#1e222a', trousers: '#1e222a', shirt: '#eceef2', tie: 'none', shoes: '#121214', casualShoes: false }
+    };
+    const c = owned.clothes;
+    const isAth = ['zip', 'polo', 'crew', 'track'].includes(c.type);
+    const trim = Math.abs(light(primary) - light(secondary)) > 0.28 ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
+    const outfit = {
+      type: c.type,
+      main: c.main,
+      shirt: c.shirt,
+      tie: c.tie === 'none' ? c.shirt : c.tie,
+      trousers: c.trousers || c.main,
+      shoes: c.shoes || '#121214',
+      casualShoes: !!c.casualShoes,
+      open: c.tie === 'none' && c.type === 'suit'
+    };
+    if (isAth && c.type === 'track') outfit.shirt = c.shirt || secondary;
+    return { outfit, main: primary, trim: isAth ? trim : primary, second: secondary, short: seed ? seed.short : '' };
+  }
+
+  Object.assign(GM.figure, { create, kitFor, pregameKit, stand, headband, visualHeightCm });
 })(window.GM = window.GM || {});

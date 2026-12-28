@@ -230,6 +230,184 @@
           ]
         };
       }
+    },
+    {
+      topic: 'transition-d',
+      when: (m, p, e) => (m.margin(m.userSide) < -4 && m.q >= 2 ? 42 : 0),
+      make: (m, p, e) => ({
+        text: 'They keep beating us down the floor before we get matched up.',
+        options: [
+          { id: 'sprint', label: 'Two back on every shot. No exceptions.', hint: 'Kills fast breaks', brief: 'anchor', orders: [['setTactic', 'crashBoards', 'Get Back']], right: true },
+          { id: 'jam', label: 'Jam the outlet guard immediately', hint: 'Slows the trigger man', brief: 'clamp', orders: [], right: p.ratings.perimD >= 74 },
+          { id: 'match', label: 'Cross-match and communicate early', hint: 'Avoids blown assignments', brief: 'safe', orders: [], right: e.vision >= 74 },
+          { id: 'runback', label: 'Keep crashing—punish their misses', hint: 'Trades transition risk for boards', brief: 'crash', orders: [['setTactic', 'crashBoards', 'Crash']], right: false },
+          { id: 'pace', label: 'Walk it up to catch our breath', hint: 'Reduces total possessions', brief: 'rest', orders: [['setTactic', 'pace', '96']], right: true }
+        ]
+      })
+    },
+    {
+      topic: 'glass-war',
+      when: (m, p, e) => {
+        const [mine, theirs] = [m.teamStats(m.userSide), m.teamStats(1 - m.userSide)];
+        return (theirs.oreb + theirs.dreb) - (mine.oreb + mine.dreb) >= 4 ? 54 : 0;
+      },
+      make: (m, p, e) => ({
+        text: 'We are getting pushed around on the boards, coach. Adjust the glass?',
+        options: [
+          { id: 'gang', label: 'All five gang rebound. Hit first.', hint: 'Prioritizes defensive glass', brief: 'crash', orders: [['setTactic', 'crashBoards', 'Crash']], right: true },
+          { id: 'seal', label: `Box out ${e.man ? e.man.last : 'their big'}—guards chase misses`, hint: 'Shares the rebound load', brief: 'anchor', orders: [], right: e.big },
+          { id: 'leak', label: 'Stay put on the wing and leak out', hint: 'Trades boards for runouts', brief: 'push', orders: [['setTactic', 'pace', '105']], right: false },
+          { id: 'balanced', label: 'Keep standard balance', hint: 'No tactical shift', brief: 'safe', orders: [], right: false },
+          { id: 'big', label: 'Let bigs fight it, wings hold arc', hint: 'Protects transition lane', brief: 'safe', orders: [], right: !e.big }
+        ]
+      })
+    },
+    {
+      topic: 'bench-spark',
+      when: (m, p, e) => (m.q === 2 || m.q === 3) && m.margin(m.userSide) < 0 ? 38 : 0,
+      make: (m, p, e) => ({
+        text: 'The energy feels flat out here. Want us to press or speed it up?',
+        options: [
+          { id: 'tempo', label: 'Push every miss. Make it a track meet.', hint: 'High tempo spark', brief: 'push', orders: [['setTactic', 'pace', '106']], right: true },
+          { id: 'press', label: 'Pick them up full court', hint: 'Forces turnovers, costs stamina', brief: 'clamp', orders: [['setTactic', 'defIntensity', 'High']], right: p.energy > 72 },
+          { id: 'feed', label: 'Run early cuts and keep it simple', hint: 'Easy buckets restore confidence', brief: 'attack', orders: [['callPlay', 'cut', p.id, false]], right: true },
+          { id: 'settle', label: 'No rushing. Execute a halfcourt set.', hint: 'Calm, structured possession', brief: 'feed', orders: [['setTactic', 'pace', '96']], right: false },
+          { id: 'iso', label: 'Hunt one mismatch and get a whistle', hint: 'Free throws slow their run', brief: 'shoot', orders: [['callPlay', 'iso', p.id, false]], right: p.overall >= 76 }
+        ]
+      })
+    },
+    {
+      topic: 'zone-buster',
+      when: (m, p, e) => (e.them.tactics.defense === '2-3 Zone' ? 62 : 0),
+      make: (m, p, e) => ({
+        text: 'Against this 2-3 zone, do I flash the high post or space the corners?',
+        options: [
+          { id: 'nail', label: 'Flash the nail and playmake', hint: 'Collapses the middle', brief: 'feed', orders: [['callPlay', 'horns', p.id, true]], right: e.vision >= 72 },
+          { id: 'corners', label: 'Overload the corner and swing it', hint: 'Creates open threes', brief: 'space', orders: [['setTactic', 'offense', '5-Out Pace']], right: p.ratings.three >= 75 },
+          { id: 'short', label: 'Dive the dunker spot behind them', hint: 'Baseline dump-offs', brief: 'attack', orders: [], right: e.big },
+          { id: 'skip', label: 'Skip pass across the top quickly', hint: 'Beats zone shifts', brief: 'feed', orders: [], right: p.ratings.pass >= 76 },
+          { id: 'attack', label: 'Split the gap off the dribble', hint: 'Splits top two defenders', brief: 'attack', orders: [], right: p.ratings.handle >= 78 }
+        ]
+      })
+    },
+    {
+      topic: 'turnover-stop',
+      when: (m, p, e) => (m.teamStats(m.userSide).to >= 6 + m.q * 2 ? 58 : 0),
+      make: (m, p, e) => ({
+        text: 'We are coughing the ball up way too much. How do we clean it up?',
+        options: [
+          { id: 'two', label: 'Jump stops and two-hand passes', hint: 'Cuts live-ball giveaways', brief: 'safe', orders: [['setTactic', 'pace', '95']], right: true },
+          { id: 'simple', label: 'No skip passes across the paint', hint: 'Safer angles', brief: 'feed', orders: [], right: true },
+          { id: 'post', label: 'Calm it through the post', hint: 'Stabilizes halfcourt offense', brief: 'feed', orders: [['callPlay', 'post', p.id, false]], right: e.big },
+          { id: 'push', label: 'Ignore it—stay aggressive', hint: 'High risk, keeps pace', brief: 'push', orders: [], right: false },
+          { id: 'guard', label: 'Get it in our lead guard\'s hands', hint: 'Safest decision-maker', brief: 'feed', orders: [], right: true }
+        ]
+      })
+    },
+    {
+      topic: 'paint-wall',
+      when: (m, p, e) => (m.zoneTotals(1 - m.userSide).rim.pct > 0.64 && m.zoneTotals(1 - m.userSide).rim.fga >= 10 ? 56 : 0),
+      make: (m, p, e) => ({
+        text: 'They are living at the rim right now. Do we shrink the floor?',
+        options: [
+          { id: 'pack', label: 'Pack the paint, dare them to shoot', hint: 'Limits layups', brief: 'anchor', orders: [['setTactic', 'defense', '2-3 Zone']], right: true },
+          { id: 'drop', label: 'Big drops deep to erase lobs', hint: 'Protects restricted area', brief: 'anchor', orders: [['setTactic', 'defense', 'Drop Coverage']], right: true },
+          { id: 'foul', label: 'Take tough fouls—no layup lines', hint: 'Stops rhythm, adds PFs', brief: 'clamp', orders: [], right: e.box.pf <= 2 },
+          { id: 'switch', label: 'Keep switching out high', hint: 'Riskier at rim', brief: 'clamp', orders: [], right: false },
+          { id: 'help', label: 'Tag the roller early from weak side', hint: 'Team rotation fix', brief: 'anchor', orders: [], right: true }
+        ]
+      })
+    },
+    {
+      topic: 'tempo-control',
+      when: (m, p, e) => (m.q === 4 && m.margin(m.userSide) >= 8 && m.clock < 300 ? 64 : 0),
+      make: (m, p, e) => ({
+        text: 'We are up in the fourth. Drain the clock or keep stepping on the gas?',
+        options: [
+          { id: 'milk', label: 'Use the clock—get into sets at 10', hint: 'Protects the lead', brief: 'safe', orders: [['setTactic', 'pace', '93']], right: true },
+          { id: 'normal', label: 'Keep playing our normal rhythm', hint: 'Avoids playing tight', brief: 'feed', orders: [], right: true },
+          { id: 'push', label: 'Keep attacking—put them away', hint: 'Goes for knockout punch', brief: 'push', orders: [['setTactic', 'pace', '104']], right: p.energy >= 74 },
+          { id: 'def', label: 'Value stops over risky shots', hint: 'Defense closes games', brief: 'anchor', orders: [['setTactic', 'crashBoards', 'Get Back']], right: true },
+          { id: 'iso', label: 'Milk with iso ball screens', hint: 'Low-turnover clock burn', brief: 'safe', orders: [['callPlay', 'pnr', p.id, false]], right: p.ratings.handle >= 75 }
+        ]
+      })
+    },
+    {
+      topic: 'clutch-stop',
+      when: (m, p, e) => (crucial(m) && m.margin(m.userSide) <= 2 && m.margin(m.userSide) >= -3 ? 72 : 0),
+      make: (m, p, e) => ({
+        text: 'One stop decides this game. How are we guarding the next possession?',
+        options: [
+          { id: 'switch', label: 'Switch everything—no open three', hint: 'Takes away perimeter looks', brief: 'clamp', orders: [['setTactic', 'defense', 'Switch Everything']], right: true },
+          { id: 'trap', label: 'Blitz the ball—get it out of their star\'s hands', hint: 'Forces role player shot', brief: 'clamp', orders: [], right: p.ratings.perimD >= 75 },
+          { id: 'wall', label: 'No middle, protect the paint first', hint: 'Eliminates easy twos', brief: 'anchor', orders: [['setTactic', 'defense', 'Drop Coverage']], right: true },
+          { id: 'foul', label: 'No fouls—make them earn it clean', hint: 'Keeps clock alive', brief: 'safe', orders: [], right: true },
+          { id: 'deny', label: 'Face-guard their top option', hint: 'Denies catch completely', brief: 'clamp', orders: [], right: true }
+        ]
+      })
+    },
+    {
+      topic: 'free-throw-box',
+      when: (m, p, e) => (m.q >= 3 && m.margin(m.userSide) >= -6 && m.margin(m.userSide) <= 6 ? 34 : 0),
+      make: (m, p, e) => ({
+        text: 'They are stealing points on free-throw misses and loose balls.',
+        options: [
+          { id: 'wedge', label: 'Wedge their big early, guards swoop in', hint: 'Textbook boxout', brief: 'anchor', orders: [], right: true },
+          { id: 'swap', label: 'Crash hard—steal a possession back', hint: 'Adds hustle pressure', brief: 'crash', orders: [['setTactic', 'crashBoards', 'Crash']], right: true },
+          { id: 'release', label: 'Release one guard up the sideline', hint: 'Transition threat', brief: 'push', orders: [], right: false },
+          { id: 'talk', label: 'Call out assignments before the toss', hint: 'Eliminates confusion', brief: 'safe', orders: [], right: true },
+          { id: 'stay', label: 'Stay home and trust your matchup', hint: 'Default shell', brief: 'safe', orders: [], right: false }
+        ]
+      })
+    },
+    {
+      topic: 'playbook-call',
+      when: (m, p, e) => {
+        const pb = GM.core && GM.core.userPlaybook ? GM.core.userPlaybook(e.us) : null;
+        return (pb && pb.length >= 2 && m.q >= 1 ? 45 : 0);
+      },
+      suggestion: true,
+      make(m, p, e) {
+        const pb = (GM.core && GM.core.userPlaybook ? GM.core.userPlaybook(e.us) : []) || [];
+        const picks = pb.slice(0, 4).map(id => {
+          const def = GM.data && GM.data.PLAYBOOK_PLAYS && GM.data.PLAYBOOK_PLAYS[id];
+          return def ? { id: `pb-${id}`, label: `Call ${def.name}`, hint: def.summary || 'Custom playbook set', brief: 'attack', orders: [['callPlay', id, p.id, true]], right: true } : null;
+        }).filter(Boolean);
+        if (!picks.length) return null;
+        picks.push({ id: 'pb-auto', label: 'Stay in flow—read and react', hint: 'Auto play-calling', brief: 'feed', orders: [['callPlay', 'auto', null, false]], right: false });
+        return {
+          text: 'Coach, which play out of our playbook should we dial up out of this timeout?',
+          options: picks
+        };
+      }
+    },
+    {
+      topic: 'double-team-read',
+      when: (m, p, e) => (e.box.pts >= 14 ? 50 : 0),
+      make: (m, p, e) => ({
+        text: 'They are starting to load up two on me. Where is the outlet?',
+        options: [
+          { id: 'short', label: 'Hit the short roller right away', hint: 'Beats blitzed ball screens', brief: 'feed', orders: [], right: true },
+          { id: 'skip', label: 'Whip it weak-side corner', hint: 'Generates open threes', brief: 'space', orders: [], right: p.ratings.pass >= 74 },
+          { id: 'split', label: 'Split early before it traps', hint: 'Aggressive, turnover risk', brief: 'attack', orders: [], right: p.ratings.handle >= 82 },
+          { id: 'reset', label: 'Back it out and re-screen', hint: 'Resets cleanly', brief: 'safe', orders: [], right: true },
+          { id: 'swing', label: 'Early swing to your nearest wing', hint: 'Fastest safe release', brief: 'feed', orders: [], right: true }
+        ]
+      })
+    },
+    {
+      topic: 'second-unit',
+      when: (m, p, e) => (m.q === 2 || m.q === 4) ? 32 : 0,
+      make: (m, p, e) => ({
+        text: 'How should we handle this lineup stretch against their rotation?',
+        options: [
+          { id: 'def', label: 'Win it with defense and rebounds', hint: 'Grind possessions', brief: 'anchor', orders: [['setTactic', 'defIntensity', 'High']], right: true },
+          { id: 'share', label: 'Share the sugar—keep everybody moving', hint: 'Balanced scoring', brief: 'feed', orders: [['setTactic', 'offense', 'Motion 2K']], right: true },
+          { id: 'hunt', label: 'Feed the hot hand every trip', hint: 'Rides rhythm scorer', brief: 'shoot', orders: [['setFocus', p.id]], right: e.box.pts >= 8 },
+          { id: 'run', label: 'Push the pace while fresh', hint: 'Uses bench legs', brief: 'push', orders: [['setTactic', 'pace', '105']], right: p.energy > 74 },
+          { id: 'hold', label: 'Keep it tidy until starters return', hint: 'Limits damage', brief: 'safe', orders: [['setTactic', 'pace', '96']], right: true }
+        ]
+      })
     }
   ];
 

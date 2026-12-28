@@ -310,6 +310,9 @@
     if (tone === 'passionate') score += q.determination >= 12 ? 2 : -1;
     if (tone === 'assertive') score += topic.harsh ? (q.professionalism >= 11 ? 2 : -2) : 0;
     if (tone === 'calm') score += q.temperament <= 8 ? 2 : 0;
+    if (tone === 'analytical') score += q.professionalism >= 12 ? 2 : 0;
+    if (tone === 'empathetic') score += q.temperament <= 10 ? 2 : 0.5;
+    if (tone === 'challenging') score += q.determination >= 13 && q.professionalism >= 10 ? 3 : -2;
     if (topic.harsh) score += (q.professionalism + q.temperament - 20) * 0.25;
     score += (p.trust - 60) * 0.06 + peopleSkill() * 0.3 + (Math.random() - 0.5) * 3;
     const good = score > 0;
@@ -318,13 +321,15 @@
     if (good) p.form = clamp((p.form || 74) + (topic.harsh ? 4 : 2), 40, 99);
     GM.core.logDecision('talk', topicId, { tone, good });
     GM.core.saveState();
-    const lines = good
-      ? { harsh: `${p.name} accepts the criticism and promises a response.`, soft: `${p.name} leaves the chat motivated.` }
-      : { harsh: `${p.name} thinks the criticism is unfair.`, soft: `${p.name} doesn't think you mean it.` };
-    return { ok: true, good, message: topic.harsh ? lines.harsh : lines.soft };
+    const message = GM.dialogueEngine && GM.dialogueEngine.talkOutcome
+      ? GM.dialogueEngine.talkOutcome(p.name, !!topic.harsh, good, `${p.id}:${topicId}:${tone}:${clock(state)}`)
+      : good
+        ? (topic.harsh ? `${p.name} accepts the criticism and promises a response.` : `${p.name} leaves the chat motivated.`)
+        : (topic.harsh ? `${p.name} thinks the criticism is unfair.` : `${p.name} doesn't think you mean it.`);
+    return { ok: true, good, message };
   }
 
-  /** choice: promise, explain, dismiss or list */
+  /** choice: promise, explain, reassure, challenge, tactical_role, dismiss or list */
   function answerConcern(concernId, choice, viaAssistant) {
     const { clamp } = GM.core;
     const state = GM.core.getState();
@@ -333,6 +338,7 @@
     if (!c || c.status !== 'open' || !p) return { ok: false, message: 'That conversation is already closed.' };
     const q = GM.core.ensurePersonality(p);
     let message;
+    let goodOutcome = true;
     if (choice === 'promise') {
       const kind = c.kind === 'treatment' ? 'winning' : c.kind;
       addPlayerPromise(state, p, kind);
@@ -340,9 +346,29 @@
       message = `${p.name} is happy to hear it and will hold you to the promise.`;
     } else if (choice === 'explain') {
       const score = (q.temperament + q.professionalism - 20) * 0.5 + (p.trust - 55) * 0.15 + peopleSkill() * 0.5 + (viaAssistant ? -2 : 0) + (Math.random() - 0.5) * 8;
-      p.morale = clamp(p.morale + (score > 0 ? 6 : -4), 1, 100);
-      GM.bonds.move('player', p, score > 0 ? 4 : -5, score > 0 ? 'You explained yourself' : 'Your explanation did not hold up', { flat: true });
-      message = score > 0 ? `${p.name} accepts your explanation.` : `${p.name} isn't convinced.`;
+      goodOutcome = score > 0;
+      p.morale = clamp(p.morale + (goodOutcome ? 6 : -4), 1, 100);
+      GM.bonds.move('player', p, goodOutcome ? 4 : -5, goodOutcome ? 'You explained yourself' : 'Your explanation did not hold up', { flat: true });
+      message = goodOutcome ? `${p.name} accepts your explanation.` : `${p.name} isn't convinced.`;
+    } else if (choice === 'reassure') {
+      const score = (p.trust - 48) * 0.2 + (12 - q.temperament) * 0.4 + peopleSkill() * 0.5 + (Math.random() - 0.5) * 6;
+      goodOutcome = score > 0;
+      p.morale = clamp(p.morale + (goodOutcome ? 7 : -2), 1, 100);
+      GM.bonds.move('player', p, goodOutcome ? 5 : -1, goodOutcome ? 'You reassured them' : 'Reassurance fell flat', { flat: true });
+      message = goodOutcome ? `${p.name} appreciates the reassurance.` : `${p.name} wants actions, not words.`;
+    } else if (choice === 'challenge') {
+      const score = (q.determination - 10) * 0.8 + (q.professionalism - 10) * 0.5 + peopleSkill() * 0.3 + (Math.random() - 0.5) * 6;
+      goodOutcome = score > 0;
+      p.morale = clamp(p.morale + (goodOutcome ? 6 : -6), 1, 100);
+      if (goodOutcome) p.form = clamp((p.form || 74) + 3, 40, 99);
+      GM.bonds.move('player', p, goodOutcome ? 3 : -6, goodOutcome ? 'You challenged them and they answered' : 'Your challenge upset them', { flat: true });
+      message = goodOutcome ? `${p.name} answers the challenge.` : `${p.name} resents being pushed.`;
+    } else if (choice === 'tactical_role') {
+      const score = ((state.manager?.attrs?.tactics || 10) - 9) * 0.8 + (q.professionalism - 9) * 0.4 + (Math.random() - 0.5) * 5;
+      goodOutcome = score > 0;
+      p.morale = clamp(p.morale + (goodOutcome ? 7 : -3), 1, 100);
+      GM.bonds.move('player', p, goodOutcome ? 4 : -2, goodOutcome ? 'You mapped out their role' : 'They doubted the scheme', { flat: true });
+      message = goodOutcome ? `${p.name} likes the tactical blueprint.` : `${p.name} doubts the touches will come.`;
     } else if (choice === 'list') {
       p.tradeListed = true;
       p.wantsOut = true;
@@ -351,8 +377,12 @@
     } else {
       GM.bonds.move('player', p, -14, 'You dismissed their complaint', { flat: true });
       p.morale = clamp(p.morale - 7, 1, 100);
+      goodOutcome = false;
       message = `${p.name} storms out.`;
       if (q.temperament <= 8 && !p.wantsOut) requestTrade(p);
+    }
+    if (GM.dialogueEngine && GM.dialogueEngine.concernLine) {
+      message = GM.dialogueEngine.concernLine(choice, p.name, goodOutcome) || message;
     }
     c.status = 'answered';
     if (!viaAssistant) GM.core.logDecision('talk', `concern_${choice}`, { kind: c.kind });
@@ -370,19 +400,25 @@
     state.lastMeetingAt = clock(state);
     const games = team.w + team.l;
     const winPct = games ? team.w / games : 0.5;
-    const suits = tone === 'demand' ? winPct < 0.5 : tone === 'praise' ? winPct >= 0.55 : true;
+    const suits = tone === 'demand' || tone === 'defense' || tone === 'reset' ? winPct < 0.55
+      : tone === 'praise' || tone === 'championship' ? winPct >= 0.52
+        : true;
     let score = (suits ? 3 : -4) + (team.dynamics.support - 60) * 0.12 + peopleSkill() * 0.35 + (Math.random() - 0.5) * 3;
     if (tone === 'relax') score *= 0.6;
+    if (tone === 'championship' && winPct >= 0.6) score += 1.5;
     nbaRoster(state, team.id).forEach(p => {
       const q = GM.core.ensurePersonality(p);
-      const own = score + (tone === 'demand' ? (q.determination - 10) * 0.2 : 0);
+      const own = score + ((tone === 'demand' || tone === 'defense') ? (q.determination - 10) * 0.2 : 0);
       p.morale = clamp(p.morale + own, 1, 100);
-      if (tone === 'demand' && own > 0) p.form = clamp((p.form || 74) + 3, 40, 99);
+      if ((tone === 'demand' || tone === 'focus' || tone === 'defense') && own > 0) p.form = clamp((p.form || 74) + 3, 40, 99);
     });
     team.dynamics.cohesion = clamp(team.dynamics.cohesion + score * 0.6, 5, 100);
     GM.core.logDecision('meeting', tone, { winPct: Number(winPct.toFixed(2)), good: score > 0 });
     GM.core.saveState();
-    return { ok: true, message: score > 0 ? 'The meeting went well. The room responded.' : 'The meeting fell flat and a few players rolled their eyes.' };
+    const message = GM.dialogueEngine && GM.dialogueEngine.meetingLine
+      ? GM.dialogueEngine.meetingLine(tone, score > 0)
+      : (score > 0 ? 'The meeting went well. The room responded.' : 'The meeting fell flat and a few players rolled their eyes.');
+    return { ok: true, message };
   }
 
   function setCaptain(playerId) {

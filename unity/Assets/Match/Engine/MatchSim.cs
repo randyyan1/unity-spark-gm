@@ -109,8 +109,9 @@ namespace Bm.Match
         public IReadOnlyList<Agent> Floor => all;
         public Agent LastShooter => lastShooter;
         /// <summary>A caught ball stays in the hands until the player puts it on the floor.</summary>
-        public bool Dribbling => Ball.State == BallState.Held && pendingShot == null && Phase == Phase.Live
-            && !(play == "post" && Ball.Holder == playMan) && (drive != null || movesSinceCatch > 0 || Time - caughtAt > 0.55f && Ball.Holder.Vel.Length > 3);
+        public bool Dribbling => Ball.State == BallState.Held && pendingShot == null && Phase == Phase.Live && !dribbleDead
+            && (dribbleStarted || drive != null || movesSinceCatch > 0
+                || (Ball.Holder != null && (Ball.Holder.Vel.Length > 1.0f || Vec2.Distance(Ball.Holder.Pos, catchPos) > 1.8f)));
 
         void RefreshFloor()
         {

@@ -335,15 +335,18 @@
   }
 
   function toQuestion(spec, journalist, source, press, extra = {}) {
-    const answers = GM.data.PRESS.ANSWERS.map(id => ({
+    let answers = GM.data.PRESS.ANSWERS.map(id => ({
       id,
       label: GM.data.PRESS.ANSWER_LABELS[id],
       text: id === 'evasive' ? GM.data.PRESS.NO_COMMENT : fill(source.a[id], spec.vars)
     }));
+    if (GM.dialogueEngine && GM.dialogueEngine.pressOptions) {
+      answers = GM.dialogueEngine.pressOptions(answers, spec.vars, { count: 7, seed: `${spec.topic}:${journalist.id}:${press.history.length}` });
+    }
     // Somebody who likes you asks nicely, and somebody who does not never does.
     const sharp = journalist.relation < 40 || (journalist.relation < 62 && (GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 }).bite >= 1);
     const pools = typeof source.q === 'string' ? [['', [source.q, ...(source.also || [])]]] : sharp ? [['s', source.q.sharp], ['f', source.q.soft]] : [['f', source.q.soft], ['s', source.q.sharp]];
-    return { topic: spec.topic, row: spec.row || null, playerId: spec.playerId || null, vars: spec.vars, journalistId: journalist.id, text: phrase(spec.topic, pools, spec.vars, press), answers, ...extra };
+    return { topic: spec.topic, row: spec.row || null, playerId: spec.playerId || null, vars: spec.vars, journalistId: journalist.id, text: phrase(spec.topic, pools, spec.vars, press), answers, page: 0, ...extra };
   }
 
   function mood(state) {
@@ -632,6 +635,8 @@
     const chosen = question && question.answers.find(a => a.id === answerId);
     if (!chosen || conf.done) return null;
 
+    const subDef = GM.data.DIALOGUE_BANK?.SUB_TONES?.[answerId];
+    const baseTone = subDef ? subDef.base : answerId;
     const journalist = press.journalists.find(j => j.id === question.journalistId);
     const style = GM.data.PRESS.JOURNALIST_STYLES[journalist.style];
     const ids = topicIds();
@@ -639,32 +644,32 @@
     const moodNow = mood(state);
     const topicIdx = ids.indexOf(familyOf(question.topic));
     const prediction = GM.neural.predictAnswer(answers, topicIdx, ids.length, moodNow);
-    const raw = baseEffect(answerId, question.topic, moodNow);
+    const raw = subDef ? { ...subDef.effect } : baseEffect(baseTone, question.topic, moodNow);
 
     // Reporters who see an answer coming give it less space. Hostile ones make bad answers worse.
-    const stale = prediction.answer === answerId ? clamp((prediction.confidence - 0.4) * 1.4, 0, 0.7) : 0;
+    const stale = prediction.answer === baseTone ? clamp((prediction.confidence - 0.4) * 1.4, 0, 0.7) : 0;
     const warmth = (journalist.relation - 50) / 100;
     Object.keys(raw).forEach(key => {
       const v = raw[key];
       raw[key] = v > 0 ? v * (1 - stale) * (1 + warmth) : v * style.bite * (1 - warmth);
     });
     const effect = apply(state, raw, weightOf(conf) * (delegated ? 0.5 : 1));
-    const reporter = delegated ? null : impress(state, journalist, question, answerId, moodNow, stale);
-    const reaction = question.row === 'target' && !delegated ? GM.targets.heard(state, question.playerId, answerId) : playerReaction(state, question, answerId, conf.seatId);
+    const reporter = delegated ? null : impress(state, journalist, question, baseTone, moodNow, stale);
+    const reaction = question.row === 'target' && !delegated ? GM.targets.heard(state, question.playerId, baseTone) : playerReaction(state, question, baseTone, conf.seatId);
     Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
 
-    note(state, { topic: question.topic, answer: answerId, text: chosen.text, delegated, playerId: question.playerId || null, ...(question.followUp ? { followUp: true } : {}) });
-    warm(press, question.row, answerId);
+    note(state, { topic: question.topic, answer: baseTone, text: chosen.text, delegated, playerId: question.playerId || null, ...(question.followUp ? { followUp: true } : {}) });
+    warm(press, question.row, baseTone);
     const entry = { question: question.text, answer: chosen.text, reaction, effect, stale: stale > 0.2, tone: answerId, reporter };
     conf.log.push(entry);
-    if (!delegated) ripple(state, question, answerId, effect);
+    if (!delegated) ripple(state, question, baseTone, effect);
 
     if (!delegated) {
-      remember(state, conf, question, answerId, chosen.text);
-      GM.neural.learnAnswer(answers, topicIdx, ids.length, moodNow, answerId);
+      remember(state, conf, question, baseTone, chosen.text);
+      GM.neural.learnAnswer(answers, topicIdx, ids.length, moodNow, baseTone);
       const net = raw.fan + raw.media + raw.board + raw.squad;
-      GM.playLog.record({ kind: 'press', choice: answerId, ok: net === 0 ? null : net > 0 });
-      const next = followUpFor(state, conf, question, answerId, prediction);
+      GM.playLog.record({ kind: 'press', choice: baseTone, ok: net === 0 ? null : net > 0 });
+      const next = followUpFor(state, conf, question, baseTone, prediction);
       if (next) conf.questions.splice(conf.index + 1, 0, next);
     }
     conf.index += 1;
@@ -779,7 +784,10 @@
       playerId: spec.playerId || null,
       vars: spec.vars,
       text: phrase(spec.topic, [spec.away && TV[spec.topic].away ? ['a', TV[spec.topic].away] : ['q', TV[spec.topic].q]], spec.vars, press),
-      answers: Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) }))
+      answers: GM.dialogueEngine && GM.dialogueEngine.tvOptions
+        ? GM.dialogueEngine.tvOptions(Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) })), spec.vars, { count: 6, seed: `${slot}:${spec.topic}:${press.history.length}` })
+        : Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) })),
+      page: 0
     }));
     // After a win the player of the game goes first, if it is one of yours.
     const star = slot === 'tvPost' && facts.won && facts.star && GM.core.findPlayerById(facts.star);
@@ -830,22 +838,24 @@
     else {
       const chosen = question.answers.find(a => a.id === answerId);
       if (!chosen) return null;
+      const subDef = GM.data.DIALOGUE_BANK?.SUB_TONES?.[answerId];
+      const baseTone = subDef ? subDef.base : answerId;
       const behind = conf.facts ? conf.facts.us < conf.facts.them : mood(state) < 0;
-      const raw = {
+      const raw = subDef ? { ...subDef.effect } : ({
         calm: { fan: 0, media: 1, board: 0, squad: 0 },
         confident: behind ? { fan: 1, media: -1, board: 0, squad: 1 } : { fan: 2, media: 0, board: 0, squad: 1 },
         demanding: behind ? { fan: 2, media: 1, board: 0, squad: -0.5 } : { fan: 0, media: 1, board: 0, squad: -0.5 }
-      }[answerId];
+      }[baseTone] || { fan: 0, media: 1, board: 0, squad: 0 });
       const effect = apply(state, raw, weightOf(conf) * 0.8);
       Object.keys(conf.totals).forEach(key => { conf.totals[key] += effect[key]; });
       const p = question.playerId && GM.core.findPlayerById(question.playerId);
-      const trust = p && p.teamId === state.userTeamId ? GM.playerVoice.treatment(state, p, answerId) : 0;
+      const trust = p && p.teamId === state.userTeamId ? GM.playerVoice.treatment(state, p, baseTone) : 0;
       if (trust) GM.bonds.move('player', p, trust * 0.8, trust > 0 ? 'You backed them on television' : 'You called them out on television');
-      note(state, { topic: question.topic, answer: answerId, text: chosen.text, playerId: question.playerId });
-      remember(state, conf, question, answerId, chosen.text);
-      warm(press, question.row, answerId);
+      note(state, { topic: question.topic, answer: baseTone, text: chosen.text, playerId: question.playerId });
+      remember(state, conf, question, baseTone, chosen.text);
+      warm(press, question.row, baseTone);
       const net = raw.fan + raw.media + raw.squad;
-      GM.playLog.record({ kind: 'press', choice: answerId, ok: net === 0 ? null : net > 0 });
+      GM.playLog.record({ kind: 'press', choice: baseTone, ok: net === 0 ? null : net > 0 });
       entry = { question: question.text, answer: chosen.text, effect, tone: answerId, trust, about: p ? p.name : null };
       conf.log.push(entry);
       conf.index += 1;
@@ -859,6 +869,22 @@
       GM.core.saveState();
     }
     return entry;
+  }
+
+  /** Refreshes the selectable answer phrasings and rotates in fresh sub-stances. */
+  function cycleAnswers(question, page = 1, isTv = false) {
+    if (!question || !GM.dialogueEngine) return question;
+    question.page = page;
+    const baseIds = isTv ? ['calm', 'confident', 'demanding'] : GM.data.PRESS.ANSWERS;
+    const labels = isTv ? matrix().TV_LABELS : GM.data.PRESS.ANSWER_LABELS;
+    const base = baseIds.map(id => {
+      const old = (question.answers || []).find(a => a.id === id);
+      return { id, label: (old && old.label) || labels[id] || id, text: (old && old.text) || '' };
+    });
+    question.answers = isTv
+      ? GM.dialogueEngine.tvOptions(base, question.vars, { count: 6, page, seed: `${question.topic}:${question.journalistId || 'tv'}` })
+      : GM.dialogueEngine.pressOptions(base, question.vars, { count: 7, page, seed: `${question.topic}:${question.journalistId || 'pr'}` });
+    return question;
   }
 
   Object.assign(GM.interviews, {
@@ -887,6 +913,7 @@
     onAirDue,
     markAired,
     startTv,
-    answerTv
+    answerTv,
+    cycleAnswers
   });
 })(window.GM = window.GM || {});

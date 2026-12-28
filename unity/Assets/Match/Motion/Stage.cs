@@ -202,7 +202,7 @@ namespace Bm.Match
                 Where(tape, who, i, now + 0.4f, out c.Ahead2, out c.Yaw2, out _);
                 Where(tape, who, i, now + 0.6f, out c.Ahead3, out c.Yaw3, out _);
                 float speed = c.Speed.Length();
-                bool carries = f.Holder == i && f.Dribbling;
+                bool carries = ShouldDribble(f, i, speed);
                 // Close to the ball a defender sits down in his stance; away from it he stands up and watches.
                 float near = 1 - Math.Max(0, Math.Min(1, (Vector2.Distance(c.At, new Vector2(raw.X, raw.Z)) - 3.2f) / 4.5f));
                 // While the ball is live nobody stands about with locked knees.
@@ -216,7 +216,7 @@ namespace Bm.Match
                 if (f.Agents[i].Act == Act.BoxOut) sealedAt[i] = now;
                 if (c.Act == Act.BoxOut && now > c.ActStart - 0.2f && now < c.ActStart + c.ActLength || c.Act == Act.None && f.Holder != i && Sealing(i)) { c.Low = 1; c.Tags = MotionLibrary.Defend; }
                 // The ball is on its way to him: knees bent, ready to catch and shoot. He stays low for a moment after.
-                if (f.Ball == BallState.Pass && f.Target == i || c.Act == Act.Catch && now < c.ActStart + c.ActLength || f.Holder == i && !f.Dribbling && f.Phase == Phase.Live) readyAt[i] = now;
+                if (f.Ball == BallState.Pass && f.Target == i || c.Act == Act.Catch && now < c.ActStart + c.ActLength || f.Holder == i && !carries && f.Phase == Phase.Live) readyAt[i] = now;
                 if (Now - readyAt[i] >= 0 && Now - readyAt[i] < 0.3f && speed < 2.5f) { c.Low = Math.Max(c.Low, 0.9f); p.Crouch += 0.05f; p.Bend += 0.08f; }
                 // The hand he ends a move in was settled when it began, and may have changed again since.
                 c.Hand = IsMove(c.Act) && now >= c.ActStart ? moveHand : f.Hand;
@@ -226,7 +226,7 @@ namespace Bm.Match
                 p.Lift = 0;
                 Extras(p, c, f, i, speed);
                 // The act is over before the ball is safe under his chin.
-                if (who == boarder && c.Act == Act.None && f.Holder == i && !f.Dribbling) Board(p, who, c, f, i);
+                if (who == boarder && c.Act == Act.None && f.Holder == i && !carries) Board(p, who, c, f, i);
                 Body(p, f, i, c);
                 Style(p, ref c, f, i, speed);
             }
@@ -558,6 +558,20 @@ namespace Bm.Match
 
         // ---- the ball ----------------------------------------------------------
 
+        static bool ShouldDribble(Frame f, int i, float speed)
+        {
+            if (i < 0 || f.Holder != i || f.Ball != BallState.Held || f.Phase != Phase.Live) return false;
+            if (f.Dribbling) return true;
+            if (speed <= 0.45f) return false;
+            Act act = f.Agents[i].Act;
+            bool legalGather = act == Act.Layup || act == Act.Euro || act == Act.Reverse
+                || act == Act.Floater || act == Act.DunkOne || act == Act.DunkTwo
+                || act == Act.AlleyOop || act == Act.Catch || act == Act.Stepback
+                || act == Act.JumpShot || act == Act.StepbackShot || act == Act.Fade
+                || act == Act.Hook || act == Act.FreeThrow || act == Act.Pass || act == Act.LobPass;
+            return !legalGather;
+        }
+
         void MoveBall(Frame f, Frame next, Ball.Flight way, Vector3 raw, float dt)
         {
             Vector3 want = raw;
@@ -581,7 +595,7 @@ namespace Bm.Match
                     dribble = 0;
                 }
                 else if (carry is Vector3 wound) { want = h.From(wound); dribble = 0.9f; }
-                else if (f.Dribbling || had && lastGrip == 2 && f.Holder == lastHolder && f.Ball == lastState)
+                else if (ShouldDribble(f, f.Holder, cues[f.Holder].Speed.Length()) || had && lastGrip == 2 && f.Holder == lastHolder && f.Ball == lastState)
                 {
                     // Nobody picks it up off the floor: the last bounce comes back up into the hands first.
                     bounces = true;

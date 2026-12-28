@@ -10,7 +10,9 @@ namespace Bm.Match
         public HandShape(float knuckles, float tips, float thumb) { Knuckles = knuckles; Tips = tips; Thumb = thumb; }
 
         public static readonly HandShape Loose = new HandShape(0.34f, 0.36f, -0.05f), Running = new HandShape(0.6f, 0.75f, -0.25f), Ready = new HandShape(0.12f, 0.22f, 0.7f),
-            Ball = new HandShape(0.2f, 0.34f, 1), Flat = new HandShape(0.04f, 0.08f, 0.2f), Fist = new HandShape(1.35f, 1.55f, -1), Follow = new HandShape(0.5f, 0.35f, 0.4f), Pole = new HandShape(1.05f, 1.25f, -0.4f);
+            Ball = new HandShape(0.2f, 0.34f, 1), BallPush = new HandShape(0.08f, 0.14f, 0.92f), BallCatch = new HandShape(0.32f, 0.42f, 0.96f),
+            Flat = new HandShape(0.04f, 0.08f, 0.2f), Fist = new HandShape(1.35f, 1.55f, -1), Follow = new HandShape(0.5f, 0.35f, 0.4f), Pole = new HandShape(1.05f, 1.25f, -0.4f),
+            OpenTalk = new HandShape(0.16f, 0.2f, 0.42f), Point = new HandShape(0.88f, 1.05f, -0.35f), Pinch = new HandShape(0.62f, 0.78f, -0.42f), Wave = new HandShape(0.06f, 0.12f, 0.55f);
 
         public static HandShape Mix(HandShape a, HandShape b, float t) => new HandShape(a.Knuckles + (b.Knuckles - a.Knuckles) * t, a.Tips + (b.Tips - a.Tips) * t, a.Thumb + (b.Thumb - a.Thumb) * t);
     }

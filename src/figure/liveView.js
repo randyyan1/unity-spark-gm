@@ -21,8 +21,9 @@
   }
 
   /** Markup for the model. Give `stage` a fixed size; the picture fills in until the model is ready. */
-  function stage(p) {
-    return `<div class="figure-stage" data-figure="${p.id}">${GM.ui.portrait(p)}<canvas tabindex="0" role="img" aria-label="3D model of ${GM.core.escapeHtml(p.name)}. Drag or use the arrow keys to turn it."></canvas></div>`;
+  function stage(p, opts) {
+    const outfit = opts && opts.pregame ? ' data-outfit="pregame"' : '';
+    return `<div class="figure-stage" data-figure="${p.id}"${outfit}>${GM.ui.portrait(p)}<canvas tabindex="0" role="img" aria-label="3D model of ${GM.core.escapeHtml(p.name)}. Drag or use the arrow keys to turn it."></canvas></div>`;
   }
 
   function controls() {
@@ -53,10 +54,12 @@
       this.dressing = true;
       const old = this.figure;
       const look = GM.core.appearanceOf(this.p, this.age);
-      if (this.p.isCoach && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the coach');
-      let figure = early(this.p, look);
+      const wantPregame = this.box.dataset.outfit === 'pregame' && !this.p.isCoach;
+      if ((this.p.isCoach || wantPregame) && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the figure');
+      let figure = wantPregame ? null : early(this.p, look);
       if (!figure) {
-        figure = GM.figure.create(this.model, look, GM.figure.kitFor(this.p, look), { full: true });
+        const kit = wantPregame && GM.figure.pregameKit ? GM.figure.pregameKit(this.p, this.p.teamId) : GM.figure.kitFor(this.p, look);
+        figure = GM.figure.create(this.model, look, kit, { full: true });
         await GM.figure.ready(figure);
       }
       this.dressing = false;

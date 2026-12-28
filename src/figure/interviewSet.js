@@ -292,7 +292,8 @@
     async person(who, shapes = {}, full = false) {
       const F = GM.figure;
       const look = GM.core.appearanceOf(who.p, Math.floor(who.p.age));
-      const figure = F.create(await F.load(), look, who.kit || (who.home && !who.p.isCoach ? inWhite(F.kitFor(who.p, look)) : F.kitFor(who.p, look)), { full });
+      const defaultKit = who.p.isCoach ? F.kitFor(who.p, look) : (F.pregameKit ? F.pregameKit(who.p, who.teamId || who.p.teamId) : F.kitFor(who.p, look));
+      const figure = F.create(await F.load(), look, who.kit || defaultKit, { full });
       const place = new (T3().Group)();
       const holds = {};
       Object.keys(shapes).forEach(side => { holds[side] = F.shapeHand(figure, side, shapes[side]); });

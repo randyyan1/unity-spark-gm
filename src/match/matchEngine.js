@@ -41,7 +41,11 @@
     encourage: { label: 'Encourage', hint: 'Lifts players low on confidence' },
     demand: { label: 'Demand More', hint: 'More effort, costs energy' },
     calm: { label: 'Calm Down', hint: 'Fewer turnovers and fouls' },
-    praise: { label: 'Praise', hint: 'Works when you are playing well' }
+    praise: { label: 'Praise', hint: 'Works when you are playing well' },
+    focus: { label: 'Lock In', hint: 'Sharpens defensive rotations & attention' },
+    push: { label: 'Push Pace', hint: 'Accelerates transition attacks' },
+    share: { label: 'Move the Ball', hint: 'Boosts passing & assist creation' },
+    fire: { label: 'Fire Them Up', hint: 'Big momentum swing, high risk/reward' }
   };
 
   const TALKS = {
@@ -742,7 +746,7 @@
           defSide.momentum = clamp(defSide.momentum + 6, -100, 100);
           if (thief) box[thief.id].stl += 1;
           seg.end = { type: 'turnover', playerId: loser.id, stealId: thief ? thief.id : null };
-          log('turnover', thief ? `${thief.name} picks off ${loser.last}.` : `${loser.name} throws it away.`, { teamId: offSide.id, playerId: loser.id });
+          log('turnover', thief ? `${thief.name} picks off ${loser.last}.` : (chance(0.24) ? `${loser.name} is called for traveling.` : `${loser.name} throws it away.`), { teamId: offSide.id, playerId: loser.id });
           record.segments.push(seg);
           next = { offense: 1 - offIdx, start: thief ? 'steal' : 'side', carrierId: thief ? thief.id : null };
           break;
@@ -1021,21 +1025,51 @@
       const pull = Math.pow(0.65, side.shoutsUsed[type] || 0);
       side.shoutsUsed[type] = (side.shoutsUsed[type] || 0) + 1;
       let message;
+      let goodShout = true;
       if (type === 'encourage') {
         five.forEach(p => { p.confidence = clamp(p.confidence + (p.confidence < 50 ? 8 : 2) * pull, 5, 95); });
+        goodShout = true;
         message = 'The group lifts its head.';
       } else if (type === 'demand') {
         const angry = diff > 8;
         side.effect = { effort: angry ? 0.3 * pull : pull, calm: 0, until: elapsed() + 180 };
         five.forEach(p => { p.confidence = clamp(p.confidence + (angry ? -4 : 1), 5, 95); });
+        goodShout = !angry;
         message = angry ? 'They think you are being harsh with this lead.' : 'They pick up the effort.';
       } else if (type === 'calm') {
         side.effect = { effort: 0, calm: pull, until: elapsed() + 180 };
+        goodShout = true;
         message = 'They settle down and value the ball.';
+      } else if (type === 'focus') {
+        side.effect = { effort: 0.4 * pull, calm: 0.65 * pull, until: elapsed() + 180 };
+        goodShout = true;
+        message = 'Rotations tighten immediately.';
+      } else if (type === 'push') {
+        const tired = five.reduce((s, p) => s + p.energy, 0) / 5 < 62;
+        side.effect = { effort: (tired ? 0.35 : 0.85) * pull, calm: 0, until: elapsed() + 160 };
+        goodShout = !tired;
+        message = tired ? 'Heavy legs struggle to push tempo.' : 'They explode out in transition.';
+      } else if (type === 'share') {
+        side.effect = { effort: 0.1 * pull, calm: 0.75 * pull, until: elapsed() + 180 };
+        five.forEach(p => { p.confidence = clamp(p.confidence + 2.5 * pull, 5, 95); });
+        goodShout = true;
+        message = 'Ball movement picks up immediately.';
+      } else if (type === 'fire') {
+        const risky = diff > 10;
+        side.effect = { effort: (risky ? 0.25 : 1.15) * pull, calm: risky ? -0.2 : 0, until: elapsed() + 180 };
+        five.forEach(p => { p.confidence = clamp(p.confidence + (risky ? -3 : 6 * pull), 5, 95); });
+        side.momentum = clamp(side.momentum + (risky ? -4 : 10 * pull), -100, 100);
+        goodShout = !risky;
+        message = risky ? 'They look overheated.' : 'The sideline erupts with intensity!';
       } else {
         const earned = side.run >= 5 || diff > 0;
         five.forEach(p => { p.confidence = clamp(p.confidence + (earned ? 5 * pull : -2), 5, 95); });
+        goodShout = earned;
         message = earned ? 'They feed off the praise.' : 'It rings hollow with the way this is going.';
+      }
+      if (GM.dialogueEngine && GM.dialogueEngine.shoutLine) {
+        const sLine = GM.dialogueEngine.shoutLine(type, goodShout, side.name);
+        message = `"${sLine.call}" — ${sLine.reaction}`;
       }
       if (pull < 0.3) message = 'They have heard it all before tonight.';
       decide('shout', { type });

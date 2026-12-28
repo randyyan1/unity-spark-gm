@@ -313,7 +313,8 @@ namespace Bm.Match
                     Pose.World[hand] = Bm.Match.Pose.Between(flat, hang);
                     Pose.Refresh(body, rest, hand);
                 }
-            Fingers(HandShape.Loose, dt);
+            float seatHandMix = 0.5f + 0.5f * MathF.Sin(fingerClock * 1.15f + (Build & 7) * 0.9f);
+            Fingers(HandShape.Mix(HandShape.Loose, HandShape.OpenTalk, seatHandMix), dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
             ShieldBody();
@@ -427,7 +428,14 @@ namespace Bm.Match
             Straighten(c, dt);
             Raise(dt);
             Arms(dt);
-            Fingers((c.Tags & MotionLibrary.Defend) != 0 ? HandShape.Ready : c.Speed.Length() > 3 ? HandShape.Running : HandShape.Loose, dt);
+            HandShape baseHand;
+            float moveSpeed = c.Speed.Length();
+            if ((c.Tags & MotionLibrary.Defend) != 0) baseHand = HandShape.Ready;
+            else if (says != null) baseHand = HandShape.Mix(HandShape.OpenTalk, HandShape.Point, 0.5f + 0.5f * MathF.Sin(fingerClock * 1.9f + (Build & 7)));
+            else if (c.Act == Act.Celebrate) baseHand = HandShape.Mix(HandShape.Wave, HandShape.Fist, 0.5f + 0.5f * MathF.Sin(fingerClock * 3.1f + (Build & 7)));
+            else if (moveSpeed > 2.2f) baseHand = HandShape.Mix(HandShape.Loose, HandShape.Running, 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin(fingerClock * (2.6f + moveSpeed * 0.35f) + (Build & 7))));
+            else baseHand = HandShape.Mix(HandShape.Loose, HandShape.OpenTalk, 0.35f + 0.35f * MathF.Sin(fingerClock * 1.25f + (Build & 7)));
+            Fingers(baseHand, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);
             Touch(handL, palmL, ref laidL, ref grabL, dt);

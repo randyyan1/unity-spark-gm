@@ -20,14 +20,14 @@
     const p = GM.core.findPlayerById(h.playerId);
     const team = GM.core.getTeam(h.teamId || p?.teamId);
     const esc = GM.core.escapeHtml;
-    const faceHtml = p && GM.figure && GM.figure.stage ? GM.figure.stage(p) : (p ? GM.ui.portrait(p) : '');
+    const faceHtml = p && GM.figure && GM.figure.stage ? GM.figure.stage(p, { pregame: true }) : (p ? GM.ui.portrait(p) : '');
     const effects = h.effect ? Object.entries({ fan: 'Fans', media: 'Media', squad: 'Squad', board: 'Board' })
       .filter(([k]) => h.effect[k])
       .map(([k, lbl]) => GM.ui.tag(`${lbl} ${h.effect[k] > 0 ? '+' : ''}${h.effect[k]}`, h.effect[k] > 0 ? 'good' : 'warn')).join('') : '';
     return `
       <div class="hl-video" style="${team ? GM.ui.clubVars(team.id) : ''}" data-hl-q="${esc(h.question)}" data-hl-a="${esc(h.answer)}" data-hl-r="${esc(h.reporterName)}" data-hl-p="${esc(p ? p.name : 'Player')}">
         <div class="hl-stage">
-          <span class="hl-bug">BM Sports • Locker Room Highlight</span>
+          <span class="hl-bug">BM Sports • Postgame Interview</span>
           <div class="hl-player">${faceHtml}</div>
           <div class="hl-lower">
             <b class="hl-speaker">${esc(p ? p.name : 'Player')} — ${esc(h.toneLabel || 'Postgame')}</b>

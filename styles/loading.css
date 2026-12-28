@@ -7,6 +7,27 @@
 .loadbar-track { height: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.12); }
 .loadbar-track i { display: block; height: 100%; background: var(--act); transform-origin: 0 50%; transition: transform 0.4s linear; }
 
+/* ---- live 3D arrival cutscene -------------------------------------------- */
+
+.arrival-cutscene { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1424; }
+.arrival-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.arrival-hud { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 22px 28px 26px; pointer-events: none; background: linear-gradient(180deg, rgba(6, 10, 20, 0.58) 0%, transparent 22%, transparent 66%, rgba(6, 10, 20, 0.84) 100%); }
+.arrival-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.arrival-live { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; background: rgba(10, 14, 24, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; font: 700 12px/1 var(--display); letter-spacing: 0.08em; }
+.arrival-live b { color: #fca5a5; }
+.arrival-dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.9); animation: arr-blink 1.2s ease-in-out infinite; }
+@keyframes arr-blink { 50% { opacity: 0.28; } }
+.arrival-cam { padding: 6px 12px; border-radius: 6px; background: rgba(10, 14, 24, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.86); font: 600 11.5px/1 var(--copy); letter-spacing: 0.07em; text-transform: uppercase; }
+.arrival-bottom { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px; }
+.arrival-chyron { display: grid; gap: 3px; padding: 10px 18px; border-left: 4px solid var(--arr-primary, #3b82f6); border-radius: 3px; background: rgba(8, 12, 22, 0.82); color: #fff; }
+.arrival-chyron small { font: 700 11.5px/1.1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); }
+.arrival-chyron b { font: 700 18px/1.2 var(--display); letter-spacing: 0.02em; }
+.arrival-progress { display: grid; gap: 6px; width: min(320px, 100%); padding: 10px 14px; border-radius: 6px; background: rgba(8, 12, 22, 0.78); border: 1px solid rgba(255, 255, 255, 0.12); }
+.arrival-progress-text { font: 600 12.5px/1.2 var(--copy); color: rgba(255, 255, 255, 0.9); font-variant-numeric: tabular-nums; }
+.arrival-progress-track { height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
+.arrival-progress-track i { display: block; height: 100%; background: var(--arr-primary, #34d399); transform-origin: 0 50%; transition: transform 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .arrival-dot { animation: none; } }
+
 /* ---- confirmation --------------------------------------------------------- */
 
 #confirm-layer { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 6, 0.66); }

@@ -154,7 +154,25 @@
         ${field('Option year', select([['none', 'None'], ['player', 'Player option'], ['team', 'Team option']], at.option, '', 'id="contract-option"'))}
         ${field('No-trade clause', select([['no', 'No'], ['yes', 'Yes']], at.noTrade ? 'yes' : 'no', '', 'id="contract-ntc"'))}
       </div>
+      <div class="of-pitches" role="group" aria-label="Pitch angle">
+        ${Object.entries(GM.data.DIALOGUE_BANK?.CONTRACT_PITCHES || {}).map(([id, d]) => {
+          const used = room.pitched && room.pitched.has(id);
+          return `<button class="btn-chip" ${used ? 'disabled' : ''} onclick="GM.ui.pitchContract('${id}')">${esc(d.label)}</button>`;
+        }).join('')}
+      </div>
       <div class="of-foot">${button('Leave', 'GM.actions.leaveContractTalks()')}${button('Make the offer', `GM.actions.submitContractOffer('${p.id}')`, 'primary')}</div>`);
+  }
+
+  function pitchContract(pitchId) {
+    if (!room || room.step !== 'offer') return;
+    room.pitched = room.pitched || new Set();
+    if (room.pitched.has(pitchId)) return;
+    const d = GM.dialogueEngine && GM.dialogueEngine.contractPitch ? GM.dialogueEngine.contractPitch(pitchId, { first: room.p.name.split(' ')[0] }) : null;
+    if (!d) return;
+    room.pitched.add(pitchId);
+    room.ask.salary = Math.max(1, Number((room.ask.salary + d.shift).toFixed(1)));
+    if (room.p.talkRounds != null && d.patience) room.p.talkRounds = Math.min(4, room.p.talkRounds + 1);
+    scene([['gm', d.gm, 'gm'], ['agent', d.agent, 'agent']], () => offerPanel(`${d.label} pitch landed.`));
   }
 
   function endPanel(title, note) {
@@ -243,5 +261,5 @@
     if (!signed) back();
   }
 
-  Object.assign(GM.ui, { openContractTalks, hearContractAnswer, skipContractScene, leaveContractTalks });
+  Object.assign(GM.ui, { openContractTalks, hearContractAnswer, skipContractScene, leaveContractTalks, pitchContract });
 })(window.GM = window.GM || {});

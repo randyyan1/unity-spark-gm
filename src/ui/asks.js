@@ -67,11 +67,19 @@
   const TONES = {
     demand: ['Demand more from the squad?', 'It works best when results are poor.'],
     praise: ['Praise the squad?', 'It works best when you are winning.'],
-    relax: ['Take the pressure off the squad?', 'A safe message with a smaller effect.']
+    relax: ['Take the pressure off the squad?', 'A safe message with a smaller effect.'],
+    focus: ['Lock in on the details?', 'Sharpens execution and defensive habits.'],
+    defense: ['Call for defensive accountability?', 'Rally the roster around stops and glass.'],
+    unselfish: ['Emphasize trusting the pass?', 'Boosts chemistry and ball movement.'],
+    reset: ['Turn the page with the squad?', 'Clears tension after a rough stretch.'],
+    championship: ['Deliver a title-standard speech?', 'High reward when contending, risky if struggling.']
   };
   const ANSWERS = {
     promise: ['Make this promise to %?', 'They will hold you to it. Breaking it costs their trust.', 'Promise'],
     explain: ['Explain yourself to %?', 'They may accept it or not. It depends on how much they trust you.', 'Explain'],
+    reassure: ['Reassure %?', 'Reminds them of their value to the core.', 'Reassure'],
+    challenge: ['Challenge %?', 'Pushes competitive players to respond; risky with thin skin.', 'Challenge'],
+    tactical_role: ['Walk % through the playbook role?', 'Maps out where their touches come from.', 'Map role'],
     list: ['Put % on the trade block?', 'Every club will know this player is available.', 'Put on the block'],
     dismiss: ['Dismiss %?', 'They lose trust in you and may ask to leave.', 'Dismiss', 'danger']
   };
@@ -244,7 +252,10 @@
       const [title, note, yes, tone] = ANSWERS[choice] || [];
       return c && title ? { title: title.replace('%', name(c.playerId)), note, yes, tone } : null;
     },
-    holdTeamMeeting: tone => ({ title: TONES[tone][0], note: `${TONES[tone][1]} The squad will not want another meeting for a while.`, yes: 'Hold the meeting' }),
+    holdTeamMeeting: tone => {
+      const t = TONES[tone] || ['Hold team meeting?', 'Address the locker room.'];
+      return { title: t[0], note: `${t[1]} The squad will not want another meeting for a while.`, yes: 'Hold the meeting' };
+    },
     setCaptain: id => ({ title: `Make ${name(id)} captain?`, note: club().captainId ? `${name(club().captainId)} loses the job and will be hurt by it.` : '', yes: 'Make captain' }),
 
     hireStaff: askHire,

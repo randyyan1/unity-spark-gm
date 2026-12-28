@@ -184,10 +184,36 @@
     praise_training: { label: 'Praise training', good: p => (p.trainRating || 6.5) >= 7 },
     criticise_form: { label: 'Criticise recent form', good: p => (p.form || 74) <= 70, harsh: true },
     criticise_training: { label: 'Criticise training', good: p => (p.trainRating || 6.5) < 6.2, harsh: true },
-    encourage: { label: 'Offer encouragement', good: p => (p.morale || 75) < 74 }
+    encourage: { label: 'Offer encouragement', good: p => (p.morale || 75) < 74 },
+    praise_defense: { label: 'Praise defensive grit', good: p => ((p.ratings?.perimD || 70) + (p.ratings?.interiorD || 70)) / 2 >= 72 },
+    praise_playmaking: { label: 'Praise playmaking', good: p => ((p.ratings?.pass || 70) + (p.ratings?.vision || 70)) / 2 >= 72 },
+    praise_hustle: { label: 'Praise hustle & boards', good: p => ((p.ratings?.orb || 65) + (p.ratings?.drb || 65)) / 2 >= 70 },
+    praise_leadership: { label: 'Praise leadership', good: p => (p.personality?.leadership || 10) >= 11 },
+    praise_clutch: { label: 'Praise clutch poise', good: p => (p.ratings?.clutch || 70) >= 75 },
+    praise_efficiency: { label: 'Praise shot efficiency', good: p => (p.form || 74) >= 75 },
+    praise_conditioning: { label: 'Praise conditioning', good: p => (p.ratings?.stamina || 70) >= 74 },
+    praise_mentorship: { label: 'Thank for mentoring youth', good: p => (p.age || 25) >= 27 },
+    criticise_defense: { label: 'Challenge defensive effort', good: p => ((p.ratings?.perimD || 70) + (p.ratings?.interiorD || 70)) / 2 <= 69, harsh: true },
+    criticise_turnovers: { label: 'Address sloppy turnovers', good: p => (p.ratings?.handle || 70) <= 72, harsh: true },
+    criticise_shots: { label: 'Critique shot selection', good: p => (p.ratings?.shotIq || 70) <= 72, harsh: true },
+    criticise_effort: { label: 'Demand more intensity', good: p => (p.morale || 75) <= 68 || (p.form || 74) <= 70, harsh: true },
+    criticise_fouls: { label: 'Warn on foul discipline', good: p => (p.personality?.temperament || 10) <= 9, harsh: true },
+    criticise_body: { label: 'Address body language', good: p => (p.morale || 75) <= 65, harsh: true },
+    discuss_minutes: { label: 'Explain rotation minutes', good: () => true },
+    discuss_role: { label: 'Clarify offensive role', good: () => true },
+    discuss_rumors: { label: 'Quell trade rumors', good: p => !p.wantsOut },
+    discuss_contract: { label: 'Talk contract year focus', good: p => (p.contract?.yearsLeft || 2) <= 1 },
+    discuss_playoffs: { label: 'Set playoff expectations', good: () => true }
   };
 
-  const TALK_TONES = { calm: 'Calm', assertive: 'Assertive', passionate: 'Passionate' };
+  const TALK_TONES = {
+    calm: 'Calm',
+    assertive: 'Assertive',
+    passionate: 'Passionate',
+    analytical: 'Analytical',
+    empathetic: 'Empathetic',
+    challenging: 'Challenging'
+  };
 
   const MANAGER_ATTRS = {
     tactics: { label: 'Tactical Knowledge', effect: 'Tactical familiarity' },

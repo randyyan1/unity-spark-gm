@@ -475,13 +475,19 @@
           }
         });
       }
+      const action = actions.find(k => k.playerId === a.id && t >= k.t0 && t < k.t1);
+      const holdingSpan = spanAt(t);
+      const holdingStill = holdingSpan && holdingSpan.kind === 'held' && holdingSpan.by === a.id && holdingSpan.chest && !(action && (action.type === 'shoot' || action.type === 'layup' || action.type === 'dunk'));
+      if (holdingStill) {
+        a.vx *= 0.2;
+        a.vz *= 0.2;
+      }
       a.x += a.vx * dt;
       a.z += a.vz * dt;
       const v = Math.hypot(a.vx, a.vz);
       a.speed = v;
       a.stride += v * dt * 1.15;
 
-      const action = actions.find(k => k.playerId === a.id && t >= k.t0 && t < k.t1);
       a.action = action ? action.type : null;
       a.reach = !!(action && action.reach);
       a.actionT = action ? (t - action.t0) / (action.t1 - action.t0) : 0;
@@ -517,7 +523,7 @@
         return { x: a.x + fx * 0.9, y: a.y + lerp(a.height * 0.62, a.height * 1.12, lift), z: a.z + fz * 0.9 };
       }
       if (chest || a.action) return { x: a.x + fx * 1.3, y: a.y + a.height * 0.66, z: a.z + fz * 1.3 };
-      const bounce = Math.abs(Math.cos(t * 6.2));
+      const bounce = Math.abs(Math.cos(t * (5.6 + (a.speed || 0) * 0.14)));
       const rx = Math.sin(a.heading - 0.75);
       const rz = Math.cos(a.heading - 0.75);
       return { x: a.x + rx * 1.8, y: lerp(0.45, a.height * 0.46, bounce), z: a.z + rz * 1.8, dribble: bounce };

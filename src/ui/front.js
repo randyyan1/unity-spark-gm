@@ -13,9 +13,16 @@
   const ARROW = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
   let back = null; // what Escape and the Back button do on this page
+  let activeCutscene = null;
+
+  function stopCutscene() {
+    if (activeCutscene && activeCutscene.dispose) activeCutscene.dispose();
+    activeCutscene = null;
+  }
 
   /** Puts a page up. `teamId` dresses it in that club's colours. */
   function show(kind, html, { teamId = null, onBack = null } = {}) {
+    stopCutscene();
     const el = root();
     document.body.classList.add('in-front');
     GM.ui.closeModal();
@@ -45,6 +52,7 @@
 
   /** Takes the layer away and shows the career. */
   function leave() {
+    stopCutscene();
     document.body.classList.remove('in-front');
     if (GM.locker) GM.locker.close();
     const el = root();
@@ -113,31 +121,39 @@
     'A trade partner answers better when the deal fixes a hole in its own rotation.'
   ];
 
-  /** Runs `steps`, each [text, work], behind the loading screen. */
+  /** Runs `steps`, each [text, work], behind the loading screen with a live 3D arrival cutscene. */
   async function load(title, steps, teamId) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-    show('load', `
+    const el = show('load', `
+      <div class="front-cutscene" aria-hidden="true"></div>
       <header class="front-bar"><span class="wordmark">Basketball Manager</span><span class="front-bar-note">D Studios</span></header>
       <div class="front-load-main">
-        <small class="front-kicker">Loading</small>
+        <small class="front-kicker">Live • Pregame Arrivals</small>
         <h1>${title}</h1>
       </div>
       <div class="front-load-foot">
         <article class="front-tile front-tip"><small>Tip from your staff</small><p>${tip}</p></article>
         ${GM.ui.loadBar(steps[0][0], 4)}
       </div>`, { teamId });
-    // The room behind stands still while the page is busy, and the walk into it starts once everything is ready.
+    const bgDiv = el.querySelector('.front-cutscene');
+    if (bgDiv && GM.figure && GM.figure.arrivalCutscene && GM.figure.arrivalCutscene.mount) {
+      activeCutscene = GM.figure.arrivalCutscene.mount(bgDiv, { teamId, title, minimalOverlay: true });
+    }
     const began = performance.now();
     for (let i = 0; i < steps.length; i++) {
       const [text, work] = steps[i];
-      GM.ui.setLoadBar(root(), text, Math.max(4, (i / steps.length) * 100));
+      const pct = Math.max(4, (i / steps.length) * 100);
+      GM.ui.setLoadBar(root(), text, pct);
+      if (activeCutscene && activeCutscene.setProgress) activeCutscene.setProgress(pct, text);
       await wait(30); // lets the text show before the work holds up the page
       await work();
     }
     GM.ui.setLoadBar(root(), '', 100);
+    if (activeCutscene && activeCutscene.setProgress) activeCutscene.setProgress(100, 'Ready');
     const room = GM.locker && GM.locker.isOpen();
     if (room) GM.locker.walkIn();
     await wait(room && !calm() ? GM.locker.WALK_IN : Math.max(260, 1100 - (performance.now() - began)));
+    stopCutscene();
   }
 
   /** The 3D bodies and the coach's clothes, so the menu opens with him standing there. */

@@ -20,6 +20,9 @@ namespace Bm.Match
         Agent lastPasser, lastShooter;
         float caughtAt;
         int movesSinceCatch;
+        Vec2 catchPos;
+        bool dribbleStarted, dribbleDead;
+        float walkNoDribble;
         int tripSide = -1;
         float tripFrom;
 
@@ -62,7 +65,11 @@ namespace Bm.Match
             Ball.Holder = a;
             LetGo();
             caughtAt = Time;
+            catchPos = a.Pos;
             movesSinceCatch = 0;
+            dribbleStarted = false;
+            dribbleDead = false;
+            walkNoDribble = 0;
             drive = null;
             a.TouchUntil = Time + TouchTime(a);
             a.ProbeUntil = 0;
@@ -98,6 +105,29 @@ namespace Bm.Match
                     break;
             }
             if (Phase != Phase.Live) return;
+            if (Ball.State == BallState.Held && Ball.Holder != null && pendingShot == null)
+            {
+                var h = Ball.Holder;
+                bool gather = h.Act == Act.Stepback || h.Act == Act.Catch || h.Act == Act.Layup || h.Act == Act.Euro
+                    || h.Act == Act.Reverse || h.Act == Act.Floater || h.Act == Act.DunkOne || h.Act == Act.DunkTwo
+                    || h.Act == Act.AlleyOop || h.Act == Act.JumpShot || h.Act == Act.StepbackShot || h.Act == Act.Fade
+                    || h.Act == Act.Hook || h.Act == Act.FreeThrow;
+                if (Dribbling)
+                {
+                    dribbleStarted = true;
+                    walkNoDribble = 0;
+                }
+                else if (!gather)
+                {
+                    walkNoDribble += h.Vel.Length * dt;
+                    if ((dribbleDead && walkNoDribble > 2.6f) || walkNoDribble > 4.6f)
+                    {
+                        Turnover(h, null, $"{h.Spec.name} is called for traveling.");
+                        Restart("side", 1 - Offense, ClampToSide(h.Pos));
+                        return;
+                    }
+                }
+            }
             ThinkDefence();
             if (Ball.State == BallState.Shot || Ball.State == BallState.Loose) { CrashOrRetreat(); return; }
             if (Clock <= 0) { EndPeriod(); return; }
