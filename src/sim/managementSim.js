@@ -13,6 +13,19 @@
     return Number(Math.min(48, 13.5 + (ovr - 78) * 2.4).toFixed(1));
   }
 
+  /** The longest deal the league allows, option year included: five years with a player's own club, four with a new one. */
+  const maxContractYears = own => (own ? GM.data.CBA.MAX_YEARS_OWN : GM.data.CBA.MAX_YEARS_NEW);
+
+  /** How long a deal fits a player: stars get the longest, older players and the end of the bench short ones. */
+  function dealLength(p, own) {
+    const byAge = p.age <= 30 ? 4 : p.age <= 33 ? 3 : p.age <= 35 ? 2 : 1;
+    const byLevel = p.overall >= 82 ? 1 : p.overall < 74 ? (p.age <= 24 ? -1 : -2) : 0;
+    return GM.core.clamp(byAge + byLevel, 1, maxContractYears(own));
+  }
+
+  /** What other clubs settle on: often a year short of that. */
+  const aiDealLength = (p, own) => Math.max(1, dealLength(p, own) - (Math.random() < 0.4 ? 1 : 0));
+
   function getWageRoom(teamId) {
     const { getTeam, getTeamPayroll } = GM.core;
     const team = getTeam(teamId);
@@ -250,7 +263,7 @@
         const affordable = aiClub && room >= asking * (homegrown ? 0.3 : 1);
         if (affordable && Math.random() < (rising || homegrown ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
           p.salary = Number(Math.min(asking, Math.max(room, asking * 0.6)).toFixed(1));
-          p.contractYears = 1 + Math.floor(Math.random() * 3);
+          p.contractYears = aiDealLength(p, true);
           return;
         }
         p.leftTeamId = p.teamId;
@@ -275,6 +288,9 @@
 
   Object.assign(GM.sim, {
     marketSalary,
+    maxContractYears,
+    dealLength,
+    aiDealLength,
     getWageRoom,
     reSignRoom,
     applyGameFinance,

@@ -101,7 +101,7 @@
     const { card, playerCell, tag, tabBar, statBand, ovr } = GM.ui;
     const offset = Number(state.ui.planYear || 0);
     const plan = GM.sim.squadPlan(offset);
-    const labels = ['This season', 'Next season', 'In two seasons'];
+    const labels = ['This season', 'Next season', 'In two seasons', 'In three seasons', 'In four seasons'];
     const roster = GM.core.getTeamPlayers(state.userTeamId, 'NBA');
     const ages = [['Under 23', p => p.age < 23], ['23 to 26', p => p.age >= 23 && p.age <= 26], ['27 to 30', p => p.age >= 27 && p.age <= 30], ['Over 30', p => p.age > 30]];
     return `

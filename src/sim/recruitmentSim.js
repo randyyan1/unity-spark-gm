@@ -367,7 +367,7 @@
     const squadRole = rank < 2 ? 'star' : rank < 5 ? 'starter' : rank < 6 ? 'sixth' : rank < 9 ? 'rotation' : p.age <= 22 ? 'prospect' : 'depth';
     return {
       salary: Number(Math.max(2, market * mult).toFixed(1)),
-      years: Math.min(4, (p.age <= 24 ? 3 : p.age <= 30 ? 4 : p.age <= 33 ? 2 : 1) + GM.story.extraYears(p)),
+      years: Math.min(GM.sim.maxContractYears(own), GM.sim.dealLength(p, own) + GM.story.extraYears(p)),
       squadRole,
       cares: GM.story.cares(p),
       ties: tie.reasons,
@@ -413,8 +413,9 @@
     const now = GM.sim.clock(state);
 
     const ask = contractDemand(p);
+    const longest = GM.sim.maxContractYears(own);
     const offer = {
-      years: Math.max(1, Math.min(4, Number(years) || 1)),
+      years: clamp(Math.round(Number(years)) || 1, 1, longest),
       salary: Number(Number(salary).toFixed(1)),
       squadRole: SQUAD_ROLES[terms.squadRole] ? terms.squadRole : ask.squadRole,
       option: ['player', 'team'].includes(terms.option) ? terms.option : 'none',
@@ -454,7 +455,8 @@
     // An extension starts after the current deal, so the summer rollover should not use up its first year.
     p.reSignedThisOffseason = own || state.phaseIndex === 6;
     p.salary = offer.salary;
-    p.contractYears = offer.years;
+    // An option adds a year, but never past the longest deal allowed. There, the last year is the option.
+    p.contractYears = offer.option === 'none' ? offer.years : Math.min(offer.years, longest - 1);
     p.option = offer.option === 'none' ? null : offer.option;
     p.noTrade = offer.noTrade;
     p.squadRole = offer.squadRole;

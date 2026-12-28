@@ -33,7 +33,9 @@
     REG_GAMES: 82,
     SOFT_CAP: 141,
     LUXURY_TAX: 165,
-    MAX_ROSTER: 15
+    MAX_ROSTER: 15,
+    MAX_YEARS_OWN: 5,
+    MAX_YEARS_NEW: 4
   };
 
   const PHASES = ['Preseason', 'Early Season', 'Midseason', 'Stretch Run', 'Play-In', 'Playoffs', 'Offseason'];

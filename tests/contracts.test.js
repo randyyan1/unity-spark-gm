@@ -82,3 +82,36 @@ test('season-end expiring players can be renegotiated over the wage budget witho
   assert.equal(p.contractYears, ask.years);
 });
 
+
+test('deals run up to five years with your own players and four with new ones, option year included', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const team = GM.core.getUserTeam();
+  team.finances.wageBudget = 900;
+  const own = GM.core.getTeamPlayers(team.id, 'NBA')[0];
+  Object.assign(own, { age: 27, overall: 86, wantsOut: false });
+  assert.equal(GM.sim.contractDemand(own).years, 5);
+  const sign = (p, years, option) => GM.sim.offerContract(p.id, years, 200, { squadRole: 'star', option });
+  assert.ok(sign(own, 9).ok);
+  assert.equal(own.contractYears, 5);
+  assert.ok(sign(own, 5, 'player').ok);
+  assert.equal(own.contractYears, 4);
+  assert.ok(sign(own, 3, 'team').ok);
+  assert.equal(own.contractYears, 3);
+
+  GM.core.getTeamPlayers(team.id, 'NBA').slice(-2).forEach(p => Object.assign(p, { teamId: null, league: 'FA' }));
+  const free = state.players.find(p => !p.teamId && p.league === 'FA');
+  Object.assign(free, { age: 27, overall: 86, noTalksUntil: null });
+  assert.equal(GM.sim.contractDemand(free).years, 4);
+  const signed = sign(free, 5);
+  assert.ok(signed.ok, signed.message);
+  assert.equal(free.contractYears, 4);
+});
+
+test('stars get long deals, old players and the end of the bench short ones', () => {
+  const GM = loadGame();
+  const years = (age, overall) => GM.sim.dealLength({ age, overall }, true);
+  assert.deepEqual([years(26, 88), years(26, 78), years(32, 78), years(37, 78), years(28, 70)], [5, 4, 3, 1, 2]);
+  const left = GM.core.getState().players.filter(p => p.league === 'NBA').map(p => p.contractYears);
+  assert.ok(left.every(n => n >= 1 && n <= 5) && left.includes(4));
+});
