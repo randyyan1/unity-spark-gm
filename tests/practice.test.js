@@ -139,6 +139,8 @@ test('practice sends the Unity court two groups of five in an empty building', (
   assert.strictEqual(spec.practice.drills.length, practice.drills.length);
   spec.practice.drills.forEach(d => assert.ok(['shooting', 'ones', 'offense', 'defense', 'sprints', 'scrimmage'].includes(d.kind)));
   assert.strictEqual(spec.occasion.kind, 'practice');
+  // Side one always wears white in the match, so the second group has to be dark.
+  assert.strictEqual(spec.teams[1].primary, '#20242c');
   assert.strictEqual(spec.userSide, 0);
   const club = GM.core.getUserTeam();
   assert.deepStrictEqual(plain(spec.teams.map(t => [t.name, t.shortName, t.group])), [[club.name, club.short, '1ST'], [club.name, club.short, '2ND']], 'the building keeps the club\'s name');
