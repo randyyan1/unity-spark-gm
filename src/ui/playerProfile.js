@@ -52,13 +52,13 @@
   /** Whether you may see real ratings. Draft prospects stay a scouts' opinion until they are picked. */
   function isExact(p, enough = 92) {
     const state = GM.core.getState();
-    if (state.fogMode !== false && p.unseen) return false;
+    if (p.league !== 'DRAFT') return true;
     return p.teamId === state.userTeamId || state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= enough);
   }
 
   /** Overall as far as you know it: exact once your staff know the player, a range or "??" before that. */
   function knownRating(p) {
-    if (p.unseen && p.league !== 'DRAFT') return GM.potential.span(GM.potential.rating(GM.core.getState(), p));
+    if (p.league !== 'DRAFT') return Math.round(p.overall);
     if (isExact(p)) return Math.round(p.overall);
     const label = GM.sim.scoutingViewLabel(p);
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
@@ -308,6 +308,7 @@
           </div>
           <div class="hero-actions">
             ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'New contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
+            ${mine ? button('Talk', `GM.actions.openPlayerTalk('${p.id}')`) : ''}
             ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
             ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
             ${mine && !state.shortlist.includes(p.id) ? '' : button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
