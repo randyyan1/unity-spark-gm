@@ -284,7 +284,7 @@
   function openPlayerModal(playerId, turn = false) {
     const { SQUAD_ROLES } = GM.data;
     const { findPlayerById, formatHeight, formatWeight, lookOf, personalityLabel } = GM.core;
-    const { button, tag, moodTag, ovr, gem } = GM.ui;
+    const { button, tag, moodTag, ovr } = GM.ui;
     const p = findPlayerById(playerId);
     if (!p) return;
     const view = viewOf(p);
@@ -323,7 +323,7 @@
           ${GM.figure.controls()}
         </div>
         <div class="hero-ovr">
-          <div class="now-hero" title="${exact ? gem(rating).label : 'Scouts\' view'}">${ovr(rating, 'big')}</div>
+          <div class="now-hero"${exact ? '' : ' title="Scouts\' view"'}>${ovr(rating, 'big')}</div>
           ${GM.ui.potentialHero(p)}
         </div>
       </header>

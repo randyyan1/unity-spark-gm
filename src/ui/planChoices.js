@@ -10,13 +10,15 @@
 
   const tone = v => (v >= 0.15 ? 'good' : v > -0.15 ? '' : 'bad');
 
-  /** Philosophies: every choice below at one press. */
-  function philosophies(tactics, press) {
-    const fields = ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'];
-    const on = p => fields.every(k => (k === 'pace'
-      ? GM.core.tempoOf(tactics.pace).pace === p.pace
-      : (tactics[k] ?? tactics.matchPlan?.[k]) === p[k]));
-    return `<div class="plan-styles">${GM.data.PHILOSOPHIES.map(p => `<button ${press(p.id)} class="${on(p) ? 'on' : ''}" aria-pressed="${on(p)}"><b>${p.label}</b><small>${p.hint}</small></button>`).join('')}</div>`;
+  /** Philosophies, and under the chosen one the habits it stands for, each open to change. */
+  function philosophies(tactics, press, pressHabit) {
+    const list = GM.data.PHILOSOPHIES;
+    // In a match the habits lie on the tactics themselves.
+    const now = GM.core.habitsOf({ philosophy: tactics.philosophy, habits: tactics.habits || tactics });
+    const from = list.find(p => p.id === tactics.philosophy);
+    const edited = from && GM.data.HABITS.some(h => now[h.id] !== from.habits[h.id]);
+    return `<div class="plan-styles">${list.map(p => `<button ${press(p.id)} class="${p === from ? 'on' : ''}" aria-pressed="${p === from}"><b>${p.label}${edited && p === from ? ' <i>edited</i>' : ''}</b><small>${p.hint}</small></button>`).join('')}</div>
+      <div class="plan-row-fm plan-habits">${GM.data.HABITS.map(h => `<div class="choice"><span>${h.label}</span><div>${h.options.map((o, i) => `<button ${pressHabit(h.id)(i - 1)} class="${now[h.id] === i - 1 ? 'on' : ''}" aria-pressed="${now[h.id] === i - 1}">${o}</button>`).join('')}</div></div>`).join('')}</div>`;
   }
 
   /**

@@ -393,9 +393,9 @@ namespace Bm.Match
             var s = Sides[Offense];
             if (sc > 7)
             {
-                v -= (s.Tactics.pace - 100) * 0.007f;
+                v += s.Tactics.shot * 0.06f - (s.Tactics.pace - 100) * 0.007f;
                 // A side that gets a look every time down starts to wait for a better one, and a side that gets none takes what is there.
-                float usual = UsualTrip * (1 - (s.Tactics.pace - 100) * 0.006f);
+                float usual = UsualTrip * (1 - (s.Tactics.pace - 100) * 0.006f + s.Tactics.shot * 0.06f);
                 v += M.Clamp((usual - s.TripLength) * Rhythm, -0.2f, 0.2f);
                 if (Milking(Offense)) v += 0.25f;
                 if (Hurrying(Offense)) v -= 0.3f;
@@ -423,6 +423,7 @@ namespace Bm.Match
             // The maths undersells a clean pull-up: it is the shot defences leave, so good shooters take it in rhythm.
             if (zone == 1) ev += 0.06f + 0.14f * M.R(a.Rt.mid) + (drive != null && drive.By == a ? 0.1f : 0) - contest * 0.1f;
             if (zone == 2) ev -= 0.13f;
+            if (!atRim && !offCatch) ev += t.look * 0.06f;
             ev -= Hogging(a);
             ev += tripTaste[zone] + BriefTaste(a, zone) + ShotTaste(a, act, offCatch);
             switch (a.Archetype)
@@ -434,7 +435,7 @@ namespace Bm.Match
                 case "Two-Way Anchor": ev += zone == 0 ? 0.04f : -0.03f; break;
             }
             // Stars and hot hands take more on themselves.
-            ev += (a.Spec.overall - 80) * 0.0045f + (a.Confidence - 50) * 0.0012f;
+            ev += (a.Spec.overall - 80) * 0.0045f * (1 + 0.8f * t.star) + (a.Confidence - 50) * 0.0012f;
             if (a.Team.FocusId == a.Spec.id) ev += 0.1f;
             if (playMan == a && play != "motion" && play != "") ev += calledPlay ? 0.13f : 0.05f;
             if (three && a.Rt.three < 65) ev -= (65 - a.Rt.three) * 0.018f;
@@ -447,7 +448,7 @@ namespace Bm.Match
             float team = 0;
             foreach (var p in a.Team.Five) team += p.Box.fga + 0.44f * p.Box.fta;
             if (team < 8) return 0;
-            float fair = 0.21f + (a.Spec.overall - 80) * 0.004f, over = (a.Box.fga + 0.44f * a.Box.fta) / team - fair;
+            float fair = 0.21f + (a.Spec.overall - 80) * 0.004f * (1 + 0.8f * a.Team.Tactics.star), over = (a.Box.fga + 0.44f * a.Box.fta) / team - fair;
             return over > 0 ? MathF.Min(over * 2.6f, 0.5f) : MathF.Max(over * 0.5f, -0.07f);
         }
 
@@ -517,7 +518,7 @@ namespace Bm.Match
                 float ev = value * (1 - risk) - risk * 1.6f - (settled ? 0 : value > waiting + 0.15f ? 0.02f : 0.15f) + rng.Gauss() * (0.03f + 0.13f * (1 - see));
                 if (m == lastPasser && Time - caughtAt < 1.2f) ev -= 0.12f;
                 if (side.FocusId == m.Spec.id) ev += 0.05f;
-                ev -= 0.07f * h.Perk("ball_stopper");
+                ev += side.Tactics.ball * 0.025f - 0.07f * h.Perk("ball_stopper");
                 if (ev > best) { best = ev; open = m; lob = up; }
             }
 
@@ -612,6 +613,7 @@ namespace Bm.Match
             if (h.Archetype == "3&D Wing") v -= 0.04f;
             if (play == "iso" && h == playMan) v += 0.12f;
             if (h.Big && h.Rt.handle < 60) v -= 0.18f;
+            v -= h.Team.Tactics.look * 0.05f + h.Team.Tactics.ball * 0.02f;
             return v - Hogging(h);
         }
 

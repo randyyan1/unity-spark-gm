@@ -54,4 +54,17 @@ static class Sets
         foreach (var d in Defence.Where(d => d != "Drop Coverage")) Console.WriteLine($"  {d,-20}{Line(Margins(load, games, raw, t => t.defense = d, t => { }))}");
         return 0;
     }
+
+    /// <summary>How players decide has to be a matter of taste too: no habit may simply win games.</summary>
+    public static int Habits(Func<int, MatchSpec> load, int games)
+    {
+        var ways = new (string, Action<Tactics>)[]
+        {
+            ("early shots", t => t.shot = -1), ("patient", t => t.shot = 1), ("go yourself", t => t.ball = -1), ("share it", t => t.ball = 1),
+            ("drive", t => t.look = -1), ("pull up", t => t.look = 1), ("everyone", t => t.star = -1), ("stars", t => t.star = 1),
+            ("stay home", t => t.risk = -1), ("gamble", t => t.risk = 1)
+        };
+        foreach (var (name, set) in ways) Console.WriteLine($"  {name,-14}{Line(Margins(load, games, false, set, t => { }))}");
+        return 0;
+    }
 }

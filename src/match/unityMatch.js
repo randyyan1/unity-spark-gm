@@ -164,7 +164,11 @@
     swap('queueSub', (outId, inId) => stage.ask('sub', outId, inId));
     swap('cancelSub', outId => stage.send('unsub', outId));
     swap('callTimeout', () => stage.ask('timeout'));
-    swap('setTactic', (field, value) => stage.send('tactic', field, value));
+    swap('setTactic', (field, value) => {
+      // Unity reports sets, tempo and match plan back itself, but not how the players decide.
+      if (field === 'philosophy' || GM.data.HABITS.some(h => h.id === field)) native.setTactic(field, value);
+      stage.send('tactic', field, value);
+    });
     swap('callPlay', (type, playerId, keep) => stage.send('play', type, playerId, keep ? 1 : 0));
     swap('setFocus', id => stage.send('focus', id));
     swap('setMatchup', (offId, defId) => stage.send('matchup', offId, defId));

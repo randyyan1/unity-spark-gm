@@ -308,22 +308,9 @@ input[type='checkbox'] { accent-color: var(--act); }
 .chip:hover { color: var(--act); text-decoration: underline; text-underline-offset: 3px; }
 .chip-club { color: var(--act); }
 
-/* Card grades. --g1 to --g2 is the badge, --g-ink its number. */
-.gem-bronze { --g1: #b06f3f; --g2: #7d4622; --g-ink: #fff; }
-.gem-silver { --g1: #dfe3e6; --g2: #9aa3ab; --g-ink: #16181a; }
-.gem-gold { --g1: #ffd75e; --g2: #d9971a; --g-ink: #231700; }
-.gem-emerald { --g1: #27a763; --g2: #0d6b3c; --g-ink: #fff; }
-.gem-sapphire { --g1: #3b83f0; --g2: #1a49b3; --g-ink: #fff; }
-.gem-ruby { --g1: #ea3a4b; --g2: #a50f26; --g-ink: #fff; }
-.gem-amethyst { --g1: #a355ea; --g2: #6a22b5; --g-ink: #fff; }
-.gem-diamond { --g1: #c9f3ff; --g2: #67c3e6; --g-ink: #06222e; }
-.gem-pinkdiamond { --g1: #ffc7e6; --g2: #f274b4; --g-ink: #3a0a24; }
-.gem-opal { --g1: #ffe9a8; --g2: #9be7ff; --g-ink: #1b1340; }
-.gem-darkmatter { --g1: #6d2bd8; --g2: #12061f; --g-ink: #fff; }
-.gem-unknown { --g1: #34343c; --g2: #26262d; --g-ink: var(--soft); }
-
-.ovr { display: inline-grid; place-items: center; min-width: 34px; height: 25px; padding: 0 6px; background: color-mix(in oklab, var(--g1) 13%, #272a2e); color: color-mix(in oklab, var(--g1) 34%, #e2e4e7); border-radius: var(--r-sm); }
+.ovr { display: inline-grid; place-items: center; min-width: 34px; height: 25px; padding: 0 6px; background: #2b2f35; color: #e2e4e7; border-radius: var(--r-sm); }
 .ovr b { font: 600 15px/1 var(--copy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ovr.unknown { color: var(--soft); }
 .ovr.big { min-width: 68px; height: 56px; }
 .ovr.big b { font-size: 34px; }
 
@@ -364,11 +351,11 @@ input[type='checkbox'] { accent-color: var(--act); }
 .pcard:hover { background: color-mix(in oklab, var(--club) 26%, #282c30); }
 .pcard.on { box-shadow: inset 0 0 0 1px var(--soft); }
 .pcard:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--soft); }
-.pcard-top { position: absolute; top: 0; left: 0; z-index: 1; display: grid; justify-items: center; padding:  8px 10px; color: color-mix(in oklab, var(--g1) 34%, #e2e4e7); 0 14px 0; }
+.pcard-top { position: absolute; top: 0; left: 0; z-index: 1; display: grid; justify-items: center; padding:  8px 10px; color: #e2e4e7; }
 .pcard-top b { font: 600 23px/1.15 var(--copy); white-space: nowrap; }
-.pcard.gem-unknown .pcard-top { display: flex; align-items: baseline; gap: 7px; padding: 6px 11px 6px 10px; }
-.pcard.gem-unknown .pcard-top b { font-size: 23px; line-height: 1; }
-.pcard.gem-unknown .pcard-face { margin-top: 26px; }
+.pcard.unknown .pcard-top { display: flex; align-items: baseline; gap: 7px; padding: 6px 11px 6px 10px; }
+.pcard.unknown .pcard-top b { font-size: 23px; line-height: 1; }
+.pcard.unknown .pcard-face { margin-top: 26px; }
 .pcard-top i { font: 600 14px/1.15 var(--copy); }
 .pcard-face { display: block; aspect-ratio: 1 / 0.9; margin: 8px 0 -4px; overflow: hidden; }
 .pcard-face .portrait { width: 118%; margin-left: -9%; }
@@ -433,9 +420,8 @@ input[type='checkbox'] { accent-color: var(--act); }
 .mu-side.right { right: 0; clip-path: polygon(22.4% 0, 100% 0, 100% 100%, 1.4% 100%); }
 /* The head to head is kept as yan liked it: full club colours, slanted type and graded plates. */
 .mu-side { --copy: 'Lexend', system-ui, sans-serif; font: 400 14px/1.5 var(--copy); }
-.mu-side .ovr { min-width: 38px; height: 27px; padding: 0 7px; background: linear-gradient(160deg, var(--g1), var(--g2)); color: var(--g-ink); border-radius: 8px; }
+.mu-side .ovr { min-width: 38px; height: 27px; padding: 0 7px; border-radius: 8px; }
 .mu-side .ovr b { font: italic 800 21px/1 var(--display); }
-.mu-side .gem-opal.ovr { background: linear-gradient(120deg, #ffb7e0, #ffe9a8 30%, #a8ffcf 55%, #8fd6ff 78%, #cdb0ff); }
 .mu-ghost { position: absolute; top: -26px; font: italic 800 250px/1 var(--display); letter-spacing: -0.05em; color: #fff; opacity: 0.09; }
 .left .mu-ghost { left: -8px; }
 .right .mu-ghost { right: 0; }
@@ -1241,7 +1227,7 @@ button.person small { font-weight: 400; }
 
 /* Zero-scroll 3-column FM Tactics Dashboard */
 .tactics-fm { display: grid; grid-template-columns: minmax(290px, 1.05fr) minmax(300px, 1fr) minmax(260px, 0.9fr); gap: 8px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
-.tac-board-card .board { flex: 1 1 auto; min-height: 0; max-height: 360px; }
+.tac-board-card .board { flex: 1 1 auto; min-height: 0; max-height: 360px; margin-bottom: 0; }
 .tac-board-card .floor { width: 100%; height: 100%; object-fit: contain; }
 .tac-height { margin: 0; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; }
 .tac-mid { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
@@ -1255,6 +1241,12 @@ button.person small { font-weight: 400; }
 .plan-row-fm .choice { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 5px; font-size: 12.5px; }
 .plan-row-fm .choice > div { display: flex; gap: 3px; }
 .plan-row-fm .choice button { flex: 1; padding: 3px 5px; font-size: 12px; }
+.plan-habits { margin-top: 4px; }
+.plan-styles i { font-style: normal; font-weight: 500; color: var(--dim); }
+.plan-span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex: none; margin-bottom: 8px; }
+.plan-span .choice { display: flex; align-items: center; gap: 10px; }
+.plan-span .choice button { min-width: 92px; }
+.plan-span .note { margin: 0; }
 .tac-sets-card .card-body { overflow-y: auto; }
 .tac-sets-card .plan-sets { display: grid; gap: 5px; }
 .tac-sets-card .plan-sets button { padding: 6px 9px; }

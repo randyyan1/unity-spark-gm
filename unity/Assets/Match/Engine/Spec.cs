@@ -139,6 +139,9 @@ namespace Bm.Match
         public string threeVolume = "Balanced";
         public string defIntensity = "Balanced";
         public string crashBoards = "Balanced";
+        /// <summary>How the players decide, -1 to 1: patient, share the ball, pull up, lean on the stars, gamble on defence.</summary>
+        public string philosophy = "";
+        public int shot, ball, look, star, risk;
     }
 
     [Serializable]

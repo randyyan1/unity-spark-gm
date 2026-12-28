@@ -263,6 +263,16 @@ namespace Bm.Match
                 case "threeVolume": if (t.threeVolume == value) return; t.threeVolume = value; break;
                 case "defIntensity": if (t.defIntensity == value) return; t.defIntensity = value; break;
                 case "crashBoards": if (t.crashBoards == value) return; t.crashBoards = value; break;
+                case "philosophy": t.philosophy = value; return;
+                case "shot": case "ball": case "look": case "star": case "risk":
+                    if (!int.TryParse(value, out int way)) return;
+                    way = Math.Max(-1, Math.Min(1, way));
+                    if (field == "shot") t.shot = way;
+                    else if (field == "ball") t.ball = way;
+                    else if (field == "look") t.look = way;
+                    else if (field == "star") t.star = way;
+                    else t.risk = way;
+                    return;
                 default: return;
             }
             bool own = field == "offense" || field == "defense";

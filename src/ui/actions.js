@@ -134,14 +134,33 @@
 
   const setPace = value => setTactic('pace', Number(value));
 
-  /** A whole identity at once: sets, tempo and the match plan. */
+  /** How the players decide. Sets, tempo and match plan stay as they are. */
   function setPhilosophy(id) {
-    const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
     const { tactics } = GM.core.getUserTeam();
-    Object.assign(tactics, { offense: p.offense, defense: p.defense, pace: p.pace });
-    tactics.matchPlan = { ...(tactics.matchPlan || GM.core.defaultMatchPlan()), threeVolume: p.threeVolume, defIntensity: p.defIntensity, crashBoards: p.crashBoards };
+    tactics.philosophy = id;
+    delete tactics.habits;
     GM.core.saveState();
-    GM.ui.showToast(`${p.label}. New sets take the squad time to learn.`);
+    GM.ui.renderAll();
+  }
+
+  function setHabit(id, value) {
+    const { tactics } = GM.core.getUserTeam();
+    tactics.habits = { ...tactics.habits, [id]: Number(value) };
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  /** Tactics for the next few games only, or 0 for the usual plan. */
+  function planFor(games) {
+    GM.core.planFor(GM.core.getUserTeam().tactics, Number(games));
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  /** What was meant for a few games becomes the usual plan. */
+  function keepPlan() {
+    delete GM.core.getUserTeam().tactics.short;
+    GM.core.saveState();
     GM.ui.renderAll();
   }
 
@@ -375,6 +394,9 @@
     setTactic,
     setPace,
     setPhilosophy,
+    setHabit,
+    planFor,
+    keepPlan,
     setTrainingFocus,
     upgradePlayerBadge,
     setBadgeFocus,

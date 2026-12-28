@@ -228,6 +228,8 @@
       applyBoxScore(aRot.players, aLines, isPlayoff);
     }
 
+    GM.core.planPlayed(ht.tactics);
+    GM.core.planPlayed(at.tactics);
     GM.core.gameTeaches(hRot);
     GM.core.gameTeaches(aRot);
     if (GM.sim.applyPostGameCondition) {

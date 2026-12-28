@@ -47,6 +47,8 @@ namespace Bm.Match
                 c *= 0.72f + 0.28f * M.Clamp01(front + 0.3f);
                 float rating = atRim ? d.Skill(d.Rt.interiorD) + d.Perk("anchor_rim") * 0.05f : d.Skill(d.Rt.perimD) + d.Perk("challenger") * 0.05f;
                 c *= 0.52f + 0.52f * rating;
+                // A gambler reaches for the ball first and gets a hand up late.
+                c *= 1 - 0.05f * d.Team.Tactics.risk;
                 if (Time < d.StunUntil) c *= 0.55f;
                 if (c > best) { best = c; by = d; }
                 sum += c;

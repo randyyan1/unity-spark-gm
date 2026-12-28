@@ -12,7 +12,7 @@
     const s = GM.sim.perGame(p);
     return `
       <aside class="spotlight">
-        ${playerCard(p, { rating: GM.ui.knownRating(p), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : GM.ui.gem(p.overall).label })}
+        ${playerCard(p, { rating: GM.ui.knownRating(p), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : '' })}
         <div class="spot-actions">
           ${button('Player page', `GM.actions.openPlayerModal('${p.id}')`, 'primary')}
           ${p.league === 'NBA' && p.overall >= 80 ? '' : button(p.league === 'NBA' ? 'Assign G League' : 'Call Up NBA', `GM.actions.toggleLeagueAssign('${p.id}')`)}

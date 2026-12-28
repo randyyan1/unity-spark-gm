@@ -3,12 +3,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadGame = require('./loadGame');
 
-test('every philosophy is made of real choices', () => {
+test('every philosophy says something about how players decide', () => {
   const { data } = loadGame();
   data.PHILOSOPHIES.forEach(p => {
-    assert.ok(data.OFFENSE_NEEDS[p.offense] && data.DEFENSE_NEEDS[p.defense], p.label);
-    assert.ok(data.TEMPOS.some(t => t.pace === p.pace), p.label);
-    assert.ok(data.THREE_VOLUME.includes(p.threeVolume) && data.DEF_INTENSITY.includes(p.defIntensity) && data.CRASH_BOARDS.includes(p.crashBoards), p.label);
+    assert.deepEqual(Object.keys(p.habits).sort(), Array.from(data.HABITS, h => h.id).sort(), p.label);
+    assert.ok(Object.values(p.habits).every(v => [-1, 0, 1].includes(v)) && Object.values(p.habits).some(v => v), p.label);
   });
 });
 
@@ -85,7 +84,7 @@ test('the match gets the same weights and faded matchups as the season', () => {
   teams.forEach(t => assert.ok(Number.isFinite(t.balance)));
 });
 
-test('selecting any philosophy still lets tempo change freely and matches both team and flat tactics', () => {
+test('a philosophy leaves sets, tempo and match plan alone, and can be edited', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const vm = require('node:vm');
@@ -95,26 +94,53 @@ test('selecting any philosophy still lets tempo change freely and matches both t
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), GM.testWindow, { filename: file });
   });
   const ut = GM.core.getUserTeam();
-  assert.equal(GM.core.tempoOf(undefined).pace, 100);
-  assert.equal(GM.core.tempoOf('bad').pace, 100);
+  ['bad', undefined].forEach(v => assert.equal(GM.core.tempoOf(v).pace, 100));
   assert.equal(GM.core.tempoOf('105').pace, 105);
+  const rest = () => JSON.stringify([ut.tactics.offense, ut.tactics.defense, ut.tactics.pace, ut.tactics.matchPlan]);
+  const before = rest();
+  const html = tactics => GM.ui.planStyles(tactics, id => `data-id="${id}"`, id => v => `data-habit="${id}:${v}"`);
 
   GM.data.PHILOSOPHIES.forEach(phil => {
     GM.actions.setPhilosophy(phil.id);
-    assert.equal(ut.tactics.pace, phil.pace, phil.label);
-    assert.equal(ut.tactics.matchPlan.threeVolume, phil.threeVolume, phil.label);
-    const teamHtml = GM.ui.planStyles(ut.tactics, id => `data-id="${id}"`);
-    const flatHtml = GM.ui.planStyles({ ...ut.tactics, ...ut.tactics.matchPlan }, id => `data-id="${id}"`);
-    assert.match(teamHtml, new RegExp(`data-id="${phil.id}" class="on"`), `team match for ${phil.id}`);
-    assert.match(flatHtml, new RegExp(`data-id="${phil.id}" class="on"`), `flat match for ${phil.id}`);
-
-    GM.data.TEMPOS.forEach(t => {
-      GM.actions.setPace(t.pace);
-      assert.strictEqual(ut.tactics.pace, t.pace);
-      assert.equal(GM.core.tempoOf(ut.tactics.pace).pace, t.pace);
-      GM.actions.setTactic('pace', String(t.pace));
-      assert.strictEqual(ut.tactics.pace, t.pace);
+    assert.equal(rest(), before, phil.label);
+    assert.deepEqual({ ...GM.core.habitsOf(ut.tactics) }, { ...phil.habits }, phil.label);
+    const flat = { philosophy: phil.id, ...GM.core.habitsOf(ut.tactics) };
+    [ut.tactics, flat].forEach(t => {
+      assert.match(html(t), new RegExp(`data-id="${phil.id}" class="on"`));
+      assert.doesNotMatch(html(t), /edited/);
     });
   });
+
+  GM.actions.setPhilosophy('grit');
+  GM.actions.setHabit('risk', 1);
+  assert.deepEqual({ ...GM.core.habitsOf(ut.tactics) }, { shot: 1, ball: 0, look: -1, star: 0, risk: 1 });
+  assert.match(html(ut.tactics), /edited/);
+  const fixture = GM.sim.nextUserMatch(GM.core.getState());
+  const m = GM.match.createMatch({ ...fixture, userTeamId: ut.id });
+  assert.equal(m.sides[m.userSide].tactics.risk, 1);
+  m.setTactic('risk', '-1');
+  assert.equal(m.sides[m.userSide].tactics.risk, -1);
+  const { teams } = GM.match.createSpec({ ...fixture, userTeamId: ut.id });
+  assert.equal(teams.find(t => t.id === ut.id).tactics.risk, 1);
 });
 
+test('tactics for the next games give the usual plan back', () => {
+  const GM = loadGame();
+  const { tactics } = GM.core.getUserTeam();
+  const usual = JSON.stringify([tactics.offense, tactics.pace, tactics.matchPlan, tactics.philosophy, tactics.habits]);
+  const now = () => JSON.stringify([tactics.offense, tactics.pace, tactics.matchPlan, tactics.philosophy, tactics.habits]);
+  GM.core.planFor(tactics, 2);
+  Object.assign(tactics, { offense: 'Horns Flare', pace: 110, habits: { shot: -1 } });
+  tactics.matchPlan.crashBoards = 'Crash';
+  const changed = now();
+  const play = () => {
+    const next = GM.sim.nextUserMatch(GM.core.getState());
+    GM.sim.simGamePair(next.homeId, next.awayId);
+  };
+  play();
+  assert.equal(now(), changed);
+  assert.equal(tactics.short.left, 1);
+  play();
+  assert.equal(now(), usual);
+  assert.equal(tactics.short, undefined);
+});

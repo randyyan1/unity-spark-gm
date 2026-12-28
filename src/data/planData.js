@@ -71,15 +71,27 @@
     { label: 'Run and gun', pace: 110, hint: 'Run on everything. Tires both teams.' }
   ];
 
-  // Whole identities at one press. Each sets every choice below it.
-  const PHILOSOPHIES = [
-    { id: 'pace-space', label: 'Pace and Space', hint: 'Five out, early threes, switch it all behind.', offense: '5-Out Pace', defense: 'Switch Everything', pace: 105, threeVolume: 'High', defIntensity: 'Balanced', crashBoards: 'Get Back' },
-    { id: 'grit', label: 'Grit and Grind', hint: 'Slow it down, protect the rim, own the glass.', offense: 'Triangle Split', defense: 'Drop Coverage', pace: 92, threeVolume: 'Low', defIntensity: 'Aggressive', crashBoards: 'Crash' },
-    { id: 'beautiful', label: 'The Beautiful Game', hint: 'Everyone moves, everyone passes.', offense: 'Motion 2K', defense: 'Ice Side P&R', pace: 100, threeVolume: 'Balanced', defIntensity: 'Balanced', crashBoards: 'Balanced' },
-    { id: 'star', label: 'Star Show', hint: 'The ball in your best hands, shooters around them.', offense: 'Pick & Roll Spread', defense: 'Drop Coverage', pace: 96, threeVolume: 'Balanced', defIntensity: 'Balanced', crashBoards: 'Balanced' },
-    { id: 'havoc', label: 'Havoc', hint: 'Press, steal, run. Needs a deep bench.', offense: '5-Out Pace', defense: 'Full-Court Press', pace: 110, threeVolume: 'Balanced', defIntensity: 'Aggressive', crashBoards: 'Crash' },
-    { id: 'elbow', label: 'Old School', hint: 'Elbows, mid-range and a zone that dares them to shoot.', offense: 'Horns Flare', defense: '2-3 Zone', pace: 96, threeVolume: 'Low', defIntensity: 'Conservative', crashBoards: 'Balanced' }
+  /**
+   * How players decide once the ball is moving, whatever set they run: -1, 0 or 1 each. `up` and `down` are the ratings
+   * that make one way or the other pay; `best` compares the best player with the rest instead.
+   */
+  const HABITS = [
+    { id: 'shot', label: 'Shots', options: ['Early', 'Balanced', 'Patient'], up: ['shotIq', 'vision'], down: ['speed', 'three'] },
+    { id: 'ball', label: 'Ball', options: ['Go yourself', 'Balanced', 'Share it'], up: ['pass', 'vision'], down: ['handle', 'speedBall'] },
+    { id: 'look', label: 'Attack', options: ['Drive', 'Balanced', 'Pull up'], up: ['mid', 'three'], down: ['dunk', 'close'] },
+    { id: 'star', label: 'Who shoots', options: ['Everyone', 'Balanced', 'Stars'], best: ['handle', 'mid', 'three', 'close'] },
+    { id: 'risk', label: 'Defending', options: ['Stay home', 'Balanced', 'Gamble'], up: ['steal', 'speed'], down: ['help', 'interiorD'] }
   ];
 
-  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL, SQUAD_JOBS, CHOICE_NEEDS, TEMPOS, PHILOSOPHIES });
+  // A philosophy is a starting point for those habits. Sets, tempo and the match plan are chosen apart from it.
+  const PHILOSOPHIES = [
+    { id: 'pace-space', label: 'Pace and Space', hint: 'Let it fly at the first good look.', habits: { shot: -1, ball: 0, look: 1, star: 0, risk: 0 } },
+    { id: 'grit', label: 'Grit and Grind', hint: 'Work for it, get to the rim, never gamble.', habits: { shot: 1, ball: 0, look: -1, star: 0, risk: -1 } },
+    { id: 'beautiful', label: 'The Beautiful Game', hint: 'Turn down a good shot for a better one.', habits: { shot: 1, ball: 1, look: 0, star: -1, risk: 0 } },
+    { id: 'star', label: 'Star Show', hint: 'Your best players decide the game.', habits: { shot: 0, ball: -1, look: 0, star: 1, risk: 0 } },
+    { id: 'havoc', label: 'Havoc', hint: 'Go for steals and attack right away.', habits: { shot: -1, ball: 0, look: -1, star: 0, risk: 1 } },
+    { id: 'elbow', label: 'Old School', hint: 'Patient, and at home in the mid-range.', habits: { shot: 1, ball: 0, look: 1, star: 0, risk: -1 } }
+  ];
+
+  Object.assign(GM.data, { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL, SQUAD_JOBS, CHOICE_NEEDS, TEMPOS, HABITS, PHILOSOPHIES });
 })(window.GM = window.GM || {});

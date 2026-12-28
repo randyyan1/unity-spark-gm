@@ -144,7 +144,9 @@
           defense: team.tactics.defense,
           pace: team.tactics.pace || 100,
           ...defaultMatchPlan(),
-          ...(team.tactics.matchPlan || {})
+          ...(team.tactics.matchPlan || {}),
+          philosophy: team.tactics.philosophy || '',
+          ...GM.core.habitsOf(team.tactics)
         },
         players,
         lineup,
@@ -247,6 +249,9 @@
       mix[2] = clamp(mix[2] + shift, 0.03, 0.9);
       mix[0] = Math.max(0.05, mix[0] - shift * 0.6);
       mix[1] = Math.max(0.05, mix[1] - shift * 0.4);
+      const pull = clamp((side.tactics.look || 0) * 0.06, -mix[1] * 0.5, mix[0] * 0.5);
+      mix[0] -= pull;
+      mix[1] += pull;
       return mix;
     }
 
@@ -511,7 +516,8 @@
       const reach = (shooter.heightCm - defender.heightCm) * (zone === 'three' ? 0.0008 : 0.0018);
       const base = { rim: 0.575, mid: 0.392, three: 0.338 }[zone];
       let p = base + (attack - guard) * (zone === 'three' ? 0.0021 : 0.0026) + reach;
-      p += shell[zone] + grit.make;
+      const risk = defSide.tactics.risk || 0;
+      p += shell[zone] + grit.make + risk * 0.008;
       p += (offSide.chemistry - defSide.chemistry) * 0.0025;
       p += clamp(offSide.momentum - defSide.momentum, -100, 100) * 0.0002;
       p += (sides[0] === offSide ? 0.009 : -0.009);
@@ -547,7 +553,7 @@
       const five = onFloor(offSide);
       if (play.playerId && chance(play.type === 'pnr' ? 0.55 : 0.8)) return offSide.players[play.playerId];
       const w = p => {
-        let v = usage(p);
+        let v = Math.pow(usage(p), 1 + (offSide.tactics.star || 0) * 0.25);
         if (zone === 'three') v *= Math.pow(p.shooting / 75, 4);
         if (zone === 'rim') v *= Math.pow((p.physical + p.technical) / 150, 2);
         if (play.type === 'post') v *= p.pos === 'C' || p.pos === 'PF' ? 3 : 0.5;
@@ -565,7 +571,7 @@
       const handler = firstId && five.includes(firstId) ? firstId : five[0];
       const chain = [handler];
       if (firstId && handler !== five[0] && startType === 'rebound' && dur > 6) chain.push(five[0]);
-      const extra = play.type === 'iso' ? 0 : dur > 9 ? Math.floor(rng() * 3) : 0;
+      const extra = play.type === 'iso' ? 0 : dur > 9 ? Math.floor(rng() * (3 + (offSide.tactics.ball || 0))) : 0;
       for (let i = 0; i < extra; i++) {
         const options = five.filter(id => id !== chain[chain.length - 1] && id !== shooter.id);
         chain.push(options[Math.floor(rng() * options.length)]);
@@ -635,7 +641,7 @@
       while (!next && guardLoop++ < 6) {
         const orb = segStart === 'orb';
         const lateTrail = m.q >= 4 && m.clock < 45 && margin(1 - offIdx) < 0 && margin(1 - offIdx) >= -9;
-        const mean = orb ? 4.5 : transition && guardLoop === 1 ? 5.2 : 16.4 - (offSide.tactics.pace - 100) * 0.22;
+        const mean = orb ? 4.5 : transition && guardLoop === 1 ? 5.2 : 16.4 - (offSide.tactics.pace - 100) * 0.22 + (offSide.tactics.shot || 0) * 0.9;
         let dur = clamp(mean + (rng() + rng() + rng() - 1.5) * 7.5, orb ? 1.6 : 3.2, orb ? 13 : 23.4);
         const milk = m.q >= 4 && m.clock < 120 && margin(offIdx) > 0;
         if (milk) dur = clamp(dur + 5, 3, 23.4);
@@ -661,7 +667,7 @@
         const expiring = dur >= m.clock - 0.3;
         if (expiring) dur = Math.max(0.8, m.clock - 0.2);
         const careless = clamp(0.128 - (skill(offSide.players[offSide.lineup[0]], 'technical') - 78) * 0.0018, 0.07, 0.2);
-        const toChance = clamp(careless + shell.to + grit.to - effort(offSide).calm * 0.014 + effort(defSide).effort * 0.008 - (orb ? 0.06 : 0), 0.03, 0.27);
+        const toChance = clamp(careless + shell.to + grit.to + (defSide.tactics.risk || 0) * 0.01 + (offSide.tactics.ball || 0) * 0.004 - effort(offSide).calm * 0.014 + effort(defSide).effort * 0.008 - (orb ? 0.06 : 0), 0.03, 0.27);
         const mix = zoneMix(offSide, play.type);
         let zone = transition && guardLoop === 1 ? (chance(0.68) ? 'rim' : 'three') : pickWeighted(['rim', 'mid', 'three'], z => mix[['rim', 'mid', 'three'].indexOf(z)]);
         if (orb && chance(0.6)) zone = 'rim';
@@ -936,9 +942,11 @@
     function setTactic(field, value) {
       const side = user();
       if (side.tactics[field] === value) return;
-      side.tactics[field] = field === 'pace' ? clamp(Number(value) || 100, 90, 112) : value;
+      const habit = GM.data.HABITS.some(h => h.id === field);
+      if (habit && side.tactics[field] === Number(value)) return;
+      side.tactics[field] = field === 'pace' ? clamp(Number(value) || 100, 90, 112) : habit ? Number(value) : value;
       const type = field === 'offense' || field === 'defense' || field === 'pace' ? field : 'plan';
-      decide(type, type === 'plan' ? { [field]: value } : side.tactics[field]);
+      decide(type, type === 'plan' ? { [field]: side.tactics[field] } : side.tactics[field]);
     }
 
     function callPlay(type, playerId = null, keep = false) {
