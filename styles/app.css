@@ -901,7 +901,7 @@ button.person small { font-weight: 400; }
 @media (max-width: 760px) { .talks { grid-template-columns: minmax(0, 1fr); } .talks .pcard { width: 200px; } .answers button { grid-template-columns: minmax(0, 1fr); } .versus-cards { grid-template-columns: repeat(3, minmax(0, 118px)); } }
 
 /* The matchup bar takes two lines in small windows, so the poster ends higher. */
-@media (max-width: 1270px) { .mu { min-height: 430px; } .mu-side { bottom: 138px; } }
+@media (max-width: 1270px) { .mu-star { width: 300px; } .left .mu-star { left: -4%; } .right .mu-star { right: -4%; } }
 @media (max-width: 560px) { .mu { min-height: 470px; } .mu-side { bottom: 132px; } .mu-team > b { font-size: 30px; } .mu-bar { min-height: 132px; } .mu-actions { gap: 8px; } .mu-actions .btn { padding: 10px 14px; font-size: 14px; } }
 
 /* ---- draft ---------------------------------------------------------------- */
@@ -1256,10 +1256,14 @@ button.person small { font-weight: 400; }
 .home-fm { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .home-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 8px; min-height: 0; }
 .home-bottom { display: grid; grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.15fr) minmax(250px, 0.95fr); gap: 8px; min-height: 0; overflow: hidden; }
-.home-fm .mu { min-height: 126px; padding: 8px 12px; }
+/* The head to head keeps its full height; Home scrolls when the window is short. */
+.page-body > .home-fm { flex: 1 0 auto; overflow: visible; }
+.page-body > .home-fm > * { flex: none; }
+.home-fm > .home-bottom { min-height: 240px; }
 .home-fm .game-day { margin: 0; padding: 6px 8px; gap: 4px; }
 .home-fm .mail-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
-.home-fm .mail { padding: 6px 8px; }
+.home-fm .mail { padding: 6px 12px 6px 28px; }
+.home-fm .mail.unread::before { left: 11px; top: 12px; }
 .home-fm .mail span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .press-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: color-mix(in oklab, var(--act) 10%, rgba(0, 0, 0, 0.3)); border: 1px solid color-mix(in oklab, var(--act) 40%, var(--line)); border-radius: 3px; }
 .press-task-row select { max-width: 190px; height: 28px; font-size: 13px; padding: 2px 6px; }
