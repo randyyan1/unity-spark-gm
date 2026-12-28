@@ -267,6 +267,11 @@
         bones.Head.updateMatrixWorld(true);
       });
       this.hold(seconds, t != null);
+      if (t != null && GM.figure.animateHands) {
+        const [reporter, guest] = this.cast;
+        if (reporter) GM.figure.animateHands(reporter.figure, seconds, this.speaker === reporter.id ? 'talk' : 'idle', { L: 'grip', R: 'card' });
+        if (guest) GM.figure.animateHands(guest.figure, seconds + 1.3, this.speaker === guest.id ? 'talk' : 'idle', null);
+      }
     }
 
     /** The reporter's microphone goes to whoever is talking. */

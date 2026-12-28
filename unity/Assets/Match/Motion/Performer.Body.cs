@@ -249,8 +249,11 @@ namespace Bm.Match
             Forearm(hand);
         }
 
+        float fingerClock;
+
         void Fingers(HandShape usual, float dt)
         {
+            fingerClock += dt;
             float k = 1 - MathF.Exp(-dt * 14);
             shapeL = HandShape.Mix(shapeL, askedL ? askL : usual, k);
             shapeR = HandShape.Mix(shapeR, askedR ? askR : usual, k);
@@ -271,12 +274,21 @@ namespace Bm.Match
 
         void Curl(int hand, int tips, in Hands.Frame f, HandShape s)
         {
+            // Expressive continuous micro-articulation on free hands so idle/off-ball hands stay alive while grips stay tight.
+            float free = 1f - (hand == handL ? grabL.Have : grabR.Have);
+            float phase = (hand == handL ? 0f : 1.9f) + fingerClock * 2.1f + (Build & 7) * 0.7f;
+            float wave = MathF.Sin(phase) * 0.72f + MathF.Sin(phase * 0.47f) * 0.28f;
+            float pinkyWave = MathF.Sin(phase + 0.65f) * 0.72f + MathF.Sin(phase * 0.47f + 0.4f) * 0.28f;
+            float knuckleFlex = wave * 0.13f * free;
+            float tipFlex = wave * 0.18f * free;
+            float pinkyFlex = pinkyWave * 0.22f * free;
             Vector3 axis = Vector3.Cross(f.Along, f.Out);
-            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles);
-            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips);
-            // The little finger always curls a bit more than the rest.
-            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f);
-            Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = s.Thumb < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -s.Thumb) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), s.Thumb);
+            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles + knuckleFlex);
+            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips + tipFlex);
+            // The little finger always curls a bit more than the rest and lags slightly.
+            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f + pinkyFlex);
+            float thumbSwing = s.Thumb + MathF.Sin(phase * 0.8f + 1.1f) * 0.14f * free;
+            Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = thumbSwing < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -thumbSwing) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), thumbSwing);
             Pose.Local[tips + 1] = Bm.Match.Pose.Between(f.Thumb, Vector3.Normalize(f.Along * to.X + f.Across * to.Y + f.Out * to.Z));
             Pose.Refresh(body, rest, hand);
         }

@@ -57,3 +57,28 @@ test('an offer says how the other side took it', () => {
   assert.match(GM.sim.talksBlocked(state.players.find(p => p.teamId && p.teamId !== team.id)), /under contract elsewhere/);
   assert.match(GM.sim.talksBlocked(state.draftClass[0]), /through the draft/);
 });
+
+test('season-end expiring players can be renegotiated over the wage budget without double-counting salary', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const team = GM.core.getUserTeam();
+  state.phaseIndex = 6;
+  const p = GM.core.getTeamPlayers(team.id, 'NBA')[0];
+  p.wantsOut = false;
+  p.noTalksUntil = null;
+  p.talkRounds = null;
+  p.contractYears = 1;
+  p.salary = Math.max(p.salary || 0, 12);
+  // Put payroll strictly over wageBudget so a naive payroll + offer check would reject re-signing.
+  team.finances.wageBudget = Math.max(50, GM.core.getTeamPayroll(team.id) - 10);
+  const ask = GM.sim.contractDemand(p);
+  const room = GM.sim.reSignRoom(team.id, p);
+  assert.ok(room >= ask.salary, `expected Bird room ${room} >= ask ${ask.salary}`);
+  const offerSal = Number((ask.salary * 1.05).toFixed(1));
+  const res = GM.sim.offerContract(p.id, ask.years, offerSal, { squadRole: ask.squadRole });
+  assert.equal(res.ok, true, res.message);
+  assert.equal(res.answer, 'signed');
+  assert.equal(p.reSignedThisOffseason, true);
+  assert.equal(p.contractYears, ask.years);
+});
+

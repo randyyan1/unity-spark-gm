@@ -52,12 +52,14 @@ namespace Bm.Match
         public void Letter(byte[] rgba, int n, TeamSpec team, string number, string last, Vector3 ink, Vector3 rim)
         {
             var club = Club(team.id);
-            bool edged = Vector3.Distance(ink, rim) > 0.05f;
-            if (string.IsNullOrEmpty(team.group)) Stamp(rgba, n, club, 349, 250, 1, 1, ink, rim, edged ? 0.06f : 0);
-            else Row(rgba, n, "name:", team.group, 349, 250, 74, 250, ink, rim, 0);
-            string digits = club.Digits + ":";
+            bool practice = !string.IsNullOrEmpty(team.group);
+            bool edged = !practice && Vector3.Distance(ink, rim) > 0.05f;
+            if (!practice) Stamp(rgba, n, club, 349, 250, 1, 1, ink, rim, edged ? 0.06f : 0);
+            else Row(rgba, n, "name:", team.group, 349, 250, 62, 260, ink, ink, 0);
+            string digits = practice ? "block:" : club.Digits + ":";
+            if (!pieces.ContainsKey(digits + number[0])) digits = club.Digits + ":";
             Row(rgba, n, digits, number, 349, 392, 150, 270, ink, rim, edged ? 0.045f : 0);
-            Row(rgba, n, "name:", Letters.Plain(last), 1047, 172, 50, 340, ink, rim, 0);
+            Row(rgba, n, "name:", practice ? "PRACTICE" : Letters.Plain(last), 1047, 172, practice ? 42 : 50, 340, ink, ink, 0);
             Row(rgba, n, digits, number, 1047, 346, 236, 350, ink, rim, edged ? 0.045f : 0);
         }
 

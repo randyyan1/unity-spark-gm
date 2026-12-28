@@ -50,8 +50,8 @@ namespace Bm.Match
         readonly Cue[] cues = new Cue[10];
         readonly Vector2[] room = new Vector2[10];
         readonly Dictionary<Agent, (Vector3 At, Vector3 Speed)> nudges = new Dictionary<Agent, (Vector3, Vector3)>();
-        /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height.</summary>
-        const float Personal = 0.295f;
+        /// <summary>Half the closest two bodies may come, centre to centre, for a man of the base height (~0.68m full force field).</summary>
+        const float Personal = 0.34f;
         /// <summary>Where a man's chest is against the spot he goes by: who leans or backs into somebody takes up room there.</summary>
         readonly Vector2[] leans = new Vector2[10];
 
@@ -75,10 +75,10 @@ namespace Bm.Match
                 var want = new Vector3(room[i].X, 0, room[i].Y);
                 if (nudge.At == Vector3.Zero && want == Vector3.Zero) continue;
                 Vector3 lacks = nudge.At - want;
-                Performer.Fade(ref lacks, ref nudge.Speed, room[i].LengthSquared() >= nudge.At.LengthSquared() * 0.9f ? 13 : 4, Math.Max(0, dt));
+                Performer.Fade(ref lacks, ref nudge.Speed, room[i].LengthSquared() >= nudge.At.LengthSquared() * 0.9f ? 15 : 4.5f, Math.Max(0, dt));
                 nudge.At = want + lacks;
                 float far = nudge.At.Length();
-                if (far > 0.62f) nudge.At *= 0.62f / far;
+                if (far > 0.85f) nudge.At *= 0.85f / far;
                 if (far < 1e-4f && want == Vector3.Zero) { nudges.Remove(who); continue; }
                 nudges[who] = nudge;
                 var n = new Vector2(nudge.At.X, nudge.At.Z);
@@ -93,7 +93,7 @@ namespace Bm.Match
         /// <summary>How far each one has to go for all ten to have their room, now or a moment from now.</summary>
         void Part(Frame f, bool soon)
         {
-            for (int pass = 0; pass < 6; pass++)
+            for (int pass = 0; pass < 8; pass++)
                 for (int i = 0; i < 10; i++)
                     for (int j = i + 1; j < 10; j++)
                     {
@@ -105,7 +105,7 @@ namespace Bm.Match
                         ref var x = ref f.Agents[i];
                         ref var y = ref f.Agents[j];
                         float ma = 0.6f + x.Who.Rt.strength / 100f + (x.Act == Act.Screen ? 1 : 0), mb = 0.6f + y.Who.Rt.strength / 100f + (y.Act == Act.Screen ? 1 : 0);
-                        float into = (need - gap) * (pass == 5 ? 1 : 0.6f);
+                        float into = (need - gap) * (pass == 7 ? 1 : 0.65f);
                         room[i] += d * (into * mb / (ma + mb));
                         room[j] -= d * (into * ma / (ma + mb));
                     }

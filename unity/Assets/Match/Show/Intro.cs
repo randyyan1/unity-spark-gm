@@ -69,6 +69,7 @@ namespace Bm.Match
         /// <summary>On to the next part, or to the tip.</summary>
         public void Next()
         {
+            if (!Active || scenes.Count == 0) { End(); return; }
             if (++at >= scenes.Count) { End(); return; }
             clock = 0;
             chalk.Clear();
@@ -81,6 +82,7 @@ namespace Bm.Match
         public void End()
         {
             Active = false;
+            at = -1;
             Music = Music.None;
             Court = 1;
             Beam = 0;
@@ -89,8 +91,9 @@ namespace Bm.Match
 
         public void Update(float dt, List<Actor> into, Eye eye)
         {
+            if (!Active || at < 0 || at >= scenes.Count) return;
             clock += dt;
-            if (clock > scenes[at].Length) { Next(); if (!Active) return; }
+            if (clock > scenes[at].Length) { Next(); if (!Active || at < 0 || at >= scenes.Count) return; }
             scenes[at].Play(clock, dt, into, eye);
             foreach (var p in chalk)
             {

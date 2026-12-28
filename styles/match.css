@@ -269,3 +269,27 @@ div.mv-man { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 .mv-said.good b { color: var(--go); }
 .mv-said.bad b { color: var(--bad); }
 .mv-side { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+/* Unified Single-Tab Match Desk + Imported Tactics/Rotation Modals */
+.mv-desk { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; height: 100%; overflow: hidden; }
+.mv-desk-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mv-desk-actions .mv-btn { padding: 6px 8px; text-align: center; font-size: 12px; }
+.mv-desk-actions .mv-btn.primary { background: var(--act, #3b82f6); border-color: var(--act, #3b82f6); color: #fff; }
+.mv-desk-box { border-top: 1px solid var(--line); padding-top: 5px; }
+.mv-desk-box h5 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); display: flex; justify-content: space-between; align-items: center; }
+.mv-desk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mv-desk-chips button { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); font-size: 11.5px; }
+.mv-desk-chips button.on { background: var(--go); border-color: var(--go); color: #04130d; font-weight: 700; }
+.mv-desk-bench { display: grid; gap: 2px; }
+.mv-desk-bench .mv-man { min-height: 28px; padding: 2px 6px; grid-template-columns: 24px minmax(0,1fr) auto auto; font-size: 12px; }
+.mv-desk-bench .mv-shirt { width: 24px; height: 22px; font-size: 11px; }
+.mv-desk-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.mv-desk-stats div { background: rgba(255,255,255,0.04); border-radius: 5px; padding: 2px 4px; }
+.mv-desk-stats b { display: block; color: var(--text); font-size: 12px; }
+.mv-desk-stats small { color: var(--dim); font-size: 10px; }
+.mv-desk-feed { display: grid; gap: 2px; font-size: 11.5px; color: var(--dim); }
+.mv-desk-feed p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-desk-feed b { color: var(--warn); margin-right: 4px; font-weight: 600; }
+.mv-modal-full { width: min(920px, 100%); max-height: calc(100% - 12px); }
+.mv-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; overflow-y: auto; max-height: 62vh; padding-right: 4px; }
+.mv-loading-pill { pointer-events: none; padding: 8px 16px; border-radius: 999px; background: rgba(10,16,28,0.92); border: 1px solid var(--line); font-weight: 600; color: var(--text); }
+@media (max-width: 980px) { .mv-modal-grid { grid-template-columns: 1fr; } }

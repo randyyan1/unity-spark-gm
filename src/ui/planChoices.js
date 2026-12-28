@@ -13,7 +13,9 @@
   /** Philosophies: every choice below at one press. */
   function philosophies(tactics, press) {
     const fields = ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'];
-    const on = p => fields.every(k => (k === 'pace' ? GM.core.tempoOf(tactics.pace).pace === p.pace : tactics[k] === p[k]));
+    const on = p => fields.every(k => (k === 'pace'
+      ? GM.core.tempoOf(tactics.pace).pace === p.pace
+      : (tactics[k] ?? tactics.matchPlan?.[k]) === p[k]));
     return `<div class="plan-styles">${GM.data.PHILOSOPHIES.map(p => `<button ${press(p.id)} class="${on(p) ? 'on' : ''}" aria-pressed="${on(p)}"><b>${p.label}</b><small>${p.hint}</small></button>`).join('')}</div>`;
   }
 

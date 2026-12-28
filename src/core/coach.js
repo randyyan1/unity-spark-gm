@@ -26,11 +26,11 @@
     ['Ears and neck', [['earSize', 'Ear size'], ['earOut', 'Ears out'], ['neckWidth', 'Neck']]]
   ];
 
-  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Quarter-zip']];
-  const CLOTH = [['Charcoal', '#474a53'], ['Navy', '#25345a'], ['Black', '#1e1f24'], ['Mid gray', '#6f737d'], ['Light gray', '#a0a3ab'], ['Brown', '#544639'], ['Tan', '#ad9778'], ['Royal blue', '#2a4a8c'], ['Burgundy', '#542431'], ['Forest', '#2a463b'], ['Club color', 'club']];
-  const SHIRTS = [['White', '#eceef2'], ['Sky', '#a9c1de'], ['Pink', '#e2bcc0'], ['Gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
-  const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Red', '#8c1f27'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
-  const SHOES = [['Black', '#121214'], ['Dark brown', '#2e1c12'], ['Tan', '#6e4526']];
+  const OUTFITS = [['suit', 'Suit'], ['shirt', 'Shirt and slacks'], ['zip', 'Quarter-zip'], ['polo', 'Sideline polo'], ['crew', 'Crewneck sweater'], ['track', 'Track jacket']];
+  const CLOTH = [['Charcoal', '#343840'], ['Obsidian', '#1a1d23'], ['Navy', '#1e2c4d'], ['Slate', '#4c5463'], ['Mid gray', '#6b707a'], ['Light gray', '#9da2ad'], ['Espresso', '#43342a'], ['Camel', '#9f8566'], ['Royal blue', '#23448a'], ['Burgundy', '#4e1f2d'], ['Forest', '#213f34'], ['Club color', 'club']];
+  const SHIRTS = [['White', '#eceef2'], ['Ice blue', '#b4c9e0'], ['Blush', '#dfc0c4'], ['Heather gray', '#a7abb3'], ['Black', '#17181c'], ['Navy', '#22304e'], ['Club color', 'club']];
+  const TIES = [['Club color', 'club'], ['Second club color', 'club2'], ['Navy', '#1b2747'], ['Black', '#101114'], ['Burgundy', '#7a1f28'], ['Silver', '#9ba0aa'], ['Gold', '#b08a35'], ['No tie', 'none']];
+  const SHOES = [['Black', '#121214'], ['Dark brown', '#2e1c12'], ['Tan', '#6e4526'], ['White court', '#e6e7ea']];
   const GLASSES = [['none', 'None'], ['round', 'Round'], ['square', 'Square']];
 
   // Twelve starting faces. People and seed name one face for good, the same way a player's id does.
@@ -155,17 +155,27 @@
     const dye = hex => ({ club: primary, club2: secondary }[hex] || hex);
     const shirt = dye(c.shirt);
     const seed = (GM.data.TEAM_SEED || []).find(t => t.id === teamId);
-    const outfit = { type: c.type, main: dye(c.type === 'zip' ? 'club' : c.type === 'shirt' ? c.shirt : c.main), shirt, tie: c.tie === 'none' ? shirt : dye(c.tie), trousers: dye(c.type === 'suit' ? c.main : c.trousers), shoes: dye(c.shoes), open: c.tie === 'none' && c.type === 'suit' };
+    const isAth = ['zip', 'polo', 'crew', 'track'].includes(c.type);
+    const outfit = {
+      type: c.type,
+      main: dye(isAth ? (c.zip || 'club') : c.type === 'shirt' ? c.shirt : c.main),
+      shirt,
+      tie: c.tie === 'none' ? shirt : dye(c.tie),
+      trousers: dye(c.type === 'suit' ? c.main : c.trousers),
+      shoes: dye(c.shoes),
+      open: c.tie === 'none' && c.type === 'suit'
+    };
     const trim = Math.abs(light(primary) - light(secondary)) > 0.28 ? secondary : light(primary) > 0.55 ? '#14161c' : '#ffffff';
-    if (c.type === 'zip') Object.assign(outfit, { shirt: trim, tie: trim });
+    if (isAth) Object.assign(outfit, { shirt: trim, tie: trim });
     // Staff wear the club's dark top: its colour is only in the zip and the badge.
     const accent = light(primary) > 0.2 ? primary : trim;
-    const quiet = c.type === 'zip' && c.quiet;
+    const quiet = isAth && c.quiet;
     if (quiet) Object.assign(outfit, { main: c.main, shirt: c.main, tie: accent });
-    // His own color, with the club's in the zip and the badge where it shows.
-    const own = c.type === 'zip' && !quiet && c.zip && c.zip !== 'club';
+    // His own color, with the club's in the zip/trim and the badge where it shows.
+    const own = isAth && !quiet && c.zip && c.zip !== 'club';
     const mark = own && [primary, secondary].find(hex => Math.abs(light(hex) - light(c.zip)) > 0.2) || (own && light(c.zip) > 0.55 ? '#14161c' : '#ffffff');
     if (own) Object.assign(outfit, { main: c.zip, shirt: c.zip, tie: mark });
+    if (c.type === 'track' && !own && !quiet) Object.assign(outfit, { shirt: secondary, tie: trim });
     return { outfit, main: primary, trim: own ? mark : quiet ? accent : trim, short: seed ? seed.short : '' };
   }
 

@@ -127,7 +127,7 @@
 
   function setTactic(field, value) {
     const ut = GM.core.getUserTeam();
-    ut.tactics[field] = value;
+    ut.tactics[field] = field === 'pace' ? Number(value) : value;
     GM.core.saveState();
     GM.ui.renderAll();
   }

@@ -43,6 +43,21 @@
     <div class="today-choice">${GM.ui.button(play, playCall, 'go')}${GM.ui.button('Simulate', simCall, 'plain btn-big')}</div>`;
   const list = items => `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
 
+  function inlinePressTask(state) {
+    const inv = GM.interviews?.invitation?.(state);
+    if (!inv) return '';
+    const seats = inv.type !== 'general' ? GM.interviews.seatOptions(state, inv.type) : [];
+    const wants = seats.length && GM.interviews.mediaWantsPlayer(state, inv.type);
+    const cur = state.ui.pressSeatId !== undefined ? state.ui.pressSeatId : (wants ? seats[0].id : '');
+    const opts = [['', 'Coach alone'], ...seats.map(o => [o.id, o.name])];
+    return `<div class="press-task-row">
+      <b>${inv.label}</b>
+      ${seats.length ? GM.ui.select(opts, cur || '', "GM.actions.setTab('pressSeatId', this.value)", 'aria-label="Player for press conference"') : ''}
+      ${GM.ui.button('Attend', `GM.actions.closeToday(); GM.ui.openPressConference({ direct: true, pregame: ${inv.slot === 'pressPre'} })`, 'primary')}
+      ${GM.ui.button('Send Assistant', "GM.actions.delegatePress(); GM.actions.openToday()")}
+    </div>`;
+  }
+
   const STAGES = {
     practice(state) {
       const { drills } = GM.sim.practicePlan(state);
@@ -62,7 +77,7 @@
       const team = GM.core.getUserTeam();
       const five = GM.core.startingFive(team, GM.sim.selectRotation(team));
       notes.unshift(`Starting: ${GM.core.listOf(five.map(p => p.name))}. <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('rotation')">Change rotation</button>`);
-      return `${GM.ui.dayDuel(state, game)}${choice(`${game.homeId === state.userTeamId ? 'At home to' : 'Away at'} the ${rivalOf(state, game).name}`,
+      return `${inlinePressTask(state)}${GM.ui.dayDuel(state, game)}${choice(`${game.homeId === state.userTeamId ? 'At home to' : 'Away at'} the ${rivalOf(state, game).name}`,
         notes.map(n => `<p>${n}</p>`).join(''), 'Coach match', 'GM.actions.openMatch()', "GM.actions.simulateToday('match')")}`;
     }
   };

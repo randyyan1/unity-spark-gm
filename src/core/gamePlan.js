@@ -153,7 +153,11 @@
     return [attack(a, pa, b, pb), attack(b, pb, a, pa)];
   }
 
-  const tempoOf = pace => GM.data.TEMPOS.reduce((best, t) => (Math.abs(t.pace - pace) < Math.abs(best.pace - pace) ? t : best));
+  const tempoOf = pace => {
+    const n = Number(pace);
+    if (!Number.isFinite(n)) return GM.data.TEMPOS[2];
+    return GM.data.TEMPOS.reduce((best, t) => (Math.abs(t.pace - n) < Math.abs(best.pace - n) ? t : best));
+  };
 
   const word = v => (v >= 0.45 ? 'Perfect fit' : v >= 0.15 ? 'Good fit' : v > -0.15 ? 'Okay fit' : v > -0.45 ? 'Poor fit' : 'Wrong squad for it');
 

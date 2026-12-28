@@ -255,7 +255,7 @@ namespace Bm.Match
 
         static readonly Vec2[] watching = Spots(2, 20.5f, 5.5f, 22.5f, 9.5f, 22.8f, 13.5f, 22.8f);
 
-        /// <summary>One on one, the other eight watch from the sidelines.</summary>
+        /// <summary>One on one, the other eight stay parked on their assigned side of one fixed half-court instead of switching ends.</summary>
         void Park()
         {
             if (one == null) return;
@@ -264,7 +264,7 @@ namespace Bm.Match
             {
                 if (!Parked(a)) continue;
                 var at = watching[n[a.Team.Index]++ % 4];
-                a.Target = At(Offense, at.x, a.Team.Index == 0 ? at.z : -at.z);
+                a.Target = At(0, at.x, a.Team.Index == 0 ? at.z : -at.z);
                 a.Look = Ball.Floor;
                 a.Effort = 0.6f;
                 a.Stance = false;

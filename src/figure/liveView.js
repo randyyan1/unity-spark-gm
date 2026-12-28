@@ -36,6 +36,7 @@
 
   class Live {
     constructor(box, p, model, view = 'bust') {
+      touched = performance.now();
       Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
@@ -194,6 +195,7 @@
       const px = Math.max(1.5, ratio * SHARP) * this.detail / ratio;
       const [w, h] = [Math.round(wide * px), Math.round(high * px)];
       GM.figure.stand(this.figure, this.still ? null : seconds);
+      if (!this.still && GM.figure.animateHands) GM.figure.animateHands(this.figure, seconds, 'idle');
       // The bust is framed by width, so the shoulders fit; the full body by height.
       const tall = near.tall * Math.max(1, h / w);
       const bust = [near.centre[0], near.centre[1] + (near.tall - tall) / 2, near.centre[2]];

@@ -84,3 +84,37 @@ test('the match gets the same weights and faded matchups as the season', () => {
   [...plan.offense, ...plan.defense].forEach(s => assert.ok(Number.isFinite(s.level), s.name));
   teams.forEach(t => assert.ok(Number.isFinite(t.balance)));
 });
+
+test('selecting any philosophy still lets tempo change freely and matches both team and flat tactics', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const GM = loadGame();
+  GM.ui = { ...(GM.ui || {}), renderAll() {}, showToast() {} };
+  ['src/ui/planChoices.js', 'src/ui/actions.js'].forEach(file => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), GM.testWindow, { filename: file });
+  });
+  const ut = GM.core.getUserTeam();
+  assert.equal(GM.core.tempoOf(undefined).pace, 100);
+  assert.equal(GM.core.tempoOf('bad').pace, 100);
+  assert.equal(GM.core.tempoOf('105').pace, 105);
+
+  GM.data.PHILOSOPHIES.forEach(phil => {
+    GM.actions.setPhilosophy(phil.id);
+    assert.equal(ut.tactics.pace, phil.pace, phil.label);
+    assert.equal(ut.tactics.matchPlan.threeVolume, phil.threeVolume, phil.label);
+    const teamHtml = GM.ui.planStyles(ut.tactics, id => `data-id="${id}"`);
+    const flatHtml = GM.ui.planStyles({ ...ut.tactics, ...ut.tactics.matchPlan }, id => `data-id="${id}"`);
+    assert.match(teamHtml, new RegExp(`data-id="${phil.id}" class="on"`), `team match for ${phil.id}`);
+    assert.match(flatHtml, new RegExp(`data-id="${phil.id}" class="on"`), `flat match for ${phil.id}`);
+
+    GM.data.TEMPOS.forEach(t => {
+      GM.actions.setPace(t.pace);
+      assert.strictEqual(ut.tactics.pace, t.pace);
+      assert.equal(GM.core.tempoOf(ut.tactics.pace).pace, t.pace);
+      GM.actions.setTactic('pace', String(t.pace));
+      assert.strictEqual(ut.tactics.pace, t.pace);
+    });
+  });
+});
+

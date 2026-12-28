@@ -71,7 +71,7 @@
     const steps = [
       [day.practice, 'Practice', practice ? `Grade ${practice.grade}` : rest ? 'Rest day' : '<button class="link" onclick="GM.actions.leadPractice()">Lead</button> or <button class="link" onclick="GM.actions.simulatePractice()">simulate</button>', !!practice],
       [day.film, 'Film session', film ? `Grade ${film.grade}` : '<button class="link" onclick="GM.actions.leadFilm()">Lead</button> or <button class="link" onclick="GM.actions.simulateFilm()">simulate</button>', !!film],
-      [day.press, 'Pregame interview', talked ? 'Done' : `<button class="link" onclick="GM.actions.openPressConference({ pregame: true })">Take questions</button>`, talked],
+      [day.press, 'Pregame interview', talked ? 'Done' : '<button class="link" onclick="GM.ui.openPressConference({ direct: true, pregame: true })">Attend</button> or <button class="link" onclick="GM.actions.delegatePress()">assistant</button>', talked],
       [day.air, 'On air, courtside', GM.data.INTERVIEWS.NETWORK],
       [day.tip, 'Tip-off', 'You coach it live'],
       [day.after, 'Press conference', 'And on air at the buzzer']
@@ -79,8 +79,44 @@
     return `<ol class="game-day">${steps.map(([at, what, more, done], i) => `<li class="${i === 4 ? 'tip' : ''} ${done ? 'done' : ''}"><time>${at}</time><b>${what}</b><span>${more}</span></li>`).join('')}</ol>`;
   }
 
+  function pressTaskHtml(state) {
+    const inv = GM.interviews.invitation(state);
+    if (!inv) return '';
+    const seats = inv.type !== 'general' ? GM.interviews.seatOptions(state, inv.type) : [];
+    const wants = seats.length && GM.interviews.mediaWantsPlayer(state, inv.type);
+    const cur = state.ui.pressSeatId !== undefined ? state.ui.pressSeatId : (wants ? seats[0].id : '');
+    const opts = [['', 'Coach alone'], ...seats.map(o => [o.id, `${o.name}`])];
+    return `<div class="press-task-row">
+      <b>${inv.label}</b>
+      ${seats.length ? GM.ui.select(opts, cur || '', "GM.actions.setTab('pressSeatId', this.value)", 'aria-label="Player for press conference"') : ''}
+      ${GM.ui.button('Attend', 'GM.ui.openPressConference({ direct: true, pregame: ' + (inv.slot === 'pressPre') + ' })', 'primary')}
+      ${GM.ui.button('Send Assistant', 'GM.actions.delegatePress()')}
+    </div>`;
+  }
+
+  function summerHubHtml(state) {
+    if (state.phaseIndex !== 6) return '';
+    const expiring = GM.sim.expiringPlayers ? GM.sim.expiringPlayers(state).length : 0;
+    const stage = state.draft?.stage || 'season';
+    const ut = GM.core.getUserTeam();
+    const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
+    const rosterCount = GM.core.getTeamPlayers(ut.id, 'NBA').length;
+    const faCount = GM.core.getFreeAgents ? GM.core.getFreeAgents().length : 0;
+    const draftLabel = stage === 'live' ? 'On Clock!' : stage === 'done' ? 'Done' : stage === 'combine' ? 'Combine' : 'Upcoming';
+    const steps = [
+      ['1. Contracts', expiring ? `${expiring} expiring` : 'All settled', expiring > 0, expiring === 0, "GM.actions.setTab('foTab','contracts','frontoffice')"],
+      ['2. Lottery', stage === 'season' ? 'Run Lottery' : 'Done', stage === 'season', stage !== 'season', "GM.actions.setTab('draftTab','room','draft')"],
+      ['3. Draft Night', draftLabel, stage === 'live' || stage === 'combine', stage === 'done', "GM.actions.setTab('draftTab','room','draft')"],
+      ['4. Free Agency', `${faCount} FA • $${room}M • ${rosterCount}/15`, stage === 'done' && !expiring, false, "GM.actions.setTab('foTab','contracts','frontoffice')"],
+      ['5. New Season', GM.core.seasonName(state.season + 1), stage === 'done' && !expiring, false, 'GM.actions.advanceDay()']
+    ];
+    return `<div class="summer-hub">${steps.map(([k, v, active, done, call]) =>
+      `<button class="summer-step ${active ? 'active' : ''} ${done ? 'done' : ''}" onclick="${call}"><small>${k}</small><b>${v}</b></button>`
+    ).join('')}</div>`;
+  }
+
   function news(state) {
-    const items = (state.inbox || []).slice(0, 5);
+    const items = (state.inbox || []).slice(0, 4);
     return GM.ui.card('Inbox', `<div class="mail-list">${items.map(m => `
       <button class="mail ${m.unread ? 'unread' : ''}" onclick="GM.actions.openInboxItem('${m.id}')">
         <b>${m.title || 'Update'}</b><span>${m.body || ''}</span>
@@ -89,14 +125,17 @@
 
   function standings(state) {
     const conf = GM.core.hasConferences(state) ? GM.core.getUserTeam().conf : '';
-    const rows = GM.sim.seeding(state, conf);
-    return GM.ui.card(conf ? `${conf} standings` : 'Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map((t, i) => [
-      i + 1,
+    const all = GM.sim.seeding(state, conf);
+    const idx = Math.max(0, all.findIndex(t => t.id === state.userTeamId));
+    const start = Math.max(0, Math.min(all.length - 7, idx - 3));
+    const rows = all.slice(start, start + 7);
+    return GM.ui.card(conf ? `${conf} standings` : 'Standings', GM.ui.table(['#', 'Club', 'W', 'L', 'Diff'], rows.map(t => [
+      all.indexOf(t) + 1,
       `<button class="person" onclick="GM.actions.openTeamPage('${t.id}')">${GM.ui.crest(t.id)}<span>${GM.core.nickname(t)}</span></button>`,
       t.w,
       t.l,
       GM.ui.margin(t)
-    ]), '', rows.map((t, i) => `class="${t.id === state.userTeamId ? 'mine' : ''} ${conf && [5, 9].includes(i) ? 'cut' : ''}"`)), GM.ui.chipComp('NBA Standings', 'nba') + GM.ui.chipComp('FIBA', 'international'));
+    ]), '', rows.map(t => `class="${t.id === state.userTeamId ? 'mine' : ''}"`)), GM.ui.chipComp('Full', 'nba'));
   }
 
   function squadWatch(players) {
@@ -104,56 +143,55 @@
     const items = [];
     players.forEach(p => {
       const heat = GM.core.takeoverOf(p);
-      if (p.injury) items.push([p, tag(`${p.injury.name}, ${p.injury.daysLeft} days`, 'bad')]);
+      if (p.injury) items.push([p, tag(`${p.injury.name}, ${p.injury.daysLeft}d`, 'bad')]);
       else if (p.wantsOut) items.push([p, tag('Wants out', 'bad')]);
-      else if (heat.active) items.push([p, tag(`Takeover: ${heat.name}`, 'info')]);
+      else if (heat.active) items.push([p, tag(`Hot: ${heat.name}`, 'info')]);
       else if (p.morale < 58) items.push([p, GM.ui.moodTag(p)]);
-      else if (p.fitness < 66) items.push([p, tag(`Fitness ${Math.round(p.fitness)}`, 'warn')]);
+      else if (p.fitness < 66) items.push([p, tag(`Fit ${Math.round(p.fitness)}`, 'warn')]);
     });
-    return GM.ui.card('Squad watch', items.slice(0, 5).map(([p, mark]) => row(GM.ui.playerCell(p), mark)).join('') || GM.ui.empty('Everyone is fit and settled.'), '<button class="link" onclick="GM.actions.setNav(\'squad\')">Open Squad</button>');
+    return items.slice(0, 4).map(([p, mark]) => row(GM.ui.playerCell(p), mark)).join('') || GM.ui.empty('Everyone is fit and settled.');
   }
 
   function viewHome() {
     const { OWNER_ARCHETYPES, CBA } = GM.data;
     const { getState, getUserTeam, getTeamPlayers, getTeamPayroll, computeTeamChemistry } = GM.core;
-    const { chipGLeague, chipPromise, card, row, tag, button, meter, statBand, empty } = GM.ui;
+    const { chipGLeague, chipPromise, card, row, tag, button, meter, statBand, empty, tabBar } = GM.ui;
 
     const state = getState();
     const ut = getUserTeam();
     const owner = OWNER_ARCHETYPES[ut.ownerType] || OWNER_ARCHETYPES.balanced;
-    const press = state.press && state.press.pending;
-    const tools = button(press ? 'Press Room (media waiting)' : 'Press Room', 'GM.actions.openPressConference()', press ? 'primary' : 'plain');
-
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
     const objectives = state.board?.objectives || [];
-    // A promise about the same number of wins as the board asks for would say it twice.
     const asked = objectives.find(o => o.metric === 'wins')?.target;
     const promises = state.promises.filter(pr => (pr.status === 'Active' || pr.season === state.season) && !(pr.kind === 'wins' && Math.abs(pr.target - asked) <= 1));
+    const hTab = state.ui.homeTab || 'watch';
+    const rightBody = hTab === 'board'
+      ? `${objectives.map(GM.ui.objectiveRow).join('')}${promises.slice(0, 2).map(pr => row(`${pr.title}`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No promises.')}`
+      : hTab === 'fans'
+        ? (GM.ui.fanGlimpse(state) || empty('Quiet out there.'))
+        : squadWatch(players);
 
-    return GM.ui.page('Home', `${ut.name}. ${owner.label}, prestige ${ut.prestige}. Affiliate: ${chipGLeague(ut)}`, tools, `
-      <div class="split wide-left"><div class="stack">${matchup(state, ut)}${gameDay(state)}</div>${news(state)}</div>
-      ${statBand([
-        [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Effective overall (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus} from chemistry)`],
-        [`${chem.chemistry}%`, `Chemistry (players develop ${chem.devSpeedMult}x)`, '', meter(chem.chemistry)],
-        [`${ut.ownerPatience}%`, 'Owner patience and job security', '', meter(ut.ownerPatience)],
-        [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
-        [`$${payroll}M`, `Payroll, tax line $${CBA.LUXURY_TAX}M`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
-        [GM.ui.money(ut.finances?.cash), `Cash, with $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M wage room`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Open Finances</button>']
-      ])}
-      <div class="split thirds">
-        ${standings(state)}
-        <div class="stack">
-          ${card('Staff advice', GM.sim.backroomAdvice().slice(0, 3).map(t => row(`<b>${t.from}</b><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call))).join('') || empty('Your staff have nothing to raise today.'))}
-          ${squadWatch(players)}
+    return GM.ui.page('Home', `${ut.name} • ${owner.label} • Affiliate: ${chipGLeague(ut)}`, '', `
+      <div class="home-fm">
+        ${summerHubHtml(state)}
+        <div class="home-top">
+          <div class="stack">${matchup(state, ut)}${pressTaskHtml(state)}${gameDay(state)}</div>
+          ${news(state)}
         </div>
-        <div class="stack">
-          ${card('Board and promises', `
-            ${objectives.map(GM.ui.objectiveRow).join('')}
-            ${promises.slice(0, 3).map(pr => row(`${pr.title} <span class="text-slate-400">${pr.current} now</span>`, tag(pr.status, pr.status === 'Broken' ? 'bad' : pr.status === 'Fulfilled' ? 'good' : 'info'))).join('') || empty('No active promises.')}
-          `, chipPromise('Open Promises'))}
-          ${card('Fans', GM.ui.fanGlimpse(state) || empty('Quiet out there.'), '<button class="link" onclick="GM.actions.setNav(\'socials\')">Open Social</button>')}
+        ${statBand([
+          [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Eff. OVR (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus})`],
+          [`${chem.chemistry}%`, `Chemistry (${chem.devSpeedMult}x dev)`, '', meter(chem.chemistry)],
+          [`${ut.ownerPatience}%`, 'Job security', '', meter(ut.ownerPatience)],
+          [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
+          [`$${payroll}M`, `Payroll / $${CBA.LUXURY_TAX}M tax`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
+          [GM.ui.money(ut.finances?.cash), `Room $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Finances</button>']
+        ])}
+        <div class="home-bottom">
+          ${standings(state)}
+          ${card('Staff Advice & Tasks', GM.sim.backroomAdvice().slice(0, 4).map(t => row(`<b>${t.from}</b><div class="text-slate-300">${t.text}</div>`, button(t.label, t.call))).join('') || empty('Nothing urgent from your staff today.'))}
+          ${card('Club Pulse', rightBody, tabBar(hTab, [['watch', 'Squad'], ['board', 'Board'], ['fans', 'Fans']], id => `GM.actions.setTab('homeTab', '${id}')`))}
         </div>
       </div>
     `);

@@ -99,9 +99,20 @@
       });
     }
 
+    const sentIds = state.trade.outIds.slice();
+    const gotIds = state.trade.inIds.slice();
+    if (Array.isArray(state.tradeOffers)) {
+      state.tradeOffers.forEach(o => {
+        if (o.status === 'open' && o.partnerId === partner.id && sentIds.every(id => o.outIds.includes(id)) && gotIds.every(id => o.inIds.includes(id))) {
+          o.status = 'completed';
+          (state.inbox || []).forEach(item => { if (item.offerId === o.id) item.status = 'completed'; });
+        }
+      });
+    }
     GM.fans.trade(state, deal);
     state.trade.outIds = [];
     state.trade.inIds = [];
+    state.trade.lastCompletedAt = Date.now();
     saveState();
 
     return { ok: true, partner, message: `Trade completed with ${partner.name}!` };

@@ -10,19 +10,19 @@
     const { formatHeight } = GM.core;
     const roster = GM.core.getTeamPlayers(team.id);
     const injured = roster.filter(p => p.injury);
-    return `
-      ${card('Weekly Training & Badges', table(['Rating', 'Player', 'Height', 'Focus', 'Badges', 'Tokens', 'Training', 'Gains'], roster.map(p => [
+    return `<div class="split wide-left fit-fill">
+      ${card('Weekly Training & Badges', table(['OVR', 'Player', 'Ht', 'Focus', 'Badges', 'Tok', 'Trn', 'Gain'], roster.map(p => [
         ovr(GM.ui.knownRating(p)),
-        playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'G League'}`),
+        playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'GL'}`),
         `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm).split(' (')[0]}</span>`,
         select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
         `<div data-sort="${p.badges.reduce((n, b) => n + b.tier, 0)}">${GM.ui.badgeStrip(p, true)}</div>`,
-        `<span class="nowrap" data-sort="${p.badgeTokens || 0}">${button(`Upgrade (${p.badgeTokens || 0})`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0))}</span>`,
+        `<span class="nowrap" data-sort="${p.badgeTokens || 0}">${button(`+${p.badgeTokens || 0}`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0))}</span>`,
         `<b class="${p.trainRating >= 7 ? 'text-emerald-300' : p.trainRating < 6 ? 'text-rose-300' : ''}">${(p.trainRating || 6.6).toFixed(1)}</b>`,
-        `<span data-sort="${p.seasonGain || 0}">${p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : '<span class="text-slate-400">None</span>'}</span>`
+        `<span data-sort="${p.seasonGain || 0}">${p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : '<span class="text-slate-400">–</span>'}</span>`
       ])))}
-      ${card(`Active Injury & Load Ledger (${injured.length})`, injured.map(p => row(`${chipPlayer(p)} <small>${formatHeight(p.heightCm)}</small>`, `<b class="text-rose-300">${p.injury.name}, ${p.injury.daysLeft} days left</b>`)).join('') || empty('No active injuries on your NBA or G League roster.'))}
-    `;
+      ${card(`Injuries (${injured.length})`, injured.map(p => row(`${chipPlayer(p)} <small>${formatHeight(p.heightCm).split(' (')[0]}</small>`, `<b class="text-rose-300">${p.injury.name}, ${p.injury.daysLeft}d</b>`)).join('') || empty('No active injuries.'))}
+    </div>`;
   }
 
   function mentoringTab(team) {

@@ -45,9 +45,10 @@
       speed: 2,
       viewing: 'full',
       paused: false,
-      stage: 'pre',
-      overlay: 'pre',
-      tab: 'tactics',
+      stage: 'live',
+      overlay: null,
+      modal: null,
+      tab: 'desk',
       word: null,
       details: false,
       selected: null,
@@ -94,7 +95,9 @@
     if (url) startUnity(url, { ...fixture, userTeamId: getUserTeam().id });
     else {
       startLocal();
-      s.air.welcome();
+      s.started = true;
+      nextTrip();
+      s.air.tip();
     }
     refresh();
     return true;
@@ -128,17 +131,17 @@
 
   const AWAY = ['focus', 'blur'];
   // Clicking the picture moves the focus into it, which also reads as leaving for a moment.
-  const onAway = () => setTimeout(setPace, 50);
+  const onAway = () => setTimeout(syncFramePace, 50);
 
   /** Pictures a second worth drawing now. Thirty is smooth enough to coach by and half the work of sixty. */
   function paceNow() {
     if (document.hidden) return 1;
     if (!document.hasFocus()) return 6;
-    if (s.paused || s.overlay === 'leave' || (s.stage === 'final' && !s.speech)) return 8;
+    if (s.paused || s.overlay === 'leave' || s.modal || (s.stage === 'final' && !s.speech)) return 8;
     return s.quality === 'high' ? 60 : 30;
   }
 
-  function setPace() {
+  function syncFramePace() {
     if (!s) return;
     const pace = paceNow();
     if (pace === s.pace) return;
@@ -213,7 +216,11 @@
       s.unity.send('speed', s.speed);
       s.unity.send('volume', s.sound ? 0.7 : 0);
       s.unity.send('quality', detail());
-      if (s.stage === 'pre' && s.overlay === 'pre') s.air.welcome();
+      s.started = true;
+      s.stage = 'live';
+      s.overlay = null;
+      s.unity.send('start');
+      s.air.tip();
       refresh();
     };
     s.unity = GM.match.createUnityStage({
@@ -428,7 +435,7 @@
   function loop(now) {
     if (!s) return;
     s.raf = requestAnimationFrame(loop);
-    setPace();
+    syncFramePace();
     if (now - s.last < 1000 / s.pace - 4) return;
     const real = Math.min(0.1, (now - s.last) / 1000);
     s.last = now;
@@ -673,10 +680,15 @@
   }
 
   /** The arena announcer, with whatever voice this computer has. Silent where there is none. */
+  let lastSpoken = { text: '', at: 0 };
   function announce(text) {
+    if (!text) { stopVoice(); return; }
+    const now = Date.now();
+    if (text === lastSpoken.text && now - lastSpoken.at < 450) return;
+    lastSpoken = { text, at: now };
     stopVoice();
-    if (text) s.air.hush();
-    if (!text || !s.sound || typeof speechSynthesis === 'undefined') return;
+    s.air.hush();
+    if (!s.sound || typeof speechSynthesis === 'undefined') return;
     const line = new SpeechSynthesisUtterance(text);
     line.lang = 'en-US';
     line.rate = 0.92;
@@ -706,7 +718,7 @@
   // ---- commands -------------------------------------------------------------
 
   const commands = {
-    tip() { resume(); },
+    tip() { if (s.stage === 'live' && s.started && !s.overlay) return; resume(); },
     /** The night before the tip: the reporter by the court while they warm up, the locker room, then the show. */
     intro() {
       s.scene = s.overlay = null;
@@ -721,7 +733,30 @@
     },
     voices() { if (s.speech) s.speech.choosing = !s.speech.choosing; },
     voice(who) { if (s.speech && s.speech.ready && !s.speech.leaving) giveFloor(Number(who)); },
-    panels() { s.panels = !s.panels; },
+    modal(kind) {
+      s.modal = !kind || s.modal === kind ? null : kind;
+      if (s.modal && s.stage === 'live' && !s.paused && !s.overlay) {
+        s.paused = true;
+        if (s.unity) s.unity.send('pause', 1);
+      }
+    },
+    syncplan() {
+      const ut = GM.core.getUserTeam();
+      if (ut?.tactics) {
+        const mt = user().tactics;
+        ut.tactics.offense = mt.offense;
+        ut.tactics.defense = mt.defense;
+        ut.tactics.pace = Number(mt.pace);
+        ut.tactics.matchPlan = {
+          ...(ut.tactics.matchPlan || GM.core.defaultMatchPlan()),
+          ...(mt.threeVolume != null ? { threeVolume: mt.threeVolume } : {}),
+          ...(mt.defIntensity != null ? { defIntensity: mt.defIntensity } : {}),
+          ...(mt.crashBoards != null ? { crashBoards: mt.crashBoards } : {})
+        };
+        GM.core.saveState();
+        GM.ui.showToast('Saved match tactics to your team plan.');
+      }
+    },
     nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
     roomout() { leaveRoom(); },
     /** Straight on, without waiting for them to walk out. */
@@ -891,6 +926,7 @@
       });
     },
     leave() {
+      if (s.modal) { s.modal = null; return; }
       if (s.stage === 'pre' || s.stage === 'intro') return close();
       if (s.stage === 'final') return finish();
       s.overlay = s.overlay === 'leave' ? (s.scene || (s.stage === 'break' && !s.lastWord ? 'break' : null)) : 'leave';
@@ -903,7 +939,7 @@
   function run(command) {
     if (!s) return;
     const [name, ...rest] = command.split(':');
-    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip'].includes(name))) return;
+    if (!commands[name] || (s.stage === 'final' && !['finish', 'leave', 'camera', 'sound', 'announcers', 'quality', 'menu', 'room', 'say', 'voices', 'voice', 'panels', 'nextscene', 'roomout', 'roomskip', 'modal', 'syncplan'].includes(name))) return;
     commands[name](rest.join(':'));
     refresh();
   }
@@ -923,8 +959,6 @@
       return refresh();
     }
     s.selected = s.selected === id ? null : id;
-    if (s.selected && user().players[id]) s.tab = 'bench';
-    else if (s.selected) s.tab = 'matchups';
     refresh();
   }
 
@@ -934,7 +968,16 @@
       s.menu = false;
       if (!target) return refresh();
     }
-    if (!target || target.disabled) return;
+    if (!target) {
+      // Clicking the screen during non-live segments skips the current segment immediately.
+      if (!e.target.closest('.mv-panel, .mv-sheet, .mv-huddle, #mv-top, #mv-bottom, select, button')) {
+        if (s.stage === 'intro') return run('nextintro');
+        if (s.replay) return run('skipreplay');
+        if (s.overlay === 'speech' && (!s.speech?.ready || s.speech?.leaving)) return run(!s.speech.ready ? 'nextscene' : 'roomskip');
+      }
+      return;
+    }
+    if (target.disabled) return;
     run(target.dataset.do);
     // Keep Space for pausing rather than re-pressing the last button.
     target.blur();
@@ -956,7 +999,6 @@
       e.preventDefault();
       if (s.stage === 'intro') run('nextintro');
       else if (s.overlay === 'speech') run(!s.speech.ready ? 'nextscene' : s.speech.leaving ? 'roomskip' : s.speech.step ? '' : 'roomout');
-      else if (s.overlay === 'pre') run('intro');
       else if (s.overlay === 'break' || s.overlay === 'timeout') run('resume');
       else run('pause');
     } else if (k === 't') run('timeout');
@@ -1001,21 +1043,21 @@
 
   function refresh() {
     if (!s) return;
-    setPace();
+    syncFramePace();
     put('mv-top', topHtml());
     put('mv-left', leftHtml());
     put('mv-right', rightHtml());
     put('mv-bottom', bottomHtml());
     put('mv-overlay', overlayHtml());
     put('mv-replay', s.replay ? `<b>Replay</b><span>${esc(s.replay)}</span><button class="mv-btn" data-do="skipreplay">Skip</button>` : '');
-    el('mv-overlay').classList.toggle('open', !!s.overlay);
-    root().classList.toggle('huddle', inHuddle());
+    el('mv-overlay').classList.toggle('open', !!(s.overlay || s.modal || (s.unity && s.loaded < 1)));
+    root().classList.toggle('huddle', inHuddle() && !s.modal);
     root().classList.toggle('intro', s.stage === 'intro' || watching());
     root().classList.toggle('room', !!s.unity && s.overlay === 'speech' && !watching());
     root().classList.toggle('panels', !!s.panels);
     root().classList.toggle('over', s.stage === 'final');
-    root().classList.toggle('before', s.stage === 'pre');
-    root().classList.toggle('between', !s.overlay && (s.stage === 'break' || s.stage === 'final'));
+    root().classList.toggle('before', false);
+    root().classList.toggle('between', !s.overlay && !s.modal && (s.stage === 'break' || s.stage === 'final'));
     const line = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').pop();
     put('mv-line', line && s.stage === 'live' && !s.replay ? `<span>${line.clock}</span>${esc(line.text)}` : '');
     drawScore(s.playback.frame());
@@ -1154,10 +1196,62 @@
   }
 
   function rightHtml() {
-    const body = { tactics: tacticsHtml, bench: benchHtml, matchups: matchupsHtml, stats: statsHtml, feed: feedHtml }[s.tab]();
+    const u = s.match.userSide;
+    const us = user();
+    const them = s.match.sides[1 - u];
+    const mine = s.snap.sides[u];
+    const [h, a] = s.snap.stats;
+    const t = us.tactics;
+    const pace = GM.core.tempoOf(t.pace).pace;
+    const bench = Object.values(us.players).filter(p => !mine.lineup.includes(p.id)).sort((x, y) => (mine.cond[y.id].out ? -1 : 1) - (mine.cond[x.id].out ? -1 : 1) || y.overall - x.overall).slice(0, 5);
+    const out = onUserFloor(s.selected) ? us.players[s.selected] : null;
+    const feed = s.match.events.slice(0, s.snap.events).filter(e => e.type !== 'sub').slice(-4).reverse();
+    const topOpp = s.snap.sides[1 - u].lineup.map(id => ({ p: them.players[id], pts: s.snap.box[id].pts })).sort((x, y) => y.pts - x.pts)[0];
+    const usS = u === 0 ? h : a;
+    const thS = u === 0 ? a : h;
     return `
-      <nav class="mv-tabs">${TABS.map(([id, label]) => `<button data-do="tab:${id}" class="${s.tab === id ? 'on' : ''}">${label}</button>`).join('')}</nav>
-      <div class="mv-scroll">${body}</div>`;
+      <header><h3>Match Desk</h3><button class="mv-link" data-do="autosubs" aria-pressed="${s.match.autoSubs}">${s.match.autoSubs ? 'Auto-Subs ON' : 'Manual Subs'}</button></header>
+      <div class="mv-desk">
+        <div class="mv-desk-actions">
+          <button class="mv-btn primary" data-do="modal:tactics">Tactics Menu</button>
+          <button class="mv-btn" data-do="modal:rotation">Player Rotation</button>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Quick Calls <span>${esc(t.offense)} · ${esc(t.defense)}</span></h5>
+          <div class="mv-desk-chips">
+            ${GM.data.TEMPOS.map(x => `<button data-do="tactic:pace:${x.pace}" class="${x.pace === pace ? 'on' : ''}">${x.label}</button>`).join('')}
+            ${topOpp ? `<button data-do="double:${topOpp.p.id}" class="${us.doubleId === topOpp.p.id ? 'on' : ''}" title="Double team ${esc(topOpp.p.last)}">Dbl ${esc(topOpp.p.last)}</button>` : ''}
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>${out ? `Sub for ${esc(out.last)}` : 'Quick Bench'}</h5>
+          <div class="mv-desk-bench">
+            ${bench.map(p => {
+              const c = mine.cond[p.id];
+              const queued = us.subQueue.find(q => q.inId === p.id);
+              const call = queued ? `unsub:${queued.outId}` : `${out ? 'subin' : 'pick'}:${p.id}`;
+              return `<button class="mv-man ${s.selected === p.id ? 'on' : ''}" data-do="${call}" ${c.out ? 'disabled' : ''}>${shirt(p, c.energy)}<b>${esc(p.last)}</b><em>${p.pos}</em><small>${queued ? 'Cancel' : Math.round(c.energy) + '%'}</small></button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Box Snapshot</h5>
+          <div class="mv-desk-stats">
+            <div><small>FG%</small><b>${pct(usS.fgm, usS.fga)} / ${pct(thS.fgm, thS.fga)}</b></div>
+            <div><small>3PT</small><b>${usS.tpm}/${usS.tpa} – ${thS.tpm}/${thS.tpa}</b></div>
+            <div><small>REB</small><b>${usS.oreb + usS.dreb} – ${thS.oreb + thS.dreb}</b></div>
+            <div><small>AST</small><b>${usS.ast} – ${thS.ast}</b></div>
+            <div><small>TO</small><b>${usS.to} – ${thS.to}</b></div>
+            <div><small>PF</small><b>${usS.pf} – ${thS.pf}</b></div>
+          </div>
+        </div>
+        <div class="mv-desk-box">
+          <h5>Play-by-Play</h5>
+          <div class="mv-desk-feed">
+            ${feed.map(e => `<p><b>${e.clock}</b>${esc(e.text)}</p>`).join('') || '<p>Tip-off underway…</p>'}
+          </div>
+        </div>
+      </div>`;
   }
 
   // The plan reads as the coach would say it. Every underlined word opens the choices behind it.
@@ -1414,22 +1508,74 @@
     return `<table class="mv-table quarters"><thead><tr><th></th>${heads}<th>T</th></tr></thead><tbody>${s.match.sides.map((side, i) => `<tr><th>${side.short}</th>${Array.from({ length: n }, (_, q) => `<td>${s.snap.sides[i].byQuarter[q] ?? '–'}</td>`).join('')}<td><b>${s.snap.sides[i].score}</b></td></tr>`).join('')}</tbody></table>`;
   }
 
+  function tacticsModalHtml() {
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
+    const us = user();
+    const them = s.match.sides[1 - s.match.userSide];
+    const t = us.tactics;
+    const pace = GM.core.tempoOf(t.pace).pace;
+    const press = field => v => `data-do="tactic:${field}:${v}"`;
+    const list = (field, now, items) => `<div class="mv-desk-chips">${items.map(([v, label]) => `<button ${press(field)(v)} class="${String(v) === String(now) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+    return `
+      <div class="mv-sheet mv-modal-full">
+        <p class="mv-kicker">Tactics Menu (Live Import)</p>
+        <h2>${esc(us.name)} vs ${esc(them.name)}</h2>
+        <div class="mv-modal-grid">
+          <div>
+            <h4>Philosophy</h4>
+            ${GM.ui.planStyles(t, id => `data-do="style:${id}"`)}
+            <h4>Tempo</h4>
+            ${list('pace', pace, TEMPOS.map(x => [x.pace, x.label]))}
+            <h4>Three-Point Volume</h4>
+            ${list('threeVolume', t.threeVolume, THREE_VOLUME.map(x => [x, x]))}
+            <h4>Defensive Intensity</h4>
+            ${list('defIntensity', t.defIntensity, DEF_INTENSITY.map(x => [x, x]))}
+            <h4>Rebounding / Glass</h4>
+            ${list('crashBoards', t.crashBoards, CRASH_BOARDS.map(x => [x, x]))}
+          </div>
+          <div>
+            <h4>Offense Set</h4>
+            ${GM.ui.planSets({ side: 'offense', current: t.offense, five: s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings), theirs: them.tactics.defense, known: us.known.offense, press: press('offense'), even: s.match.even })}
+            <h4>Defense Coverage</h4>
+            ${GM.ui.planSets({ side: 'defense', current: t.defense, five: s.snap.sides[s.match.userSide].lineup.map(id => us.players[id].ratings), theirs: them.tactics.offense, known: us.known.defense, press: press('defense'), even: s.match.even })}
+          </div>
+        </div>
+        <footer>
+          <button class="mv-btn" data-do="syncplan">Save to Team Plan</button>
+          <button class="mv-btn go" data-do="modal:">Back to Game</button>
+        </footer>
+      </div>`;
+  }
+
+  function rotationModalHtml() {
+    return `
+      <div class="mv-sheet mv-modal-full">
+        <p class="mv-kicker">Player Rotation &amp; Matchups</p>
+        <h2>${esc(user().name)} Rotation</h2>
+        <div class="mv-modal-grid">
+          <div>${benchHtml()}</div>
+          <div><h4>Defensive Matchups</h4>${matchupsHtml()}<h4>Stats Snapshot</h4>${teamTable()}</div>
+        </div>
+        <footer>
+          <button class="mv-btn" data-do="autosubs">${s.match.autoSubs ? 'Auto-Subs: ON' : 'Auto-Subs: OFF'}</button>
+          <button class="mv-btn go" data-do="modal:">Back to Game</button>
+        </footer>
+      </div>`;
+  }
+
   function overlayHtml() {
+    if (s.modal === 'tactics') return tacticsModalHtml();
+    if (s.modal === 'rotation') return rotationModalHtml();
+    if (s.unity && s.loaded < 1 && !s.overlay) {
+      return `<div class="mv-loading-pill">Opening arena ${Math.round(s.loaded * 100)}%…</div>`;
+    }
     if (!s.overlay) return '';
     if (s.overlay === 'speech') return speechHtml();
     if (inHuddle()) return huddleHtml();
     if (s.overlay === 'intro') return `${captionHtml()}<div class="mv-skip"><button class="mv-btn" data-do="nextintro" title="Space">Next</button><button class="mv-btn go" data-do="tip">Skip to tip-off</button></div>`;
     const m = s.match;
     const [h, a] = m.sides;
-    if (s.overlay === 'pre') {
-      const opening = s.unity && s.loaded < 1;
-      return `
-        <div class="mv-sheet small mv-night">
-          <p class="mv-kicker">${esc(m.label)}</p>
-          <h2>${esc(a.name)} at ${esc(h.name)}</h2>
-          <footer>${s.unity && !opening ? '<button class="mv-btn" data-do="tip">Straight to tip-off</button>' : ''}<button class="mv-btn go" data-do="intro" ${opening ? 'disabled' : ''}>${opening ? `Opening the arena ${Math.round(s.loaded * 100)}%` : 'Start'}</button></footer>
-        </div>`;
-    }
+    if (s.overlay === 'pre') return '';
     if (s.overlay === 'break') {
       const done = m.breakPending;
       return `

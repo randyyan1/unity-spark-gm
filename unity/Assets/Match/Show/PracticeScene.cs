@@ -53,6 +53,7 @@ namespace Bm.Match
             drills = spec.practice.drills;
             rng = new Rng(spec.seed + 77);
             foreach (var s in show.Sim.Sides) foreach (var a in s.Roster) { squad.Add(show.ActorOf(a)); used[a] = 0; }
+            show.Sideline.Practice = true;
             staff.AddRange(show.Sideline.Staff(0).Take(3));
             stills = new Stills(body);
             show.Camera.View = Views.Coach;
@@ -398,19 +399,19 @@ namespace Bm.Match
         Actor seen;
         Vector3 seenAt;
 
-        /// <summary>The assistants on their feet along the line, and not on the bench as they are in a match.</summary>
+        /// <summary>The assistants stay grounded at fixed coaching spots near half-court rather than running up and down the sideline.</summary>
         void Around(float real, List<Actor> into)
         {
             for (int i = 0; i < staff.Count; i++)
             {
                 var a = staff[i];
                 into.Remove(a);
-                float ball = show.Stage.Ball.X;
-                a.Walk.Goal = new Vector2(M.Clamp(ball * 0.7f + (i == 0 ? 3.4f : i == 1 ? -4.2f : 6.5f), -12, 12), i == 1 ? 8.5f : -8.6f);
-                if (Vector2.Distance(a.Walk.Goal, a.Walk.At) < 1.2f) a.Walk.Goal = a.Walk.At;
-                a.Walk.Top = 1.9f;
-                a.Walk.Face = MathF.Atan2(ball - a.Walk.At.X, show.Stage.Ball.Z - a.Walk.At.Y);
-                if (!Hands(a).Busy(clock) && (int)(clock / 3 + i * 1.7f) % 4 == 0) Hands(a).Do(i % 2 == 0 ? Gesture.Point : Gesture.Clap, clock, 1.6f, show.Stage.Ball);
+                var spot = new Vector2(i == 0 ? 3.2f : i == 1 ? -3.2f : 0.0f, i == 2 ? 8.5f : -8.5f);
+                if (a.Walk == null) Put(a, spot, i == 2 ? MathF.PI : 0);
+                a.Walk.Goal = spot;
+                a.Walk.Top = 0.9f;
+                a.Walk.Face = MathF.Atan2(show.Stage.Ball.X - a.Walk.At.X, show.Stage.Ball.Z - a.Walk.At.Y);
+                if (!Hands(a).Busy(clock) && (int)(clock / 4 + i * 1.7f) % 4 == 0) Hands(a).Do(i % 2 == 0 ? Gesture.Point : Gesture.Clap, clock, 1.5f, show.Stage.Ball);
                 Move(a, real, into, show.Stage.Ball);
             }
         }

@@ -7,7 +7,10 @@
 
   function marketSalary(player) {
     const ovr = player?.overall || 70;
-    return Number(Math.max(2, (ovr - 62) * 1.15 + 2).toFixed(1));
+    if (ovr <= 70) return Number((1.2 + Math.max(0, ovr - 60) * 0.12).toFixed(1));
+    if (ovr <= 74) return Number((2.5 + (ovr - 71) * 0.95).toFixed(1));
+    if (ovr <= 78) return Number((6.0 + (ovr - 75) * 2.3).toFixed(1));
+    return Number(Math.min(48, 13.5 + (ovr - 78) * 2.4).toFixed(1));
   }
 
   function getWageRoom(teamId) {
@@ -15,6 +18,21 @@
     const team = getTeam(teamId);
     const budget = team.finances?.wageBudget || 0;
     return Number((budget - getTeamPayroll(teamId)).toFixed(1));
+  }
+
+  /** Available wage room when extending/re-signing a player (replaces current salary, honors Bird room for expiring deals). */
+  function reSignRoom(teamId, player) {
+    const { getTeam, getTeamPayroll } = GM.core;
+    const team = getTeam(teamId);
+    const budget = team?.finances?.wageBudget || 0;
+    const own = player && player.teamId === teamId;
+    const current = own ? (player.salary || 0) : 0;
+    const baseRoom = budget - (getTeamPayroll(teamId) - current);
+    if (own && (player.contractYears || 0) <= 1) {
+      const askSalary = GM.sim.contractDemand ? GM.sim.contractDemand(player).salary : marketSalary(player);
+      return Number(Math.max(baseRoom, current * 1.2, marketSalary(player) * 1.15, askSalary * 1.15).toFixed(1));
+    }
+    return Number(Math.max(0, baseRoom).toFixed(1));
   }
 
   function pushLedger(team, label, amount) {
@@ -258,6 +276,7 @@
   Object.assign(GM.sim, {
     marketSalary,
     getWageRoom,
+    reSignRoom,
     applyGameFinance,
     applyPostGameCondition,
     reviewBoard,

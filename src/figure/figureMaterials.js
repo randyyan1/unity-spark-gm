@@ -281,9 +281,11 @@
         diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
         normal = sculpted(normal, -vViewPosition, uCut * (1.0 - worn) * smoothstep(1.13, 1.06, vRest.y));
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
+        // Subtle knuckle creases, skin tension lines and tendon relief so hands do not look like smooth clay.
+        float handDetail = onHand() ? (sin(vRest.y * 190.0) * 0.0005 + noise3(vRest * 280.0) * 0.0006) : 0.0;
         // Skin is grained at every size. The coarse grain is what breaks up a shine seen from across the room.
         float grain = noise3(vRest * 420.0) * 0.00016 + noise3(vRest * 190.0 + 2.0) * 0.00022 + noise3(vRest * vec3(330.0, 1100.0, 330.0)) * 0.00006 * lips;
-        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.0009, uLines) + pores * 0.00012 + grain, 1.0 - worn);
+        normal = bumped(normal, -vViewPosition, skinHeight * mix(0.0003, 0.0009, uLines) + pores * 0.00012 + grain + handDetail, 1.0 - worn);
         normal = bumped(normal, -vViewPosition, gathered * 0.003, worn);`
     });
   }
@@ -487,21 +489,21 @@
 
   /** A coach's clothes. The picture holds light and shade in red, the tie or zip in green, and the shirt or collar strip in blue. */
   function tailored(T, u, bumps) {
-    const m = new T.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.35, sheenRoughness: 0.6, specularIntensity: 0.5, side: T.DoubleSide });
+    const m = new T.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.42, sheenRoughness: 0.56, specularIntensity: 0.46, side: T.DoubleSide });
     if (bumps) {
       m.normalMap = bumps;
-      m.normalScale.set(0.8, -0.8);
+      m.normalScale.set(0.75, -0.75);
     }
-    return patch(m, `coach-cloth${bumps ? '-bumps' : ''}`, u, {
+    return patch(m, `coach-cloth${bumps ? '-bumps' : ''}`, { uStyle: { value: 0 }, ...u }, {
       vertexHead: 'attribute vec3 aRest; attribute float aRegion; varying vec2 vSheet; varying vec3 vRest; varying float vRegion;',
       vertexMain: 'vSheet = uv; vRest = aRest; vRegion = aRegion;',
       head: `varying vec2 vSheet; varying vec3 vRest; varying float vRegion;
-        uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen; float silk, leg;`,
+        uniform sampler2D uSheet, uBadge; uniform vec3 uMain, uLower, uShirt, uTie; uniform float uBadgeOn, uWool, uOpen, uStyle; float silk, leg, metalZip;`,
       map: `
         vec3 sheet = texture2D(uSheet, vSheet).rgb;
         sheet.gb = smoothstep(vec2(0.1), vec2(0.62), sheet.gb); // the picture's own noise must not dye plain cloth
         // Worn patches in the photographed cloth would show up as pale bands.
-        sheet.r = mix(min(sheet.r, 0.53), sheet.r, max(1.0 - uWool, min(1.0, 2.0 * max(sheet.g, sheet.b))));
+        sheet.r = mix(min(sheet.r, 0.54), sheet.r, max(1.0 - uWool, min(1.0, 2.0 * max(sheet.g, sheet.b))));
         // The photographed knees and calves do not belong on a leg that hangs straight.
         leg = step(0.5, vRegion) * smoothstep(0.1, -0.05, vRest.y);
         sheet.r = mix(sheet.r, 0.5, max(leg, step(0.5, vRegion) * uWool * smoothstep(0.36, 0.3, vRest.y)));
@@ -511,28 +513,48 @@
         vec2 button = vec2(vRest.x, mod(vRest.y - 0.02, 0.085) - 0.0425);
         placket *= 1.0 - 0.3 * (1.0 - smoothstep(0.0042, 0.0055, length(button))) * smoothstep(0.0018, 0.0034, length(button));
         sheet = mix(sheet, vec3(0.5 * placket, 0.0, 1.0), step(0.5, bare));
+        // Athletic knit variations: polo (2), crewneck (3), track jacket (4).
+        metalZip = 0.0;
         vec3 base = mix(uMain, uLower, step(0.5, vRegion));
-        base = mix(base, uShirt, sheet.b);
-        base = mix(base, uTie, sheet.g);
+        if (uStyle > 2.5 && uStyle < 3.5 && vRegion < 0.5) {
+          sheet.g = 0.0; // crewneck removes zip
+        } else if (uStyle > 0.5 && uStyle < 1.5 && vRegion < 0.5) {
+          metalZip = sheet.g;
+        } else if (uStyle > 3.5 && vRegion < 0.5) {
+          // Track jacket: clean center zip plus crisp twin shoulder stripes.
+          float fullZip = (1.0 - smoothstep(0.004, 0.007, abs(vRest.x))) * step(0.02, vRest.z) * step(0.18, vRest.y);
+          float stripe = step(0.58, vRest.y) * smoothstep(0.042, 0.036, abs(vRest.z - 0.015)) * (smoothstep(0.01, 0.006, abs(vRest.z - 0.025)) + smoothstep(0.01, 0.006, abs(vRest.z - 0.002)));
+          base = mix(base, uShirt, clamp(stripe * 0.85, 0.0, 1.0));
+          metalZip = max(sheet.g, fullZip);
+          sheet.g = max(sheet.g, fullZip);
+        }
+        base = mix(base, uShirt, sheet.b * step(uStyle, 2.5));
+        base = mix(base, metalZip > 0.5 ? mix(uTie, vec3(0.75, 0.77, 0.8), 0.32) : uTie, sheet.g);
         silk = sheet.g;
+        // Ribbed hem/collar shading for athletic quarter-zips, crewnecks and track jackets.
+        float ath = step(0.5, uStyle) * (1.0 - step(0.5, vRegion));
+        float hemBand = ath * (1.0 - smoothstep(0.055, 0.07, vRest.y - 0.11));
+        float rib = (0.5 + 0.5 * sin(vRest.x * 920.0)) * hemBand;
         // The badge sits on his left chest.
         vec2 spot = (vRest.xy - vec2(0.055, 0.905)) / vec2(0.07, 0.035);
         vec4 sewn = texture2D(uBadge, vec2(spot.x, 1.0 - spot.y));
         vec2 inside = step(vec2(0.0), spot) * step(spot, vec2(1.0));
         base = mix(base, sewn.rgb, sewn.a * inside.x * inside.y * uBadgeOn * step(0.0, vRest.z));
-        // A little life in the weave, so dark cloth does not look like plastic.
-        float weave = noise3(vRest * vec3(900.0, 260.0, 900.0)) * 0.5 + noise3(vRest * vec3(260.0, 900.0, 260.0)) * 0.5;
-        diffuseColor.rgb = base * pow(max(sheet.r * 2.0, 0.02), 1.5) * (1.0 + (weave - 0.5) * 0.22 * uWool * (1.0 - max(sheet.g, sheet.b)));
-        if (!gl_FrontFacing) diffuseColor.rgb *= mix(0.4, 1.0, leg * step(vRest.y, -0.6));`,
-      rough: 'roughnessFactor = mix(roughnessFactor, 0.5, silk);',
+        // Diagonal twill suiting weave (suits) or tight athletic interlock knit (zips/track/polo).
+        float twill = 0.5 + 0.5 * sin((vRest.x * 760.0 + vRest.y * 540.0));
+        float weave = noise3(vRest * vec3(920.0, 280.0, 920.0)) * 0.45 + noise3(vRest * vec3(280.0, 920.0, 280.0)) * 0.35 + twill * 0.2;
+        float shade = mix(0.26, 1.0, clamp(pow(max(sheet.r * 1.95, 0.04), 1.18), 0.0, 1.0));
+        diffuseColor.rgb = base * shade * (1.0 + (weave - 0.5) * mix(0.18, 0.12, ath) * uWool * (1.0 - max(sheet.g, sheet.b))) * (1.0 - 0.1 * rib);
+        if (!gl_FrontFacing) diffuseColor.rgb *= mix(0.45, 1.0, leg * step(vRest.y, -0.6));`,
+      rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.48, silk), 0.24, metalZip);',
       normal: `
         float folds = noise3(vRest * vec3(26.0, 11.0, 26.0) + 5.0) * 0.7 + noise3(vRest * vec3(60.0, 26.0, 60.0)) * 0.3;
         // On the legs: long soft folds from the thigh, and short ones across where the hem meets the shoe.
         float falls = noise3(vec3(vRest.x * 34.0, vRest.y * 3.0, vRest.z * 34.0)) * smoothstep(-0.05, -0.2, vRest.y);
         float gathers = noise3(vec3(vRest.x * 9.0, vRest.y * 52.0 + vRest.z * 14.0, vRest.z * 9.0)) * smoothstep(-0.52, -0.68, vRest.y) + 0.5 * noise3(vec3(vRest.x * 12.0, vRest.y * 34.0 - abs(vRest.x) * 30.0, vRest.z * 12.0)) * exp(-pow((vRest.y + 0.30) / 0.07, 2.0));
-        diffuseColor.rgb *= 1.0 + leg * ((falls - 0.5) * 0.3 + (gathers - 0.3) * 0.16 * smoothstep(-0.52, -0.62, vRest.y));
+        diffuseColor.rgb *= 1.0 + leg * ((falls - 0.5) * 0.24 + (gathers - 0.3) * 0.14 * smoothstep(-0.52, -0.62, vRest.y));
         normal = normalize(mix(normal, normalize(vNormal) * faceDirection, leg));
-        normal = bumped(normal, -vViewPosition, folds * 0.0022 + leg * (falls * 0.005 + gathers * 0.003), 1.0);`
+        normal = bumped(normal, -vViewPosition, folds * 0.0014 + leg * (falls * 0.004 + gathers * 0.0025), 1.0);`
     });
   }
 

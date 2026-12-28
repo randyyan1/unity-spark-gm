@@ -161,13 +161,14 @@
     clothes(d) {
       const { OUTFITS, CLOTH, SHIRTS, TIES, SHOES, GLASSES } = GM.data.COACH;
       const c = d.look.clothes;
+      const isAth = ['zip', 'polo', 'crew', 'track'].includes(c.type);
       return part('Outfit', chips(OUTFITS, c.type, 'look.clothes.type'))
         + (c.type === 'suit' ? part('Suit', swatches(dyes(CLOTH), c.main, 'look.clothes.main')) : '')
-        + (c.type === 'zip' ? part('Top', swatches(dyes(CLOTH), c.zip || 'club', 'look.clothes.zip')) : '')
-        + (c.type !== 'zip' ? part('Shirt', swatches(dyes(SHIRTS), c.shirt, 'look.clothes.shirt')) : '')
+        + (isAth ? part('Top', swatches(dyes(CLOTH), c.zip || 'club', 'look.clothes.zip')) : '')
+        + (!isAth ? part('Shirt', swatches(dyes(SHIRTS), c.shirt, 'look.clothes.shirt')) : '')
         + (c.type === 'suit' ? part('Tie', swatches(dyes(TIES), c.tie, 'look.clothes.tie')) : '')
         + (c.type !== 'suit' ? part('Trousers', swatches(dyes(CLOTH.slice(0, -1)), c.trousers, 'look.clothes.trousers')) : '')
-        + (c.type !== 'zip' ? part('Shoes', swatches(dyes(SHOES), c.shoes, 'look.clothes.shoes')) : '')
+        + (!isAth ? part('Shoes', swatches(dyes(SHOES), c.shoes, 'look.clothes.shoes')) : '')
         + part('Glasses', chips(GLASSES, c.glasses, 'look.clothes.glasses'))
         + '<p class="note">Club colors change with you when you take another job.</p>';
     },

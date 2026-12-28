@@ -6,13 +6,13 @@
   // Practice drills, four to a session. `kind` is what happens on the floor and matches DrillSpec in
   // unity/Assets/Match/Engine/MatchSim.Practice.cs. `reps` are shots each, runs, or trips down the floor.
   const DRILLS = {
-    spots: { label: 'Spot shooting', kind: 'shooting', reps: 6, note: 'Open shots from five spots' },
-    ones: { label: 'One on one', kind: 'ones', reps: 10, note: 'Pairs take turns to attack' },
-    sets: { label: 'Run your offense', kind: 'offense', reps: 7, note: 'First group attacks the next opponent\'s defense' },
-    walk: { label: 'Opponent walk-through', kind: 'offense', reps: 4, note: 'A few trips against what you will see next' },
-    shell: { label: 'Get stops', kind: 'defense', reps: 7, note: 'First group defends the next opponent\'s offense' },
-    sprints: { label: 'Line runs', kind: 'sprints', reps: 3, note: 'Up the floor and back against the clock' },
-    scrimmage: { label: 'Scrimmage', kind: 'scrimmage', reps: 0, seconds: 150, note: 'Full court, two and a half minutes' }
+    spots: { label: 'Perimeter Catch & Shoot', kind: 'shooting', reps: 6, note: 'Open shots from five perimeter spots' },
+    ones: { label: '1v1 Wing Closeouts (15:00)', kind: 'ones', reps: 10, seconds: 900, note: 'Pairs hold one side — 15-minute clock, no full-squad swap' },
+    sets: { label: 'Half-Court Set Install', kind: 'offense', reps: 7, note: 'First unit executes against the next opponent defense' },
+    walk: { label: 'Scout Walk-Through', kind: 'offense', reps: 4, note: 'Rehearse tonight\'s game plan against scout looks' },
+    shell: { label: 'Shell Defense & Closeouts', kind: 'defense', reps: 7, note: 'First unit defends the next opponent offense' },
+    sprints: { label: 'Conditioning Suicides', kind: 'sprints', reps: 3, note: 'Full-court down-and-back against the clock' },
+    scrimmage: { label: '5v5 Full-Court Scrimmage', kind: 'scrimmage', reps: 0, seconds: 150, note: 'Dark vs White full court, separate scoreboard' }
   };
 
   // What each training session looks like when somebody stands there and coaches it.
@@ -41,11 +41,11 @@
   // What people without a contract are called when they step in to make up two fives.
   const FILL_INS = ['Coach Reed', 'Coach Diaz', 'Coach Okoro', 'Coach Hall', 'Coach Novak', 'Coach Pierre', 'Coach Lund', 'Coach Bell'];
 
-  // What the coach can call while a drill runs, in the words MatchSim.Practice.cs knows. Coverages are the names in DEFENSE_NEEDS.
+  // What the coach can call while a drill runs, mapped cleanly to the engine keys in MatchSim.Practice.cs and canonical tactical sets.
   const DRILL_CALLS = {
-    offense: [['pnr', 'Pick and roll'], ['iso', 'Isolate'], ['three', 'Set up a three'], ['post', 'Post up']],
-    ones: [['crowd', 'Crowd him'], ['gap', 'Give him space'], ['low', 'Front the post']],
-    sprints: [['push', 'Push them'], ['', 'Hold the pace'], ['ease', 'Ease off']]
+    offense: [['pnr', 'Pick & Roll Spread'], ['iso', 'Iso / Triangle Split'], ['three', '5-Out Pace (3PT)'], ['post', 'Horns Flare (Post)']],
+    ones: [['crowd', 'Crowd Jumper'], ['gap', 'Gap / Contain Drive'], ['low', 'Front the Post']],
+    sprints: [['push', 'Push Tempo'], ['', 'Hold Pace'], ['ease', 'Ease Off']]
   };
 
   Object.assign(GM.data, { DRILL_CALLS, DRILLS, SESSION_DRILLS, MORE_DRILLS, PRACTICE_PACE, FILL_INS });

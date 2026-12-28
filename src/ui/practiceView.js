@@ -29,7 +29,8 @@
     const practice = GM.sim.openPractice('led');
     s = {
       practice, stage: 'plan', index: 0, news: null, result: null, point: null, said: null, entry: null,
-      court: null, loaded: 0, camera: 'coach', calls: false, call: '', trips: 0, advice: null, slip: null, slipped: [], speed: 1, paused: false, heard: '', pace: 0, timer: 0
+      court: null, loaded: 0, camera: 'coach', calls: false, call: '', trips: 0, advice: null, slip: null, slipped: [], speed: 1, paused: false, heard: '', pace: 0, timer: 0,
+      onesLeft: 900, drillTick: 0
     };
     s.squad = Object.fromEntries(practice.groups.flat().map(p => [p.id, p]));
     const host = document.createElement('div');
@@ -134,13 +135,28 @@
 
   // ---- the practice ------------------------------------------------------------------------
 
+  function fmtClock(sec) {
+    const v = Math.max(0, Math.round(sec));
+    return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+  }
+
+  function planCallFor(offense) {
+    if (/5-Out/i.test(offense)) return 'three';
+    if (/Horns/i.test(offense)) return 'post';
+    if (/Triangle/i.test(offense)) return 'iso';
+    return 'pnr';
+  }
+
   function startDrill() {
+    const drill = drillOf(s.index);
     s.stage = 'drill';
     s.news = s.result = s.point = s.said = s.entry = null;
     s.heard = '';
     s.paused = false;
     s.slip = null;
     s.slipped = [];
+    s.onesLeft = drill.seconds || 900;
+    s.drillTick = Date.now();
     s.advice = s.calls ? GM.sim.drillAdvice(s.practice.drills[s.index], s.practice.groups) : null;
     if (s.court) {
       s.court.send('pause', 0);
@@ -239,7 +255,19 @@
 
   function soon() {
     if (s.timer) return;
-    s.timer = setTimeout(() => { if (s) { s.timer = 0; draw(); } }, 200);
+    s.timer = setTimeout(() => {
+      if (!s) return;
+      s.timer = 0;
+      if (s.stage === 'drill' && !s.paused && drillOf(s.index).kind === 'ones') {
+        const now = Date.now();
+        const elapsed = s.drillTick ? (now - s.drillTick) / 1000 : 0.2;
+        s.drillTick = now;
+        s.onesLeft = Math.max(0, s.onesLeft - elapsed * s.speed);
+      } else {
+        s.drillTick = Date.now();
+      }
+      draw();
+    }, 200);
   }
 
   const button = (what, label, value = '', kind = 'plain') => `<button class="btn btn-${kind}" data-do="${what}" data-value="${value}"><span>${label}</span></button>`;
@@ -280,18 +308,19 @@
     return `<h2>Practice</h2><ol>${s.stage === 'end' ? '' : steps}</ol><div>${cameras}${button(s.stage === 'end' ? 'close' : 'leave', s.stage === 'end' ? 'Close' : 'Leave')}</div>`;
   }
 
-  /** The drill as it stands: a headline and who is doing what. */
+  /** The drill as it stands: a headline, split scoreboard for scrimmages, 15:00 clock for 1v1, and coach impact readout. */
   function sideHtml() {
     if (s.stage !== 'drill' || !s.court) return '';
     const n = s.news;
-    if (!n) return '';
+    const coachNote = `<p class="pv-coach-note">Coach impact: <b>+Form, +Vision, +Familiarity</b> when you call plays, coach a player, or teach a slip.</p>`;
+    if (!n) return drillOf(s.index).kind === 'ones' ? `<span class="pv-clock-pill">1v1 Clock ${fmtClock(s.onesLeft)}</span>${coachNote}` : coachNote;
     let line = '';
     let rows = [];
     if (n.kind === 'shooting') {
       const shot = Object.entries(n.players);
       const sum = i => shot.reduce((t, [, r]) => t + r[i], 0);
       line = `${sum(0)} of ${sum(1)}`;
-      if (s.calls) return shootersHtml(line, n);
+      if (s.calls) return `${shootersHtml(line, n)}${coachNote}`;
       rows = shot.map(([id, [made, tried]]) => [id, `${made} of ${tried}`, tried ? made / tried : 0]);
     } else if (n.kind === 'sprints') {
       line = `Run ${Math.min(n.rep, n.of)} of ${n.of}`;
@@ -299,13 +328,19 @@
     } else if (n.kind === 'ones' && s.calls && s.squad[n.one] && s.squad[n.other]) {
       // Who has the ball next, and what he is good at: what the defender has to be told follows from it.
       const r = GM.core.attributesFor(s.squad[n.one]);
-      return `<strong>${last(s.squad[n.one])}</strong><p>${last(s.squad[n.other])} guards him</p><ul>${[['Three-point', r.three], ['Speed with ball', r.speedBall], ...(['PF', 'C'].includes(s.squad[n.one].pos) ? [['Post game', r.post]] : [])].map(([label, v]) => `<li><span>${label}</span><b>${Math.round(v)}</b></li>`).join('')}</ul>`;
+      return `<span class="pv-clock-pill">1v1 Clock ${fmtClock(s.onesLeft)}</span><strong>${last(s.squad[n.one])}</strong><p>${last(s.squad[n.other])} guards him</p><p class="muted" style="font-size:11.5px;margin:2px 0 6px">Pairs hold their side — no full-squad swap</p><ul>${[['Three-point', r.three], ['Speed with ball', r.speedBall], ...(['PF', 'C'].includes(s.squad[n.one].pos) ? [['Post game', r.post]] : [])].map(([label, v]) => `<li><span>${label}</span><b>${Math.round(v)}</b></li>`).join('')}</ul>${coachNote}`;
+    } else if (n.kind === 'scrimmage') {
+      const unitRows = g => g.filter(p => n.box[p.id]).map(p => `<li><span>${last(p)}</span><b>${n.box[p.id][0]}</b></li>`).join('') || '<li><span>–</span><b>0</b></li>';
+      const dark = s.practice.groups[0] || [];
+      const white = s.practice.groups[1] || [];
+      return `<div class="pv-scrim-board"><div><small>1st Unit (Dark)</small><b>${n.score[0]}</b></div><span>–</span><div><small>2nd Unit (White)</small><b>${n.score[1]}</b></div></div>
+        <div class="pv-scrim-cols"><div><h4>Dark</h4><ul>${unitRows(dark)}</ul></div><div><h4>White</h4><ul>${unitRows(white)}</ul></div></div>${coachNote}`;
     } else {
-      line = n.kind === 'scrimmage' ? `${n.score[0]}-${n.score[1]}` : `Trip ${Math.min(n.rep + 1, n.of)} of ${n.of}`;
+      line = `Trip ${Math.min(n.rep + 1, n.of)} of ${n.of}`;
       rows = (n.floor || []).filter(id => n.box[id]).map(id => [id, `${n.box[id][0]} pts`, n.box[id][0] + n.box[id][4] * 0.1]);
     }
     rows.sort((a, b) => b[2] - a[2]);
-    return `<strong>${line}</strong><ul>${rows.slice(0, 8).filter(([id]) => s.squad[id]).map(([id, text]) => `<li><span>${last(s.squad[id])}</span><b>${text}</b></li>`).join('')}</ul>`;
+    return `<strong>${line}</strong><ul>${rows.slice(0, 8).filter(([id]) => s.squad[id]).map(([id, text]) => `<li><span>${last(s.squad[id])}</span><b>${text}</b></li>`).join('')}</ul>${coachNote}`;
   }
 
   /** Everybody who shoots. The coach goes to whoever is clicked; the assistants have picked theirs. */
@@ -316,24 +351,28 @@
       const on = n.with === p.id;
       return `<li><button class="${on ? 'on' : ''}" aria-pressed="${on}" data-do="work" data-value="${p.id}"><span>${last(p)}</span><i>${on ? 'You' : by[p.id] || ' '}</i><b>${made} of ${tried}</b></button></li>`;
     }).join('');
-    return `<strong>${line}</strong><p>Work with</p><ul class="pv-shooters">${rows}</ul>`;
+    return `<strong>${line}</strong><p>Work with (+shot% &amp; +Vision)</p><ul class="pv-shooters">${rows}</ul>`;
   }
 
   /** Somebody just made a mistake. The next trip takes the chance away. */
   function slipHtml() {
     if (s.stage !== 'drill' || !s.slip) return '';
     const x = s.slip;
-    return `<h3>${x.text}</h3><dl>${x.facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl><div>${button('slip', 'Teach him', 'teach')}${button('slip', 'Get on him', 'hard')}</div>`;
+    return `<h3>${x.text}</h3><dl>${x.facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl><div>${button('slip', 'Teach him (+Vision)', 'teach')}${button('slip', 'Demand more', 'hard')}</div>`;
   }
 
   /** The calls for the drill that is on. An assistant's name stands on the one they would make. */
   function callsHtml(kind) {
     if (!s.calls) return '';
     const { DRILL_CALLS } = GM.data;
-    const own = GM.core.getUserTeam().tactics.defense;
+    const t = GM.core.getUserTeam().tactics;
+    const own = t.defense;
     const list = kind === 'defense' ? Object.keys(GM.data.DEFENSE_NEEDS).map(name => [name, name]) : DRILL_CALLS[kind === 'scrimmage' ? 'offense' : kind] || [];
     const now = kind === 'sprints' ? s.news?.push || '' : s.news?.told === 'auto' && kind === 'defense' ? own : s.news?.told;
-    return list.map(([id, label]) => `<button class="btn btn-plain ${id === now ? 'on' : ''}" aria-pressed="${id === now}" data-do="${kind === 'sprints' ? 'push' : 'tell'}" data-value="${id}"><span>${label}</span>${s.advice?.call === id ? `<small>${s.advice.name}</small>` : ''}</button>`).join('');
+    const rehearse = ['offense', 'defense', 'scrimmage'].includes(kind)
+      ? `<button class="btn btn-plain" data-do="tell" data-value="${kind === 'defense' ? own : planCallFor(t.offense)}" title="Run your active game plan (${kind === 'defense' ? t.defense : t.offense})"><span>Rehearse Plan: ${kind === 'defense' ? t.defense : t.offense}</span></button>`
+      : '';
+    return rehearse + list.map(([id, label]) => `<button class="btn btn-plain ${id === now ? 'on' : ''}" aria-pressed="${id === now}" data-do="${kind === 'sprints' ? 'push' : 'tell'}" data-value="${id}"><span>${label}</span>${s.advice?.call === id ? `<small>${s.advice.name}</small>` : ''}</button>`).join('');
   }
 
   function callHtml() {
@@ -344,10 +383,15 @@
   function planHtml() {
     const { groups } = s.practice;
     const names = g => g.map(last).join(', ');
+    const team = GM.core.getUserTeam();
+    const t = team.tactics;
+    const fam = Math.round(GM.sim.familiarityOf ? GM.sim.familiarityOf(team) : 65);
+    const tempo = GM.core.tempoOf ? GM.core.tempoOf(t.pace).label : `${t.pace}`;
     return `
-      <dl><div><dt>First group</dt><dd>${names(groups[0])}</dd></div><div><dt>Second group</dt><dd>${names(groups[1])}</dd></div></dl>
+      <p style="font-size:12.5px;color:var(--dim);margin:0 0 8px">Active team plan: <b>${t.offense}</b> / <b>${t.defense}</b> · <b>${tempo}</b> · Familiarity <b>${fam}%</b></p>
+      <dl><div><dt>1st Unit (Dark)</dt><dd>${names(groups[0])}</dd></div><div><dt>2nd Unit (White)</dt><dd>${names(groups[1])}</dd></div></dl>
       ${s.court ? '' : '<p>No 3D court in this version yet.</p>'}
-      <footer>${button('start', 'Start', '', 'go')}</footer>`;
+      <footer>${button('start', 'Start Practice', '', 'go')}</footer>`;
   }
 
   function talkHtml() {
@@ -371,6 +415,7 @@
     const done = GM.core.getState().practice;
     return `
       <div class="pv-mark"><b>${done.grade}</b><h3>${GM.sim.effectText(done)}</h3></div>
+      ${done.applied ? `<p class="pv-coach-note">Applied on court: <b>+${done.applied.fam} Familiarity</b> · <b>${done.applied.formCount} players boosted in Form/Vision</b></p>` : ''}
       ${GM.ui.practiceMarks(done)}
       <footer>${button('close', 'Finish', '', 'go')}</footer>`;
   }

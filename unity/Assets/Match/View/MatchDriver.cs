@@ -103,6 +103,7 @@ namespace Bm.Match.View
         public void Click(string at)
         {
             if (show == null) return;
+            if (show.Intro != null && show.Intro.Active) { show.Command("", "nextintro", "", "", ""); return; }
             if (show.InReplay || show.Stands.Active) { show.Command("", "skipreplay", "", "", ""); return; }
             var p = at.Split(',');
             var c = System.Globalization.CultureInfo.InvariantCulture;
