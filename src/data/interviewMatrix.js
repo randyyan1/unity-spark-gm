@@ -82,6 +82,7 @@
     { id: 'kid', rest: 9, label: 'A young player', theme: 'youth', cells: { pressPre: [4, 'youth'], tvPre: [4, 'tv_kid'], pressPost: [3, 'youth'] } },
     { id: 'new_face', rest: 6, label: 'The trade you made', theme: 'market', cells: { pressPre: [9, 'new_face'], tvPre: [7, 'tv_new_face'], pressPost: [5, 'new_face'] } },
     { id: 'wants_out', rest: 5, label: 'A player who wants out', theme: 'market', cells: { pressPre: [9, 'wants_out'], tvPre: [3, 'tv_wants_out'], pressPost: [8, 'wants_out'] } },
+    { id: 'target', rest: 4, label: 'A player you are after', theme: 'market', cells: { pressPre: [8, 'target'], pressPost: [5, 'target'] } },
     { id: 'expiring', rest: 12, label: 'A deal running out', theme: 'market', cells: { pressPre: [5, 'expiring'], pressPost: [4, 'expiring'] } },
     { id: 'deadline', rest: 2, label: 'The trade deadline', theme: 'market', cells: { pressPre: [10, 'deadline'], pressPost: [4, 'deadline'] } },
     { id: 'draft', rest: 8, label: 'The draft class', theme: 'draft', cells: { pressPre: [4, 'draft'], pressPost: [2, 'draft'] } },

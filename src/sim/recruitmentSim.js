@@ -68,7 +68,9 @@
 
     const worth = list => list.reduce((s, p) => s + GM.sim.pickValue(state, p, partner), 0);
     const gets = outP.reduce((s, p) => s + tradeValue(p, partner), 0) + worth(outPicks) - Math.max(0, outP.length - inP.length) * 2.5;
-    const gives = inP.reduce((s, p) => s + tradeValue(p, partner), 0) + worth(inPicks);
+    // A club asks less for a player who wants to join you.
+    const priced = p => { const v = tradeValue(p, partner); return v > 0 ? v * (1 - GM.targets.discount(state, p)) : v; };
+    const gives = inP.reduce((s, p) => s + priced(p), 0) + worth(inPicks);
     const haggle = 1.04 - ((state.manager?.attrs?.negotiation || 10) - 10) * 0.008;
     const asking = gives > 0 ? gives * haggle : gives;
     const diff = gets - asking;
@@ -355,6 +357,7 @@
     // Where a player comes from: what they need most, and what ties them to your club.
     const needs = GM.story.needs(p);
     const tie = GM.story.pull(state, p, team.id);
+    mult -= GM.targets.discount(state, p);
     mult += needs.contract * 0.03 - tie.points * (0.03 + q.loyalty * 0.001);
     const roster = rosterOf(state, team.id).filter(x => x.id !== p.id).sort((a, b) => b.overall - a.overall);
     const better = roster.filter(x => x.overall > p.overall).length;

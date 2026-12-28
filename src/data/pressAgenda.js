@@ -20,6 +20,19 @@
         demanding: 'It is a work trip. {player} knows that.'
       }
     },
+    target: {
+      family: 'deadline',
+      q: {
+        soft: ['Your name keeps coming up next to {player}. Is there something in it?', 'We hear you like {player} of {club}. What do you see there?'],
+        sharp: ['Is it fair on your own players that you keep talking about {player}?', '{player} plays for {club}. Should you be shopping there?']
+      },
+      a: {
+        confident: '{player} is the kind of player we want here. I will not hide it.',
+        calm: 'I respect {player} a lot. I will leave it at that.',
+        accountable: 'Knowing who is good is my job, and {player} is very good.',
+        demanding: 'I came to talk about my own players. Ask me about them.'
+      }
+    },
     old_club: {
       family: 'star_form',
       q: {

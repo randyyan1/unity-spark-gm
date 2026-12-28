@@ -158,7 +158,7 @@
     const { teams } = GM.core.getState();
     const first = (p.draft && p.draft.teamId) || of(p).first;
     const later = GM.records.seasonsOf(p).map(h => (teams.find(t => t.short === h.team) || {}).id);
-    return [...new Set([first, ...later, p.arrived && p.arrived.from])].filter(id => id && id !== p.teamId && teams.some(t => t.id === id));
+    return [...new Set([first, ...GM.clubs.spans(p).map(s => s.id), ...later, p.arrived && p.arrived.from])].filter(id => id && id !== p.teamId && teams.some(t => t.id === id));
   }
 
   /** At the same school or club in the same years. */
@@ -243,5 +243,5 @@
   const gear = p => data().GEAR[of(p).past] || {};
   const extraYears = p => pastOf(p).years || 0;
 
-  GM.story = { NEEDS, of, ensure, line, quote, tell, schoolYears, believer, known, homeClub, formerClubs, friends, pull, needs, feel, live, cares, features, voiceLean, moveTaste, gear, extraYears };
+  GM.story = { NEEDS, of, ensure, line, quote, tell, schoolYears, believer, known, homeClub, formerClubs, together, friends, pull, needs, feel, live, cares, features, voiceLean, moveTaste, gear, extraYears };
 })(window.GM = window.GM || {});

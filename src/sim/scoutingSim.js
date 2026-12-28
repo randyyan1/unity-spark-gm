@@ -95,7 +95,7 @@
     const player = findTarget(state, playerId);
     if (!scout) return { ok: false, message: 'Scout not found.' };
     if (!player) return { ok: false, message: 'Your staff work with your own players every day, so they need no scout.' };
-    if (GM.potential.knowledge(state, player) >= 100) return { ok: false, message: GM.potential.settled(player) ? `There is nothing left to learn about ${player.name}.` : `Your scouts have seen all there is to see of ${player.name}. Only time will tell the rest.` };
+    if (GM.potential.knowledge(state, player) >= 100 && !GM.targets.unfinished(state, player.id)) return { ok: false, message: GM.potential.settled(player) ? `There is nothing left to learn about ${player.name}.` : `Your scouts have seen all there is to see of ${player.name}. Only time will tell the rest.` };
     scout.targetId = player.id;
     scout.auto = false;
     scout.assignmentProgress = GM.potential.knowledge(state, player);
@@ -103,11 +103,13 @@
     return { ok: true, message: `${scout.name} assigned to ${player.name}.` };
   }
 
-  // Left alone, scouts look at your shortlist and board first, then top un-scouted draft prospects, then upcoming opponents.
+  // Left alone, scouts look at your main targets, then your shortlist and board first, then top un-scouted draft prospects, then upcoming opponents.
   function nextTarget(state, targets) {
     const watched = new Set(state.scouts.map(s => s.targetId));
     const wanted = [...(state.shortlist || []), ...(state.draft?.board || [])];
     const open = p => p && p.teamId !== state.userTeamId && GM.potential.knowledge(state, p) < 100 && !watched.has(p.id);
+    const main = GM.targets.list(state).find(([t, p]) => t.seen < 100 && !GM.targets.watchers(state, p.id).length);
+    if (main) return main[1];
     const listed = (state.shortlist || []).map(id => findTarget(state, id)).filter(Boolean);
     const draftPool = [...(state.draftClass || [])].sort((a, b) => (a.draft?.rank || 99) - (b.draft?.rank || 99));
     const rival = GM.sim.nextRival ? GM.sim.nextRival(state) : null;
@@ -120,6 +122,7 @@
 
   function advanceScouting() {
     const state = GM.core.getState();
+    GM.targets.advance(state);
     const targets = scoutTargets(state);
     state.scouts.forEach(sc => {
       sc.progress = Math.min(100, (sc.progress || 0) + 8);
@@ -136,7 +139,10 @@
       const lead = GM.staff.scouting(GM.core.getUserTeam(), player.draft && !player.teamId ? 'Prospects' : 'Pros') - 78;
       const gain = Math.max(4, Math.round(10 + ((sc.accuracy || 80) - 75) / 4 + lead * 0.15 + ((GM.core.getUserTeam().facilities?.analytics || 5) - 5) * 0.8 + ((state.manager?.attrs?.judgement || 10) - 10) * 0.3));
       const before = GM.potential.knowledge(state, player);
+      const busy = GM.targets.unfinished(state, player.id);
       if (before >= 100) {
+        // The potential is no secret, but a main target is worth watching for more than that.
+        if (busy) return;
         // Someone else finished this one, or the coaches already know the player.
         sc.targetId = null;
         return;
@@ -147,7 +153,7 @@
       // Two reports per player: a first read, and a final one when there is nothing left to learn.
       if (known >= 100) {
         fileReport(state, sc, player);
-        sc.targetId = null;
+        if (!busy) sc.targetId = null;
         sc.assignmentProgress = 100;
       } else if (known >= 75 && !player.firstRead && scoutTargets(state).includes(player)) {
         player.firstRead = true;

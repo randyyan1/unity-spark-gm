@@ -66,7 +66,7 @@
 
   // ---- the player's page ----------------------------------------------------
 
-  const TABS = [['overview', 'Overview'], ['ratings', 'Ratings and badges'], ['contract', 'Contract'], ['career', 'Career']];
+  const TABS = [['overview', 'Overview'], ['ratings', 'Ratings and badges'], ['talk', 'Talk'], ['contract', 'Contract'], ['career', 'Career']];
   // The tab stays put while you go from player to player.
   let tab = 'overview';
 
@@ -189,8 +189,7 @@
       ...(mine && p.squadRole ? [['Expected playing time', GM.data.SQUAD_ROLES[p.squadRole].label]] : [])
     ];
     return `
-      ${card('Contract', factList(facts))}
-      ${mine ? talkPanel(p) : ''}`;
+      ${card('Contract', factList(facts))}`;
   }
 
   /** This season and its playoffs so far, above the seasons that are over. */
@@ -207,15 +206,19 @@
     ];
   }
 
+  /** Every club so far, the newest first. */
+  function clubsCard(state, p) {
+    const spans = GM.clubs.spans(p).reverse();
+    const years = s => (s.to === null ? `Since ${s.from}` : s.to - s.from <= 1 ? `${s.from}` : `${s.from} to ${s.to}`);
+    return GM.ui.card('Clubs', spans.map(s => GM.ui.row(s.id ? GM.ui.clubCell(GM.core.getTeam(s.id)) : 'Without a club', years(s))).join('') || GM.ui.empty('No NBA club yet.'));
+  }
+
   /** The years before the first season on record: who believed in the player, the draft and old teammates. */
   function beginnings(state, p) {
     const story = GM.story.of(p);
-    const club = id => state.teams.find(t => t.id === id)?.name;
-    const first = club((p.draft && p.draft.teamId) || story.first);
     const friends = GM.story.friends(state, p).slice(0, 2);
     return [
       [story.school.replace(/^the /, ''), GM.story.schoolYears(p)],
-      ...(first ? [['First NBA club', first]] : []),
       ...(GM.story.known(state, p) ? [['First believer', cap(GM.story.believer(p))]] : []),
       ...(friends.length ? [['Old teammates', friends.map(f => `${f.name} (${GM.core.getTeam(f.teamId).short})`).join(', ')]] : [])
     ];
@@ -225,16 +228,17 @@
     const { card, table, empty } = GM.ui;
     const seasons = seasonRows(p, exact);
     return `
+      ${clubsCard(state, p)}
       ${card('Seasons', seasons.length ? table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], seasons) : empty('No games yet.'))}
       ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
       ${GM.ui.draftFile(p)}
       ${card('Early years', factList(beginnings(state, p)))}`;
   }
 
-  const BODIES = { overview: overviewTab, ratings: ratingsTab, contract: contractTab, career: careerTab };
+  const BODIES = { overview: overviewTab, ratings: ratingsTab, talk: ({ p }) => talkPanel(p) + GM.ui.teammatePanel(p), contract: contractTab, career: careerTab };
 
   /** Prospects have no contract or past seasons, so those tabs stay away. */
-  const tabsFor = p => (p.league === 'DRAFT' ? TABS.slice(0, 2) : TABS);
+  const tabsFor = p => (p.league === 'DRAFT' ? TABS.slice(0, 2) : TABS.filter(([id]) => id !== 'talk' || p.teamId === GM.core.getState().userTeamId));
 
   function pageBody(p) {
     const list = tabsFor(p);
@@ -311,6 +315,7 @@
             ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
             ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
             ${mine && !state.shortlist.includes(p.id) ? '' : button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
+            ${mine ? '' : GM.targets.of(state, p.id) ? button('Main target', `GM.actions.openTarget('${p.id}')`) : button('Make a target', `GM.actions.addTarget('${p.id}')`)}
             ${GM.ui.scoutButton(state, p)}
             ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
           </div>

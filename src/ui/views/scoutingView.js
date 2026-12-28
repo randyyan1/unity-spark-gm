@@ -90,7 +90,7 @@
           return card(sc.name, `
             ${target ? `<div class="person">${face(target, 'lg')}<div><b>${target.name}</b><small>${target.pos}, ${target.archetype}</small><small>${GM.ui.potentialLine(target)}, ${progress}% scouted</small></div></div>` : `<div class="person">${GM.ui.noFace()}<div><b>No assignment</b><small>Pick a player for ${sc.name.split(' ')[0]} to watch.</small></div></div>`}
             ${meter(progress, 'known')}
-            ${select([['', 'Assign a prospect'], ...(target && !targets.includes(target) ? [target] : []).concat(targets).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
+            ${select([['', 'Assign a prospect'], ...(target && !targets.includes(target) ? [target] : []).concat(targets, GM.targets.list(state).map(([, p]) => p).filter(p => p !== target && !targets.includes(p))).map(p => [p.id, `${p.name} (${p.teamId ? GM.core.getTeam(p.teamId).short : p.league})`])], sc.targetId || '', `GM.actions.assignScout('${sc.id}', this.value)`, `aria-label="Assignment for ${sc.name}"`)}
           `, `<span>${sc.region}, ${sc.accuracy}% · <b>${sc.targetId ? (sc.auto ? 'Auto' : 'Assigned') : 'Idle'}</b></span>`);
         }).join('')}
       </div>
@@ -111,6 +111,7 @@
       assignments: () => assignmentsTab(state),
       prospects: () => classCard(state) + card(`Draft Prospects (${state.draftClass.length})`, targetTable(state, state.draftClass, false)),
       world: () => card('Global Pros', targetTable(state, state.worldProPlayers || [], true)),
+      targets: () => GM.tabs.targets(state),
       search: () => GM.tabs.playerSearch(state),
       shortlist: () => GM.tabs.shortlist(state),
       requirements: () => GM.tabs.requirements(state)
@@ -118,7 +119,7 @@
     const tab = bodies[state.ui.scoutTab] ? state.ui.scoutTab : 'assignments';
     const ran = GM.sim.scoutTickUsed(state);
     return page('Scouting Assignments & Reports', '', button(ran ? 'Scouts sent out today' : 'Send Scouts Out Again', 'GM.actions.runScoutTick()', 'primary', ran) +
-      tabs('scoutTab', tab, [['assignments', 'Assignments & Reports'], ['prospects', 'Draft Prospects'], ['world', 'Global Pros'], ['search', 'Player Search'], ['shortlist', 'Shortlist'], ['requirements', 'Requirements']]), bodies[tab]());
+      tabs('scoutTab', tab, [['assignments', 'Assignments & Reports'], ['targets', 'Main Targets'], ['prospects', 'Draft Prospects'], ['world', 'Global Pros'], ['search', 'Player Search'], ['shortlist', 'Shortlist'], ['requirements', 'Requirements']]), bodies[tab]());
   }
 
   GM.views.scouting = viewScouting;

@@ -436,6 +436,10 @@
       const p = c.roster.find(x => x.wantsOut);
       return p ? about(p, 0.4 + (p.overall - 72) / 25) : null;
     },
+    target: c => {
+      const hit = GM.targets.inTheNews(c.state);
+      return hit ? about(hit.p, hit.fresh ? 0.95 : 0.5, { club: hit.p.teamId ? theClub(team(hit.p.teamId)) : null }) : null;
+    },
     expiring: c => {
       const p = c.roster.slice(0, 7).find(x => x.contractYears === 1 && x.overall >= 74);
       return p && c.played >= 35 ? about(p, 0.3 + (p.overall - 74) / 25) : null;

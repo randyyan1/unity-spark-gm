@@ -13,6 +13,7 @@
   function playerRow(state, p) {
     const { playerCell, tag, button, ovr } = GM.ui;
     const s = GM.sim.perGame(p);
+    const target = p.teamId === state.userTeamId ? '' : GM.targets.of(state, p.id) ? button('Target', `GM.actions.openTarget('${p.id}')`, 'primary') : button('Make target', `GM.actions.addTarget('${p.id}')`);
     return [
       ovr(GM.ui.knownRating(p)),
       playerCell(p),
@@ -22,7 +23,7 @@
       `<span class="nowrap">$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}</span>`,
       s.gp ? s.pts.toFixed(1) : '',
       [p.wantsOut ? tag('Wants out', 'bad') : p.tradeListed ? tag('Available', 'warn') : '', p.injury ? tag('Injured', 'bad') : ''].join(' '),
-      `<div class="acts">${button(state.shortlist.includes(p.id) ? 'Remove' : 'Shortlist', `GM.actions.toggleShortlist('${p.id}')`)}</div>`
+      `<div class="acts">${target}${button(state.shortlist.includes(p.id) ? 'Remove' : 'Shortlist', `GM.actions.toggleShortlist('${p.id}')`)}</div>`
     ];
   }
 
@@ -32,6 +33,7 @@
     const { card, field, input, select, table, button } = GM.ui;
     const f = state.ui.search || {};
     const rows = GM.sim.searchPlayers(f);
+    const shown = f.shown || 40;
     const styles = [['', 'Any'], ...Object.keys(GM.data.ARCHETYPES).map(a => [a, a])];
     const skills = [['', 'Anything'], ...Object.entries(GM.data.ATTRIBUTES).map(([id, a]) => [id, a.label])];
     return `
@@ -50,7 +52,7 @@
         </div>
         <div class="tools">${button('Search', 'GM.actions.runSearch()', 'primary')}${button('Clear', 'GM.actions.clearSearch()')}</div>
       `)}
-      ${card(`${rows.length} player${rows.length === 1 ? '' : 's'}`, table(HEAD, rows.slice(0, 40).map(p => playerRow(state, p)), 'Nobody matches these filters.') + (rows.length > 40 ? '<p class="note">Showing the first 40. Narrow the filters to see the rest.</p>' : ''))}
+      ${card(`${rows.length} player${rows.length === 1 ? '' : 's'}`, table(HEAD, rows.slice(0, shown).map(p => playerRow(state, p)), 'Nobody matches these filters.') + (rows.length > shown ? `<div class="tools">${button(`Show more (${rows.length - shown} left)`, 'GM.actions.showMoreResults()')}</div>` : ''))}
     `;
   }
 
