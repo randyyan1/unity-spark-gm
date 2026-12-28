@@ -1,6 +1,6 @@
 # Automated Unity WebGL + Mac `.dmg` Builds
 
-The workflow [`.github/workflows/build-webgl-mac.yml`](../.github/workflows/build-webgl-mac.yml) (**Build Unity WebGL & Mac DMG**) runs automatically on every push to `main` (excluding docs-only commits), on `v*` version tags, and on manual dispatch from the GitHub **Actions** tab.
+The workflow [`.github/workflows/build-webgl-mac.yml`](../.github/workflows/build-webgl-mac.yml) (**Build Unity WebGL & Mac DMG**) runs on `self-hosted` runners and triggers automatically on `v*` version tags or on manual dispatch from the GitHub **Actions** tab.
 
 ## What It Builds
 
