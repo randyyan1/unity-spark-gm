@@ -180,7 +180,9 @@
     if (p) {
       p.trainingFocus = focus;
       GM.core.saveState();
-      GM.ui.showToast(`${p.name} will work on ${focus.toLowerCase()} in training.`);
+      GM.ui.closeModal();
+      GM.ui.renderAll();
+      GM.ui.showToast(`${p.name} works on ${GM.data.SKILL_WORK[focus] ? GM.ui.workName(focus).toLowerCase() : 'a bit of everything'}.`);
     }
   }
 

@@ -5,7 +5,7 @@
 
   const NAMES = {
     result: 'Result', squad: 'Player', injury: 'Injury', board: 'Board',
-    offer: 'Trade Offer', scout: 'Scouting', contract: 'Contract', finance: 'Finance', awards: 'Awards', draft: 'Draft', media: 'Media'
+    offer: 'Trade Offer', scout: 'Scouting', contract: 'Contract', finance: 'Finance', awards: 'Awards', draft: 'Draft', media: 'Media', training: 'Training'
   };
 
   /** Who the message is about, as a card. */

@@ -3,24 +3,32 @@
 
   GM.views = GM.views || {};
 
-  const FOCUSES = ['Balanced', 'Shooting', 'Playmaking', 'Defense', 'Conditioning'];
+  /** What he works on, the rating behind it, and what the work has added so far. */
+  function workCell(p) {
+    const work = GM.sim.workOf(p);
+    if (!work) return '<span data-sort="0" class="text-slate-400">–</span>';
+    const key = GM.sim.workRating(work);
+    const now = GM.core.attributesFor(p)[key];
+    const up = Math.floor(p.skill?.[key] || 0);
+    return `<span class="nowrap" data-sort="${now}">${GM.ui.attr(now)}${up ? ` <small class="text-emerald-300">+${up}</small>` : ''}</span>`;
+  }
 
   function playersTab(team) {
-    const { card, table, playerCell, chipPlayer, select, button, row, tag, empty, ovr } = GM.ui;
+    const { card, table, playerCell, chipPlayer, button, row, tag, empty, ovr } = GM.ui;
     const { formatHeight } = GM.core;
     const roster = GM.core.getTeamPlayers(team.id);
     const injured = roster.filter(p => p.injury);
     return `<div class="split wide-left fit-fill">
-      ${card('Weekly Training & Badges', table(['OVR', 'Player', 'Ht', 'Focus', 'Badges', 'Tok', 'Trn', 'Gain'], roster.map(p => [
+      ${card('Weekly Training & Badges', table(['OVR', 'Player', 'Works on', 'Rating', 'Badges', 'Tok', 'Trn', 'Gain'], roster.map(p => [
         ovr(GM.ui.knownRating(p)),
         playerCell(p, `${p.pos}, ${p.league === 'NBA' ? 'NBA' : 'GL'}`),
-        `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm).split(' (')[0]}</span>`,
-        select(FOCUSES.map(f => [f, f]), p.trainingFocus, `GM.actions.setTrainingFocus('${p.id}', this.value)`, `aria-label="Focus for ${p.name}"`),
+        GM.ui.workButton(p),
+        workCell(p),
         `<div data-sort="${p.badges.reduce((n, b) => n + b.tier, 0)}">${GM.ui.badgeStrip(p, true)}</div>`,
         `<span class="nowrap" data-sort="${p.badgeTokens || 0}">${button(`+${p.badgeTokens || 0}`, `GM.actions.upgradePlayerBadge('${p.id}')`, 'primary', !(p.badgeTokens > 0))}</span>`,
         `<b class="${p.trainRating >= 7 ? 'text-emerald-300' : p.trainRating < 6 ? 'text-rose-300' : ''}">${(p.trainRating || 6.6).toFixed(1)}</b>`,
         `<span data-sort="${p.seasonGain || 0}">${p.seasonGain ? tag(`+${p.seasonGain}`, 'good') : '<span class="text-slate-400">–</span>'}</span>`
-      ])))}
+      ])), button('Use recommendations', 'GM.actions.takeWorkAdvice()'))}
       ${card(`Injuries (${injured.length})`, injured.map(p => row(`${chipPlayer(p)} <small>${formatHeight(p.heightCm).split(' (')[0]}</small>`, `<b class="text-rose-300">${p.injury.name}, ${p.injury.daysLeft}d</b>`)).join('') || empty('No active injuries.'))}
     </div>`;
   }

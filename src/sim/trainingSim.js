@@ -4,9 +4,9 @@
   GM.sim = GM.sim || {};
 
   const BUCKETS = ['shooting', 'technical', 'iq', 'physical'];
-  const FOCUS_BUCKET = { Shooting: 'shooting', Playmaking: 'technical', Defense: 'iq', Conditioning: 'physical' };
   const COACH_FOR = { shooting: 'shootingCoach', technical: 'skillsCoach', iq: 'defenseCoach', physical: 'fitnessCoach' };
   const BASE_GAIN = 0.016;
+  const OWN_WORK = 1.6;      // what a player works on by himself, against 1 for a session of the whole team
 
   function cloneTemplate(id) {
     return GM.data.TRAINING_TEMPLATES[id].days.map(day => day.slice());
@@ -90,10 +90,14 @@
           develop(p, bucket, BASE_GAIN * w * quality * growthFactor(state, team, p, bucket));
         });
       });
-      const focus = FOCUS_BUCKET[p.trainingFocus];
-      if (focus) develop(p, focus, BASE_GAIN * 0.6 * quality * growthFactor(state, team, p, focus));
+      const work = GM.sim.workOf(p);
+      const focus = GM.data.SKILL_WORK[work]?.bucket;
+      if (focus) {
+        develop(p, focus, BASE_GAIN * OWN_WORK * quality * growthFactor(state, team, p, focus));
+        GM.sim.workDay(p, work, quality, GM.staff.rating(team, COACH_FOR[focus], p), day.some(x => x.gains[focus] >= 0.8));
+      }
       else BUCKETS.forEach(b => develop(p, b, BASE_GAIN * 0.15 * quality * growthFactor(state, team, p, b)));
-      if (p.trainingFocus === 'Conditioning') p.fitness = clamp(p.fitness + 0.8, 40, 100);
+      if (work === 'engine') p.fitness = clamp(p.fitness + 0.8, 40, 100);
     });
 
     const tactics = team.tactics;
