@@ -249,8 +249,11 @@ namespace Bm.Match
             Forearm(hand);
         }
 
+        float fingerClock;
+
         void Fingers(HandShape usual, float dt)
         {
+            fingerClock += dt;
             float k = 1 - MathF.Exp(-dt * 14);
             shapeL = HandShape.Mix(shapeL, askedL ? askL : usual, k);
             shapeR = HandShape.Mix(shapeR, askedR ? askR : usual, k);
@@ -272,7 +275,7 @@ namespace Bm.Match
         void Curl(int hand, int tips, in Hands.Frame f, HandShape s)
         {
             // Subtle continuous micro-articulation so loose/idle hands never look like frozen clay.
-            float phase = (hand == handL ? 0f : 1.7f) + breath * 1.4f + (build & 7) * 0.6f;
+            float phase = (hand == handL ? 0f : 1.7f) + fingerClock * 1.4f + (Build & 7) * 0.6f;
             float flex = MathF.Sin(phase) * 0.045f + MathF.Sin(phase * 0.47f) * 0.02f;
             Vector3 axis = Vector3.Cross(f.Along, f.Out);
             Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles + flex);

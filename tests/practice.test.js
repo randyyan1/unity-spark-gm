@@ -206,3 +206,26 @@ test('only a match build that has practice in it is asked to run one', () => {
   fs.writeFileSync(path.join(newer, 'Build', 'web.data'), Buffer.from('\0Cutscenes\0PracticeScene\0'));
   assert.strictEqual(unityMatch.knows('PracticeScene', newer), true);
 });
+
+test('finishing practice persists form/vision/morale and keeps familiarity as an offense/defense map', () => {
+  const { state, team } = newGame();
+  const off = team.tactics.offense;
+  const def = team.tactics.defense;
+  team.tactics.familiarity = { offense: { [off]: 60 }, defense: { [def]: 62 } };
+  const practice = GM.sim.openPractice('led');
+  const target = practice.groups[0][0];
+  target.form = 50;
+  target.vision = 50;
+  const slip = { playerId: target.id, right: 'teach' };
+  GM.sim.answerSlip(practice, slip, 'teach');
+  GM.sim.finishPractice(practice);
+
+  assert.strictEqual(typeof team.tactics.familiarity, 'object');
+  assert.ok(team.tactics.familiarity.offense[off] >= 60, 'offense familiarity kept and incremented');
+  assert.ok(team.tactics.familiarity.defense[def] >= 62, 'defense familiarity kept and incremented');
+  assert.ok(Number.isFinite(GM.sim.familiarityOf(team)), 'familiarityOf stays finite');
+  assert.ok(target.form > 50, 'form improved by coaching slip');
+  assert.ok(target.vision > 50, 'vision improved by coaching slip');
+  assert.ok(state.practice && state.practice.applied);
+});
+

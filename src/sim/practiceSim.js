@@ -512,7 +512,14 @@
     const team = GM.core.getUserTeam();
     const { clamp } = GM.core;
     const famGain = practice.how === 'led' ? clamp(Math.round((score - 35) / 14) + 1, 1, 5) : clamp(Math.round((score - 45) / 20), 0, 2);
-    if (team?.tactics) team.tactics.familiarity = clamp((team.tactics.familiarity ?? 70) + famGain, 20, 100);
+    if (team?.tactics && famGain) {
+      const t = team.tactics;
+      if (!t.familiarity || typeof t.familiarity !== 'object') t.familiarity = { offense: {}, defense: {} };
+      t.familiarity.offense = t.familiarity.offense && typeof t.familiarity.offense === 'object' ? t.familiarity.offense : {};
+      t.familiarity.defense = t.familiarity.defense && typeof t.familiarity.defense === 'object' ? t.familiarity.defense : {};
+      if (t.offense) t.familiarity.offense[t.offense] = clamp((t.familiarity.offense[t.offense] ?? 25) + famGain, 0, 100);
+      if (t.defense) t.familiarity.defense[t.defense] = clamp((t.familiarity.defense[t.defense] ?? 25) + famGain, 0, 100);
+    }
     const fx = practice.effects || { form: {}, vision: {}, morale: {} };
     const touched = new Set([...Object.keys(practice.bonus || {}), ...Object.keys(practice.learn || {}), ...Object.keys(fx.form || {}), ...Object.keys(fx.vision || {}), ...Object.keys(fx.morale || {})]);
     let formCount = 0;

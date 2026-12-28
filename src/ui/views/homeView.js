@@ -101,11 +101,13 @@
     const ut = GM.core.getUserTeam();
     const room = GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0;
     const rosterCount = GM.core.getTeamPlayers(ut.id, 'NBA').length;
+    const faCount = GM.core.getFreeAgents ? GM.core.getFreeAgents().length : 0;
+    const draftLabel = stage === 'live' ? 'On Clock!' : stage === 'done' ? 'Done' : stage === 'combine' ? 'Combine' : 'Upcoming';
     const steps = [
-      ['1. Contracts', expiring ? `${expiring} expiring` : 'Resolved', expiring > 0, expiring === 0, "GM.actions.setNav('squad')"],
-      ['2. Lottery', stage === 'season' ? 'Ready' : 'Done', stage === 'season', stage !== 'season', "GM.actions.setNav('draft')"],
-      ['3. Draft Night', stage === 'live' ? 'On Clock!' : stage === 'done' ? 'Done' : 'Upcoming', stage === 'live' || stage === 'combine', stage === 'done', "GM.actions.setNav('draft')"],
-      ['4. Free Agency', `Room $${room}M • ${rosterCount}/15`, stage === 'done' && !expiring, false, "GM.actions.setTab('recTab','fa','recruitment')"],
+      ['1. Contracts', expiring ? `${expiring} expiring` : 'All settled', expiring > 0, expiring === 0, "GM.actions.setTab('foTab','contracts','frontoffice')"],
+      ['2. Lottery', stage === 'season' ? 'Run Lottery' : 'Done', stage === 'season', stage !== 'season', "GM.actions.setTab('draftTab','room','draft')"],
+      ['3. Draft Night', draftLabel, stage === 'live' || stage === 'combine', stage === 'done', "GM.actions.setTab('draftTab','room','draft')"],
+      ['4. Free Agency', `${faCount} FA • $${room}M • ${rosterCount}/15`, stage === 'done' && !expiring, false, "GM.actions.setTab('foTab','contracts','frontoffice')"],
       ['5. New Season', GM.core.seasonName(state.season + 1), stage === 'done' && !expiring, false, 'GM.actions.advanceDay()']
     ];
     return `<div class="summer-hub">${steps.map(([k, v, active, done, call]) =>

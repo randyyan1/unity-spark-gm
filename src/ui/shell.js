@@ -108,7 +108,7 @@
         ? `<div class="nav-sub">${g.screens.map(id => {
           const item = GM.data.NAV_ITEMS.find(n => n.id === id);
           if (!item) return '';
-          return `<button onclick="GM.actions.setNav('${id}')" class="${id === state.ui.view ? 'on' : ''}">${item.label}${count(counts[item.badge])}</button>`;
+          return `<a href="#" onclick="event.preventDefault(); GM.actions.setNav('${id}')" class="${id === state.ui.view ? 'on' : ''}">${item.label}${count(counts[item.badge])}</a>`;
         }).join('')}</div>`
         : '';
       return `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>${sub}`;

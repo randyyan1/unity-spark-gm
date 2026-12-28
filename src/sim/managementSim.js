@@ -29,7 +29,8 @@
     const current = own ? (player.salary || 0) : 0;
     const baseRoom = budget - (getTeamPayroll(teamId) - current);
     if (own && (player.contractYears || 0) <= 1) {
-      return Number(Math.max(baseRoom, current * 1.2, marketSalary(player) * 1.15).toFixed(1));
+      const askSalary = GM.sim.contractDemand ? GM.sim.contractDemand(player).salary : marketSalary(player);
+      return Number(Math.max(baseRoom, current * 1.2, marketSalary(player) * 1.15, askSalary * 1.15).toFixed(1));
     }
     return Number(Math.max(0, baseRoom).toFixed(1));
   }

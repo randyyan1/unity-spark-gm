@@ -56,28 +56,28 @@ body:not(.in-front) #front { display: none; }
 
 /* FM-style tiles: flat and square, dark enough to read over the room. */
 .front-tile {
-  position: relative; display: grid; align-content: start; gap: 4px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); text-align: left; color: var(--text);
+  position: relative; display: grid; align-content: start; gap: 4px; padding: 15px 18px; border: 1px solid var(--line); border-top: 2px solid color-mix(in oklab, var(--club) 55%, var(--line)); border-radius: 3px; text-align: left; color: var(--text);
   background: color-mix(in oklab, var(--panel), transparent 8%);
-  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease);
 }
-button.front-tile:hover { border-color: rgba(255, 255, 255, 0.24); background: color-mix(in oklab, var(--club) 8%, #2b2f34); }
+button.front-tile:hover { border-color: rgba(255, 255, 255, 0.24); border-top-color: var(--act); background: color-mix(in oklab, var(--club) 10%, #242a34); }
 button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
-.front-continue > small, .front-tip > small { font: 600 13px/1.2 var(--copy); color: var(--soft); }
+.front-continue > small, .front-tip > small { font: 700 12.5px/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--soft); }
 
 /* The bar across the top, as FM has it: the name, the sections, the club and the way out. */
-.front-bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 clamp(20px, 3vw, 44px); background: color-mix(in oklab, var(--bg), transparent 8%); box-shadow: inset 0 -1px 0 var(--line); }
-.front-bar .wordmark { margin: 0; font: 600 22px/1 var(--copy); letter-spacing: -0.02em; white-space: nowrap; }
+.front-bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 28px; height: 56px; padding: 0 clamp(20px, 3vw, 44px); background: color-mix(in oklab, var(--bg), transparent 8%); box-shadow: inset 0 -1px 0 var(--line); }
+.front-bar .wordmark { margin: 0; font: 800 24px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .front-bar .wordmark b { font: inherit; }
 .front-tabs { display: flex; gap: 4px; }
-.front-tabs button { position: relative; height: 60px; padding: 0 14px; font-size: 15px; font-weight: 500; color: var(--dim); }
+.front-tabs button { position: relative; height: 56px; padding: 0 14px; font: 700 15px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
 .front-tabs button:hover, .front-tabs button:focus-visible { color: #fff; outline: none; }
 .front-tabs button.on { color: #fff; }
-.front-tabs button.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--act); }
+.front-tabs button.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--act); }
 .front-bar-side { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.front-bar-note { margin-left: auto; font-size: 13px; font-weight: 600;  color: rgba(255, 255, 255, 0.7); }
-.front-club { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.front-bar-note { margin-left: auto; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.7); }
+.front-club { display: flex; align-items: center; gap: 9px; padding: 7px 0; font: 700 14px/1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
 .front-club i { width: 3px; height: 16px; background: var(--club); }
-.front-bar-btn { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-sm); color: var(--soft); }
+.front-bar-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 3px; color: var(--soft); }
 .front-bar-btn:hover, .front-bar-btn:focus-visible { background: rgba(255, 255, 255, 0.12); color: #fff; outline: none; }
 
 /* ---- loading -------------------------------------------------------------- */
@@ -85,8 +85,8 @@ button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset:
 #front.front-load { display: flex; flex-direction: column; }
 #front.front-load > * { position: relative; z-index: 1; }
 .front-load-main { display: grid; gap: 10px; margin-top: auto; padding: 0 clamp(32px, 6vw, 96px); }
-.front-kicker { font: 600 13px/1 var(--copy); color: var(--soft); }
-#front.front-load h1 { max-width: 14ch; margin: 0; font: 600 clamp(34px, 4vw, 56px)/1.08 var(--copy); letter-spacing: -0.01em; text-wrap: balance; }
+.front-kicker { font: 700 13px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--soft); }
+#front.front-load h1 { max-width: 14ch; margin: 0; font: 800 clamp(36px, 4.4vw, 58px)/1.04 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
 .front-load-foot { display: grid; gap: 20px; padding: clamp(24px, 4vh, 40px) clamp(32px, 6vw, 96px) clamp(28px, 5vh, 52px); }
 .front-tip { max-width: 560px; }
 .front-tip p { margin: 4px 0 0; font-size: 16px; line-height: 1.5; color: rgba(255, 255, 255, 0.88); text-wrap: pretty; }
@@ -99,21 +99,21 @@ button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset:
 
 /* ---- main menu ------------------------------------------------------------ */
 
-#front.front-menu { display: grid; grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); grid-template-rows: 60px minmax(0, 1fr); }
+#front.front-menu { display: grid; grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr); }
 #front.front-menu > .front-bar { grid-column: 1 / -1; }
 .front-left { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: clamp(22px, 5vh, 56px) 0 clamp(18px, 3.4vh, 32px) clamp(24px, 3vw, 44px); }
 .wordmark { margin: 0; }
 .front-continue { gap: 6px; padding: clamp(16px, 2.4vh, 22px) 20px; }
-.front-continue > b { margin: 2px 0 4px; font: 600 clamp(26px, 3.6vh, 32px)/1.15 var(--copy); text-wrap: balance; }
+.front-continue > b { margin: 2px 0 4px; font: 800 clamp(28px, 3.8vh, 36px)/1.05 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
 .front-continue-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
-.front-continue-rows span { display: grid; gap: 2px; min-width: 0; font-size: 14.5px; font-weight: 600; }
-.front-continue-rows em { font-style: normal; font-size: 13px; font-weight: 500;  color: rgba(255, 255, 255, 0.6); }
+.front-continue-rows span { display: grid; gap: 2px; min-width: 0; font: 700 15px/1.2 var(--copy); font-variant-numeric: tabular-nums; }
+.front-continue-rows em { font-style: normal; font: 700 12px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
 .front-continue > i { margin-top: 6px; font-style: normal; font-size: 13px; color: rgba(255, 255, 255, 0.62); }
-.front-items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 auto; }
-.front-item { min-height: 112px; gap: 3px; padding: 18px; }
-.front-item > i { display: grid; place-items: center; justify-content: start; margin-bottom: 8px; color: var(--soft); }
-.front-item svg { width: 21px; height: 21px; }
-.front-item b { font-size: 16.5px; font-weight: 600; line-height: 1.25; }
+.front-items { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 auto; }
+.front-item { min-height: 108px; gap: 3px; padding: 16px 18px; }
+.front-item > i { display: grid; place-items: center; justify-content: start; margin-bottom: 6px; color: var(--soft); }
+.front-item svg { width: 20px; height: 20px; }
+.front-item b { font: 700 18px/1.1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
 .front-item small { font-size: 13px; line-height: 1.35; color: rgba(255, 255, 255, 0.68); }
 .front-foot { display: flex; gap: 14px; margin-top: 8px; padding-left: 4px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
 .front-foot b { color: #fff; font-weight: 600; }
@@ -126,8 +126,8 @@ button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset:
 /* The coach is lit in his own studio, so the carpet gets a soft shadow under his feet by hand. */
 .has-locker .front-coach::before { content: ''; position: absolute; left: 50%; bottom: 14px; width: min(300px, 46%); height: 46px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0)); pointer-events: none; }
 .nameplate { position: absolute; left: 28px; bottom: clamp(18px, 3.4vh, 32px); display: grid; gap: 3px; pointer-events: none; }
-.nameplate small { font: 600 13px/1.2 var(--copy); color: var(--soft); }
-.nameplate b { font: 600 clamp(22px, 3.2vh, 28px)/1.15 var(--copy); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.nameplate small { font: 700 12.5px/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--soft); }
+.nameplate b { font: 800 clamp(24px, 3.4vh, 32px)/1.05 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .nameplate span { font-size: 14.5px; font-weight: 500; color: rgba(255, 255, 255, 0.86); }
 
 @media (max-width: 1180px) {
@@ -138,10 +138,10 @@ button.front-tile:focus-visible { outline: 2px solid var(--act); outline-offset:
 /* ---- pages behind it ------------------------------------------------------ */
 
 #front.front-page { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.front-head { position: relative; display: flex; align-items: center; gap: 14px; padding: 22px clamp(20px, 3vw, 44px) 18px; }
+.front-head { position: relative; display: flex; align-items: center; gap: 14px; padding: 20px clamp(20px, 3vw, 44px) 16px; border-bottom: 1px solid var(--line); }
 .front-head > div { flex: 1; min-width: 0; }
-.front-head h1 { margin: 0; font: 600 26px/1.2 var(--copy); letter-spacing: -0.02em; }
-.front-head p { margin: 1px 0 0; font-size: 14.5px; color: var(--soft); }
+.front-head h1 { margin: 0; font: 800 28px/1.05 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
+.front-head p { margin: 2px 0 0; font-size: 14px; color: var(--soft); }
 .front-settings { position: relative; display: grid; align-content: start; gap: 14px; width: min(640px, 100%); padding: 8px clamp(20px, 3vw, 44px) 32px; overflow-y: auto; }
 
 .careers { position: relative; display: grid; align-content: start; gap: 12px; padding: 8px clamp(20px, 3vw, 44px) 32px; overflow-y: auto; }

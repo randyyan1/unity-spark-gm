@@ -743,7 +743,16 @@
     syncplan() {
       const ut = GM.core.getUserTeam();
       if (ut?.tactics) {
-        Object.assign(ut.tactics, { ...user().tactics });
+        const mt = user().tactics;
+        ut.tactics.offense = mt.offense;
+        ut.tactics.defense = mt.defense;
+        ut.tactics.pace = Number(mt.pace);
+        ut.tactics.matchPlan = {
+          ...(ut.tactics.matchPlan || GM.core.defaultMatchPlan()),
+          ...(mt.threeVolume != null ? { threeVolume: mt.threeVolume } : {}),
+          ...(mt.defIntensity != null ? { defIntensity: mt.defIntensity } : {}),
+          ...(mt.crashBoards != null ? { crashBoards: mt.crashBoards } : {})
+        };
         GM.core.saveState();
         GM.ui.showToast('Saved match tactics to your team plan.');
       }

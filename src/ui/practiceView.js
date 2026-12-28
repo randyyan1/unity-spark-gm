@@ -383,9 +383,12 @@
   function planHtml() {
     const { groups } = s.practice;
     const names = g => g.map(last).join(', ');
-    const t = GM.core.getUserTeam().tactics;
+    const team = GM.core.getUserTeam();
+    const t = team.tactics;
+    const fam = Math.round(GM.sim.familiarityOf ? GM.sim.familiarityOf(team) : 65);
+    const tempo = GM.core.tempoOf ? GM.core.tempoOf(t.pace).label : `${t.pace}`;
     return `
-      <p style="font-size:12.5px;color:var(--dim);margin:0 0 8px">Active team plan: <b>${t.offense}</b> / <b>${t.defense}</b> · Familiarity <b>${Math.round(t.familiarity ?? 70)}%</b></p>
+      <p style="font-size:12.5px;color:var(--dim);margin:0 0 8px">Active team plan: <b>${t.offense}</b> / <b>${t.defense}</b> · <b>${tempo}</b> · Familiarity <b>${fam}%</b></p>
       <dl><div><dt>1st Unit (Dark)</dt><dd>${names(groups[0])}</dd></div><div><dt>2nd Unit (White)</dt><dd>${names(groups[1])}</dd></div></dl>
       ${s.court ? '' : '<p>No 3D court in this version yet.</p>'}
       <footer>${button('start', 'Start Practice', '', 'go')}</footer>`;

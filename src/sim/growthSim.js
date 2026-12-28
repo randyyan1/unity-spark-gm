@@ -53,11 +53,6 @@
     GM.draftClass.setOverall(p, Math.min(arc.ceiling, from + size));
     arc.leaps = Math.max(1, arc.leaps - 1);
     // Seeing the jump, everyone raises their projection part of the way to the real ceiling.
-    // Young players earning real minutes and working hard can also push their true ceiling slightly higher (dynamic potential).
-    if (p.age <= 24 && chanceToPlay(state, p) >= 0.7 && workRate(p) >= 0.65 && Math.random() < 0.45) {
-      const bump = p.age <= 21 ? 2 : 1;
-      arc.ceiling = Math.min(99, arc.ceiling + bump);
-    }
     p.pa = Math.max(p.pa, Math.round(p.overall + (arc.ceiling - p.overall) * 0.55));
     p.morale = clamp((p.morale || 75) + 4, 1, 100);
     arc.log.push({ season: state.season, from, to: p.overall });

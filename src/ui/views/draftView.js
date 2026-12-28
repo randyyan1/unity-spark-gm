@@ -216,50 +216,66 @@
         ${crest(o.teamId)}<p><b>${GM.core.getTeam(o.teamId).name} call!</b> Offer: ${GM.core.listOf(o.give.map(id => GM.sim.pickLabel(state, GM.sim.findPick(state, id))))} (${o.wants})</p>
         ${button('Accept Trade', `GM.actions.acceptPickOffer('${o.id}')`, 'primary')}
       </div>`).join('');
-    const list = GM.draftClass.boardOrder(state, GM.sim.availableProspects(state)).slice(0, 24);
+    const list = GM.draftClass.boardOrder(state, GM.sim.availableProspects(state)).slice(0, 28);
     const reads = new Map(list.map(p => [p.id, GM.draftClass.read(state, p)]));
-    const ticker = state.draft.log.slice(0, 6).map(l => `<span>${l.text}</span>`).join(' · ') || 'Draft Night is LIVE — first pick approaching.';
     const boardRows = state.draft.order.map(o => {
       const picked = o.playerId && GM.core.findPlayerById(o.playerId);
       const isCur = o.no === slot.no;
       const isMine = o.owner === state.userTeamId;
-      return `<div class="draft-slot ${isCur ? 'otc' : ''} ${isMine ? 'mine' : ''}">
+      return `<div class="draft-slot ${isCur ? 'now' : ''} ${isMine ? 'mine' : ''}">
         <b class="fig">${o.no}</b>
         ${crest(o.owner)}
         <span>${picked ? `<b>${picked.name}</b> <small>${picked.pos}</small>` : isCur ? '<b>ON THE CLOCK</b>' : `<small>${o.from !== o.owner ? `from ${o.from}` : `Rd ${o.round}`}</small>`}</span>
         ${!picked && !isMine ? button('Trade', `GM.actions.askPickPrice('${o.pickId}')`) : !picked && isMine ? button('Shop', `GM.actions.openPickOffers('${o.pickId}')`) : ''}
       </div>`;
     }).join('');
-    const counts = GM.draftClass.POSITIONS.map(pos => `${pos} ${GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => p.pos === pos).length}`).join(' · ');
+    const ticks = state.draft.order.slice(Math.max(0, state.draft.at - 2), state.draft.at + 8).map(o => {
+      const picked = o.playerId && GM.core.findPlayerById(o.playerId);
+      const t = GM.core.getTeam(o.owner);
+      return `<span class="draft-tick ${o.no === slot.no ? 'now' : ''} ${o.owner === state.userTeamId ? 'mine' : ''}">#${o.no} ${t.short}${picked ? ` · ${picked.name.split(' ').pop()}` : o.no === slot.no ? ' · OTC' : ''}</span>`;
+    }).join('');
+    const posNeeds = GM.draftClass.POSITIONS.map(pos => {
+      const n = GM.core.getTeamPlayers(state.userTeamId, 'NBA').filter(p => p.pos === pos).length;
+      return `<span class="draft-need ${n < 2 ? 'low' : ''}"><b>${pos}</b> ${n}</span>`;
+    }).join('');
+    const recentLog = state.draft.log.slice(0, 12).map(l => GM.ui.row(l.text, tag(l.tone === 'mine' ? 'You' : l.tone === 'note' ? 'Trade' : 'Pick', l.tone === 'mine' ? 'good' : l.tone === 'note' ? 'warn' : 'slate'))).join('') || GM.ui.empty('Draft night is underway.');
     return `
       <div class="draft-warroom" style="${GM.ui.clubVars(slot.owner)}">
-        <header class="draft-otc">
+        <header class="draft-otc ${mine ? 'mine' : ''}">
           <div>
-            <small>ROUND ${slot.round} · PICK #${slot.no} ${mine ? '· YOUR PICK' : ''}</small>
+            <small>ROUND ${slot.round} OF ${GM.data.DRAFT.ROUNDS} · PICK #${slot.no} ${mine ? '· YOUR PICK' : ''}</small>
             <h2>${crest(slot.owner)} ${mine ? 'YOU ARE ON THE CLOCK' : `${otcTeam.name.toUpperCase()} ON THE CLOCK`}</h2>
-            <p class="muted" style="margin:2px 0 0;font-size:12px">${mine ? `Squad needs: ${counts}` : next ? `Your next pick: #${next.no}` : 'No picks left'}</p>
+            <p class="muted" style="margin:2px 0 0;font-size:12.5px">${next ? `Your next pick: #${next.no} (${next.from !== next.owner ? `from ${next.from}` : `Rd ${next.round}`})` : 'No picks left tonight'}</p>
           </div>
           <div class="tools">
-            ${!mine ? button(`Trade for Pick #${slot.no}`, `GM.actions.askPickPrice('${slot.pickId}')`, 'plain') : button('Trade This Pick', `GM.actions.openPickOffers('${slot.pickId}')`, 'plain')}
-            ${next && !mine ? button(`Trade #${next.no}`, `GM.actions.openPickOffers('${next.pickId}')`, 'plain') : ''}
+            ${!mine ? button(`Trade for #${slot.no}`, `GM.actions.askPickPrice('${slot.pickId}')`, 'plain') : button('Trade This Pick', `GM.actions.openPickOffers('${slot.pickId}')`, 'plain')}
+            ${next && !mine ? button(`Shop #${next.no}`, `GM.actions.openPickOffers('${next.pickId}')`, 'plain') : ''}
             ${!mine ? button('Next Pick', "GM.actions.runDraft('one')", 'primary') : ''}
             ${!mine && next ? button('Skip to My Pick', "GM.actions.runDraft('mine')", 'plain') : ''}
             ${button(next ? 'Auto-Finish' : 'Finish Draft', "GM.actions.runDraft('all')", 'plain')}
+            ${button('Big Board', "GM.actions.setTab('draftTab','board')", 'plain')}
           </div>
         </header>
-        <div class="draft-ticker"><b>LIVE</b> ${ticker}</div>
-        ${offers ? `<div class="offers-live" style="padding:6px 12px">${offers}</div>` : ''}
+        <div class="draft-ticker"><b>ON AIR</b>${ticks}</div>
         <div class="draft-grid">
-          <section class="draft-board-list">
-            <h4>Draft Board (1–${state.draft.order.length})</h4>
-            ${boardRows}
+          <section class="card">
+            <header class="card-head"><h3>Draft Board (1–${state.draft.order.length})</h3></header>
+            <div class="card-body"><div class="draft-board-list">${boardRows}</div></div>
           </section>
-          <section class="draft-board-list">
-            <h4>Best Available Prospects ${mine ? tag('Pick to Draft', 'good') : ''}</h4>
-            ${table(['Med', 'Prospect', 'Age', 'Rating', 'Potential', 'Scouted', 'View', ''], list.map(p => {
+          <section class="card">
+            <header class="card-head"><h3>Best Available Prospects</h3><div class="card-side">${mine ? tag('Pick to Draft', 'good') : tag(`${otcTeam.short} Picking`, 'info')}</div></header>
+            <div class="card-body">${table(['Med', 'Prospect', 'Age', 'Rating', 'Potential', 'Scouted', 'View', ''], list.map(p => {
               const s = reads.get(p.id);
               return [place(p.draft.rank), playerCell(p, `${p.pos}, ${p.archetype}`), Math.floor(p.age), now(s), top(p, s), knownMeter(s), verdictTag(p, s), mine ? acts(button('Draft', `GM.actions.draftProspect('${p.id}')`, 'primary')) : ''];
-            }))}
+            }))}</div>
+          </section>
+          <section class="card">
+            <header class="card-head"><h3>War Room Desk</h3></header>
+            <div class="card-body draft-desk-body">
+              <div><small class="muted">YOUR ROSTER DEPTH</small><div class="draft-needs">${posNeeds}</div></div>
+              ${offers ? `<div class="offers-live">${offers}</div>` : `<p class="note" style="margin:0">Incoming trade calls appear here. Click <b>Trade</b> on any pick to call a club.</p>`}
+              <div class="draft-log-scroll">${recentLog}</div>
+            </div>
           </section>
         </div>
       </div>`;
