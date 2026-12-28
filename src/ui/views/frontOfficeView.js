@@ -63,7 +63,7 @@
   }
 
   function financePane(ut) {
-    const { statBand, card, table, money } = GM.ui;
+    const { statBand, card, table, money, field, input } = GM.ui;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
     const room = GM.sim.getWageRoom(ut.id);
     return `
@@ -75,6 +75,10 @@
         [money(fin.incomeYtd), 'Season income'],
         [money(fin.expenseYtd), 'Season costs']
       ])}
+      ${card('Wage budget', `
+        <div class="form-line">${field('Budget for the season ($M)', input('wage-budget', fin.wageBudget, 'type="number" min="50" max="999" step="1" onchange="GM.actions.setWageBudget(this.value)"'))}</div>
+        <p class="note">For testing. The owner pays wages above $${GM.data.CBA.LUXURY_TAX}M.</p>
+      `)}
       ${card('Recent Ledger', `<p class="empty">Home dates pay the gate. Wages and tax come out after games.</p>${table(['Day', 'Item', '$M'], (fin.ledger || []).map(r => [r.day, r.label, `<b class="${r.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.amount >= 0 ? '+' : ''}${r.amount}</b>`]), 'The ledger fills after the first game day.')}`)}
     `;
   }

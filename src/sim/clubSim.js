@@ -145,7 +145,7 @@
       if (team.id !== state.userTeamId) return;
       team.ownerPatience = GM.core.clamp(team.ownerPatience - 8, 2, 99);
       GM.bonds.boss(-8, 'They had to cover your losses');
-      team.finances.wageBudget = Math.max(GM.data.CBA.SOFT_CAP, team.finances.wageBudget - 6);
+      GM.sim.setWageBudget(Math.max(GM.data.CBA.SOFT_CAP, team.finances.wageBudget - 6), state);
       GM.core.pushInbox({
         category: 'finance',
         title: 'The owner covered your losses',
@@ -239,7 +239,7 @@
       return { ok: false, message: argument === 'ultimatum' ? 'The board did not like being threatened.' : 'The board said no this time.' };
     }
     if (req.cost) team.finances.cash = Number((team.finances.cash - req.cost).toFixed(2));
-    if (requestId === 'wages') team.finances.wageBudget += 8;
+    if (requestId === 'wages') GM.sim.setWageBudget(team.finances.wageBudget + 8);
     else if (requestId === 'time') team.ownerPatience = clamp(team.ownerPatience + 10, 1, 95);
     else if (requestId === 'scout') {
       const regions = ['South America', 'Africa', 'Balkans', 'Asia-Oceania'];

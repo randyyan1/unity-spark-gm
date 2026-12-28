@@ -153,7 +153,7 @@
   }
 
   function viewHome() {
-    const { OWNER_ARCHETYPES, CBA } = GM.data;
+    const { OWNER_ARCHETYPES } = GM.data;
     const { getState, getUserTeam, getTeamPlayers, getTeamPayroll, computeTeamChemistry } = GM.core;
     const { chipGLeague, chipPromise, card, row, tag, button, meter, statBand, empty, tabBar } = GM.ui;
 
@@ -163,6 +163,7 @@
     const players = getTeamPlayers(ut.id, 'NBA');
     const chem = computeTeamChemistry(ut, players);
     const payroll = getTeamPayroll(ut.id);
+    const budget = ut.finances.wageBudget;
     const objectives = state.board?.objectives || [];
     const asked = objectives.find(o => o.metric === 'wins')?.target;
     const promises = state.promises.filter(pr => (pr.status === 'Active' || pr.season === state.season) && !(pr.kind === 'wins' && Math.abs(pr.target - asked) <= 1));
@@ -185,7 +186,7 @@
           [`${chem.chemistry}%`, `Chemistry (${chem.devSpeedMult}x dev)`, '', meter(chem.chemistry)],
           [`${ut.ownerPatience}%`, 'Job security', '', meter(ut.ownerPatience)],
           [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
-          [`$${payroll}M`, `Payroll / $${CBA.LUXURY_TAX}M tax`, '', meter((payroll / CBA.LUXURY_TAX) * 100, payroll > CBA.LUXURY_TAX ? 'bg-rose-400' : 'bg-slate-300')],
+          [`$${payroll}M`, `Payroll / $${budget}M budget`, '', meter((payroll / budget) * 100, payroll > budget ? 'bg-rose-400' : 'bg-slate-300')],
           [GM.ui.money(ut.finances?.cash), `Room $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Finances</button>']
         ])}
         <div class="home-bottom">

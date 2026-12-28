@@ -309,7 +309,10 @@
     if (!team) return { ok: false, message: 'Club not found.' };
     const previous = getTeam(state.userTeamId);
     previous.gm = { name: GM.core.randName(), competency: 78 };
+    // The testing budget follows the user, so the club left behind goes back to a normal one.
+    previous.finances.wageBudget = GM.core.wageBudgetFor(previous, GM.core.getTeamPayroll(previous.id));
     state.userTeamId = team.id;
+    team.finances.wageBudget = GM.data.TEST_WAGE_BUDGET;
     state.ui.selectedTeamId = team.id;
     state.job = { status: 'employed', firedDay: null, hiredSeason: state.season };
     state.board = defaultBoard(state, team);

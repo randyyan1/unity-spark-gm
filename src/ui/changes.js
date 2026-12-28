@@ -59,6 +59,12 @@
       name: () => 'Ticket price',
       show: v => `$${v}`
     },
+    wages: {
+      read: () => club().finances.wageBudget,
+      write: (id, v) => GM.sim.setWageBudget(v),
+      name: () => 'Wage budget',
+      show: v => `$${v}M`
+    },
     board: {
       read: () => ({ board: GM.core.getState().draft.board, avoid: GM.core.getState().draft.avoid }),
       write: (id, v) => { Object.assign(GM.core.getState().draft, v); },
@@ -80,6 +86,7 @@
     takeWeightAdvice: () => 'weights:',
     setWeightCoach: () => 'weights:',
     setTicketPrice: () => 'ticket:',
+    setWageBudget: () => 'wages:',
     rankProspect: () => 'board:'
   };
 

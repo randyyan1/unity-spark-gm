@@ -228,6 +228,12 @@
     GM.ui.renderAll();
   }
 
+  function setWageBudget(value) {
+    GM.sim.setWageBudget(value);
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
   // Next opponent
   const applyOpponentPlan = () => report(GM.sim.applyOpponentPlan());
 
@@ -308,6 +314,7 @@
     makeBoardRequest,
     signSponsor,
     setTicketPrice,
+    setWageBudget,
     applyOpponentPlan,
     makeTeamPromise,
     spendManagerPoint,
