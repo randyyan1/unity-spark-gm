@@ -477,9 +477,10 @@
       if (part === model.skin) g.setAttribute('aLimb', new T.BufferAttribute(F.gear.limbsOf(model), 2));
       if (kit.outfit && part === model.skin) g.setIndex(new T.BufferAttribute(F.bareSkin(model, kit.outfit.type), 1));
       else g.setDrawRange(0, part.shown * 3);
-      wear(g, skinMaterial);
+      return wear(g, skinMaterial);
     };
-    skinned(model.skin, round.pos, round.normal);
+    const skinMesh = skinned(model.skin, round.pos, round.normal);
+    skinMesh.name = 'BodySkin';
     const patchOf = name => {
       const pos = place(name);
       return { pos, normal: F.skinNormals(model, model.parts[name], skinPart, skinNormal) };
@@ -616,8 +617,11 @@
       return spot;
     }) : [];
 
-    const figure = { root, bones: byName, at, scale, look, shade, floor, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
+    const figure = { root, bones: byName, at, scale, look, shade, floor, skinMesh, dispose() { made.forEach(x => F.kept.has(x) || x.dispose()); skeleton.dispose(); root.removeFromParent(); } };
     F.stand(figure);
+    if (full && F.shapeHand) {
+      ['L', 'R'].forEach(s => { if (figure.bones[`Hand${s}`] && figure.bones[`Fingers${s}`]) F.shapeHand(figure, s, 'rest'); });
+    }
     return figure;
   }
 

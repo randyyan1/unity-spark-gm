@@ -244,7 +244,6 @@
         const want = talks ? 0.13 : atTable ? 0.07 : 0.02 + (i % 2) * 0.05;
         c.lean = c.lean == null || !moving ? want : mix(c.lean, want, 0.07);
         const from = settle(c, moving ? seconds + i * 7.3 : null, c.lean, atTable ? -0.1 : i % 2 ? 0.1 : -0.12);
-        if (moving && GM.figure.animateHands) GM.figure.animateHands(c.figure, seconds + i * 1.1, talks ? 'talk' : 'idle');
         const { bones } = c.figure;
 
         // Everybody looks at whoever talks. Whoever talks looks at the reporter who asked, or at the table.
@@ -261,10 +260,14 @@
         bones.Head.rotateX(yes + (!moving ? 0 : talks ? Math.sin(seconds * 5.1) * 0.014 + Math.sin(seconds * 2.3) * 0.028 : Math.max(0, Math.sin(seconds * 0.9 + i * 2)) ** 14 * Math.sin(seconds * 7) * 0.05));
         bones.Head.updateMatrixWorld(true);
         this.hands(c, from, talks && moving, atTable, seconds);
-        if (!talks || atTable) return;
-        this.mic.visible = true;
-        const { at, ahead } = mouthOf(c);
-        holdMic(this.mic, c, at.addScaledVector(ahead, 0.085).add(new T.Vector3(0, -0.1, 0)), ahead.clone().multiplyScalar(-0.6).add(new T.Vector3(0, 1, 0)), new T.Vector3(0.55, -1, -0.2).applyQuaternion(worldQ(c.place)));
+        if (talks && !atTable) {
+          this.mic.visible = true;
+          const { at, ahead } = mouthOf(c);
+          holdMic(this.mic, c, at.addScaledVector(ahead, 0.085).add(new T.Vector3(0, -0.1, 0)), ahead.clone().multiplyScalar(-0.6).add(new T.Vector3(0, 1, 0)), new T.Vector3(0.55, -1, -0.2).applyQuaternion(worldQ(c.place)));
+        }
+        if (moving && GM.figure.animateHands) {
+          GM.figure.animateHands(c.figure, seconds + i * 1.1, talks ? 'talk' : atTable ? 'table' : 'idle', talks && !atTable ? { L: 'grip' } : null);
+        }
       });
     }
 

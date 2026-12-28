@@ -8,7 +8,7 @@
   // Finished pictures are kept on disk, so a player is only drawn again when his look, club or number changes.
 
   // Raise this when the models or the lighting change, so old pictures are not reused.
-  const EDITION = 17;
+  const EDITION = 18;
   const SIZES = [160, 360, 720];
   const DRAWN_AT = { 160: 480, 360: 900, 720: 1440 };
   const KEEP = 1400;

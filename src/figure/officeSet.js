@@ -47,7 +47,7 @@
       set.add(this.biro);
       const cast = [];
       for (const who of people) {
-        const seat = await this.person(who);
+        const seat = await this.person(who, { L: 'rest', R: 'rest' }, true);
         if (!seat) return false;
         const [x, z, turn] = SEATS[who.id];
         seat.place.position.set(x, 0, z);
@@ -98,6 +98,9 @@
         bones.Head.rotateX(nod + (signs ? 0.34 : 0));
         bones.Head.updateMatrixWorld(true);
         this.hands(c, from, talks, signs, t, { reach, point, worldP });
+        if (moving && GM.figure.animateHands) {
+          GM.figure.animateHands(c.figure, seconds + i * 1.4, talks ? 'talk' : 'table', signs ? { R: 'card' } : null);
+        }
       });
       if (!this.signing) {
         this.biro.position.set(0.17, 0.764, 0.02);
