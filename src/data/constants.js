@@ -47,6 +47,10 @@
     MAX_YEARS_NEW: 4
   };
 
+  // For testing only: what the user's club may spend on wages, in $M. The owner pays every wage above the tax line,
+  // so the club does not run out of cash. The real rules are still to be decided.
+  const TEST_WAGE_BUDGET = 300;
+
   const PHASES = ['Preseason', 'Early Season', 'Midseason', 'Stretch Run', 'Play-In', 'Playoffs', 'Offseason'];
 
   const OWNER_ARCHETYPES = {
@@ -77,6 +81,7 @@
     INJURY_TYPES,
     FIRST_YEAR,
     CBA,
+    TEST_WAGE_BUDGET,
     PHASES,
     VERSION: '0.1.0',
     OWNER_ARCHETYPES,

@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const loadGame = require('../test/loadGame');
+
+const goal = GM => GM.core.getState().board.objectives.find(o => o.metric === 'payroll').target;
+
+test('the user starts with the testing budget, and other clubs do not', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  assert.equal(GM.core.getUserTeam().finances.wageBudget, 300);
+  assert.equal(goal(GM), 300);
+  const others = state.teams.filter(t => t.id !== state.userTeamId);
+  others.forEach(t => assert.equal(t.finances.wageBudget, GM.core.wageBudgetFor(t, GM.core.getTeamPayroll(t.id)), t.id));
+});
+
+test('an old save gets the testing budget once, and an edited budget survives loading', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  state.testWages = undefined;
+  state.board.objectives.find(o => o.metric === 'payroll').target = 170;
+  GM.core.getUserTeam().finances.wageBudget = 170;
+  GM.core.migrateState(state);
+  assert.equal(GM.core.getUserTeam().finances.wageBudget, 300);
+  assert.equal(goal(GM), 300);
+  GM.sim.setWageBudget('350');
+  GM.core.migrateState(state);
+  assert.equal(GM.core.getUserTeam().finances.wageBudget, 350);
+  assert.equal(goal(GM), 350);
+  GM.sim.setWageBudget('');
+  assert.equal(GM.core.getUserTeam().finances.wageBudget, 350);
+});
+
+test('the budget decides what you can offer', () => {
+  const GM = loadGame();
+  const team = GM.core.getUserTeam();
+  const star = GM.core.getState().worldProPlayers[0];
+  const pay = GM.core.getTeamPayroll(team.id);
+  GM.sim.setWageBudget(pay + 5);
+  assert.match(GM.sim.offerContract(star.id, 1, 40).message, /wage budget/);
+  GM.sim.setWageBudget(pay + 60);
+  assert.doesNotMatch(GM.sim.offerContract(star.id, 1, 40).message, /wage budget/);
+});
+
+test('the testing budget follows the user to a new club', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const old = GM.core.getUserTeam();
+  const next = state.teams.find(t => t.id !== old.id);
+  assert.ok(GM.sim.takeNewJob(next.id).ok);
+  assert.equal(next.finances.wageBudget, 300);
+  assert.equal(goal(GM), 300);
+  assert.equal(old.finances.wageBudget, GM.core.wageBudgetFor(old, GM.core.getTeamPayroll(old.id)));
+});
+
+test('a high payroll does not empty the cash while testing', () => {
+  const GM = loadGame();
+  const team = GM.core.getUserTeam();
+  GM.core.getTeamPlayers(team.id, 'NBA')[0].salary += 100;
+  const before = team.finances.expenseYtd;
+  GM.sim.applyGameFinance(team, { home: true, won: true });
+  const most = GM.data.CBA.LUXURY_TAX / 120 + GM.sim.staffBill(team) / 82;
+  assert.ok(team.finances.expenseYtd - before <= most + 0.01);
+});

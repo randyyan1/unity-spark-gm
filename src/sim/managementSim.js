@@ -33,6 +33,16 @@
     return Number((budget - getTeamPayroll(teamId)).toFixed(1));
   }
 
+  /** Sets what the user's club may spend on wages, and the board's payroll target with it. */
+  function setWageBudget(value, state = GM.core.getState()) {
+    const team = state.teams.find(t => t.id === state.userTeamId);
+    const amount = Math.round(Number(value));
+    if (!team || !(amount > 0)) return;
+    team.finances.wageBudget = GM.core.clamp(amount, 50, 999);
+    const goal = state.board?.objectives?.find(o => o.metric === 'payroll');
+    if (goal) goal.target = team.finances.wageBudget;
+  }
+
   /** Available wage room when extending/re-signing a player (replaces current salary, honors Bird room for expiring deals). */
   function reSignRoom(teamId, player) {
     const { getTeam, getTeamPayroll } = GM.core;
@@ -67,8 +77,11 @@
     const homeIncome = info.home ? (1.6 + (team.prestige || 80) / 80 + (info.won ? 0.4 : 0.15)) * gate.factor : 0.28;
     const sponsors = GM.sim.sponsorIncomePerGame(team);
     const staffShare = GM.sim.staffBill(team) / 82;
-    const wageShare = getTeamPayroll(team.id) / 120 + staffShare;
-    const tax = getTeamPayroll(team.id) > (GM.data.CBA.LUXURY_TAX || 165) ? 0.45 : 0;
+    const taxLine = GM.data.CBA.LUXURY_TAX;
+    const covered = team.id === state.userTeamId && state.testWages;
+    const payroll = covered ? Math.min(taxLine, getTeamPayroll(team.id)) : getTeamPayroll(team.id);
+    const wageShare = payroll / 120 + staffShare;
+    const tax = payroll > taxLine ? 0.45 : 0;
     team.finances.cash = Number((team.finances.cash + homeIncome + sponsors - wageShare - tax).toFixed(2));
     team.finances.incomeYtd = Number((team.finances.incomeYtd + homeIncome + sponsors).toFixed(2));
     team.finances.expenseYtd = Number((team.finances.expenseYtd + wageShare + tax).toFixed(2));
@@ -292,6 +305,7 @@
     dealLength,
     aiDealLength,
     getWageRoom,
+    setWageBudget,
     reSignRoom,
     applyGameFinance,
     applyPostGameCondition,
