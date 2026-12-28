@@ -158,6 +158,7 @@
   Object.assign(GM.core, {
     hash01,
     attributesFor,
+    easeTop,
     ensurePersonality,
     personalityLabel,
     groupRatings,

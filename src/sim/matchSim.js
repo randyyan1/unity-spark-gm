@@ -69,7 +69,7 @@
     let total = 0;
     rotation.players.forEach(p => {
       const impact = playerImpact(p, rotation.minutesById[p.id]);
-      weighted += impact.rating * impact.weight;
+      weighted += (impact.rating + GM.core.effectFor(team, p)) * impact.weight;
       total += impact.weight;
     });
     const avgRating = total ? weighted / total : 70;

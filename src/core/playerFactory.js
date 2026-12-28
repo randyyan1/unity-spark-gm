@@ -101,6 +101,7 @@
 
   Object.assign(GM.core, {
     computeOverall,
+    POSITION_ARCHETYPES,
     archetypeFor,
     createPlayer
   });

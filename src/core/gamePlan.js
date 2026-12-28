@@ -137,7 +137,7 @@
 
   function levelOf(team, { players, minutesById } = GM.sim.selectRotation(team)) {
     const minutes = players.reduce((s, p) => s + (minutesById[p.id] || 0), 0);
-    return minutes ? players.reduce((s, p) => s + p.overall * (minutesById[p.id] || 0), 0) / minutes : 70;
+    return minutes ? players.reduce((s, p) => s + (p.overall + GM.core.effectFor(team, p)) * (minutesById[p.id] || 0), 0) / minutes : 70;
   }
 
   const counterOf = (offense, defense) => GM.data.COUNTERS[offense]?.[defense] || 0;

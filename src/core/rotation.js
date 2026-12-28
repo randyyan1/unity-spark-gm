@@ -10,11 +10,8 @@
   const GAME = 240;
   const MOST = 42;
   const LEAST_FOR_A_STARTER = 4;
-  const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
   const BIGS = ['PF', 'C'];
   const SUGGESTED = [32, 32, 32, 32, 32, 20, 20, 20, 20];
-
-  const byPosition = (a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos) || a.heightCm - b.heightCm;
 
   /** Brings minutes to 240 in proportion, with nobody above 42 unless the squad is too small. Those in `fixed` keep theirs. */
   function shareOut(minutes, fixed = []) {
@@ -59,8 +56,9 @@
     // Once the user has chosen, the bench keeps its order, so nobody jumps about while minutes change.
     if (!chosen.length) rows = most;
     const five = [...chosen, ...most.map(r => r.p.id).filter(id => !chosen.includes(id))].slice(0, 5);
+    const inOrder = GM.core.byPlace(team);
     return {
-      five: rows.filter(r => five.includes(r.p.id)).sort((a, b) => byPosition(a.p, b.p)),
+      five: rows.filter(r => five.includes(r.p.id)).sort((a, b) => inOrder(a.p, b.p)),
       bench: rows.filter(r => !five.includes(r.p.id))
     };
   }
@@ -69,13 +67,14 @@
   function startingFive(team, { players, minutesById }) {
     const rest = [...players].sort((a, b) => (minutesById[b.id] || 0) - (minutesById[a.id] || 0) || b.overall - a.overall);
     const chosen = team.tactics.starters?.length ? depthOf(team).five.map(r => r.p) : [];
+    const at = p => GM.core.placeOf(team, p);
     const take = p => rest.splice(rest.indexOf(p), 1)[0];
     const five = chosen.filter(p => rest.includes(p)).map(take);
     chosen.filter(p => !five.includes(p)).forEach(out => {
-      const next = rest.find(p => p.pos === out.pos) || rest.find(p => BIGS.includes(p.pos) === BIGS.includes(out.pos)) || rest[0];
+      const next = rest.find(p => at(p) === at(out)) || rest.find(p => BIGS.includes(at(p)) === BIGS.includes(at(out))) || rest[0];
       if (next) five.push(take(next));
     });
-    return [...five, ...rest].slice(0, 5).sort(byPosition);
+    return [...five, ...rest].slice(0, 5).sort(GM.core.byPlace(team));
   }
 
   /** Writes a depth back to the club and tells the players what to expect. */
