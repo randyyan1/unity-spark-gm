@@ -16,12 +16,15 @@
   const BEST_GAIN = 4;
   const WORST_LOSS = 30;
   // Every position away from his own costs a little, whatever his ratings say.
-  const UNFAMILIAR = 2;
+  const UNFAMILIAR = 0.5;
   // A regular's core ratings, for working out what each job usually scores.
   const TYPICAL = 80;
   // Rating points for each cm outside the usual height. Being short costs more than being tall.
   const TOO_SHORT = 0.6;
   const TOO_TALL = 0.3;
+
+  // Measured in new leagues: without this a shooting guard almost never makes a better point guard.
+  const EASIER = { PG: 2.5 };
 
   const step = pos => POSITIONS.indexOf(pos) - 2;
 
@@ -34,7 +37,7 @@
       norms = Object.fromEntries(POSITIONS.map(at => {
         const kinds = Object.entries(GM.core.POSITION_ARCHETYPES[at]);
         const usual = key => kinds.reduce((s, [name, share]) => s + GM.core.easeTop(TYPICAL + ATTRIBUTES[key].tilt * step(at) + (ARCHETYPE_SHAPE[name][key] || 0)) * share / 100, 0);
-        return [at, Object.entries(POSITION_NEEDS[at]).reduce((s, [key, w]) => s + w * usual(key), 0)];
+        return [at, Object.entries(POSITION_NEEDS[at]).reduce((s, [key, w]) => s + w * usual(key), 0) - (EASIER[at] || 0)];
       }));
     }
     return norms[pos];
