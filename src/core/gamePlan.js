@@ -12,6 +12,7 @@
   const NEEDS = { offense: () => GM.data.OFFENSE_NEEDS, defense: () => GM.data.DEFENSE_NEEDS };
   const POINTS_PER_EDGE = 6.5;
   const CHOICE_POINTS = 1.2;
+  const HABIT_POINTS = 0.6;
   const weigh = () => GM.data.PLAN_WEIGHTS;
 
   function raw(needs, five) {
@@ -35,7 +36,12 @@
   }
 
   /** What a five is made for, one way or the other. */
-  const lean = (need, five) => meanOf(five.map(r => meanOf(need.up.map(k => r[k] || 70)) - meanOf(need.down.map(k => r[k] || 70))));
+  const lean = (need, five) => {
+    if (!need.best) return pull(need, five);
+    const scores = five.map(r => meanOf(need.best.map(k => r[k] || 70)));
+    return Math.max(...scores) - meanOf(scores);
+  };
+  const pull = (need, five) => meanOf(five.map(r => meanOf(need.up.map(k => r[k] || 70)) - meanOf(need.down.map(k => r[k] || 70))));
 
   /** Jobs that fall well short of the rest of the five. Measured against its own level, so a weak squad can be a balanced one. */
   function gapsOf(five, league) {
@@ -58,6 +64,7 @@
     });
     centres.jobs = Object.fromEntries(GM.data.SQUAD_JOBS.map(job => [job.id, meanOf(fives.map(f => jobScore(job, f)))]));
     centres.choices = Object.fromEntries(Object.entries(GM.data.CHOICE_NEEDS).map(([key, need]) => [key, meanOf(fives.map(f => lean(need, f)))]));
+    centres.habits = Object.fromEntries(GM.data.HABITS.map(h => [h.id, meanOf(fives.map(f => lean(h, f)))]));
     centres.gaps = meanOf(fives.map(f => gapsOf(f, centres).total));
     return centres;
   }
@@ -86,6 +93,41 @@
       const way = matchPlan[key] === need.more ? 1 : matchPlan[key] === need.less ? -1 : 0;
       return sum + way * GM.core.clamp((lean(need, five) - league.choices[key]) / 6, -1, 1) * CHOICE_POINTS;
     }, 0);
+  }
+
+  /** The habits in force: the philosophy's own, with the coach's changes on top. */
+  function habitsOf(tactics = {}) {
+    const from = GM.data.PHILOSOPHIES.find(p => p.id === tactics.philosophy)?.habits;
+    return Object.fromEntries(GM.data.HABITS.map(({ id }) => [id, GM.core.clamp(Math.round(Number(tactics.habits?.[id] ?? from?.[id])) || 0, -1, 1)]));
+  }
+
+  /** What each habit is worth to these five, in points. */
+  function habitWorth(five, habits, league = planCentres()) {
+    if (!five.length) return 0;
+    return GM.data.HABITS.reduce((sum, h) => sum + habits[h.id] * GM.core.clamp((lean(h, five) - league.habits[h.id]) / 6, -1, 1) * HABIT_POINTS, 0);
+  }
+
+  // Everything a plan for a few games may change. What the squad knows and who plays stay the club's.
+  const PLAN_FIELDS = ['offense', 'defense', 'pace', 'matchPlan', 'philosophy', 'habits'];
+  const copyPlan = from => JSON.parse(JSON.stringify(Object.fromEntries(PLAN_FIELDS.map(k => [k, from[k] ?? null]))));
+
+  /** Changes from now on hold for this many games only. The usual plan waits in `short.usual`; 0 brings it back at once. */
+  function planFor(tactics, games) {
+    if (games > 0) {
+      tactics.short = { left: games, usual: tactics.short?.usual || copyPlan(tactics) };
+    } else if (tactics.short) {
+      const { usual } = tactics.short;
+      PLAN_FIELDS.forEach(k => {
+        if (usual[k] == null) delete tactics[k];
+        else tactics[k] = usual[k];
+      });
+      delete tactics.short;
+    }
+  }
+
+  /** Counts a finished game off a short plan. */
+  function planPlayed(tactics) {
+    if (tactics?.short) planFor(tactics, tactics.short.left - 1);
   }
 
   /** How level two squads are, 1 for equals and falling as one pulls away. Set against set only counts this much. */
@@ -148,7 +190,7 @@
     });
     const attack = (off, planOff, def, planDef) => {
       const c = counterOf(off.tactics.offense, def.tactics.defense) * even;
-      return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE + choiceWorth(planOff.ratings, off.tactics.matchPlan);
+      return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE + choiceWorth(planOff.ratings, off.tactics.matchPlan) + habitWorth(planOff.ratings, habitsOf(off.tactics));
     };
     return [attack(a, pa, b, pb), attack(b, pb, a, pa)];
   }
@@ -175,6 +217,7 @@
     state.teams.forEach(team => {
       const t = team.tactics;
       if (t.plannedFor === state.season) return;
+      planFor(t, 0);
       const first = t.plannedFor == null;
       t.plannedFor = state.season;
       if (team.id === state.userTeamId && (!first || state.gamesPlayed > 0)) return;
@@ -187,6 +230,10 @@
         const seen = Object.keys(fits).map(name => ({ name, looks: fits[name] - (name === 'Full-Court Press' ? 0.45 : 0) + (Math.random() + Math.random() - 1) * blur + (name === t[side] && !first ? 0.5 : 0) }));
         t[side] = seen.sort((a, b) => b.looks - a.looks)[0].name;
       });
+      const league = planCentres(state);
+      const suits = p => habitWorth(ratings, p.habits, league) + (Math.random() + Math.random() - 1) * blur * 1.5;
+      t.philosophy = GM.data.PHILOSOPHIES.map(p => [p.id, suits(p)]).sort((a, b) => b[1] - a[1])[0][0];
+      delete t.habits;
       if (team.id === state.userTeamId) return;
       // The smaller choices only move when the squad is clearly made for one of them.
       const { choices } = planCentres(state);
@@ -203,5 +250,5 @@
     rotation.players.forEach(p => learnVision(p, 0.25 + (rotation.minutesById[p.id] || 0) * 0.012));
   }
 
-  Object.assign(GM.core, { POINTS_PER_EDGE, planCentres, setFits, squadBalance, evenness, levelOf, counterOf, visionOf, learnVision, planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans, gameTeaches });
+  Object.assign(GM.core, { POINTS_PER_EDGE, planCentres, setFits, squadBalance, evenness, levelOf, counterOf, visionOf, learnVision, planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans, gameTeaches, habitsOf, habitWorth, planFor, planPlayed });
 })(window.GM = window.GM || {});

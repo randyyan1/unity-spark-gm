@@ -96,10 +96,11 @@
     const report = opponentReport(state);
     if (!report) return { ok: false, message: 'No opponent report available.' };
     const team = GM.core.getUserTeam();
+    if (!team.tactics.short) GM.core.planFor(team.tactics, 1);
     Object.assign(team.tactics.matchPlan, report.plan);
     GM.core.logDecision('training', 'opponent_plan', {});
     GM.core.saveState();
-    return { ok: true, message: `Match plan set for ${report.opp.team.short}.` };
+    return { ok: true, message: `Match plan set for ${report.opp.team.short}. Your usual plan comes back afterwards.` };
   }
 
   Object.assign(GM.sim, { resultsFor, userResults, teamAnalytics, rankOf, opponentReport, applyOpponentPlan });

@@ -150,33 +150,12 @@
     return `<p class="empty">${text}</p>`;
   }
 
-  // Card grades by overall, as in 2K's card collecting mode.
-  const GEMS = [
-    [99, 'darkmatter', 'Dark Matter'],
-    [97, 'opal', 'Galaxy Opal'],
-    [95, 'pinkdiamond', 'Pink Diamond'],
-    [92, 'diamond', 'Diamond'],
-    [90, 'amethyst', 'Amethyst'],
-    [87, 'ruby', 'Ruby'],
-    [84, 'sapphire', 'Sapphire'],
-    [80, 'emerald', 'Emerald'],
-    [76, 'gold', 'Gold'],
-    [70, 'silver', 'Silver'],
-    [0, 'bronze', 'Bronze']
-  ];
-
-  function gem(value) {
-    const v = Math.round(Number(value));
-    const hit = GEMS.find(([min]) => v >= min);
-    return hit ? { id: hit[1], label: hit[2] } : { id: 'unknown', label: 'Not graded' };
-  }
-
-  /** Overall badge. A range or "??" from the scouts shows without a grade. */
+  /** Overall badge. A range or "??" from the scouts shows dimmer. */
   function ovr(value, size = '') {
     const known = value !== '' && value != null && Number.isFinite(Number(value));
     const shown = known ? Math.round(Number(value)) : value || '??';
     const low = known ? shown : parseInt(shown, 10) || 0;
-    return `<span class="ovr gem-${known ? gem(shown).id : 'unknown'} ${size}" data-sort="${low}"><b>${shown}</b></span>`;
+    return `<span class="ovr ${known ? '' : 'unknown'} ${size}" data-sort="${low}"><b>${shown}</b></span>`;
   }
 
   /** One rating on the 25 to 99 scale, or a letter grade. Also takes a scouting range such as "71-79". */
@@ -205,10 +184,9 @@
 
   /** Player card in the style of a 2K collectible: face, overall, name and a few figures. */
   function playerCard(p, { rating = p.overall, line = '', active = false, call = '' } = {}) {
-    const g = Number.isFinite(Number(rating)) ? gem(rating) : { id: 'unknown', label: '' };
     const [first, ...rest] = p.name.split(' ');
     return `
-      <button class="pcard gem-${g.id} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
+      <button class="pcard ${Number.isFinite(Number(rating)) ? '' : 'unknown'} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
         <span class="pcard-top"><b>${rating}</b><i>${p.pos}</i></span>
         <span class="pcard-face">${GM.ui.portrait(p)}</span>
         <span class="pcard-name"><small>${first}</small><b>${rest.join(' ') || first}</b></span>
@@ -230,6 +208,6 @@
 
   Object.assign(GM.ui, {
     signed, margin, money, card, row, stat, statBand, button, tabBar, tabs, page, meter, select, input, field,
-    table, sortTable, restoreSorts, tag, moodTag, bondWord, empty, gem, ovr, attr, face, playerCell, clubCell, playerCard
+    table, sortTable, restoreSorts, tag, moodTag, bondWord, empty, ovr, attr, face, playerCell, clubCell, playerCard
   });
 })(window.GM = window.GM || {});

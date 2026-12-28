@@ -61,6 +61,7 @@ static class Program
             var pool = Load(args[0]);
             return Sets.Run(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 200, args.Contains("raw"));
         }
+        if (args.Length > 1 && args[1] == "habits") { var pool = Load(args[0]); return Sets.Habits(i => Copy(pool[i % pool.Length]), args.Length > 2 ? int.Parse(args[2]) : 100); }
         if (args.Length > 1 && args[1] == "flow") return Flow.Run(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24);
         if (args.Length > 1 && args[1] == "windows") return Windows(i => { var pool = Load(args[0]); return Copy(pool[i % pool.Length]); }, args.Length > 2 ? int.Parse(args[2]) : 24, args.Length > 3);
         if (args.Length > 1 && args[1] == "stars") return Stars(Load(args[0]), args.Length > 2 ? int.Parse(args[2]) : 12);

@@ -148,7 +148,9 @@
         pace: team.tactics.pace || 100,
         threeVolume: plan.threeVolume,
         defIntensity: plan.defIntensity,
-        crashBoards: plan.crashBoards
+        crashBoards: plan.crashBoards,
+        philosophy: team.tactics.philosophy || '',
+        ...GM.core.habitsOf(team.tactics)
       },
       balance: GM.core.squadBalance(GM.core.planOf(team, { players: rotation, minutesById }).ratings).worth * GM.data.PLAN_WEIGHTS.balance,
       knownOffense: known(team, 'offense'),

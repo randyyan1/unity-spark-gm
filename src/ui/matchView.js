@@ -753,21 +753,18 @@
       }
     },
     syncplan() {
-      const ut = GM.core.getUserTeam();
-      if (ut?.tactics) {
-        const mt = user().tactics;
-        ut.tactics.offense = mt.offense;
-        ut.tactics.defense = mt.defense;
-        ut.tactics.pace = Number(mt.pace);
-        ut.tactics.matchPlan = {
-          ...(ut.tactics.matchPlan || GM.core.defaultMatchPlan()),
-          ...(mt.threeVolume != null ? { threeVolume: mt.threeVolume } : {}),
-          ...(mt.defIntensity != null ? { defIntensity: mt.defIntensity } : {}),
-          ...(mt.crashBoards != null ? { crashBoards: mt.crashBoards } : {})
-        };
-        GM.core.saveState();
-        GM.ui.showToast('Saved match tactics to your team plan.');
-      }
+      const { tactics } = GM.core.getUserTeam();
+      const { offense, defense, pace, philosophy, threeVolume, defIntensity, crashBoards, ...rest } = user().tactics;
+      // A plan for a few games ends here: what is saved is the usual one.
+      delete tactics.short;
+      Object.assign(tactics, {
+        offense, defense, philosophy,
+        pace: Number(pace),
+        habits: GM.core.habitsOf({ habits: rest }),
+        matchPlan: { ...GM.core.defaultMatchPlan(), ...tactics.matchPlan, threeVolume, defIntensity, crashBoards }
+      });
+      GM.core.saveState();
+      GM.ui.showToast('Saved match tactics to your team plan.');
     },
     nextscene() { if (s.speech && !s.speech.ready) s.unity.send('roomnext'); },
     roomout() { leaveRoom(); },
@@ -801,8 +798,8 @@
     },
     style(id) {
       const p = GM.data.PHILOSOPHIES.find(x => x.id === id);
-      ['offense', 'defense', 'pace', 'threeVolume', 'defIntensity', 'crashBoards'].forEach(k => s.match.setTactic(k, p[k]));
-      GM.ui.showToast(`${p.label}. The players know the plan.`);
+      s.match.setTactic('philosophy', id);
+      Object.entries(p.habits).forEach(([k, v]) => s.match.setTactic(k, v));
     },
     resume() { resume(); },
     pause() {
@@ -1479,7 +1476,7 @@
   }
 
   function tacticsModalHtml() {
-    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, PHILOSOPHIES, TEMPOS } = GM.data;
+    const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY, TEMPOS } = GM.data;
     const us = user();
     const them = s.match.sides[1 - s.match.userSide];
     const t = us.tactics;
@@ -1494,7 +1491,7 @@
         <div class="mv-modal-grid">
           <div>
             <h4>Philosophy</h4>
-            ${GM.ui.planStyles(t, id => `data-do="style:${id}"`)}
+            ${GM.ui.planStyles(t, id => `data-do="style:${id}"`, press)}
             <h4>Tempo</h4>
             ${list('pace', pace, TEMPOS.map(x => [x.pace, x.label]))}
             <h4>Three-Point Volume</h4>

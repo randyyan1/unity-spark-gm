@@ -85,10 +85,17 @@
     const even = rival ? GM.core.evenness(GM.core.levelOf(team), GM.core.levelOf(rival)) : 1;
     const press = field => v => `onclick="GM.actions.${field === 'pace' ? `setPace(${v})` : `setTactic('${field}', '${v}')`}"`;
     const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s), even });
-    const chosen = { ...team.tactics, ...plan };
+    const short = team.tactics.short;
+    const spans = [[0, 'Every game'], [1, 'Next game'], [3, 'Next 3'], [5, 'Next 5']];
+    // Three games asked for stay lit as three while they count down.
+    const span = !short ? 0 : (spans.find(([n]) => n >= short.left) || spans[3])[0];
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 
     return `
+      <div class="plan-span">
+        <div class="choice"><span>Use these tactics for</span><div>${spans.map(([n, label]) => `<button class="${n === span ? 'on' : ''}" aria-pressed="${n === span}" onclick="GM.actions.planFor(${n})">${label}</button>`).join('')}</div></div>
+        ${short ? `<p class="note">${short.left === 1 ? 'One game' : `${short.left} games`}, then your usual plan is back. <button class="link" onclick="GM.actions.keepPlan()">Keep for every game</button></p>` : ''}
+      </div>
       <div class="tactics-fm">
         <section class="card tac-board-card">
           <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'Attack'], ['defense', 'Defense']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
@@ -99,7 +106,7 @@
           </div>
         </section>
         <div class="tac-mid">
-          ${card('Philosophy', GM.ui.planStyles(chosen, id => `onclick="GM.actions.setPhilosophy('${id}')"`))}
+          ${card('Philosophy', GM.ui.planStyles({ philosophy: team.tactics.philosophy, habits: team.tactics.habits || {} }, id => `onclick="GM.actions.setPhilosophy('${id}')"`, id => v => `onclick="GM.actions.setHabit('${id}', ${v})"`))}
           ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
           ${card('Match Plan', `<div class="plan-row-fm">
             ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
