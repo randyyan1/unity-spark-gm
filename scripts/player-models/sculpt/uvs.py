@@ -1,5 +1,6 @@
 import sys,numpy as np
-P='/home/user/unity-spark-gm/scripts/player-models/'
+from pathlib import Path
+P=str(Path(__file__).resolve().parents[1])+'/'
 raw=np.load(sys.argv[1]+'/3dobjs/base.npz')
 text=raw['fgstr'].tobytes().decode();cuts=list(raw['fgidx'])+[len(text)]
 G=[text[cuts[i]:cuts[i+1]] for i in range(len(cuts)-1)];b=raw['group']==G.index('body')

@@ -38,11 +38,14 @@ Body types (lanky, normal, buff, stocky) are `PHYSIQUES` in `src/core/appearance
 
 ## The scan
 
-Hands and forearms are a real man's: the free sample scan of Ten24 (https://ten24.info/sample-scan/), "free to use" for commercial and personal work, with a credit wherever it is used. The credit is on the opening screen and in Settings (`CREDITS` in `src/ui/front.js`) and must stay. The scan itself (2 GB) is not in the repo. He wears a sweater, so there are no upper arms.
+Hands, forearms, face, ears and neck are a real man's: the free sample scan of Ten24 (https://ten24.info/sample-scan/), "free to use" for commercial and personal work, with a credit wherever it is used. The credit is on the opening screen and in Settings (`CREDITS` in `src/ui/front.js`) and must stay. The scan itself (2 GB) is not in the repo. He wears a sweater, so there are no upper arms.
 
-`scan/` made it, in this order: `load.py` (each OBJ into numbers), `tips.py`, `fit.py` (poses our left hand like his, lets the skin settle on it, takes the pose out; 0.18 mm off on average), `bake.py` (his colour and fine shape on our skin sheet), `pack.py` (into `sculpt.npz`, `sculpt_relief.png`, `hand_skin.png` and `arm_skin.png`). It starts from the sculpt's own `sculpt.npz` and `sculpt_relief.png`, saved as `sculpt-old.npz` and `relief-old.png` (they are in git at 41c6662). The right side is the left one mirrored.
+`scan/` made it:
+- Hands and forearms: `load.py` (each OBJ into numbers), `tips.py`, `fit.py` (poses our left hand like his, lets the skin settle on it, takes the pose out; 0.18 mm off on average), `bake.py` (his colour and fine shape on our skin sheet), `pack.py` (into `sculpt.npz`, `sculpt_relief.png`, `hand_skin.png` and `arm_skin.png`). It starts from the sculpt's own `sculpt.npz` and `sculpt_relief.png`, saved as `sculpt-old.npz` and `relief-old.png` (they are in git at 41c6662). The right side is the left one mirrored.
+- Head, ears and neck: `head_fit.py` (non-rigid ICP fitting above the sweater collar with inner-cavity masking and lip/eyelid stiffness; 0.496 mm mean / 0.285 mm median residual), `head_bake.py` (16K pore/crease slopes, Laplacian hollows, and hair-scrubbed de-lit skin ratios into `head_relief.png` `752x1408` and `head_skin.png` `1504x1408` matching `CROP = (1296, 352, 2048, 1760)`, kept separate from `sculpt_relief.png` because the hand relief slot occupies `(1351, 600)` inside the same UV box).
+- Athletic anatomy: `athletic_pack.py` layers subtle symmetric Ten24 neck/ear/jawline anatomy (leaving cranium and identity zones untouched) plus Apache-2.0 NAVER LABS Europe `Anny` / MPFB2 lean athletic limb shapes (deltoids, arms, quads, calves, knees) onto `sculpt.npz` without shifting major skeleton joints.
 
-The two skin pictures hold light skin on the left and dark on the right, as ratios to his own tone: darker people get less of his pink, lighter palms and lighter nails. After any change to the hand's shape run `scan/joints.py` and copy its numbers into `unity/Assets/Match/Motion/Hands.cs`, or fingers tear when they bend.
+The skin pictures hold light skin on the left and dark on the right, as ratios to his own tone: darker people get less of his pink, lighter palms and lighter nails. After any change to the hand's shape run `scan/joints.py` and copy its numbers into `unity/Assets/Match/Motion/Hands.cs`, or fingers tear when they bend.
 
 ## Real proportions
 

@@ -128,7 +128,7 @@
           transformed += normal * step(-0.02, hem) * (piece.z * clamp((hem + 0.02) / 0.04, 0.0, 1.0) + piece.w * 0.011 * smoothstep(0.45, 0.85, over) * (1.0 - smoothstep(0.45, 1.15, abs(aLimb.y - 1.0) / 0.17)));
         }`,
       head: `${SKIN_VARYINGS}
-        uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1, uRelief; uniform float uCut;
+        uniform sampler2D uHead0, uHead1, uHead2, uBody0, uBody1, uRelief, uHeadRelief; uniform float uCut;
         uniform vec3 uTone, uHairTone; uniform float uLines, uOld, uStubble, uBeardShade, uGrey, uContrast, uYouth;
         uniform vec4 uWorn[4]; uniform vec3 uGearTint, uLegTint; varying vec2 vLimb; uniform float uFuzz; float worn, gathered;
         ${HAIRLINE}
@@ -173,7 +173,9 @@
         // The sculpt's muscles, tendons, creases and nails: slopes along the sheet, turned into the way the surface faces.
         vec3 sculpted(vec3 n, vec3 at, float much) {
           vec2 px = skinSpot();
-          vec3 s = texture2D(uRelief, px / 2048.0).xyz * 2.0 - 1.0;
+          vec2 h = (px - vec2(1296.0, 352.0)) / vec2(752.0, 1408.0);
+          bool inHead = !onHand() && h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0;
+          vec3 s = (inHead ? texture2D(uHeadRelief, h).xyz : texture2D(uRelief, px / 2048.0).xyz) * 2.0 - 1.0;
           vec2 slope = s.xy / max(sqrt(max(0.0, 1.0 - dot(s.xy, s.xy))), 0.3) * much;
           vec2 a = vec2(dFdx(px.x), -dFdx(px.y)), b = vec2(dFdy(px.x), -dFdy(px.y));
           vec3 c1 = cross(dFdy(at), n), c2 = cross(n, dFdx(at));
@@ -279,7 +281,8 @@
         float bendX = dot(dFdx(flatN), ax) / max(dot(ax, ax), 1e-12), bendY = dot(dFdy(flatN), ay) / max(dot(ay, ay), 1e-12);
         float hollowed = smoothstep(4.0, 45.0, -(bendX + bendY) * 0.5);
         diffuseColor.rgb *= 1.0 - 0.28 * hollowed;
-        normal = sculpted(normal, -vViewPosition, uCut * (1.0 - worn) * smoothstep(1.13, 1.06, vRest.y));
+        float bodyMuch = uCut * (1.0 - worn), headMuch = (0.68 + 0.25 * uCut) * (1.0 - underHair);
+        normal = sculpted(normal, -vViewPosition, mix(bodyMuch, headMuch, smoothstep(1.06, 1.13, vRest.y)));
         float pores = noise3(vRest * 1900.0) * 0.6 + noise3(vRest * 900.0) * 0.4;
         // Subtle knuckle creases, skin tension lines and tendon relief so hands do not look like smooth clay.
         float handDetail = onHand() ? (sin(vRest.y * 190.0) * 0.0005 + noise3(vRest * 280.0) * 0.0006) : 0.0;
