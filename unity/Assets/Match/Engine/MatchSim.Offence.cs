@@ -495,11 +495,17 @@ namespace Bm.Match
                 if (!InFrontcourt(a.Pos, Offense) || (Ball.State == BallState.Pass && Ball.To == a)) continue;
                 if (drive != null && drive.By != a)
                 {
-                    // Give the driver an outlet: shooters drift along the arc away from the nearest defender.
-                    if (a.Gravity > 0.35f && rng.Chance(0.25f + 0.4f * M.R(a.Rt.offball)))
+                    // Purposeful drive-and-kick spacing: bigs/rim-runners slide into the weak-side dunker spot,
+                    // while perimeter shooters relocate along the arc into clean passing windows.
+                    if ((a.Big || a.Archetype == "Rim Runner") && a.Gravity <= 0.35f)
                     {
-                        float z = a.Spot.z + MathF.Sign(a.Spot.z == 0 ? 1 : a.Spot.z) * 3;
-                        a.Spot = new Vec2(a.Spot.x, M.Clamp(z, -22.8f, 22.8f));
+                        float weakSide = drive.By.Pos.z >= 0 ? -9.5f : 9.5f;
+                        a.Spot = At(Offense, 39.5f, weakSide);
+                    }
+                    else if (a.Gravity > 0.35f && rng.Chance(0.32f + 0.42f * M.R(a.Rt.offball)))
+                    {
+                        float away = drive.By.Pos.z >= a.Pos.z ? -3.4f : 3.4f;
+                        a.Spot = new Vec2(a.Spot.x, M.Clamp(a.Spot.z + away, -22.8f, 22.8f));
                     }
                     continue;
                 }
@@ -509,7 +515,7 @@ namespace Bm.Match
                     || (IsPostPlay(play) && (a == playMan || a == screener || a == screener2))
                     || IsIsoPlay(play);
                 if (busy || play == "") continue;
-                float want = 0.008f + 0.025f * M.R(a.Rt.offball) + (a.Archetype == "Rim Runner" ? 0.015f : 0) - a.Gravity * 0.012f;
+                float want = 0.011f + 0.032f * M.R(a.Rt.offball) + (a.Archetype == "Rim Runner" ? 0.018f : 0) - a.Gravity * 0.010f;
                 if (play == "motion") want *= 1.5f;
                 float lane = Sides[1 - Offense].Five.Count(d => Vec2.Distance(d.Pos, Rim(Offense)) < 9);
                 if (RimDistance(a) > 12 && !LaneTaken(a) && rng.Chance(want / (0.7f + lane * 0.5f))) StartCut(a, 0);

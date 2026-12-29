@@ -209,12 +209,20 @@ namespace Bm.Match
         {
             var who = f.Agents[i].Who;
             float into = c.Now - c.ActStart, u = into / Math.Max(0.1f, c.ActLength), hand = p.Lefty ? -1 : 1;
+            // Archetype signature posture: guards sit lower & twitchier, bigs hold taller/wider paint bases.
+            bool eliteGuard = !who.Big && who.Rt.handle >= 78;
+            if (who.Big && c.Act == Act.None && speed < 2.2f && MathF.Abs(p.World.X) > 7.5f)
+            {
+                p.Wide = Math.Max(p.Wide, 0.68f);
+                p.Crouch += 0.03f;
+            }
             if (ShouldDribble(f, i, speed))
             {
                 string h = who.Style.handle;
                 float still = 1 - Math.Min(1, speed / 6);
-                p.Crouch = (h == "shifty" ? 0.13f : h == "strong" ? 0.09f : h == "tall" ? 0.01f : 0.06f) * (0.45f + 0.55f * still);
-                p.Bend = h == "shifty" ? 0.24f : h == "strong" ? 0.2f : h == "tall" ? 0.02f : 0.12f;
+                float guardLow = eliteGuard ? 0.035f : who.Big ? -0.02f : 0f;
+                p.Crouch = Math.Max(0f, (h == "shifty" ? 0.13f : h == "strong" ? 0.09f : h == "tall" ? 0.01f : 0.06f) + guardLow) * (0.45f + 0.55f * still);
+                p.Bend = Math.Max(0.02f, (h == "shifty" ? 0.24f : h == "strong" ? 0.2f : h == "tall" ? 0.02f : 0.12f) + (eliteGuard ? 0.05f : 0f));
                 if (h == "strong") p.Twist = -0.3f * c.Hand * hand * still;
                 // Rhythm: the shoulders sway with the ball even when nothing is on.
                 if (h == "rhythm") p.Tip = 0.1f * MathF.Sin(c.Now * 5.2f) * still;
@@ -228,7 +236,8 @@ namespace Bm.Match
                 switch (c.Act)
                 {
                     case Act.Crossover:
-                        p.Crouch += 0.1f * low; p.Tip += to * (0.24f * goes - 0.22f * sells); p.Twist += to * (0.3f * goes - 0.25f * sells);
+                        float shiftAmp = eliteGuard ? 1.18f : who.Big ? 0.78f : 1.0f;
+                        p.Crouch += 0.1f * shiftAmp * low; p.Tip += to * shiftAmp * (0.24f * goes - 0.22f * sells); p.Twist += to * shiftAmp * (0.3f * goes - 0.25f * sells);
                         break;
                     case Act.BetweenLegs:
                         // The foot on the side the ball is going to steps ahead.

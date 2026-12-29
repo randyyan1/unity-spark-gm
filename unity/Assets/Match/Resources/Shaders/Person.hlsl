@@ -313,11 +313,12 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float t = i.part.y > -3.5 ? saturate(nose + smoothstep(0.045, 0.02, abs(h.x)) * (smoothstep(0.05, 0.075, h.y) + smoothstep(-0.065, -0.08, h.y)) * smoothstep(0.05, 0.08, h.z)) : 0;
         // Fair skin gives back about half the light, not all of it.
         c /= 1 + 0.42 * dot(c, float3(0.3, 0.59, 0.11));
-        rough = lerp((i.part.y > -3.5 ? 0.74 - 0.05 * t : 0.78) + 0.04 * _Age.x - _Look.w * 0.12 + oily, 0.92, sleeve);
-        spec = lerp((i.part.y > -3.5 ? 0.042 + 0.014 * t : 0.040) + _Look.w * 0.10, 0.015, sleeve);
-        film = (0.12 + 0.25 * t + _Look.w * 0.5) * (1 - sleeve);
-        edge0 = 0.085;
-        bleed = lerp(float3(0.24, 0.15, 0.115), 0.12, max(sleeve, saturate(scalp)));
+        // Broadcast skin response: warmer subsurface wrap, arena rim catch, and fatigue-driven sweat sheen.
+        rough = lerp((i.part.y > -3.5 ? 0.70 - 0.06 * t : 0.75) + 0.04 * _Age.x - _Look.w * 0.16 + oily, 0.92, sleeve);
+        spec = lerp((i.part.y > -3.5 ? 0.048 + 0.018 * t : 0.045) + _Look.w * 0.14, 0.015, sleeve);
+        film = (0.16 + 0.30 * t + _Look.w * 0.68) * (1 - sleeve);
+        edge0 = 0.105;
+        bleed = lerp(float3(0.30, 0.165, 0.115), 0.12, max(sleeve, saturate(scalp)));
         ao = lerp(0.18 + 0.72 * ao, 0.9, sleeve);
         // Where the picture is dark, as between the lips, no light gets in to shine back.
         float open = lerp(1, smoothstep(0.1, 0.45, dot(sheet, 0.333)), step(1.7, i.rest.y));
@@ -367,8 +368,9 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float crumple = Noise3(i.rest * float3(64, 15, 64) + 3) * 0.7 + Noise3(i.rest * float3(140, 45, 140)) * 0.3;
         c *= lerp(0.45, 1, open);
         float drape = shirt ? 0 : (Noise3(i.rest * float3(24, 4, 24) + 9) - 0.5) * 0.0055 * smoothstep(6, 16, i.part.z);
-        n = normalize(lerp(n, Bumped(n, i.world, drape + crumple * 0.0016 * smoothstep(0.4, 5, edge) * (1 - elastic) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
-        rough = 0.82; spec = 0.06;
+        // Sharper polyester mesh micro-folds + distinct twill letter sheen under arena spotlights.
+        n = normalize(lerp(n, Bumped(n, i.world, drape + crumple * 0.0022 * smoothstep(0.4, 5, edge) * (1 - elastic) + raise * saturate(1.5 - width * 500)), saturate(1.6 - width * 70)));
+        rough = lerp(0.76, 0.62, letter); spec = lerp(0.085, 0.14, letter);
         // Dark inside the leg openings. A fold between the legs shows its other side too, and keeps its colour.
         if (inside) { c *= lerp(0.35, 0.85, smoothstep(5, 12, edge)); spec = 0; }
     }
