@@ -6,8 +6,8 @@
   /**
    * Live-camera 3D pregame arrival cutscene replacing black loading screens.
    * Renders a twilight arena plaza with an animated luxury team bus, red carpet,
-   * barricades, cheering fans, flashing photographers, and articulated players in
-   * off-court pregame outfits stepping off the bus and signing autographs.
+   * barricades, cheering fans, camera flashes, and the club's own players (the 3D
+   * models of figure.js) in their own clothes, stepping off the bus and signing.
    *
    * 100% CSP-safe: all geometry and CanvasTextures are generated procedurally.
    * Includes a smooth animated 2D canvas fallback when WebGL is unavailable,
@@ -58,8 +58,8 @@
       id: 'tunnel_reverse_lens',
       label: 'CAM 4 • TUNNEL ENTRANCE',
       durationSec: 5.0,
-      startPos: [10.4, 2.25, -0.8],
-      endPos: [7.8, 1.95, 2.9],
+      startPos: [8.1, 2.2, -1.5],
+      endPos: [6.4, 1.8, 1.5],
       startLook: [-2.5, 1.6, 0.2],
       endLook: [0.6, 1.5, -0.2],
       sway: { x: 0.12, y: 0.07, z: 0.09, freq: 1.55 }
@@ -225,121 +225,93 @@
     return tex;
   }
 
-  function buildArticulatedPerson(T, p, outfit, isPlayer = true) {
-    const root = new T.Group();
-    const hScale = isPlayer ? Math.max(0.84, Math.min(1.22, (p.visualHeight || 2.0) / 1.98)) : (0.86 + Math.random() * 0.14);
-    const skinMat = new T.MeshLambertMaterial({ color: p.skin || '#b9835e' });
-    const hairMat = new T.MeshLambertMaterial({ color: p.hair || '#18181b' });
-    const topMat = new T.MeshLambertMaterial({ color: outfit.main || '#1f2634' });
-    const shirtMat = new T.MeshLambertMaterial({ color: outfit.shirt || '#eceef2' });
-    const pantMat = new T.MeshLambertMaterial({ color: outfit.trousers || '#1b1d23' });
-    const shoeMat = new T.MeshLambertMaterial({ color: outfit.casualShoes ? '#f4f4f2' : '#141518' });
+  /** The player as the rest of the game knows him, with his own face and clothes. */
+  function realPlayer(id) {
+    try { return GM.core.findPlayerById(id) || null; } catch (_) { return null; }
+  }
 
-    const hips = new T.Group();
-    hips.position.y = 0.94;
-    root.add(hips);
+  async function dressed(p, teamId, change = {}) {
+    const F = GM.figure;
+    const model = await F.load();
+    if (!model || !(await F.openWardrobe(model))) return null;
+    const kit = F.pregameKit(p, teamId);
+    const look = GM.core.appearanceOf(p, Math.floor(p.age));
+    const figure = F.create(model, look, { ...kit, outfit: { ...kit.outfit, ...change } }, { full: true });
+    await F.ready(figure);
+    return figure;
+  }
 
-    const torso = new T.Group();
-    hips.add(torso);
-    const chest = new T.Mesh(new T.BoxGeometry(0.42, 0.56, 0.24), topMat);
-    chest.position.y = 0.28;
-    torso.add(chest);
-    const collar = new T.Mesh(new T.BoxGeometry(0.18, 0.16, 0.25), shirtMat);
-    collar.position.set(0, 0.48, 0.01);
-    torso.add(collar);
+  const STEP = 0.4; // how far a leg swings each way, in radians
+  const CYCLE = 1.62; // metres covered in two steps, so that the planted foot stays where it is
 
-    const head = new T.Group();
-    head.position.set(0, 0.62, 0);
-    torso.add(head);
-    const skull = new T.Mesh(new T.SphereGeometry(0.135, 12, 10), skinMat);
-    skull.position.y = 0.12;
-    skull.scale.set(0.92, 1.08, 0.96);
-    head.add(skull);
-    const hairCap = new T.Mesh(new T.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-    hairCap.position.set(0, 0.145, -0.01);
-    hairCap.scale.set(0.94, 1.02, 0.98);
-    head.add(hairCap);
+  /** Walks him along. `gone` is how many metres he has come, `amount` how much of a stride he takes. */
+  function walk(figure, place, gone, amount, t) {
+    const T = window.THREE;
+    const { bones, at, scale } = figure;
+    const { turnWorld } = GM.figure.posing;
+    GM.figure.stand(figure, t, 0);
+    const phase = (gone / CYCLE) * Math.PI * 2;
+    place.updateMatrixWorld(true);
+    const across = new T.Vector3(1, 0, 0).applyQuaternion(place.quaternion);
+    const turn = angle => new T.Quaternion().setFromAxisAngle(across, angle);
+    [['L', 0], ['R', Math.PI]].forEach(([s, off]) => {
+      const swing = Math.sin(phase + off) * STEP * amount;
+      const lift = (0.08 + Math.max(0, Math.cos(phase + off + 0.35)) * 0.95) * amount;
+      turnWorld(bones[`Thigh${s}`], turn(-swing - lift * 0.3));
+      turnWorld(bones[`Shin${s}`], turn(lift));
+      turnWorld(bones[`Foot${s}`], turn((swing - lift * 0.7) * 0.6));
+    });
+    [['L', 0], ['R', Math.PI]].forEach(([s, off]) => {
+      turnWorld(bones[`Arm${s}`], turn(Math.sin(phase + off) * 0.38 * amount));
+      turnWorld(bones[`Forearm${s}`], turn(-0.3 * amount));
+    });
+    // The lower foot stands on the ground.
+    const ankle = s => bones[`Foot${s}`].getWorldPosition(new T.Vector3()).y - at[`Foot${s}`][1] * scale + figure.floor * scale;
+    const low = Math.min(ankle('L'), ankle('R')) - place.position.y;
+    figure.root.position.y -= low;
+    // Contact shadows only fit feet that stand still.
+    figure.shade.forEach(m => { m.visible = !amount; });
+    place.updateMatrixWorld(true);
+  }
 
-    const makeArm = side => {
-      const shoulder = new T.Group();
-      shoulder.position.set(side * 0.26, 0.52, 0);
-      torso.add(shoulder);
-      const upper = new T.Mesh(new T.CylinderGeometry(0.06, 0.052, 0.30, 8), topMat);
-      upper.position.y = -0.15;
-      shoulder.add(upper);
+  /** Signs what a fan holds out, one hand under it and the pen moving over it. */
+  function sign(figure, place, card, t) {
+    const T = window.THREE;
+    const { reach } = GM.figure.posing;
+    const high = figure.visualHeightCm / 200;
+    const spot = (x, y, z) => new T.Vector3(x, y * high, z).applyQuaternion(place.quaternion).add(place.position);
+    const way = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(place.quaternion);
+    figure.bones.Neck.rotateX(0.2);
+    figure.bones.Head.rotateX(0.2);
+    place.updateMatrixWorld(true);
+    reach(figure, 'L', spot(0.14, 1.1, 0.36), way(0.6, -1, -0.2));
+    reach(figure, 'R', spot(-0.1 + Math.sin(t * 9) * 0.025, 1.2 + Math.cos(t * 7) * 0.012, 0.36), way(-0.7, -0.9, -0.2));
+    card.position.set(0.02, 1.14 * high, 0.46);
+  }
 
-      const elbow = new T.Group();
-      elbow.position.y = -0.30;
-      shoulder.add(elbow);
-      const fore = new T.Mesh(new T.CylinderGeometry(0.05, 0.042, 0.27, 8), topMat);
-      fore.position.y = -0.135;
-      elbow.add(fore);
+  // Fans who are not players: made up, but with the same bodies and wardrobe.
+  const FANS = [['a', 24, 178, 'crew'], ['b', 31, 184, 'zip', '#8a8f98'], ['c', 19, 172, 'crew', '#d8d5cc'], ['d', 42, 181, 'track'], ['e', 27, 190, 'crew'], ['f', 36, 176, 'polo', '#b8483a']];
+  const SHOT = { wide: 300, high: 600, tall: 2.6 };
 
-      const hand = new T.Group();
-      hand.position.y = -0.27;
-      elbow.add(hand);
-      const palm = new T.Mesh(new T.BoxGeometry(0.075, 0.075, 0.032), skinMat);
-      palm.position.y = -0.032;
-      hand.add(palm);
-
-      const fingers = new T.Group();
-      fingers.position.y = -0.068;
-      hand.add(fingers);
-      const fGeo = new T.BoxGeometry(0.013, 0.052, 0.015);
-      [0.88, 1.0, 0.94, 0.78].forEach((len, fi) => {
-        const fx = side * (-0.026 + fi * 0.0175);
-        const f = new T.Mesh(fGeo, skinMat);
-        f.position.set(fx, -0.025 * len, 0);
-        f.scale.y = len;
-        fingers.add(f);
-      });
-      const thumb = new T.Group();
-      thumb.position.set(side * 0.04, -0.032, 0.012);
-      const thMesh = new T.Mesh(new T.BoxGeometry(0.018, 0.046, 0.018), skinMat);
-      thMesh.position.y = -0.02;
-      thumb.add(thMesh);
-      hand.add(thumb);
-
-      if (isPlayer && side === 1) {
-        // Fine-tip Sharpie marker in signing hand.
-        const pen = new T.Mesh(new T.CylinderGeometry(0.008, 0.006, 0.14, 6), new T.MeshLambertMaterial({ color: '#111827' }));
-        pen.rotation.x = Math.PI * 0.42;
-        pen.position.set(0.01, -0.06, 0.05);
-        hand.add(pen);
-        const tip = new T.Mesh(new T.CylinderGeometry(0.004, 0.002, 0.025, 6), new T.MeshLambertMaterial({ color: '#e5e7eb' }));
-        tip.rotation.x = Math.PI * 0.42;
-        tip.position.set(0.01, -0.075, 0.12);
-        hand.add(tip);
-      }
-
-      return { shoulder, elbow, hand, fingers, thumb, side };
-    };
-
-    const makeLeg = side => {
-      const hip = new T.Group();
-      hip.position.set(side * 0.11, -0.02, 0);
-      hips.add(hip);
-      const thigh = new T.Mesh(new T.CylinderGeometry(0.078, 0.064, 0.44, 8), pantMat);
-      thigh.position.y = -0.22;
-      hip.add(thigh);
-      const knee = new T.Group();
-      knee.position.y = -0.44;
-      hip.add(knee);
-      const shin = new T.Mesh(new T.CylinderGeometry(0.06, 0.048, 0.42, 8), pantMat);
-      shin.position.y = -0.21;
-      knee.add(shin);
-      const shoe = new T.Mesh(new T.BoxGeometry(0.11, 0.075, 0.25), shoeMat);
-      shoe.position.set(0, -0.44, 0.05);
-      knee.add(shoe);
-      return { hip, knee };
-    };
-
-    const armL = makeArm(-1);
-    const armR = makeArm(1);
-    const legL = makeLeg(-1);
-    const legR = makeLeg(1);
-    root.scale.setScalar(hScale);
-    return { root, hips, torso, head, armL, armR, legL, legR };
+  /** Pictures of one fan from the front and from behind, arms up. The crowd is made of these, so it costs almost nothing to draw. */
+  async function fanPictures(T, [id, age, heightCm, type, main], teamId, club) {
+    const F = GM.figure;
+    const figure = await dressed({ id: `fan_${id}`, name: 'Fan', age, heightCm, pos: 'SG', buckets: { physical: 62 }, teamId }, teamId, { type, main: main || club, trousers: '#2f3d55', casualShoes: true });
+    if (!figure) return null;
+    figure.root.updateMatrixWorld(true);
+    const own = GM.core.hash01(`fan_${id}`) * 0.4;
+    const lift = (bone, x, z) => F.posing.turnWorld(figure.bones[bone], new T.Quaternion().setFromEuler(new T.Euler(x, 0, z)));
+    lift('ArmR', -2.45 - own, 0.12);
+    lift('ForearmR', -0.25, 0);
+    lift('ArmL', -1.5 - own, -0.1);
+    lift('ForearmL', -0.75, 0);
+    figure.shade.forEach(m => { m.visible = false; });
+    const sides = [0, Math.PI].map(turn => {
+      const { canvas, top } = F.shoot(figure, SHOT.wide, SHOT.high, { centre: [0, SHOT.tall / 2, 0], tall: SHOT.tall, turn });
+      return makeCanvasTex(T, SHOT.wide, SHOT.high, g => g.drawImage(canvas, 0, top, SHOT.wide, SHOT.high, 0, 0, SHOT.wide, SHOT.high));
+    });
+    figure.dispose();
+    return sides;
   }
 
   function mountThreeScene(canvas, plan, state) {
@@ -353,7 +325,7 @@
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = T.ACESFilmicToneMapping || T.LinearToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.4;
 
     const scene = new T.Scene();
     scene.background = new T.Color('#0c1424');
@@ -364,8 +336,20 @@
     const trackTex = t => { disposables.push(t); return t; };
 
     // Twilight arena lighting (warm plaza pools + crisp rim backlight + ambient fill).
-    scene.add(new T.HemisphereLight('#94b8e8', '#1f232c', 0.85));
-    const keyLight = new T.DirectionalLight('#ffecd2', 1.35);
+    scene.add(new T.HemisphereLight('#94b8e8', '#3a3f4c', 2.1));
+    // Something for skin, cloth and eyes to reflect.
+    const pmrem = new T.PMREMGenerator(renderer);
+    const glow = new T.Scene();
+    glow.background = new T.Color('#2c3446');
+    const box = new T.Mesh(new T.PlaneGeometry(6, 6), new T.MeshBasicMaterial({ color: new T.Color('#fff0d8').multiplyScalar(6), side: T.DoubleSide }));
+    box.position.set(5, 6, 6);
+    box.lookAt(0, 0, 0);
+    glow.add(box);
+    const around = pmrem.fromScene(glow, 0.04);
+    scene.environment = around.texture;
+    scene.environmentIntensity = 0.45;
+    disposables.push(around, pmrem, box.geometry, box.material);
+    const keyLight = new T.DirectionalLight('#ffecd2', 2.2);
     keyLight.position.set(10, 14, 12);
     scene.add(keyLight);
     const rimLight = new T.DirectionalLight(plan.primary, 1.1);
@@ -504,7 +488,7 @@
       const lamp = new T.Mesh(new T.SphereGeometry(0.16, 8, 8), new T.MeshBasicMaterial({ color: '#fff8dc' }));
       lamp.position.set(hx, 1.05, 5.32);
       bus.add(lamp);
-      const cone = new T.Mesh(new T.ConeGeometry(1.1, 4.4, 12, 1, true), new T.MeshBasicMaterial({ color: '#fef3c7', transparent: true, opacity: 0.14, side: T.DoubleSide }));
+      const cone = new T.Mesh(new T.ConeGeometry(1.1, 4.4, 12, 1, true), new T.MeshBasicMaterial({ color: '#fef3c7', transparent: true, opacity: 0.05, side: T.DoubleSide }));
       cone.rotation.x = Math.PI / 2;
       cone.position.set(hx, 0.9, 7.5);
       bus.add(cone);
@@ -520,61 +504,67 @@
     stairs.position.set(1.9, 0.25, 1.88);
     bus.add(stairs);
 
-    // 20 cheering fans along both barricades with jerseys, cards, or basketballs.
-    const fans = [];
-    for (let i = 0; i < 20; i++) {
+    // Fans along both barricades. Each is a picture that turns to the camera, and shows a back to one standing behind them.
+    const fans = Array.from({ length: 20 }, (_, i) => {
       const side = i < 12 ? -1 : 1;
-      const rowIdx = i < 12 ? i : i - 12;
-      const x = -3.4 + rowIdx * (side < 0 ? 1.0 : 1.38) + (Math.sin(i * 3.7) * 0.16);
-      const z = side * (2.38 + (i % 2) * 0.36);
-      const fanOutfit = { main: FAN_JACKETS[i % FAN_JACKETS.length], shirt: '#f8fafc', trousers: '#1e293b', casualShoes: true };
-      const person = buildArticulatedPerson(T, { skin: SKIN_TONES[i % SKIN_TONES.length], hair: HAIR_TONES[i % HAIR_TONES.length] }, fanOutfit, false);
-      person.root.position.set(x, 0.12, z);
-      person.root.rotation.y = side < 0 ? 0 : Math.PI;
-      // Add autograph prop (jersey/card/basketball) in outstretched fan hand.
-      if (i % 3 === 0) {
-        const card = new T.Mesh(new T.BoxGeometry(0.24, 0.30, 0.015), new T.MeshBasicMaterial({ color: i % 2 ? '#fef08a' : '#f8fafc' }));
-        card.position.set(0, -0.09, 0.12);
-        person.armR.hand.add(card);
-      } else if (i % 3 === 1) {
-        const miniJersey = new T.Mesh(new T.BoxGeometry(0.26, 0.30, 0.03), new T.MeshLambertMaterial({ color: plan.primary }));
-        miniJersey.position.set(0, -0.1, 0.12);
-        person.armL.hand.add(miniJersey);
-      } else {
-        const ball = new T.Mesh(new T.SphereGeometry(0.11, 10, 8), new T.MeshLambertMaterial({ color: '#d97706' }));
-        ball.position.set(0, -0.09, 0.1);
-        person.armR.hand.add(ball);
-      }
-      scene.add(person.root);
-      fans.push({ person, seed: i * 1.13, side });
-    }
-
-    // 3 photographers with flash burst PointLights.
-    const photographers = [
-      { x: -1.8, z: 2.95, rot: Math.PI },
-      { x: 2.8, z: 2.75, rot: Math.PI + 0.2 },
-      { x: 5.5, z: -2.95, rot: -0.25 }
-    ].map((ph, idx) => {
-      const fig = buildArticulatedPerson(T, { skin: SKIN_TONES[(idx + 2) % SKIN_TONES.length], hair: HAIR_TONES[idx % HAIR_TONES.length] }, { main: '#1e2024', shirt: '#334155', trousers: '#111216', casualShoes: true }, false);
-      fig.root.position.set(ph.x, 0.12, ph.z);
-      fig.root.rotation.y = ph.rot;
-      const camBody = new T.Mesh(new T.BoxGeometry(0.20, 0.13, 0.12), new T.MeshLambertMaterial({ color: '#0f172a' }));
-      camBody.position.set(0, -0.05, 0.12);
-      fig.armR.hand.add(camBody);
-      fig.armR.shoulder.rotation.x = -1.25;
-      fig.armR.elbow.rotation.x = -1.1;
+      const row = i < 12 ? i : i - 12;
+      const material = new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: T.DoubleSide, color: '#c3c9d6' });
+      const mesh = new T.Mesh(new T.PlaneGeometry(SHOT.tall / 2, SHOT.tall), material);
+      mesh.position.set(-3.4 + row * (side < 0 ? 1.0 : 1.38) + Math.sin(i * 3.7) * 0.16, 0, side * (2.38 + (i % 2) * 0.36));
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, side, seed: i * 1.13, look: i % FANS.length, faces: null };
+    });
+    const flashes = [[-1.8, 2.5], [2.8, 2.4], [5.5, -2.5]].map(([x, z], idx) => {
       const flash = new T.PointLight('#ffffff', 0, 12);
-      flash.position.set(ph.x, 1.8, ph.z + (ph.z > 0 ? -0.5 : 0.5));
-      scene.add(fig.root, flash);
-      return { fig, flash, nextFlash: 0.6 + idx * 1.1, decay: 0 };
+      flash.position.set(x, 1.8, z);
+      scene.add(flash);
+      return { flash, nextFlash: 0.6 + idx * 1.1, decay: 0 };
     });
 
-    // 5-6 articulated players in pregame tunnel clothes stepping off bus & signing autographs.
-    const actors = plan.players.map(pl => {
-      const rig = buildArticulatedPerson(T, pl, pl.outfit, true);
-      scene.add(rig.root);
-      return { plan: pl, rig };
-    });
+    // The players come in one by one as their models are ready. Until then the bus and the carpet are the picture.
+    const actors = [];
+    let gone = false;
+    const cardGeo = new T.BoxGeometry(0.2, 0.012, 0.26);
+    const cardMat = new T.MeshLambertMaterial({ color: '#f1efe8' });
+    const sockGeo = new T.CylinderGeometry(0.043, 0.04, 0.2, 14);
+    const sockMat = new T.MeshLambertMaterial({ color: '#1a1c21' });
+    disposables.push(cardGeo, cardMat, sockGeo, sockMat);
+    const people = async () => {
+      for (const pl of plan.players) {
+        const p = realPlayer(pl.id);
+        const figure = p && await dressed(p, plan.teamId || p.teamId);
+        if (gone) return figure && figure.dispose();
+        if (figure) {
+          const place = new T.Group();
+          const card = new T.Mesh(cardGeo, cardMat);
+          card.rotation.x = 0.35;
+          place.add(figure.root, card);
+          // Trousers ride up on a long stride, and there is no ankle modelled under them.
+          ['L', 'R'].forEach(side => {
+            const sock = new T.Mesh(sockGeo, sockMat);
+            sock.position.y = 0.05;
+            figure.bones[`Foot${side}`].add(sock);
+          });
+          if (GM.figure.shapeHand) {
+            GM.figure.shapeHand(figure, 'R', 'sign');
+            GM.figure.shapeHand(figure, 'L', 'rest');
+          }
+          place.visible = false;
+          scene.add(place);
+          actors.push({ plan: pl, figure, place, card, stands: figure.root.position.y });
+        }
+      }
+      for (let k = 0; k < FANS.length; k++) {
+        const faces = await fanPictures(T, FANS[k], plan.teamId, plan.primary);
+        if (faces) faces.forEach(trackTex);
+        if (gone) return faces && faces.forEach(x => x.dispose());
+        if (faces) fans.filter(f => f.look === k).forEach(f => { f.faces = faces; f.mesh.visible = true; });
+        await new Promise(next => setTimeout(next, 0));
+      }
+      return undefined;
+    };
+    people().catch(err => console.warn('Arrival players failed:', err));
 
     const resize = () => {
       const w = canvas.clientWidth || (canvas.parentElement && canvas.parentElement.clientWidth) || 960;
@@ -588,105 +578,61 @@
 
     let lastCamIdx = -1;
     const render = t => {
+      if (GM.figure.pixel) GM.figure.pixel.value = 5 / Math.max(1, canvas.height);
       // Gentle pneumatic bus door open/close & engine idle rock.
       bus.position.y = Math.sin(t * 7.2) * 0.008;
       doorPivot.rotation.y = -1.05 - Math.sin(t * 0.6) * 0.25;
 
       // Update players across bus_exit -> walk -> autograph -> tunnel_enter.
-      actors.forEach(({ plan: pl, rig }, idx) => {
+      actors.forEach(({ plan: pl, figure, place, card, stands }) => {
         const { phase, u, visible } = phaseSample(pl, t);
-        rig.root.visible = visible;
+        place.visible = visible;
         if (!visible) return;
-        let x = -5.2;
-        let z = 1.9;
-        let y = 0.14;
-        let yaw = Math.PI / 2;
-        const stride = Math.sin(t * 6.4 + idx * 1.3);
-        let walkAmt = 0;
-
-        if (phase === 'bus_exit') {
-          x = -5.3 + u * 1.1;
-          z = 1.9 - u * 1.85;
-          y = 0.56 - u * 0.42;
-          yaw = Math.PI - u * (Math.PI / 2);
-          walkAmt = 0.55;
-        } else if (phase === 'walk') {
-          x = -4.2 + u * (pl.signSpotX + 4.2);
-          z = 0.05 - u * 1.02;
-          yaw = Math.PI / 2 + 0.22;
-          walkAmt = 1.0;
-        } else if (phase === 'autograph') {
-          x = pl.signSpotX;
-          z = -0.97 - Math.sin(u * Math.PI) * 0.24;
-          yaw = Math.PI; // face fans behind north barricade
-          walkAmt = 0.0;
-        } else {
-          x = pl.signSpotX + u * (9.6 - pl.signSpotX);
-          z = -0.97 + u * 0.97;
-          yaw = Math.PI / 2 - 0.1;
-          walkAmt = 0.95;
-        }
-
-        rig.root.position.set(x, y + Math.abs(stride) * walkAmt * 0.04, z);
-        rig.root.rotation.y = yaw;
-        rig.torso.rotation.x = phase === 'autograph' ? 0.24 : walkAmt * 0.07;
-        rig.head.rotation.x = phase === 'autograph' ? 0.18 + Math.sin(t * 3.1 + idx) * 0.08 : 0;
-        rig.head.rotation.y = phase === 'autograph' ? Math.sin(t * 1.8 + idx) * 0.22 : Math.sin(t * 0.9 + idx) * 0.15;
-
-        rig.legL.hip.rotation.x = stride * 0.52 * walkAmt;
-        rig.legR.hip.rotation.x = -stride * 0.52 * walkAmt;
-        rig.legL.knee.rotation.x = Math.max(0, -stride) * 0.5 * walkAmt;
-        rig.legR.knee.rotation.x = Math.max(0, stride) * 0.5 * walkAmt;
-
-        if (phase === 'autograph') {
-          // Animated Sharpie autograph signing wrist, elbow, and articulated fingers + friendly wave.
-          const scribbleX = Math.sin(t * 13.5 + idx) * 0.16;
-          const scribbleY = Math.cos(t * 10.2 + idx) * 0.11;
-          rig.armR.shoulder.rotation.set(-1.18 + scribbleY, 0.08, -0.14 + scribbleX * 0.5);
-          rig.armR.elbow.rotation.set(-0.72 + scribbleY * 0.4, 0, 0);
-          rig.armR.hand.rotation.set(scribbleY * 0.8, 0, scribbleX * 1.2);
-          rig.armR.fingers.rotation.x = -0.78 - Math.sin(t * 8.0) * 0.12;
-          rig.armR.thumb.rotation.z = 0.52;
-
-          rig.armL.shoulder.rotation.set(-0.55 + Math.sin(t * 2.5) * 0.15, 0, 0.22);
-          rig.armL.elbow.rotation.x = -0.55;
-          rig.armL.fingers.rotation.x = -0.18 + Math.sin(t * 5.2 + idx) * 0.18;
-          rig.armL.thumb.rotation.z = -0.35;
-        } else {
-          // Natural arm swing + moving fingers.
-          rig.armL.shoulder.rotation.set(-stride * 0.42 * walkAmt, 0, 0.08);
-          rig.armR.shoulder.rotation.set(stride * 0.42 * walkAmt, 0, -0.08);
-          rig.armL.elbow.rotation.x = -0.22 - walkAmt * 0.22;
-          rig.armR.elbow.rotation.x = -0.22 - walkAmt * 0.22;
-          rig.armR.hand.rotation.set(0, 0, 0);
-          const fWave = Math.sin(t * 2.9 + idx * 1.4) * 0.16;
-          rig.armL.fingers.rotation.x = -(0.28 + fWave);
-          rig.armR.fingers.rotation.x = -(0.28 - fWave);
-          rig.armL.thumb.rotation.z = -0.28;
-          rig.armR.thumb.rotation.z = 0.28;
-        }
+        const line = { bus_exit: [[-5.3, 1.9], [-4.2, 0.05]], walk: [[-4.2, 0.05], [pl.signSpotX, -0.97]], autograph: [[pl.signSpotX, -0.97], [pl.signSpotX, -0.97]], tunnel_enter: [[pl.signSpotX, -0.97], [9.6, 0]] }[phase];
+        const [[ax, az], [bx, bz]] = line;
+        const far = Math.hypot(bx - ax, bz - az);
+        const signing = phase === 'autograph';
+        // He turns to the fans, and away again, instead of snapping round.
+        const ahead = Math.atan2(bx - ax, bz - az);
+        const to = (a, b, k) => a + (b - a) * k * k * (3 - 2 * k);
+        const turned = signing ? to(Math.PI / 2, Math.PI, Math.min(1, u * 8)) - to(0, Math.PI / 2, Math.max(0, u * 8 - 7)) : ahead;
+        // Down the steps of the bus first.
+        const ground = 0.15 + (phase === 'bus_exit' ? Math.max(0, 0.33 - u * 0.6) : 0);
+        place.position.set(ax + (bx - ax) * u, ground, az + (bz - az) * u);
+        place.rotation.y = turned;
+        figure.root.position.y = stands;
+        const settled = signing && u > 0.1 && u < 0.9;
+        walk(figure, place, far * u, signing ? 0 : Math.min(1, u * 12 + 0.3), t);
+        card.visible = settled;
+        if (settled) sign(figure, place, card, t);
       });
 
-      // Cheering fans & waving hands.
-      fans.forEach(({ person, seed }) => {
-        const bounce = Math.abs(Math.sin(t * 3.1 + seed)) * 0.06;
-        person.root.position.y = 0.12 + bounce;
-        person.armR.shoulder.rotation.x = -2.0 + Math.sin(t * 4.5 + seed) * 0.35;
-        person.armL.shoulder.rotation.x = -1.6 + Math.cos(t * 3.9 + seed) * 0.3;
-        person.armR.fingers.rotation.x = -0.12 + Math.sin(t * 6.0 + seed) * 0.18;
-        person.armL.fingers.rotation.x = -0.12 + Math.cos(t * 5.6 + seed) * 0.18;
+      // The crowd bounces, each to their own beat.
+      const eye = cameraAt(plan.cameras, t);
+      fans.forEach(({ mesh, side, seed, faces }) => {
+        if (!faces) return;
+        const eyeZ = eye.cam.startPos[2] + (eye.cam.endPos[2] - eye.cam.startPos[2]) * eye.u;
+        const eyeX = eye.cam.startPos[0] + (eye.cam.endPos[0] - eye.cam.startPos[0]) * eye.u;
+        const behind = (eyeZ - mesh.position.z) * side > 0;
+        const face = faces[behind ? 1 : 0];
+        if (mesh.material.map !== face) {
+          mesh.material.map = face;
+          mesh.material.needsUpdate = true;
+        }
+        mesh.position.y = 0.12 + SHOT.tall / 2 + Math.abs(Math.sin(t * 3.1 + seed)) * 0.05;
+        mesh.rotation.y = Math.atan2(eyeX - mesh.position.x, eyeZ - mesh.position.z);
+        // Nobody stands right in front of the lens.
+        mesh.visible = Math.hypot(eyeX - mesh.position.x, eyeZ - mesh.position.z) > 1.5;
       });
 
-      // Periodic camera flash bursts.
-      photographers.forEach((ph, idx) => {
+      flashes.forEach((ph, idx) => {
         if (t >= ph.nextFlash) {
-          ph.flash.intensity = 6.5;
-          ph.decay = 1.0;
+          ph.decay = 1;
           ph.nextFlash = t + 1.4 + ((idx * 1.7 + t) % 2.1);
         } else if (ph.decay > 0) {
           ph.decay = Math.max(0, ph.decay - 0.14);
-          ph.flash.intensity = ph.decay * ph.decay * 6.5;
         }
+        ph.flash.intensity = ph.decay * ph.decay * 6.5;
       });
 
       // Handheld broadcast camera cycle (never static!).
@@ -714,6 +660,9 @@
 
     const dispose = () => {
       window.removeEventListener('resize', resize);
+      gone = true;
+      // The models clean up after themselves: they share materials with the rest of the game.
+      actors.forEach(({ figure, place }) => { figure.dispose(); place.removeFromParent(); });
       disposables.forEach(d => d && d.dispose && d.dispose());
       scene.traverse(obj => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
