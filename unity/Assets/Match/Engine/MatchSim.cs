@@ -258,7 +258,12 @@ namespace Bm.Match
                 // and eases off it instead of jumping from one to the other.
                 float hurry = M.Clamp01((a.Effort - Unhurried) / (1 - Unhurried)), accel = a.Accel * (Gentle + (1 - Gentle) * hurry * hurry) * 0.85f, keen = 2.2f + 2.6f * hurry;
                 if (a.Stance) { accel = MathF.Max(accel, a.Accel * 0.55f); keen = MathF.Max(keen, 3.6f); }
-                float want = dist < 0.35f ? 0 : MathF.Min(MathF.Min(top, MathF.Sqrt(2 * accel * 0.7f * dist)), dist * keen * 0.6f);
+                float want = dist < 0.08f
+                    ? 0f
+                    : MathF.Min(
+                        top,
+                        MathF.Min(MathF.Sqrt(2f * accel * 0.72f * dist), dist * keen * 0.68f)
+                            * (dist < 0.40f ? M.Clamp01((dist - 0.08f) / 0.32f) : 1f));
                 // Grounded stance cadence and body-frame directional speed/force envelope.
                 a.StanceWeight += ((a.Stance ? 1f : 0f) - a.StanceWeight) * M.Clamp01(dt * 9f);
                 float speed = a.Vel.Length;
@@ -273,24 +278,27 @@ namespace Bm.Match
                 float dirCap = M.Lerp(runCap, stanceCap, a.StanceWeight);
                 Vec2 wantVel = wishDir * (want * dirCap);
                 Vec2 dv = wantVel - a.Vel;
-                // Decompose thrust along momentum so sharp cuts must brake and plant before redirecting.
+                // Decompose thrust along momentum to enforce hardwood friction-circle turning radius R_min = v^2 / a_perp.
                 Vec2 velDir = speed > 0.25f ? a.Vel * (1f / speed) : fwd;
                 Vec2 rawPush = dv * keen;
                 float alongV = Vec2.Dot(rawPush, velDir);
                 Vec2 perpV = rawPush - velDir * alongV;
-                float cut = speed > 6.5f && want > 1f ? M.Clamp01((-Vec2.Dot(wishDir, velDir) + 0.2f) / 0.95f) * M.Clamp01((speed - 6.5f) / 12f) : 0f;
+                float cut = speed > 6.0f && want > 1f ? M.Clamp01((-Vec2.Dot(wishDir, velDir) + 0.2f) / 0.95f) * M.Clamp01((speed - 6.0f) / 12f) : 0f;
                 float wantPlant = M.Clamp01(cut + (speed > 5f && alongV < -accel * 0.4f ? 0.45f : 0f));
                 a.PlantLoad += (wantPlant - a.PlantLoad) * M.Clamp01(dt * (wantPlant > a.PlantLoad ? 18f : 8f));
+                // Shoe-court lateral grip limits centripetal acceleration at high speed; sharp cuts commit braking force first.
+                float latGrip = accel * (0.92f + 0.22f * M.R(a.Rt.agility)) * contact * (1f + 0.12f * a.StanceWeight);
+                float perpLen = perpV.Length;
+                if (perpLen > latGrip && perpLen > 1e-4f) perpV *= latGrip / perpLen;
                 if (cut > 0.01f)
                 {
-                    // Preserve athletic lateral redirect while ensuring players brake into sharp cuts without stalling out.
-                    perpV *= 1f - 0.28f * cut;
-                    if (alongV > -accel * 0.28f * cut) alongV = MathF.Min(alongV, -accel * 0.28f * cut);
-                    rawPush = velDir * alongV + perpV;
+                    float minBrake = -accel * (0.24f + 0.22f * a.PlantLoad) * cut;
+                    if (alongV > minBrake) alongV = minBrake;
                 }
+                rawPush = velDir * alongV + perpV;
                 float pf = Vec2.Dot(rawPush, fwd), ps = Vec2.Dot(rawPush, side);
                 bool braking = speed > 1.5f && alongV < 0f;
-                float brakeMult = braking ? 1.40f + 0.18f * M.R(a.Rt.agility) : 1f;
+                float brakeMult = braking ? 1.40f + 0.16f * a.PlantLoad + 0.20f * M.R(a.Rt.agility) : 1f;
                 float capF = accel * (pf >= 0f || braking ? brakeMult : 0.72f) * contact;
                 float capS = accel * M.Lerp(0.78f, 1.04f, a.StanceWeight) * (braking ? 1.18f : 1f) * contact;
                 float norm = MathF.Sqrt((pf / capF) * (pf / capF) + (ps / capS) * (ps / capS));
@@ -397,12 +405,19 @@ namespace Bm.Match
                         }
                     }
 
-                    // Running into somebody costs you your speed. It does not carry you through them.
+                    // Running into somebody costs you your speed inelastically; off-center shear twists both torsos slightly.
                     float closing = Vec2.Dot(b.Vel - a.Vel, n);
                     if (closing <= 0) continue;
-                    float lost = closing * M.Clamp01(dt * 7);
+                    float lost = closing * M.Clamp01(dt * 9.5f);
                     a.Vel += n * (lost * sb / (sa + sb));
                     b.Vel -= n * (lost * sa / (sa + sb));
+                    if (!screenPair && closing > 0.5f)
+                    {
+                        float shear = Vec2.Dot(b.Vel - a.Vel, tang);
+                        float torque = M.Clamp(shear * 0.14f, -1.6f, 1.6f) * M.Clamp01(dt * 6f);
+                        a.Turning = M.Clamp(a.Turning + torque * (sb / (sa + sb)), -9f, 9f);
+                        b.Turning = M.Clamp(b.Turning - torque * (sa / (sa + sb)), -9f, 9f);
+                    }
                 }
         }
 

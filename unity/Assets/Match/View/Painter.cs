@@ -97,6 +97,7 @@ namespace Bm.Match.View
             floor.SetTexture("_CourtTex", PaintCourt());
             foreach (var m in new[] { floor, flag }) m.SetTexture("_LogoTex", Logo(show.Sim.Sides[0].Spec.id));
             Shader.SetGlobalTexture("_ReliefTex", Picture("people_relief"));
+            Shader.SetGlobalTexture("_HeadReliefTex", Picture("people_head_relief"));
             foreach (var m in new[] { person, mirror }) m.SetTexture(eyeTex, Picture("eyes"));
             var a = show.Arena;
             var spec = show.Sim.Sides[0].Spec;

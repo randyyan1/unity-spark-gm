@@ -1,5 +1,6 @@
 import sys
-P='/home/user/unity-spark-gm/scripts/player-models/'
+from pathlib import Path
+P=str(Path(__file__).resolve().parents[1])+'/'
 sys.path.insert(0,P);__file__=P+'build_players.py'
 src=open(__file__).read().split('# ---- skeleton')[0]
 D,out=sys.argv[1:3];sys.argv=['x',D,out+'/tmp']

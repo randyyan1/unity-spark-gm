@@ -390,6 +390,7 @@ for tone in ('dark', 'light'):
         page.paste(hand.resize((round((x1 - x0) * HAND_BY), round((y1 - y0) * HAND_BY)), Image.LANCZOS, box=spot), HAND_AT)
         zones(page, where, tone == 'light').save(PIC / f'people_{tone}_{age}.jpg', quality=90)
 shutil.copyfile(MODELS.parent / 'sculpt_relief.png', PIC / 'people_relief.png')
+shutil.copyfile(MODELS.parent / 'head_relief.png', PIC / 'people_head_relief.png')
 for name in ('suit', 'shirt', 'zip'):  # amounts, not colours: shade, tie, shirt
     Image.open(MODELS.parents[2] / f'data/players/textures/wear_{name}.webp').convert('RGB').save(PIC / f'people_wear_{name}.png')
 for iris in ('brown', 'brownlight', 'blue', 'green', 'grey'):

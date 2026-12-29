@@ -1,6 +1,7 @@
 # out/rest.npz -> the points the sculpt moves on MakeHuman's body and everything round it (dm), as build_players.py adds them.
 import sys,re,json
-P='/home/user/unity-spark-gm/scripts/player-models/'
+from pathlib import Path
+P=str(Path(__file__).resolve().parents[1])+'/'
 import os;S=os.path.join(os.path.dirname(os.path.abspath(__file__)),'')
 src=open(P+'build_players.py').read().split('# ---- skeleton')[0]
 D=sys.argv[1];sys.argv=['x',D,S+'out/tmp'];sys.path.insert(0,P);__file__=P+'build_players.py'

@@ -398,7 +398,8 @@
     ['Dunks, blocks and dribbles', 'Anderson Rohr, Free Mocap Pack 09: Basketball', 'Anderson Rohr'],
     ['Footwork', 'Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0, adapted', '100STYLE'],
     ['Bodies', 'MakeHuman Community', 'MakeHuman'],
-    ['Hands and forearms', 'Ten24, 3D scan, ten24.info, adapted', 'Ten24'],
+    ['Face, hands and forearms', 'Ten24, 3D scan, ten24.info, adapted', 'Ten24'],
+    ['Athletic body shapes', 'NAVER LABS Europe, Anny / MPFB2, Apache 2.0, adapted', 'Anny'],
     ['Logo shapes', 'Lorc, Delapouite and others, game-icons.net, CC BY 3.0, adapted', 'game-icons.net'],
   ];
   const credits = () => GM.ui.card('Credits', CREDITS.map(([what, who]) => `<p><b>${what}</b> ${who}</p>`).join(''));

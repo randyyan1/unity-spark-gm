@@ -34,7 +34,7 @@
   function picture(T, model, name) {
     if (!textures.has(name)) {
       const t = new T.Texture(model.images[name]);
-      if (!name.startsWith('shoes') && name !== 'relief') t.colorSpace = T.SRGBColorSpace; // those hold amounts, not colours
+      if (!name.startsWith('shoes') && name !== 'relief' && name !== 'head_relief') t.colorSpace = T.SRGBColorSpace; // those hold amounts, not colours
       t.anisotropy = 4;
       t.needsUpdate = true;
       textures.set(name, t);
@@ -460,6 +460,7 @@
       uBody0: { value: picture(T, model, `body_${dark}_young`) },
       uBody1: { value: picture(T, model, `body_${dark}_old`) },
       uRelief: { value: picture(T, model, 'relief') },
+      uHeadRelief: { value: picture(T, model, 'head_relief') },
       uCut: { value: look.cut || 1 },
       uTone: { value: colour(look.skin).multiplyScalar(look.tight ? 1 : 0.8) },
       uLines: { value: look.lines },
@@ -705,8 +706,9 @@
     const loose = (0.75 + own('ease') * 0.25) * slack;
     const t = time || 0;
     const live = time == null ? 0 : 1;
-    const breath = Math.sin(t * 1.5) * live;
-    const sway = Math.sin(t * 0.55) * live;
+    const breathPhase = t * 1.42 + own('pace') * 0.8;
+    const breath = (Math.sin(breathPhase) + 0.22 * Math.sin(2 * breathPhase - 0.55) - 0.12) * live;
+    const sway = (Math.sin(t * 0.53 + own('sway')) * 0.72 + Math.sin(t * 0.31 + 1.3) * 0.28) * live;
 
     const world = {};
     const spot = {};
@@ -725,19 +727,19 @@
       put(name, twist ? new T.Quaternion().setFromAxisAngle(way, twist).multiply(q) : q, parent);
     };
 
-    spot.Hips = vec(at.Hips).add(new T.Vector3(lead * (0.022 + sway * 0.004) * loose, -0.003 * loose, 0));
+    spot.Hips = vec(at.Hips).add(new T.Vector3(lead * (0.022 + sway * 0.0045) * loose, -0.003 * loose, sway * 0.002));
     bones.Hips.position.copy(spot.Hips);
-    bend('Hips', 0, -lead * 0.04 * loose, lead * (0.035 + sway * 0.005) * loose, null);
-    bend('Spine', 0.005, lead * 0.025, -lead * 0.032 * loose, 'Hips');
-    bend('Chest', -0.018 + breath * 0.009, lead * 0.04, -lead * 0.024 * loose, 'Spine');
-    bend('Neck', 0.035, sway * 0.02, lead * 0.01, 'Chest');
-    bend('Head', -0.015 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
+    bend('Hips', 0, -lead * 0.04 * loose + sway * 0.008, lead * (0.035 + sway * 0.0055) * loose, null);
+    bend('Spine', 0.005 - breath * 0.0035, lead * 0.025 - sway * 0.006, -lead * 0.032 * loose - sway * 0.004, 'Hips');
+    bend('Chest', -0.018 + breath * 0.011, lead * 0.04, -lead * 0.024 * loose, 'Spine');
+    bend('Neck', 0.035 - breath * 0.003, sway * 0.022, lead * 0.01, 'Chest');
+    bend('Head', -0.015 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.042 + Math.sin(t * 0.29 + own('drift')) * 0.045 * live, own('tilt') * 0.03 + Math.sin(t * 0.42 + own('roll')) * 0.012 * live, 'Neck');
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const swing = own(`arm${s}`);
       const coat = figure.coated ? 0.055 : 0.025;
-      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.98, -0.24 + breath * 0.014 - side * lead * 0.025, -0.06], 'Chest');
-      aim(`Arm${s}`, `Forearm${s}`, [side * (0.14 + coat + swing * 0.018 + breath * 0.008), -1, -0.03 + swing * 0.02 + sway * 0.012], `Clavicle${s}`, side * 0.08);
-      aim(`Forearm${s}`, `Hand${s}`, [side * (0.04 + coat * 0.35), -1, 0.11 + swing * 0.035 + breath * 0.018], `Arm${s}`, side * 0.14);
+      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.98, -0.24 + breath * 0.018 - side * lead * 0.025, -0.06 - breath * 0.004], 'Chest');
+      aim(`Arm${s}`, `Forearm${s}`, [side * (0.14 + coat + swing * 0.018 + breath * 0.010), -1, -0.03 + swing * 0.02 + sway * 0.012], `Clavicle${s}`, side * 0.08);
+      aim(`Forearm${s}`, `Hand${s}`, [side * (0.04 + coat * 0.35), -1, 0.11 + swing * 0.035 + breath * 0.020], `Arm${s}`, side * 0.14);
       aim(`Hand${s}`, `Fingers${s}`, [side * -0.04, -1, 0.06 + swing * 0.025], `Forearm${s}`, side * 0.12);
       bones[`Fingers${s}`].quaternion.identity();
 

@@ -54,7 +54,7 @@
       this.dressing = true;
       const old = this.figure;
       const look = GM.core.appearanceOf(this.p, this.age);
-      const wantPregame = this.box.dataset.outfit === 'pregame' && !this.p.isCoach;
+      const wantPregame = this.box.dataset && this.box.dataset.outfit === 'pregame' && !this.p.isCoach;
       if ((this.p.isCoach || wantPregame) && !(await GM.figure.openWardrobe(this.model))) throw new Error('no clothes for the figure');
       let figure = wantPregame ? null : early(this.p, look);
       if (!figure) {

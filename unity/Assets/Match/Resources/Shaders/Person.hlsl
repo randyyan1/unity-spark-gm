@@ -13,7 +13,7 @@ float4 _Style;              // curl, cornrows, comb, beard curl
 float4 _ShoeAccent, _ShoeSole, _Sock;     // sock: colour, and how far up it the shoe's knit collar runs
 float4 _Cut;                // collar, side panels, whether the club's logo is on the shorts, body hair
 sampler2D _MarkTex;
-sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex, _ReliefTex;
+sampler2D _SkinTex, _KitTex, _ShoeTex, _EyeTex, _HairTex, _OldTex, _ReliefTex, _HeadReliefTex;
 
 float Hash3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
 float Noise3(float3 p)
@@ -41,12 +41,13 @@ float3 Bumped(float3 n, float3 at, float h)
 }
 
 /// The sculpt's muscles, tendons, creases and nails (scripts/player-models/README.md): slopes along the skin sheet, turned into
-/// the way the surface faces. The page of the match holds the body small and one hand large; the relief has its own places for both.
+/// the way the surface faces. The page of the match holds the head rotated, the body small and one hand large; head relief lives on its own sheet.
 float3 Sculpted(float3 n, float3 at, float2 uv, float much)
 {
-    float2 p = float2(uv.x, 1 - uv.y) * float2(2048, 1024);
-    p = p.y > 641 ? (p - float2(1412, 642)) * 1.75 + float2(1351, 600) : (p - float2(1410, 2)) * 3.22013;
-    float4 t = tex2D(_ReliefTex, float2(p.x, 2048 - p.y) / 2048);
+    float2 p0 = float2(uv.x, 1 - uv.y) * float2(2048, 1024);
+    bool onHead = p0.x < 1408;
+    float2 p = onHead ? float2(2048 - p0.y, p0.x + 352) : (p0.y > 641 ? (p0 - float2(1412, 642)) * 1.75 + float2(1351, 600) : (p0 - float2(1410, 2)) * 3.22013);
+    float4 t = onHead ? tex2D(_HeadReliefTex, float2((p.x - 1296) / 752.0, 1 - (p.y - 352) / 1408.0)) : tex2D(_ReliefTex, float2(p.x, 2048 - p.y) / 2048);
     t.x *= t.w;                 // Unity may keep the first slope in the alpha
     float2 s = t.xy * 2 - 1;
     s *= much / max(sqrt(saturate(1 - dot(s, s))), 0.3);
@@ -260,7 +261,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
-        if (i.part.y < -4.02 && _Cut.w > 0 && (i.uv.y > 0.374 || i.uv.x < 0.61056))
+        if (i.part.y < -4.02 && _Cut.w > 0 && (i.uv.y > 0.374 || i.uv.x < 0.6876))
         {
             // On dark skin the same hair hardly shows, as in life.
             float3 fuzz = HairAt(i.rest, i.part.z, -4 - i.part.y);
@@ -297,7 +298,8 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         }
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
-        if (i.uv.x > 0.61056) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * (1 - 0.8 * wrist) * smoothstep(1.97, 1.90, i.rest.y));
+        float bodyMuch = _Pass.w * (1 - sleeve) * (1 - 0.8 * wrist), headMuch = (0.68 + 0.25 * _Pass.w) * (1 - saturate(max(scalp, jaw * 0.75)));
+        n = Sculpted(n, i.world, i.uv, lerp(bodyMuch, headMuch, smoothstep(1.90, 1.97, i.rest.y)));
         float oily = 0;
         if (close > 0)
         {

@@ -1141,10 +1141,13 @@ def save(img, name, size=None, quality=86):
 
 # ---- the sculpt's fine shape: slopes (red, green) and how open each spot is (blue). One hand, larger, stands for both.
 RELIEF = np.asarray(Image.open(HERE / 'sculpt_relief.png').convert('RGB'))
+HEAD_RELIEF = np.asarray(Image.open(HERE / 'head_relief.png').convert('RGB'))
 HAND_FROM, HAND_TO, HAND_BY = (1160, 1636, 1574, 2032), (1351, 600), 1.68
 ARM_AT = 1340, 255
 OPENNESS = np.clip(1 + (RELIEF[..., 2:] / 255. - .75) * .8, .6, 1.08) ** np.array([.94, 1.02, 1.05])  # shade in the creases is warm
+HEAD_OPENNESS = np.clip(1 + (HEAD_RELIEF[..., 2:] / 255. - .75) * .8, .65, 1.08) ** np.array([.94, 1.02, 1.05])
 Image.fromarray(np.dstack([RELIEF[..., :2], np.full((2048, 2048), 255, 'u1')])).save(TEX / 'relief.webp', lossless=True, method=4)
+Image.fromarray(np.dstack([HEAD_RELIEF[..., :2], np.full(HEAD_RELIEF.shape[:2], 255, 'u1')])).save(TEX / 'head_relief.webp', lossless=True, method=4)
 
 
 def scanned(name):
@@ -1152,6 +1155,14 @@ def scanned(name):
     a = np.asarray(Image.open(HERE / f'{name}.png')).astype(float) / 255
     a[..., :3] = a[..., :3] ** 2.2 * 3
     return np.split(a, 2, 1)
+
+
+def with_head(crop_img, dark, when):
+    """Blends Ten24's 16K facial skin chromophore ratios and AO hollows onto the head crop while preserving age wrinkles."""
+    hs = scanned('head_skin')[dark]
+    strength = .85 if when == 'old' else .92
+    out = crop_img * (1.0 + (hs[..., :3] - 1.0) * hs[..., 3:] * strength)
+    return np.clip(out * HEAD_OPENNESS, 0, 1)
 
 
 def with_hand(img, dark):
@@ -1169,7 +1180,7 @@ def skin_sheets(job):
     short, when = job
     img = level(f'{when}_{short}skinned_male_diffuse', short == 'dark' or when == 'old')
     x0, y0, x1, y1 = CROP
-    save(img[y0:y1, x0:x1], f'head_{short}_{ {"young": "young", "middleage": "mid", "old": "old"}[when] }')
+    save(with_head(img[y0:y1, x0:x1], short == 'dark', when), f'head_{short}_{ {"young": "young", "middleage": "mid", "old": "old"}[when] }')
     if when != 'middleage':
         save(with_hand(img, short == 'dark'), f'body_{short}_{when}')
 

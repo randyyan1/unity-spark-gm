@@ -493,11 +493,13 @@
         const nextX = Math.sin(seconds * params.speed * 0.8 + basePhase) * params.wrist;
         const nextZ = Math.sin(seconds * params.speed * 0.52 + basePhase + 1.1) * params.wrist * 0.7;
         const prev = prevHandOsc.get(handBone);
+        const q = handBone.quaternion;
+        const dot = prev && prev.q && q ? q.x * prev.q.x + q.y * prev.q.y + q.z * prev.q.z + q.w * prev.q.w : 0;
         // If stand() reset handBone.quaternion this frame, apply full oscillation; otherwise apply delta.
-        const kept = prev && prev.q && Math.abs(handBone.quaternion.dot(prev.q)) > 0.99999;
+        const kept = prev && prev.q && Math.abs(dot) > 0.99999;
         handBone.rotateX(kept ? nextX - prev.x : nextX);
         handBone.rotateZ(kept ? nextZ - prev.z : nextZ);
-        prevHandOsc.set(handBone, { x: nextX, z: nextZ, q: handBone.quaternion.clone() });
+        prevHandOsc.set(handBone, { x: nextX, z: nextZ, q: q ? { x: q.x, y: q.y, z: q.z, w: q.w } : null });
       }
       if (fingerBone) {
         fingerBone.quaternion.identity();
