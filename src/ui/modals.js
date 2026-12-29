@@ -95,7 +95,7 @@
     const { card, button } = GM.ui;
     const gap = GM.sim.squadGap(GM.core.getState());
     showModal(`
-      ${modalHead('Skip ahead', 'Your assistant coaches the games. It stops when something needs you, except on holiday, when your staff decide everything.')}
+      ${modalHead('Skip ahead', 'Your assistant coaches the games and simulation runs uninterrupted until your chosen date. On holiday, your staff also handle front-office decisions.')}
       ${gap ? `<p class="note">Squad too small. Staff sign ${GM.core.plural(gap, 'fill-in')}.</p>` : ''}
       <div class="split">
         ${[[false, 'Play on until'], [true, 'Go on holiday until']].map(([holiday, title]) => card(title, `<div class="tools">${Object.entries(GM.sim.STOPS).map(([id, stop]) => button(stop.label, `GM.actions.advanceUntil('${id}', ${holiday})`)).join('')}</div>`)).join('')}

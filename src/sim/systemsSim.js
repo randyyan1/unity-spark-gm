@@ -156,12 +156,9 @@
     return run;
   }
 
-  /** What came up today that you should see before the next day starts. */
-  function whyStop(state, run) {
+  /** Simulation runs uninterrupted until the target date unless the board dismisses you. */
+  function whyStop(state) {
     if (state.job?.status === 'fired') return 'The board dismissed you.';
-    if (run.holiday) return '';
-    if (state.concerns.some(c => c.status === 'open' && !run.seen.has(c.id))) return 'A player wants to talk.';
-    if ((state.tradeOffers || []).some(o => o.status === 'open' && !run.seen.has(o.id))) return 'A trade offer arrived.';
     return '';
   }
 

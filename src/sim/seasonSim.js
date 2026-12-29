@@ -166,7 +166,6 @@
       const nextRound = GM.sim.getRound(state, state.gamesPlayed + 1);
       const isGameDay = !!liveMatch || !nextRound || !nextRound.gameDay || state.dayOfYear >= nextRound.gameDay;
       if (state.meetingCooldown > 0) state.meetingCooldown -= 1;
-      GM.sim.advanceScouting();
       if (GM.sim.maybeGenerateTradeOffer) GM.sim.maybeGenerateTradeOffer(state);
 
       if (isGameDay) {
@@ -201,10 +200,9 @@
       }
     } else if ([4, 5].includes(state.phaseIndex) && state.playoffs) {
       GM.sim.advancePlayoffsDay(liveMatch);
-    } else if (state.phaseIndex === 0 || state.gamesPlayed >= CBA.REG_GAMES) {
-      GM.sim.advanceScouting();
     }
 
+    GM.sim.advanceScouting();
     GM.sim.runDailySystems(state);
     saveState();
     return { type: 'day', message: dayMessage(state) };

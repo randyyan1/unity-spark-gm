@@ -173,27 +173,46 @@
         .map(p => ({ p, worth: appeal(state, scout.job, p) })).sort((a, b) => b.worth - a.worth)[0];
       if (best) return best.p;
     }
-    // Without an assignment: your main targets, then your shortlist and board, the draft, the next opponent and everyone else.
+    // Autonomous scouting: main targets, shortlist/board, regional specialty (draft/overseas), next opponent, then league-wide talent.
     const main = GM.targets.list(state).find(([t, p]) => t.seen < 100 && !t.leave && !GM.targets.watchers(state, p.id).length);
     if (main) return main[1];
     const wanted = [...(state.shortlist || []), ...(state.draft?.board || [])];
     const listed = (state.shortlist || []).map(id => findTarget(state, id)).filter(Boolean);
     const draftPool = [...(state.draftClass || [])].sort((a, b) => (a.draft?.rank || 99) - (b.draft?.rank || 99));
+    const worldPool = [...(state.worldProPlayers || [])].sort((a, b) => (b.overall || 0) - (a.overall || 0));
     const rival = GM.sim.nextRival(state);
     const opp = rival ? state.players.filter(p => p.teamId === rival.id && p.league === 'NBA').sort((a, b) => b.overall - a.overall) : [];
+    const region = String(scout?.region || '').toLowerCase();
+    const regional = region.includes('europe') || region.includes('fiba')
+      ? [...worldPool, ...draftPool]
+      : [...draftPool, ...worldPool];
+    const leaguePool = (state.players || [])
+      .filter(p => open(p))
+      .sort((a, b) =>
+        (b.tradeListed ? 1 : 0) - (a.tradeListed ? 1 : 0) ||
+        ((a.yearsLeft || 9) <= 1 ? 1 : 0) - ((b.yearsLeft || 9) <= 1 ? 1 : 0) ||
+        (b.overall || 0) - (a.overall || 0)
+      );
     return [...listed, ...targets].find(p => wanted.includes(p.id) && open(p))
-      || draftPool.find(open)
+      || regional.find(open)
       || opp.find(open)
-      || targets.find(open);
+      || targets.find(open)
+      || leaguePool[0]
+      || null;
   }
 
-  /** No scout ever sits at home: whoever has nobody to watch picks the next player. */
+  /** No scout ever sits at home: whoever has nobody to watch (or finished their current player) immediately picks the next player. */
   function keepScoutsBusy(state) {
-    state.scouts.filter(s => !s.targetId || !findTarget(state, s.targetId)).forEach(s => {
-      const next = nextTarget(state, s);
-      s.targetId = next ? next.id : null;
-      s.auto = true;
-      s.assignmentProgress = next ? GM.potential.knowledge(state, next) : 0;
+    (state.scouts || []).forEach(s => {
+      const cur = s.targetId && findTarget(state, s.targetId);
+      const finished = cur && GM.potential.knowledge(state, cur) >= 100 && !GM.targets.unfinished(state, cur.id);
+      if (!cur || finished) {
+        s.targetId = null;
+        const next = nextTarget(state, s);
+        s.targetId = next ? next.id : null;
+        s.auto = true;
+        s.assignmentProgress = next ? GM.potential.knowledge(state, next) : 0;
+      }
     });
   }
 
@@ -258,7 +277,7 @@
         fileReport(state, sc, player);
         if (!busy) sc.targetId = null;
         sc.assignmentProgress = 100;
-      } else if (known >= 75 && !player.firstRead && scoutTargets(state).includes(player)) {
+      } else if (known >= 75 && !player.firstRead) {
         player.firstRead = true;
         fileReport(state, sc, player);
       }
