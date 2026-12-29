@@ -3,7 +3,7 @@
 
   GM.ui = GM.ui || {};
 
-  const SPEEDS = [1, 2, 4, 8];
+  const SPEEDS = [1, 1.5, 2.5, 5];
   const SHOUT_KEYS = ['encourage', 'demand', 'calm', 'praise', 'focus', 'push', 'share', 'fire'];
   const QUALITY = [['auto', 'Auto (runs cool)'], ['high', 'High (runs hot)'], ['medium', 'Medium'], ['low', 'Low']];
   const DEFAULT_PLAYS = ['pnr', 'iso', 'post', 'three', 'cut'];
@@ -45,7 +45,7 @@
       court: null,
       want3d: true,
       camera: 'broadcast',
-      speed: 2,
+      speed: 1,
       viewing: 'full',
       paused: false,
       stage: 'live',
@@ -320,7 +320,7 @@
       if (s.stage === 'break') s.speech = null;
       else s.speech.ready = true;
     }
-    s.speed = SPEEDS.includes(s.speed) ? s.speed : 2;
+    s.speed = SPEEDS.includes(s.speed) ? s.speed : 1;
     root().classList.remove('unity', 'huddle');
     GM.ui.showToast('The Unity match could not run, so the simpler court has taken over.');
     s.playback = GM.match.createPlayback(s.match);
