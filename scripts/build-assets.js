@@ -114,3 +114,4 @@ collectFontCss();
 writeFlagFonts();
 bundleThree();
 stampVersion();
+require('./check-unity-sync').checkUnitySync();

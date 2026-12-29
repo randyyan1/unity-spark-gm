@@ -2,26 +2,26 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 const goal = GM => GM.core.getState().board.objectives.find(o => o.metric === 'payroll').target;
 
-test('the user starts with the testing budget, and other clubs do not', () => {
+test('normal careers start with realistic club budgets and migration does not overwrite them', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  assert.equal(GM.core.getUserTeam().finances.wageBudget, 300);
-  assert.equal(goal(GM), 300);
-  const others = state.teams.filter(t => t.id !== state.userTeamId);
-  others.forEach(t => assert.equal(t.finances.wageBudget, GM.core.wageBudgetFor(t, GM.core.getTeamPayroll(t.id)), t.id));
+  const team = GM.core.getUserTeam();
+  const expected = GM.core.wageBudgetFor(team, GM.core.getTeamPayroll(team.id));
+  assert.equal(team.finances.wageBudget, expected);
+  assert.equal(goal(GM), expected);
+  assert.ok(!state.testWages);
+  GM.core.migrateState(state);
+  assert.equal(team.finances.wageBudget, expected);
 });
 
-test('an old save gets the testing budget once, and an edited budget survives loading', () => {
+test('opting into test wage mode sets the $300M budget and survives migration, and manual edits persist', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  state.testWages = undefined;
-  state.board.objectives.find(o => o.metric === 'payroll').target = 170;
-  GM.core.getUserTeam().finances.wageBudget = 170;
-  GM.core.migrateState(state);
+  GM.sim.setTestWageMode(true);
   assert.equal(GM.core.getUserTeam().finances.wageBudget, 300);
   assert.equal(goal(GM), 300);
   GM.sim.setWageBudget('350');
@@ -43,9 +43,10 @@ test('the budget decides what you can offer', () => {
   assert.doesNotMatch(GM.sim.offerContract(star.id, 1, 40).message, /wage budget/);
 });
 
-test('the testing budget follows the user to a new club', () => {
+test('when opted in, the testing budget follows the user to a new club', () => {
   const GM = loadGame();
   const state = GM.core.getState();
+  GM.sim.setTestWageMode(true);
   const old = GM.core.getUserTeam();
   const next = state.teams.find(t => t.id !== old.id);
   assert.ok(GM.sim.takeNewJob(next.id).ok);
@@ -54,8 +55,9 @@ test('the testing budget follows the user to a new club', () => {
   assert.equal(old.finances.wageBudget, GM.core.wageBudgetFor(old, GM.core.getTeamPayroll(old.id)));
 });
 
-test('a high payroll does not empty the cash while testing', () => {
+test('a high payroll does not empty the cash while in test wage mode', () => {
   const GM = loadGame();
+  GM.sim.setTestWageMode(true);
   const team = GM.core.getUserTeam();
   GM.core.getTeamPlayers(team.id, 'NBA')[0].salary += 100;
   const before = team.finances.expenseYtd;

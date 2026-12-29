@@ -44,7 +44,7 @@ env:
 jobs:
   build-unity-webgl:
     name: Unity WebGL
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 60
     outputs:
       built: ${{ steps.check.outputs.built }}
@@ -104,6 +104,8 @@ jobs:
             test -f unity/Build/web/Build/web.wasm
             test -f unity/Build/web/Build/web.data
             cp -R unity/Build/web/. artifacts/match-web/
+            UNITY_SHA="$(git log -1 --format=%H -- unity/Assets || git rev-parse HEAD)"
+            printf '{"unityCommit":"%s","builtAt":"%s"}\n' "$UNITY_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > artifacts/match-web/build-meta.json
           else
             test -f match-web/index.html
             cp -R match-web/. artifacts/match-web/
@@ -130,7 +132,7 @@ jobs:
   build-mac-dmg:
     name: Mac DMG (${{ inputs.mac_arch || 'universal' }})
     needs: build-unity-webgl
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -234,7 +236,7 @@ jobs:
     name: Publish GitHub Release
     needs: [build-unity-webgl, build-mac-dmg]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     steps:
       - name: Download built artifacts
         uses: actions/download-artifact@v4

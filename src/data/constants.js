@@ -47,9 +47,17 @@
     MAX_YEARS_NEW: 4
   };
 
-  // For testing only: what the user's club may spend on wages, in $M. The owner pays every wage above the tax line,
-  // so the club does not run out of cash. The real rules are still to be decided.
+  // Optional testing override for the user's wage budget ($M). Disabled by default so real saves keep normal club budgets.
+  // Enable explicitly via localStorage.setItem('gm_test_wages', '1') or GM.sim.setTestWageMode(true).
   const TEST_WAGE_BUDGET = 300;
+  function isTestWageMode() {
+    if (typeof window !== 'undefined' && window.GM_TEST_WAGES === true) return true;
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('gm_test_wages') === '1';
+    } catch (_) {
+      return false;
+    }
+  }
 
   const PHASES = ['Preseason', 'Early Season', 'Midseason', 'Stretch Run', 'Play-In', 'Playoffs', 'Offseason'];
 
@@ -131,6 +139,7 @@
     FIRST_YEAR,
     CBA,
     TEST_WAGE_BUDGET,
+    isTestWageMode,
     PHASES,
     VERSION: '0.1.0',
     OWNER_ARCHETYPES,

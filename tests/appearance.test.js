@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 const GM = loadGame();
 const { lookOf, ensureNumbers } = GM.core;

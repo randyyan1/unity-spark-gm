@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 const clean = text => assert.ok(!/\{|undefined|null|NaN/.test(text), text);
 

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 test('steals, blocks and threes add up over a season like they do in the league', () => {
   const GM = loadGame();

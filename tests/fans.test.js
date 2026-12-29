@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 const squadOf = (GM, id) => GM.core.getTeamPlayers(id, 'NBA').sort((a, b) => b.overall - a.overall);
 const chats = (GM, kind) => GM.core.getState().fanTalk.chats.filter(c => !kind || c.k === kind);

@@ -24,7 +24,7 @@ concurrency:
 jobs:
   mac:
     name: Mac (Intel)
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 45
     steps:
       - name: Get the game
@@ -69,7 +69,7 @@ jobs:
 
   windows:
     name: Windows
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     timeout-minutes: 45
     steps:
       - name: Get the game
@@ -110,7 +110,7 @@ jobs:
 
   ios:
     name: iPhone and iPad
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 45
     steps:
       - name: Get the build tools from this workflow's branch
@@ -212,7 +212,7 @@ jobs:
     name: Keep the files in a GitHub Release
     needs: [mac, windows, ios]
     if: ${{ !cancelled() }}
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/download-artifact@v4
         with:

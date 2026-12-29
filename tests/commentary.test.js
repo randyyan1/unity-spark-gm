@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 const wordsOf = require('../scripts/commentary/list-words');
 
 /** What the announcers have recordings of, from the file the game ships. */

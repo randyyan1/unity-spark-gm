@@ -295,7 +295,7 @@
         const side = s === 'L' ? 1 : -1;
         const free = talks && (atTable ? Math.sin(t * 0.5 + x * 3) > (s === 'R' ? -0.45 : 0.55) : s === 'R');
         const k = c.wave[s] = mix(c.wave[s], free ? 1 : 0, 0.1);
-        const still = atTable ? [side * 0.13, 0.8, 0.42] : [side * 0.13, 0.67, 0.34];
+        const still = atTable ? [side * 0.13, 0.8, 0.42] : [side * 0.16, 0.7, 0.36];
         const up = atTable ? [side * 0.21, 0.93 + Math.sin(t * 2.6 + side) * 0.035, 0.4 + Math.sin(t * 1.9) * 0.03] : [side * 0.21, 0.87 + Math.sin(t * 2.4) * 0.03, 0.4];
         const at = still.map((v, n) => mix(v, up[n], k));
         reach(c.figure, s, spot(...at), from(side * 0.9, -0.55, -0.35));

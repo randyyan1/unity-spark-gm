@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,9 +21,14 @@ jobs:
       - run: npm test
       - run: npm run prepare:app
       - name: Start the game and let it check itself
-        run: SMOKE_TEST=1 xvfb-run -a npx electron --no-sandbox .
+        run: |
+          if [ "$(uname)" = "Linux" ]; then
+            SMOKE_TEST=1 xvfb-run -a npx electron --no-sandbox .
+          else
+            SMOKE_TEST=1 npx electron .
+          fi
   match-engine:
-    runs-on: self-hosted
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,4 +39,5 @@ jobs:
           dotnet-version: 8.0.x
       - run: node scripts/export-match-specs.js specs.json
       - run: dotnet run -c Release --project unity/EngineTests -- specs.json check 80
+      - run: dotnet run -c Release --project unity/MotionTests -- 60
       - run: dotnet run -c Release --project unity/ShowTests

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 /** One press conference where every question gets the same answer. */
 function press(GM, answer) {

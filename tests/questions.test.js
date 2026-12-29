@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 test('players do not talk the coach round in circles about the set', () => {
   const GM = loadGame();

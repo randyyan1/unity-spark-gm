@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame.js');
+const loadGame = require('./loadGame');
 
 const start = () => {
   const GM = loadGame();

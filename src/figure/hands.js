@@ -16,7 +16,7 @@
   // Which way each part of a finger points in the end, in degrees from `along` towards the palm, for index to little finger.
   const SHAPES = {
     grip: { fingers: [[74, 152, 232], [77, 156, 236], [80, 160, 238], [84, 164, 242]], thumb: { to: [-0.55, 0.5, 0.67], base: 0.5, tip: 34 }, close: 0.14 },
-    rest: { fingers: [[30, 66, 88], [35, 74, 98], [40, 80, 104], [44, 84, 108]], thumb: { to: [-0.3, 0.75, 0.58], base: 0.3, tip: 8 } },
+    rest: { fingers: [[22, 46, 62], [26, 52, 70], [31, 58, 76], [36, 64, 82]], thumb: { to: [-0.28, 0.78, 0.54], base: 0.28, tip: 6 } },
     card: { fingers: [[52, 96, 112], [56, 102, 120], [62, 112, 132], [66, 118, 140]], thumb: { to: [-0.3, 0.86, 0.42], base: 0.3, tip: 0 } },
     open: { fingers: [[10, 18, 22], [12, 20, 26], [15, 24, 30], [18, 28, 34]], thumb: { to: [-0.25, 0.88, 0.4], base: 0.25, tip: 4 }, close: -0.08 },
     point: { fingers: [[6, 10, 14], [76, 144, 210], [82, 154, 222], [88, 162, 232]], thumb: { to: [-0.48, 0.54, 0.69], base: 0.46, tip: 28 }, close: 0.1 },
@@ -405,7 +405,7 @@
     return applyPose(rig, SHAPES[name] || SHAPES.rest);
   }
 
-  const BASE_FREE = [[28, 58, 78], [34, 66, 88], [40, 74, 96], [46, 80, 104]];
+  const BASE_FREE = [[20, 44, 60], [25, 50, 68], [30, 56, 74], [35, 62, 80]];
   const seedOf = key => {
     let h = 0;
     const s = String(key || '');
@@ -432,7 +432,7 @@
             ? { speed: 2.1, lag: 0.5, a0: 6, a1: 10, a2: 12, closeMid: 0.04, closeAmp: 0.04, wrist: 0.045, knuckle: 0.04 }
             : mood === 'table'
               ? { speed: 1.75, lag: 0.75, a0: 14, a1: 22, a2: 26, closeMid: 0.0, closeAmp: 0.07, wrist: 0.035, knuckle: 0.075 }
-              : { speed: 1.55, lag: 0.58, a0: 16, a1: 25, a2: 30, closeMid: 0.0, closeAmp: 0.08, wrist: 0.04, knuckle: 0.085 };
+              : { speed: 1.35, lag: 0.58, a0: 14, a1: 22, a2: 26, closeMid: -0.02, closeAmp: 0.07, wrist: 0.065, knuckle: 0.085 };
     const moodBase = mood === 'wave' ? SHAPES.wave.fingers
       : mood === 'sign' ? SHAPES.sign.fingers
         : mood === 'point' ? SHAPES.point.fingers
@@ -492,10 +492,12 @@
       if (handBone) {
         const nextX = Math.sin(seconds * params.speed * 0.8 + basePhase) * params.wrist;
         const nextZ = Math.sin(seconds * params.speed * 0.52 + basePhase + 1.1) * params.wrist * 0.7;
-        const prev = prevHandOsc.get(handBone) || { x: 0, z: 0 };
-        handBone.rotateX(nextX - prev.x);
-        handBone.rotateZ(nextZ - prev.z);
-        prevHandOsc.set(handBone, { x: nextX, z: nextZ });
+        const prev = prevHandOsc.get(handBone);
+        // If stand() reset handBone.quaternion this frame, apply full oscillation; otherwise apply delta.
+        const kept = prev && prev.q && Math.abs(handBone.quaternion.dot(prev.q)) > 0.99999;
+        handBone.rotateX(kept ? nextX - prev.x : nextX);
+        handBone.rotateZ(kept ? nextZ - prev.z : nextZ);
+        prevHandOsc.set(handBone, { x: nextX, z: nextZ, q: handBone.quaternion.clone() });
       }
       if (fingerBone) {
         fingerBone.quaternion.identity();

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 const TONES = ['confident', 'calm', 'accountable', 'demanding', 'evasive'];
 const everyone = s => [...s.players, ...s.worldProPlayers, ...s.draftClass];

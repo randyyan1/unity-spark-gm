@@ -5,7 +5,7 @@
  *   node scripts/commentary/list-words.js > words.json
  */
 
-const loadGame = require('../../test/loadGame');
+const loadGame = require('../../tests/loadGame');
 
 function wordsOf(GM) {
   const { COMMENTARY, COMMENTARY_LOUD, commentary: { piecesOf, scoreWords, clubWords } } = GM.data;

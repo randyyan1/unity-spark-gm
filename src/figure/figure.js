@@ -725,36 +725,36 @@
       put(name, twist ? new T.Quaternion().setFromAxisAngle(way, twist).multiply(q) : q, parent);
     };
 
-    spot.Hips = vec(at.Hips).add(new T.Vector3(lead * (0.03 + sway * 0.004) * loose, -0.014 * loose, 0));
+    spot.Hips = vec(at.Hips).add(new T.Vector3(lead * (0.022 + sway * 0.004) * loose, -0.003 * loose, 0));
     bones.Hips.position.copy(spot.Hips);
-    bend('Hips', 0, -lead * 0.05 * loose, lead * (0.05 + sway * 0.006) * loose, null);
-    bend('Spine', 0.015, lead * 0.03, -lead * 0.045 * loose, 'Hips');
-    bend('Chest', -0.03 + breath * 0.008, lead * 0.05, -lead * 0.035 * loose, 'Spine');
-    bend('Neck', 0.05, sway * 0.02, lead * 0.012, 'Chest');
-    bend('Head', -0.02 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
+    bend('Hips', 0, -lead * 0.04 * loose, lead * (0.035 + sway * 0.005) * loose, null);
+    bend('Spine', 0.005, lead * 0.025, -lead * 0.032 * loose, 'Hips');
+    bend('Chest', -0.018 + breath * 0.009, lead * 0.04, -lead * 0.024 * loose, 'Spine');
+    bend('Neck', 0.035, sway * 0.02, lead * 0.01, 'Chest');
+    bend('Head', -0.015 + own('chin') * 0.03 - breath * 0.006, own('look') * 0.05 + sway * 0.045 + Math.sin(t * 0.31) * 0.05 * live, own('tilt') * 0.03 + Math.sin(t * 0.42) * 0.012 * live, 'Neck');
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const swing = own(`arm${s}`);
-      const coat = figure.coated ? 0.065 : 0.03;
-      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.98, -0.24 + breath * 0.012 - side * lead * 0.03, -0.08], 'Chest');
-      aim(`Arm${s}`, `Forearm${s}`, [side * (0.2 + coat + swing * 0.02), -1, -0.05 + swing * 0.03 + breath * 0.01], `Clavicle${s}`, side * 0.12);
-      aim(`Forearm${s}`, `Hand${s}`, [side * (0.08 + coat * 0.5), -1, 0.28 + swing * 0.07], `Arm${s}`, side * 0.3);
-      aim(`Hand${s}`, `Fingers${s}`, [side * -0.02, -1, 0.2 + swing * 0.05], `Forearm${s}`, side * 0.4);
+      const coat = figure.coated ? 0.055 : 0.025;
+      aim(`Clavicle${s}`, `Arm${s}`, [side * 0.98, -0.24 + breath * 0.014 - side * lead * 0.025, -0.06], 'Chest');
+      aim(`Arm${s}`, `Forearm${s}`, [side * (0.14 + coat + swing * 0.018 + breath * 0.008), -1, -0.03 + swing * 0.02 + sway * 0.012], `Clavicle${s}`, side * 0.08);
+      aim(`Forearm${s}`, `Hand${s}`, [side * (0.04 + coat * 0.35), -1, 0.11 + swing * 0.035 + breath * 0.018], `Arm${s}`, side * 0.14);
+      aim(`Hand${s}`, `Fingers${s}`, [side * -0.04, -1, 0.06 + swing * 0.025], `Forearm${s}`, side * 0.12);
       bones[`Fingers${s}`].quaternion.identity();
 
-      // Feet flat on the floor, then the knee goes wherever the leg's length puts it.
+      // Stand tall on the weight-bearing leg with only a slight relaxed knee break on the off leg.
       const held = side === lead;
       const hip = span('Hips', `Thigh${s}`).applyQuaternion(world.Hips).add(spot.Hips);
-      const foot = new T.Vector3(side * (held ? 0.115 : 0.185), at[`Foot${s}`][1], at.Hips[2] + (held ? -0.02 : 0.055 * loose));
+      const foot = new T.Vector3(side * (held ? 0.095 : 0.145), at[`Foot${s}`][1], at.Hips[2] + (held ? 0.0 : 0.032 * loose));
       const [thigh, shin] = [span(`Thigh${s}`, `Shin${s}`).length(), span(`Shin${s}`, `Foot${s}`).length()];
       const line = foot.clone().sub(hip);
-      const far = Math.min(line.length(), (thigh + shin) * 0.9995);
+      const far = Math.min(line.length(), (thigh + shin) * 0.9998);
       line.normalize();
       const along = (far * far + thigh * thigh - shin * shin) / (2 * far);
-      const out = new T.Vector3(side * (held ? 0.1 : 0.3), 0, 1).projectOnPlane(line).normalize();
+      const out = new T.Vector3(side * (held ? 0.04 : 0.16), 0, 1).projectOnPlane(line).normalize();
       const knee = hip.clone().addScaledVector(line, along).addScaledVector(out, Math.sqrt(Math.max(0, thigh * thigh - along * along)));
-      aim(`Thigh${s}`, `Shin${s}`, knee.clone().sub(hip).toArray(), 'Hips', side * (held ? 0.05 : 0.2));
-      aim(`Shin${s}`, `Foot${s}`, foot.clone().sub(knee).toArray(), `Thigh${s}`, side * (held ? 0.08 : 0.3));
-      const yaw = side * (held ? 0.12 : 0.42);
+      aim(`Thigh${s}`, `Shin${s}`, knee.clone().sub(hip).toArray(), 'Hips', side * (held ? 0.03 : 0.12));
+      aim(`Shin${s}`, `Foot${s}`, foot.clone().sub(knee).toArray(), `Thigh${s}`, side * (held ? 0.04 : 0.16));
+      const yaw = side * (held ? 0.08 : 0.28);
       put(`Foot${s}`, new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw), `Shin${s}`);
       const spotted = figure.shade[side > 0 ? 0 : 1];
       if (spotted) {

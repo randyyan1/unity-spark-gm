@@ -98,7 +98,7 @@
       const ut = (state.teams || []).find(t => t.id === state.userTeamId) || state.teams?.[0];
       state.board = defaultBoard(state, ut || { ownerType: 'balanced', finances: { wageBudget: 165 } });
     }
-    if (!state.testWages) {
+    if (GM.data.isTestWageMode() && !state.testWages) {
       state.testWages = true;
       GM.sim.setWageBudget(GM.data.TEST_WAGE_BUDGET, state);
     }

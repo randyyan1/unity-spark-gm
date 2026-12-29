@@ -3,7 +3,7 @@
 // Writes real fixtures from a fresh save, so the Unity engine is balanced on the game's own rosters.
 // node scripts/export-match-specs.js out.json [count]
 const fs = require('node:fs');
-const loadGame = require('../test/loadGame');
+const loadGame = require('../tests/loadGame');
 
 const [out, count = 56] = process.argv.slice(2);
 if (!out) {

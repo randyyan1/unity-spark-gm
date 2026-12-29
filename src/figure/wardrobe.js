@@ -210,8 +210,9 @@
     const mix = (a, b, t) => a + (b - a) * t;
     const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     if (!chest) return pos;
-    const waistFactor = isSuit ? 0.9 : isZip ? (style === 3 ? 0.93 : 0.91) : 0.92;
-    const blendStrength = isSuit ? 0.52 : isZip ? 0.65 : 0.48;
+    const waistFactor = isSuit ? 0.94 : isZip ? (style === 3 ? 0.97 : 0.96) : 0.96;
+    const blendStrength = isSuit ? 0.5 : isZip ? 0.58 : 0.46;
+    const hemClear = isSuit ? 0.006 : 0.01;
     for (let i = 0, v = 0; v < part.n; v++, i += 3) {
       if (region[v] > 0.5) continue;
       const x0 = rest[i];
@@ -221,17 +222,44 @@
       const vertFade = smooth(yLo, yLo + 0.08, y0) * (1 - smooth(yHi - 0.1, yHi, y0));
       const b = valid[slice(y0)] || chest;
       const heightT = Math.max(0, Math.min(1, (y0 - yLo) / (yHi - yLo)));
-      // Straight tailored drape from chest down to a gently tapered waist/hem.
-      const targetRx = mix(chest[2] * waistFactor, chest[2], smooth(0.15, 0.78, heightT));
-      const targetRz = mix(chest[3] * (isZip ? 0.88 : 0.92), chest[3], smooth(0.15, 0.82, heightT));
-      const rx = mix(b[2], targetRx, 0.62);
-      const rz = mix(b[3], targetRz, 0.68);
+      // Keep hem slightly proud of the hips so trousers never bleed through the bottom edge.
+      const hemEase = (1 - smooth(yLo + 0.02, yLo + 0.18, y0)) * hemClear * sideFade;
+      const targetRx = mix(chest[2] * waistFactor, chest[2], smooth(0.18, 0.78, heightT)) + hemEase;
+      const targetRz = mix(chest[3] * (isZip ? 0.95 : 0.96), chest[3], smooth(0.18, 0.82, heightT)) + hemEase;
+      const rx = Math.max(b[2], mix(b[2], targetRx, 0.58));
+      const rz = Math.max(b[3], mix(b[3], targetRz, 0.62));
       const cx = b[0];
       const cz = mix(b[1], chest[1], 0.35);
       const a = Math.atan2((pos[i] - cx) / Math.max(0.05, rx), (pos[i + 2] - cz) / Math.max(0.05, rz));
       const w = blendStrength * sideFade * vertFade;
-      pos[i] = mix(pos[i], cx + Math.sin(a) * rx, w);
-      pos[i + 2] = mix(pos[i + 2], cz + Math.cos(a) * rz, w);
+      pos[i] = mix(pos[i], cx + Math.sin(a) * rx, w) + Math.sin(a) * hemEase * 0.75;
+      pos[i + 2] = mix(pos[i + 2], cz + Math.cos(a) * rz, w) + Math.cos(a) * hemEase * 0.75;
+    }
+    return pos;
+  }
+
+  /** Pulls the upper waist/hip band of trousers slightly inward when worn under an untucked top so it cannot poke through the hem. */
+  function tuckWaist(part, pos, highest) {
+    if (highest >= 9) return pos;
+    const { rest } = part;
+    const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    let zSum = 0, zCount = 0;
+    for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+      const y = rest[i + 1];
+      if (y > 0.02 && y < 0.24) { zSum += pos[i + 2]; zCount++; }
+    }
+    const zMid = zCount ? zSum / zCount : 0;
+    for (let i = 0, v = 0; v < part.n; v++, i += 3) {
+      const y = rest[i + 1];
+      if (y <= -0.02) continue;
+      const band = smooth(-0.02, 0.12, y);
+      const dx = pos[i];
+      const dz = pos[i + 2] - zMid;
+      const rad = Math.hypot(dx, dz);
+      if (rad < 1e-4) continue;
+      const pull = Math.min(rad * 0.2, 0.013 * band);
+      pos[i] -= (dx / rad) * pull;
+      pos[i + 2] -= (dz / rad) * pull;
     }
     return pos;
   }
@@ -390,6 +418,7 @@
       const part = ready(model, name);
       let pos = hang(model, part, body);
       if (name === 'Trousers' || name === 'Shirt') pos = press(part, pos);
+      if (name === 'Trousers') pos = tuckWaist(part, pos, highest);
       if (name === 'Jacket' || name === 'ZipTop' || name === 'Shirt') pos = tailorTorso(part, pos, style);
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.BufferAttribute(pos, 3));

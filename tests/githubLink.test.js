@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loadGame = require('../test/loadGame.js');
+const loadGame = require('./loadGame');
 
 // Just enough of GitHub's REST API for the link: one repository, its branches and files.
 function fakeGithub({ isPrivate = true, empty = false, token = 'good' } = {}) {

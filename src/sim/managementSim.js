@@ -34,6 +34,20 @@
   }
 
   /** Sets what the user's club may spend on wages, and the board's payroll target with it. */
+  /** Opt-in toggle for the $300M testing wage budget without mutating normal saves by default. */
+  function setTestWageMode(enabled, state = GM.core.getState()) {
+    const on = !!enabled;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('gm_test_wages', on ? '1' : '0');
+    } catch (_) {}
+    state.testWages = on;
+    const team = state.teams.find(t => t.id === state.userTeamId);
+    if (team) {
+      const next = on ? GM.data.TEST_WAGE_BUDGET : GM.core.wageBudgetFor(team, GM.core.getTeamPayroll(team.id));
+      setWageBudget(next, state);
+    }
+  }
+
   function setWageBudget(value, state = GM.core.getState()) {
     const team = state.teams.find(t => t.id === state.userTeamId);
     const amount = Math.round(Number(value));
@@ -305,7 +319,7 @@
     dealLength,
     aiDealLength,
     getWageRoom,
-    setWageBudget,
+    setWageBudget, setTestWageMode,
     reSignRoom,
     applyGameFinance,
     applyPostGameCondition,

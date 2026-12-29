@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const loadGame = require('../test/loadGame');
+const loadGame = require('./loadGame');
 
 /** The game with the calendar on it. The parts of a screen are plain text here. */
 function withCalendar() {

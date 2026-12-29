@@ -60,16 +60,18 @@
     const T = T3();
     const { bones, scale = 1, coated } = figure;
     const [arm, fore, hand] = [`Arm${side}`, `Forearm${side}`, `Hand${side}`].map(n => bones[n]);
-    const coat = (coated ? 0.018 : 0) * scale;
-    const trunkR = 0.165 * scale + coat;
-    const thighR = 0.125 * scale + coat * 0.5;
-    const shinR = 0.09 * scale + coat * 0.3;
-    const elbowR = 0.055 * scale + coat * 0.5;
-    const handR = 0.042 * scale;
+    const coat = (coated ? 0.014 : 0) * scale;
+    const trunkR = 0.125 * scale + coat * 0.5;
+    const thighR = 0.095 * scale + coat * 0.4;
+    const shinR = 0.072 * scale + coat * 0.25;
+    const elbowR = 0.038 * scale + coat * 0.4;
+    const handR = 0.034 * scale;
     const sgn = side === 'L' ? 1 : -1;
 
     const chestQ = worldQ(bones.Chest);
-    const escape = new T.Vector3(sgn * 0.75, 0.45, 0.5).applyQuaternion(chestQ).normalize();
+    const escape = new T.Vector3(sgn * 0.7, 0.55, 0.45).applyQuaternion(chestQ).normalize();
+    // Elbows must escape outward/downward beside the torso, never flipping upward over the shoulder.
+    const elbowEscape = new T.Vector3(sgn * 0.88, -0.42, -0.22).applyQuaternion(chestQ).normalize();
     const trunkA = worldP(bones.Hips);
     const trunkB = worldP(bones.Chest).add(new T.Vector3(0, 0.18 * scale, 0).applyQuaternion(chestQ));
     const legs = ['L', 'R'].map(ls => [
@@ -103,21 +105,23 @@
     let solved = solveArm(goal, pole);
     // Forcefield pass on elbow & forearm midpoint against trunk, thighs, knees, and shins
     for (let pass = 0; pass < 2; pass++) {
-      let elbowGoal = clearCapsule(solved.elbow, trunkA, trunkB, trunkR + elbowR, escape);
+      let elbowGoal = clearCapsule(solved.elbow, trunkA, trunkB, trunkR + elbowR, elbowEscape);
       const wristAt = a.clone().addScaledVector(solved.line, solved.far);
       const midFore = elbowGoal.clone().add(wristAt).multiplyScalar(0.5);
-      let midClear = clearCapsule(midFore, trunkA, trunkB, trunkR + elbowR * 0.75, escape);
+      let midClear = clearCapsule(midFore, trunkA, trunkB, trunkR + elbowR * 0.7, elbowEscape);
       legs.forEach(([hip, knee, ankle]) => {
-        elbowGoal = clearCapsule(elbowGoal, hip, knee, thighR + elbowR, escape);
-        elbowGoal = clearCapsule(elbowGoal, knee, ankle, shinR + elbowR * 0.85, escape);
-        midClear = clearCapsule(midClear, hip, knee, thighR + elbowR * 0.85, escape);
+        elbowGoal = clearCapsule(elbowGoal, hip, knee, thighR + elbowR, elbowEscape);
+        elbowGoal = clearCapsule(elbowGoal, knee, ankle, shinR + elbowR * 0.75, elbowEscape);
+        midClear = clearCapsule(midClear, hip, knee, thighR + elbowR * 0.75, escape);
       });
-      const push = elbowGoal.sub(solved.elbow).add(midClear.sub(midFore));
-      if (push.lengthSq() < 1e-6) break;
-      pole = solved.elbow.clone().add(push).sub(a);
-      // If forearm still slices through a thigh when nearly extended, lift wrist goal slightly too
-      if (midClear.distanceTo(midFore) > 0.005) {
-        goal.addScaledVector(midClear.clone().sub(midFore), 0.65);
+      const elbowPush = elbowGoal.clone().sub(solved.elbow);
+      const forePush = midClear.clone().sub(midFore);
+      if (elbowPush.lengthSq() + forePush.lengthSq() < 1e-6) break;
+      // Push pole outward from the trunk/thigh without allowing an upward chicken-wing flip.
+      pole = pole.clone().addScaledVector(elbowPush, 1.4).addScaledVector(forePush, 0.5);
+      if (out.y < 0 && pole.y > -0.18) pole.y = -0.18;
+      if (forePush.length() > 0.005) {
+        goal.addScaledVector(forePush, 0.55);
       }
       solved = solveArm(goal, pole);
     }
