@@ -131,7 +131,7 @@
     const pool = state.worldProPlayers || [];
     const idx = pool.findIndex(p => p.id === playerId);
     if (idx < 0) return { ok: false, message: 'Player not found in Global Pro League.' };
-    const roster = GM.core.teamPlayers(team.id);
+    const roster = GM.core.getTeamPlayers(team.id, 'NBA');
     if (roster.length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
       return { ok: false, message: 'Roster is full (15 players). Waive or assign a player first.' };
     }
@@ -148,6 +148,10 @@
     delete p.globalClubId;
     p.teamId = team.id;
     p.league = 'NBA';
+    p.salary = salary;
+    p.contractYears = years;
+    p.option = null;
+    p.noTrade = false;
     p.contract = { salary, yearsLeft: years, option: null, noTrade: false };
     p.squadRole = p.overall >= 82 ? 'starter' : p.overall >= 76 ? 'sixth' : 'rotation';
     p.acquiredFrom = club ? club.name : 'Global Pro League';
@@ -182,7 +186,7 @@
     const team = GM.core.getUserTeam();
     const p = GM.core.findPlayerById(playerId);
     if (!p || p.teamId !== team.id) return { ok: false, message: 'Player is not on your roster.' };
-    const active = GM.core.teamPlayers(team.id).filter(x => x.league !== 'GLEAGUE');
+    const active = GM.core.getTeamPlayers(team.id, 'NBA');
     if (active.length <= 10) return { ok: false, message: 'Keep at least 10 active players on your NBA roster.' };
     p.league = 'GLEAGUE';
     p.assignedGLeague = true;
@@ -209,14 +213,18 @@
     const p = GM.core.findPlayerById(playerId);
     if (!p) return { ok: false, message: 'G League player not found.' };
     if (p.teamId === team.id) return recallFromGLeague(playerId);
-    if (GM.core.teamPlayers(team.id).length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
+    if (GM.core.getTeamPlayers(team.id, 'NBA').length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
       return { ok: false, message: 'Roster is full (15 players). Waive or assign someone first.' };
     }
     p.teamId = team.id;
     p.league = 'NBA';
     p.twoWay = true;
+    p.salary = 1.2;
+    p.contractYears = 1;
+    p.option = null;
+    p.noTrade = false;
     p.contract = { salary: 1.2, yearsLeft: 1, option: null, noTrade: false };
-    p.squadRole = 'bench';
+    p.squadRole = 'depth';
     if (GM.core.pushInbox) {
       GM.core.pushInbox({
         category: 'contract',

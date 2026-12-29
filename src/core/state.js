@@ -245,6 +245,7 @@
     getTeam,
     getUserTeam,
     getTeamPlayers,
+    teamPlayers: getTeamPlayers,
     getTeamPayroll,
     findPlayerById,
     getFreeAgents,

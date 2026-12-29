@@ -124,7 +124,7 @@
     const { card, table, ovr, playerCell, button } = GM.ui;
     const esc = GM.core.escapeHtml;
     const userTeam = GM.core.getUserTeam();
-    const myPlayers = GM.core.teamPlayers(userTeam.id);
+    const myPlayers = GM.core.getTeamPlayers(userTeam.id);
     const assigned = myPlayers.filter(p => p.league === 'GLEAGUE');
     const assignable = myPlayers.filter(p => p.league !== 'GLEAGUE' && !p.injury).sort((a, b) => a.overall - b.overall);
 

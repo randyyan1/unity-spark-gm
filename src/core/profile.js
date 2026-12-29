@@ -18,20 +18,55 @@
     return (h >>> 0) / 4294967296;
   }
 
-  // Ratings are asked for many times a day, so remember them until the core buckets change.
+  // Ratings are asked for many times a day, so remember them (and their group averages) until core inputs change.
   const cache = new WeakMap();
+  let groupMeta = null;
 
-  const mapKey = obj => (obj ? Object.keys(obj).sort().map(k => `${k}:${obj[k]}`).join(',') : '');
+  function ensureGroupMeta() {
+    if (groupMeta) return groupMeta;
+    const { ATTRIBUTES, ATTRIBUTE_GROUPS } = GM.data;
+    const groupKeys = Object.keys(ATTRIBUTE_GROUPS);
+    const keysByGroup = {};
+    const tiltByGroup = {};
+    groupKeys.forEach(group => {
+      const keys = [];
+      let tiltSum = 0;
+      for (const k in ATTRIBUTES) {
+        if (ATTRIBUTES[k].group === group) {
+          keys.push(k);
+          tiltSum += ATTRIBUTES[k].tilt || 0;
+        }
+      }
+      keysByGroup[group] = keys;
+      tiltByGroup[group] = keys.length ? tiltSum / keys.length : 0;
+    });
+    groupMeta = { groupKeys, keysByGroup, tiltByGroup };
+    return groupMeta;
+  }
 
-  function attributesFor(p) {
+  function mapKey(obj) {
+    if (!obj) return '';
+    let s = '';
+    for (const k in obj) {
+      const v = obj[k];
+      if (v) s += `${k}:${v},`;
+    }
+    return s;
+  }
+
+  function entryFor(p) {
     const b = p.buckets || {};
     const key = `${p.pos}|${p.archetype}|${b.shooting}|${b.technical}|${b.iq}|${b.physical}|${mapKey(p.gym)}|${mapKey(p.skill)}|${mapKey(p.tacticSkill)}`;
     let hit = cache.get(p);
     if (!hit || hit.key !== key) {
-      hit = { key, attrs: deriveAttributes(p) };
+      hit = { key, attrs: deriveAttributes(p), groups: null };
       cache.set(p, hit);
     }
-    return hit.attrs;
+    return hit;
+  }
+
+  function attributesFor(p) {
+    return entryFor(p).attrs;
   }
 
   // Past 80 each extra point is harder to earn, so ratings in the high 90s stay special.
@@ -43,13 +78,20 @@
     const { ATTRIBUTES, ARCHETYPE_SHAPE } = GM.data;
     const slot = POS_INDEX[p.pos] || 0;
     const shape = useShape ? (ARCHETYPE_SHAPE[p.archetype] || {}) : {};
+    const b = p.buckets || {};
+    const gym = p.gym;
+    const skill = p.skill;
+    const tacticSkill = p.tacticSkill;
     const out = {};
-    Object.entries(ATTRIBUTES).forEach(([key, def]) => {
-      const base = Object.entries(def.mix).reduce((sum, [bucket, w]) => sum + (p.buckets?.[bucket] || 70) * w, 0);
+    for (const key in ATTRIBUTES) {
+      const def = ATTRIBUTES[key];
+      const mix = def.mix;
+      let base = 0;
+      for (const bucket in mix) base += (b[bucket] || 70) * mix[bucket];
       const spread = (hash01(`${p.id}:${key}`) - 0.5) * 22;
       // What he has added in the weight room, by his own work, and through team tactics comes on top.
-      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread) + (p.gym?.[key] || 0) + (p.skill?.[key] || 0) + (p.tacticSkill?.[key] || 0), 25, 99));
-    });
+      out[key] = Math.round(GM.core.clamp(easeTop(base + def.tilt * slot + (shape[key] || 0) + spread) + (gym?.[key] || 0) + (skill?.[key] || 0) + (tacticSkill?.[key] || 0), 25, 99));
+    }
     return out;
   }
 
@@ -60,12 +102,21 @@
 
   /** Average rating for each attribute group, such as Playmaking. */
   function groupRatings(p) {
-    const { ATTRIBUTES, ATTRIBUTE_GROUPS } = GM.data;
-    const attrs = attributesFor(p);
-    return Object.fromEntries(Object.keys(ATTRIBUTE_GROUPS).map(group => {
-      const keys = Object.keys(ATTRIBUTES).filter(k => ATTRIBUTES[k].group === group);
-      return [group, Math.round(GM.core.avg(keys.map(k => attrs[k])))];
-    }));
+    const hit = entryFor(p);
+    if (!hit.groups) {
+      const { groupKeys, keysByGroup } = ensureGroupMeta();
+      const attrs = hit.attrs;
+      const out = {};
+      for (let i = 0; i < groupKeys.length; i++) {
+        const group = groupKeys[i];
+        const keys = keysByGroup[group];
+        let sum = 0;
+        for (let j = 0; j < keys.length; j++) sum += attrs[keys[j]];
+        out[group] = Math.round(keys.length ? sum / keys.length : 0);
+      }
+      hit.groups = out;
+    }
+    return hit.groups;
   }
 
   function letterGrade(v) {
@@ -92,13 +143,19 @@
   /** A winning streak puts a player in takeover, which lifts their rating in games until they lose. */
   function takeoverOf(p) {
     // Judged against what is normal for the position, so not every center is a rebounder.
-    const { ATTRIBUTES } = GM.data;
+    const { groupKeys, tiltByGroup } = ensureGroupMeta();
     const groups = groupRatings(p);
-    const edge = group => {
-      const tilts = Object.values(ATTRIBUTES).filter(d => d.group === group).map(d => d.tilt);
-      return groups[group] - GM.core.avg(tilts) * (POS_INDEX[p.pos] || 0) * 0.7;
-    };
-    const best = Object.keys(groups).sort((a, b) => edge(b) - edge(a))[0];
+    const slot = (POS_INDEX[p.pos] || 0) * 0.7;
+    let best = groupKeys[0];
+    let bestEdge = -Infinity;
+    for (let i = 0; i < groupKeys.length; i++) {
+      const group = groupKeys[i];
+      const e = groups[group] - tiltByGroup[group] * slot;
+      if (e > bestEdge) {
+        bestEdge = e;
+        best = group;
+      }
+    }
     const { clutch, swagger } = intangiblesFor(p);
     const needed = swagger >= 85 ? 2 : 3;
     const streak = p.hotStreak || 0;
