@@ -30,25 +30,47 @@
 
   // Names given out since the game opened, so two people never share one.
   const given = new Set();
+  const recentFirst = [];
+  const recentLast = [];
+  const RECENT_FIRST_CAP = 20;
+  const RECENT_LAST_CAP = 28;
 
   function nameTaken(name) {
     if (given.has(name)) return true;
     const state = GM.core.peekState && GM.core.peekState();
-    return !!state && [...state.players, ...(state.draftClass || []), ...(state.worldProPlayers || [])].some(p => p.name === name);
+    if (!state) return false;
+    if ([...state.players, ...(state.draftClass || []), ...(state.worldProPlayers || []), ...(state.hallOfFame || [])].some(p => p && p.name === name)) return true;
+    if (Array.isArray(state.draftHistory) && state.draftHistory.some(cls => Array.isArray(cls?.picks) && cls.picks.some(pk => pk && (pk.name === name || pk.playerName === name)))) return true;
+    return false;
   }
 
   const surname = name => name.split(' ').slice(1).join(' ');
+  const firstName = name => name.split(' ')[0];
 
-  /** A full name that fits the country and that nobody else in the league has. Nor does he share a surname with `teammates`. */
+  /** A full name that fits the country and that nobody else in the league/history has. Nor does he share a surname with `teammates`. */
   function randName(nationality = randNation(), teammates = []) {
     const pool = GM.data.NAMES[nationality] || GM.data.NAMES.USA;
     let name;
-    for (let tries = 0; tries < 20; tries++) {
-      name = `${pick(pool.first)} ${pick(pool.last)}`;
-      if (!nameTaken(name) && !teammates.some(other => surname(other) === surname(name))) break;
+    for (let tries = 0; tries < 45; tries++) {
+      const f = pick(pool.first);
+      const l = pick(pool.last);
+      name = `${f} ${l}`;
+      const taken = nameTaken(name) || teammates.some(other => surname(other) === l);
+      const hotStreak = tries < 32 && (recentFirst.includes(f) || recentLast.includes(l));
+      if (!taken && !hotStreak) break;
     }
-    if (given.size > 3000) given.clear();
+    if (given.size > 15000) {
+      let drop = 3000;
+      for (const old of given) {
+        given.delete(old);
+        if (--drop <= 0) break;
+      }
+    }
     given.add(name);
+    recentFirst.push(firstName(name));
+    if (recentFirst.length > RECENT_FIRST_CAP) recentFirst.shift();
+    recentLast.push(surname(name));
+    if (recentLast.length > RECENT_LAST_CAP) recentLast.shift();
     return name;
   }
 

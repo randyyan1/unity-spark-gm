@@ -8,9 +8,9 @@
   function marketSalary(player) {
     const ovr = player?.overall || 70;
     if (ovr <= 70) return Number((1.2 + Math.max(0, ovr - 60) * 0.12).toFixed(1));
-    if (ovr <= 74) return Number((2.5 + (ovr - 71) * 0.95).toFixed(1));
-    if (ovr <= 78) return Number((6.0 + (ovr - 75) * 2.3).toFixed(1));
-    return Number(Math.min(48, 13.5 + (ovr - 78) * 2.4).toFixed(1));
+    if (ovr <= 74) return Number((2.5 + (ovr - 71) * 0.9).toFixed(1));
+    if (ovr <= 78) return Number((5.5 + (ovr - 75) * 1.95).toFixed(1));
+    return Number(Math.min(48, 12.0 + (ovr - 78) * 2.35).toFixed(1));
   }
 
   /** The longest deal the league allows, option year included: five years with a player's own club, four with a new one. */
@@ -289,11 +289,18 @@
         }
         const asking = marketSalary(p);
         const rising = p.age < 26 && p.pa >= p.overall + 4;
-        // Clubs stretch for their own young starters, so a late pick who blooms is not lost when the first deal ends.
-        const homegrown = p.age < 28 && p.overall >= 78;
+        // Clubs stretch for true core talents, while non-contending tax clubs show cap discipline.
+        const core = p.age < 28 && p.overall >= 81;
+        const youngCore = rising && p.overall >= 77;
+        const team = aiClub ? GM.core.getTeam(p.teamId) : null;
+        const overTax = aiClub && GM.core.getTeamPayroll(p.teamId) > GM.data.CBA.LUXURY_TAX;
+        const contending = team?.windowState === 'Contending';
         const room = aiClub ? getWageRoom(p.teamId) + (p.salary || 0) : 0;
-        const affordable = aiClub && room >= asking * (homegrown ? 0.3 : 1);
-        if (affordable && Math.random() < (rising || homegrown ? 0.92 : p.overall >= 78 ? 0.85 : 0.6)) {
+        const canStretch = core || youngCore;
+        const taxBlocked = overTax && !contending && p.overall < 84 && room < asking * 0.85;
+        const affordable = aiClub && !taxBlocked && room >= asking * (canStretch ? 0.3 : 1);
+        const chance = core || youngCore ? 0.90 : p.overall >= 78 ? (overTax && !contending ? 0.55 : 0.78) : 0.55;
+        if (affordable && Math.random() < chance) {
           p.salary = Number(Math.min(asking, Math.max(room, asking * 0.6)).toFixed(1));
           p.contractYears = aiDealLength(p, true);
           return;
