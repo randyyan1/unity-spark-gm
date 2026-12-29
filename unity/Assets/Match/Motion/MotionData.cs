@@ -54,9 +54,10 @@ namespace Bm.Match
         float[] features;
         float[] crouched;
         int[] frameClip, frameIndex;
+        int[] runIdx, defendIdx, dribbleIdx, idleIdx, walkIdx;
         int count;
         readonly float[] scale = new float[Features];
-        static readonly int[] ahead = { 6, 12, 18 };
+        static readonly int[] ahead = { 4, 10, 18 };
 
         public MotionLibrary(byte[] data, Skeleton body)
         {
@@ -259,6 +260,32 @@ namespace Bm.Match
                 scale[j] = weight / (float)sd;
             }
             for (int i = 0; i < count; i++) for (int j = 0; j < Features; j++) features[i * Features + j] *= scale[j];
+            BuildBuckets();
+        }
+
+        void BuildBuckets()
+        {
+            var run = new List<int>();
+            var def = new List<int>();
+            var drib = new List<int>();
+            var idle = new List<int>();
+            var walk = new List<int>();
+            for (int i = 0; i < count; i++)
+            {
+                var c = Clips[frameClip[i]];
+                if (frameIndex[i] > c.Length - 6) continue;
+                int t = c.Tags;
+                if ((t & Dribble) != 0) drib.Add(i);
+                if ((t & Defend) != 0 && (t & Dribble) == 0) def.Add(i);
+                if ((t & Run) != 0 && (t & Dribble) == 0) run.Add(i);
+                if (((t & Idle) != 0 || (t & Walk) != 0) && (t & Dribble) == 0) idle.Add(i);
+                if ((t & Walk) != 0 && (t & Dribble) == 0) walk.Add(i);
+            }
+            runIdx = run.ToArray();
+            defendIdx = def.ToArray();
+            dribbleIdx = drib.ToArray();
+            idleIdx = idle.ToArray();
+            walkIdx = walk.ToArray();
         }
 
         static void Describe(Clip c, int f, Vector3[] left, Vector3[] right, float[] to, int o)
@@ -298,22 +325,36 @@ namespace Bm.Match
         /// Finds the best frame for a path and a pose. Carrying on with the current frame gets a head start, so a
         /// body only jumps when somewhere else is clearly better, and right after a jump much better: a man does not change his mind twice in a step. Upright is how much crouching counts against a frame.
         /// </summary>
-        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0, float since = 9)
+        public bool Search(float[] query, int tags, int nowClip, int nowFrame, out int clip, out int frame, float upright = 0, float since = 9, float urgent = 0)
         {
             Span<float> q = stackalloc float[Features];
             for (int j = 0; j < Features; j++) q[j] = query[j] * scale[j];
             float best = float.MaxValue, stay = float.MaxValue;
             int at = -1;
-            for (int i = 0; i < count; i++)
+            int[] bucket = tags == Dribble ? dribbleIdx
+                : tags == Defend ? defendIdx
+                : tags == Run ? runIdx
+                : tags == Idle ? idleIdx
+                : tags == Walk ? walkIdx
+                : null;
+            int n = bucket != null ? bucket.Length : count;
+            for (int k = 0; k < n; k++)
             {
+                int i = bucket != null ? bucket[k] : k;
                 var c = Clips[frameClip[i]];
-                // Nobody dribbles without a ball, and nobody out of the game slides about in a defender's stance.
-                bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
-                // Somebody who only moves a little may do it with any slow walk.
-                bool near = (c.Tags & tags) != 0, slow = !near && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
-                if (!near && !slow || wrong) { i += c.Length - 1 - frameIndex[i]; continue; }
-                if (frameIndex[i] > c.Length - 6) continue;
-                float cost = ((c.Tags & tags) == tags ? 0 : slow ? 0.15f : 0.4f) + upright * crouched[i];
+                if (bucket == null)
+                {
+                    // Nobody dribbles without a ball, and nobody out of the game slides about in a defender's stance.
+                    bool wrong = (c.Tags & Dribble & ~tags) != 0 || upright > 1 && (c.Tags & Defend & ~tags) != 0;
+                    // Somebody who only moves a little may do it with any slow walk.
+                    bool near = (c.Tags & tags) != 0, slow = !near && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
+                    if (!near && !slow || wrong) { k += c.Length - 1 - frameIndex[i]; continue; }
+                    if (frameIndex[i] > c.Length - 6) continue;
+                }
+                else if (upright > 1 && (c.Tags & Defend & ~tags) != 0) continue;
+                bool exact = (c.Tags & tags) == tags;
+                bool slowWalk = !exact && (tags & Idle) != 0 && (c.Tags & Walk) != 0;
+                float cost = (exact ? 0 : slowWalk ? 0.15f : 0.4f) + upright * crouched[i];
                 int o = i * Features;
                 for (int j = 0; j < Features && cost < best; j++) { float d = features[o + j] - q[j]; cost += d * d; }
                 if (frameClip[i] == nowClip && Math.Abs(frameIndex[i] - nowFrame) <= 2) { stay = Math.Min(stay, cost); }
@@ -321,7 +362,10 @@ namespace Bm.Match
             }
             clip = at < 0 ? nowClip : frameClip[at];
             frame = at < 0 ? nowFrame : frameIndex[at];
-            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * 0.55f - 0.2f - 2 * MathF.Exp(-since / 0.4f);
+            float u = Math.Max(0f, Math.Min(1f, urgent));
+            float stayFactor = 0.55f + 0.25f * u;
+            float bias = 0.2f * (1f - 0.8f * u) + 2f * MathF.Exp(-since / 0.4f) * (1f - 0.75f * u);
+            return at >= 0 && !(clip == nowClip && Math.Abs(frame - nowFrame) <= 4) && best < stay * stayFactor - bias;
         }
     }
 

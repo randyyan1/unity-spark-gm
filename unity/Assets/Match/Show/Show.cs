@@ -428,11 +428,16 @@ namespace Bm.Match
                     if (e.pts == 3) Officials.Signal(Gesture.Both, Play, 1.7f, Stage.Ball);
                     var by = Sim.Sides[Math.Max(0, side)].Find(e.playerId);
                     if (fansAt < 0 && by != null && Play - lastFans > 75 && (e.pts == 3 || e.text.Contains("throws it down"))) { fansAt = Play; fansOf = by; fansFor = e.pts == 3 ? "Big three" : "Dunk"; }
-                    if (big && side >= 0) Sideline.Cheer(side, Play, 2.4f);
+                    if (big && side >= 0)
+                    {
+                        bool dunk = e.text.Contains("throws it down");
+                        Sideline.Cheer(side, Play, dunk ? 2.9f : 2.4f, dunk);
+                        Sideline.React(1 - side, Play, 1.5f, true);
+                    }
                     break;
-                case "foul": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Up, Play, 2.2f, Stage.Ball); if (side == Sim.UserSide) Sideline.Signal(side, Gesture.Hands, Play, 1.6f); break;
+                case "foul": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Up, Play, 2.2f, Stage.Ball); if (side == Sim.UserSide) Sideline.Signal(side, Gesture.Hands, Play, 1.6f); if (side >= 0) Sideline.React(side, Play, 1.5f, true); break;
                 case "timeout": Sounds.Add(Sound.Whistle); Officials.Signal(Gesture.Palms, Play, 1.8f, Stage.Ball); break;
-                case "block": case "steal": if (side == 0) { Excitement = Math.Min(1, Excitement + 0.3f); Sounds.Add(Sound.Cheer); } break;
+                case "block": case "steal": if (side == 0) { Excitement = Math.Min(1, Excitement + 0.3f); Sounds.Add(Sound.Cheer); } if (side >= 0) Sideline.Cheer(side, Play, 1.8f, e.type == "block"); break;
             }
         }
 

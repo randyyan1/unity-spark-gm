@@ -29,6 +29,12 @@ CLIPS = [  # name, track, first and last second (None: to the end), and the mome
     ('CatchFace', 's001', .9, 1.75, 1.3),
     ('CatchTurn', 's006', .5, 1.75, .97),
     ('CatchStep', 's007', 1.0, 1.95, 1.45),
+    # Drop tracked .npz files (s010..s014) in the track folder and uncomment to expand dunk & finish variety:
+    # ('VideoOneHandDunk', 's010', .4, 2.5),
+    # ('VideoTomahawk', 's011', .4, 2.6),
+    # ('VideoWindmill', 's012', .5, 2.7),
+    # ('VideoEuroStep', 's013', .6, 2.9),
+    # ('VideoReverseLayup', 's014', .6, 2.8),
 ]
 # MediaPipe's numbers for each side: shoulder, elbow, wrist, little finger, index finger, hip, knee, ankle, heel, toe.
 TRUNK = [11, 12, 23, 24]
@@ -86,6 +92,24 @@ def mix(a, b, t):
 
 def smooth(x, sigma):
     return gaussian_filter1d(x, sigma, axis=0, mode='nearest')
+
+
+def despike(p, threshold=0.32):
+    """Replace isolated MediaPipe tracking glitches (limb swaps / depth spikes) with linear interpolation."""
+    out = p.copy()
+    if len(out) < 5:
+        return out
+    mid = 0.5 * (out[:-2] + out[2:])
+    jump = np.linalg.norm(out[1:-1] - mid, axis=-1)
+    bad = np.zeros(out.shape[:2], dtype=bool)
+    bad[1:-1] = jump > threshold
+    t = np.arange(len(out))
+    for j in range(out.shape[1]):
+        if bad[:, j].any() and (~bad[:, j]).sum() >= 2:
+            ok = ~bad[:, j]
+            for a in range(3):
+                out[:, j, a] = np.interp(t, t[ok], out[ok, j, a])
+    return out
 
 
 def hinge(upper, lower, usual):
@@ -155,6 +179,12 @@ def solve(p):
         axis = hinge(thigh, shin, pelvis[:, :, 0])
         # Knees fold one way only, close to square with the hips and the foot.
         axis = unit(axis + pelvis[:, :, 0] * .5 + unit(np.cross(up, foot)) * .5)
+        # Prevent MediaPipe depth noise from hyperextending the knee backwards past straight.
+        tu, su = unit(thigh), unit(shin)
+        hyper = (np.cross(tu, su) * axis).sum(1) < 0
+        if hyper.any():
+            shin = shin.copy()
+            shin[hyper] = tu[hyper] * np.linalg.norm(shin[hyper], axis=1, keepdims=True)
         rot[:, t] = between(thigh, axis, ENDS[t] - JOINTS[t], [1, 0, 0])
         rot[:, k] = between(shin, axis, ENDS[k] - JOINTS[k], [1, 0, 0])
         rot[:, f] = between(foot, np.cross(foot, axis), [0, 0, 1], [0, 1, 0])
@@ -310,7 +340,7 @@ def clip(name, file, first, last, moment=None):
         when = np.arange(0, n / d['fps'], 1 / FPS) * d['fps']
         p, track = (np.stack([np.interp(when, np.arange(n), c) for c in x.reshape(n, -1).T], 1).reshape((len(when),) + x.shape[1:]) for x in (p, track))
         n = len(p)
-    p = smooth(p, .8)
+    p = smooth(despike(p), .8)
     # The game wants every shot right-handed and turns it round itself for a left-hander.
     a, b = int(first * FPS), n if last is None else min(n, int(last * FPS))
     left, right = ((p[a:b, SIDES[s][2]] - p[a:b, SIDES[s][0]])[:, 1] for s in 'LR')

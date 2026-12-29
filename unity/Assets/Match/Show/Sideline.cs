@@ -7,12 +7,18 @@ namespace Bm.Match
     /// <summary>Both benches and both coaches. Your coach walks the touchline with the play.</summary>
     public sealed class Sideline
     {
+        struct BenchEvent { public float From, Until; public int Style; public bool Bad; }
+
         public readonly Actor[] Coaches = new Actor[2];
         readonly Gesturer[] hands = { new Gesturer(), new Gesturer() };
+        readonly Gesturer[] assistHands = { new Gesturer(), new Gesturer() };
         readonly Random rng = new Random(3);
         readonly float[] nextIdle = { 3, 5 };
-        readonly Dictionary<Agent, float> upUntil = new Dictionary<Agent, float>();
+        readonly float[] nextAssist = { 8, 12 };
+        readonly float[] assistStandUntil = { -9, -9 };
+        readonly Dictionary<Agent, BenchEvent> events = new Dictionary<Agent, BenchEvent>();
         readonly MatchSim sim;
+        readonly MotionLibrary lib;
         readonly Func<Agent, Actor> actorOf;
         readonly List<Actor> assistants = new List<Actor>();
         /// <summary>When true, PracticeScene owns the assistants on their feet instead of seating them on the bench.</summary>
@@ -20,9 +26,17 @@ namespace Bm.Match
         /// <summary>The coach's box: from the mark 28 feet out to the end of the bench.</summary>
         const float BoxIn = 5.95f, BoxOut = 11.4f;
 
+        static readonly string[] SeatClose = { "SeatLean", "SeatChin", "SeatRest", "SeatPray" };
+        static readonly string[] SeatAhead = { "SeatEasy", "SeatLegs", "SeatTalk", "SeatRest" };
+        static readonly string[] SeatBehind = { "SeatSad", "SeatChin", "SeatChinLap", "SeatRest" };
+        static readonly string[] SeatTired = { "SeatRest", "SeatChinLap", "SeatEasy", "SeatLegs" };
+        static readonly string[] CheerClips = { "SuitCheer", "ArmsWide", "ClapFast", "Point" };
+        static readonly string[] BadClips = { "Upset", "HeadDown", "Shrug", "What" };
+
         public Sideline(MatchSim sim, MotionLibrary lib, Skeleton body, Func<Agent, Actor> actorOf)
         {
             this.sim = sim;
+            this.lib = lib;
             this.actorOf = actorOf;
             for (int s = 0; s < 2; s++)
             {
@@ -61,7 +75,7 @@ namespace Bm.Match
         public const int Assistants = 2;
         static Vector2 Home(int side) => new Vector2((side == 0 ? -1 : 1) * 7.6f, Arena.SidelineZ);
 
-/// <summary>Your coach is back on the sideline at once, after a break.</summary>
+        /// <summary>Your coach is back on the sideline at once, after a break.</summary>
         public void Place()
         {
             int s = Math.Max(0, sim.UserSide);
@@ -74,11 +88,52 @@ namespace Bm.Match
         /// <summary>A coach reacts to a call you make, so orders are seen as well as sent.</summary>
         public void Signal(int side, Gesture g, float now, float seconds, Vector3 at = default) => hands[side].Do(g, now, seconds, at);
 
-        public void Cheer(int side, float now, float seconds)
+        /// <summary>Bench erupts with staggered timing and varied standing celebrations (clips, towel waves, claps, fist pumps).</summary>
+        public void Cheer(int side, float now, float seconds, bool huge = false)
         {
-            foreach (var a in sim.Sides[side].Roster) if (!a.OnFloor && rng.NextDouble() < 0.8) upUntil[a] = now + seconds * (0.6f + 0.6f * (float)rng.NextDouble());
+            float chance = huge ? 0.92f : 0.78f;
+            int idx = 0;
+            foreach (var a in sim.Sides[side].Roster)
+            {
+                if (a.OnFloor) continue;
+                idx++;
+                if (rng.NextDouble() < chance)
+                {
+                    float delay = 0.04f + (float)rng.NextDouble() * 0.28f;
+                    float dur = seconds * (0.65f + 0.55f * (float)rng.NextDouble());
+                    int style = huge && idx % 3 == 0 ? 1 : rng.Next(0, 5); // 1 = towel wave, 0/2/3/4 = clip or fist pump
+                    events[a] = new BenchEvent { From = now + delay, Until = now + delay + dur, Style = style, Bad = false };
+                }
+            }
             hands[side].Do(rng.NextDouble() < 0.5 ? Gesture.Clap : Gesture.Fists, now, 1.6f);
-            if (rng.NextDouble() < 0.5) hands[1 - side].Do(Gesture.Hands, now + 0.2f, 1.4f);
+            if (rng.NextDouble() < 0.55) hands[1 - side].Do(Gesture.Hands, now + 0.2f, 1.4f);
+        }
+
+        /// <summary>Bench reacts negatively to a foul, turnover, or opponent highlight (groans, hands on head, shrugs).</summary>
+        public void React(int side, float now, float seconds, bool bad = true)
+        {
+            if (side < 0 || side > 1) return;
+            foreach (var a in sim.Sides[side].Roster)
+            {
+                if (a.OnFloor) continue;
+                if (rng.NextDouble() < 0.55)
+                {
+                    float delay = 0.06f + (float)rng.NextDouble() * 0.25f;
+                    events[a] = new BenchEvent { From = now + delay, Until = now + delay + seconds * (0.6f + 0.5f * (float)rng.NextDouble()), Style = rng.Next(0, BadClips.Length), Bad = bad };
+                }
+            }
+        }
+
+        string SeatClip(int margin, float energy, int seatIdx, float now, out float yawBias)
+        {
+            yawBias = 0f;
+            int slot = (int)(now / 15f + seatIdx * 3.7f);
+            string[] pool = energy < 65f ? SeatTired
+                : Math.Abs(margin) <= 6 ? SeatClose
+                : margin > 6 ? SeatAhead : SeatBehind;
+            string pick = pool[Math.Abs(slot) % pool.Length];
+            if (pick == "SeatTalk") yawBias = seatIdx % 2 == 0 ? 0.28f : -0.28f;
+            return lib != null && lib.Has(pick) ? pick : null;
         }
 
         public void Update(float now, float dt, Vector3 ball, int offense, List<Actor> into, bool benches)
@@ -107,16 +162,42 @@ namespace Bm.Match
                 into.Add(c);
             }
             if (!benches) return;
+            bool shotAloft = ball.Y > 3.25f;
             for (int s = 0; s < 2; s++)
             {
+                int margin = sim.Sides[s].Score - sim.Sides[1 - s].Score;
+                bool tense = shotAloft || (Math.Abs(margin) <= 6 && sim.Q >= 4 && sim.Clock < 180f);
                 int k = 0;
                 if (!Practice)
                 {
+                    if (now > nextAssist[s])
+                    {
+                        if (rng.NextDouble() < 0.55)
+                        {
+                            assistStandUntil[s] = now + 3.5f + 3.5f * (float)rng.NextDouble();
+                            assistHands[s].Do(rng.NextDouble() < 0.6 ? Gesture.Point : Gesture.Clap, now + 0.4f, 2.0f, ball);
+                        }
+                        nextAssist[s] = now + 11f + 10f * (float)rng.NextDouble();
+                    }
                     for (; k < Assistants; k++)
                     {
                         var actor = assistants[s * Assistants + k];
+                        var seat = Arena.Seat(s, k);
                         actor.Body.LookAt = ball;
-                        actor.Body.Sit(Arena.Seat(s, k), 0.1f * (s == 0 ? 1 : -1), Arena.SeatHeight, 0.5f + 0.2f * k, now, dt);
+                        if (k == 0 && now < assistStandUntil[s])
+                        {
+                            if (actor.Walk == null) actor.Walk = new Walker { At = seat + new Vector2(0, 0.42f), Goal = seat + new Vector2(0, 0.42f) };
+                            actor.Walk.At = actor.Walk.Goal = seat + new Vector2(0, 0.42f);
+                            actor.Walk.Face = MathF.Atan2(ball.X - seat.X, Math.Max(2.5f, ball.Z - seat.Y)) * 0.7f;
+                            assistHands[s].Apply(actor.Body, now);
+                            actor.Walk.Update(actor.Body, now, dt);
+                        }
+                        else
+                        {
+                            string aWay = SeatClip(margin, 95f, k, now, out float aYaw);
+                            float aLean = (tense ? 0.25f : 0f) + 0.22f + 0.14f * k;
+                            actor.Body.Sit(seat, 0.1f * (s == 0 ? 1 : -1) + aYaw, Arena.SeatHeight, aLean, now, dt, 1, aWay, 95f);
+                        }
                         into.Add(actor);
                     }
                 }
@@ -125,20 +206,60 @@ namespace Bm.Match
                     if (a.OnFloor || k >= Arena.Seats) continue;
                     var actor = actorOf(a);
                     var p = actor.Body;
+                    int seatIdx = k;
                     var at = Arena.Seat(s, k++);
                     p.LookAt = ball;
-                    if (upUntil.TryGetValue(a, out float until) && now < until)
+                    if (events.TryGetValue(a, out var ev) && now >= ev.From && now < ev.Until)
                     {
-                        if (actor.Walk == null) actor.Walk = new Walker();
-                        actor.Walk.At = actor.Walk.Goal = at + new Vector2(0, 0.5f);
-                        actor.Walk.Yaw = actor.Walk.Face = 0;
-                        float t = now * 9 + k;
-                        p.ReachFrom(true, new Vector3(0.24f, 0.78f + 0.08f * MathF.Sin(t), 0.14f), 1);
-                        p.Shape(true, k % 3 == 0 ? HandShape.Fist : HandShape.Flat);
-                        if (k % 2 == 0) p.ReachFrom(false, new Vector3(-0.24f, 0.74f + 0.08f * MathF.Sin(t + 1), 0.14f), 1);
-                        actor.Walk.Update(p, now, dt);
+                        if (ev.Bad)
+                        {
+                            // Seated groan / head-down reaction on bad calls or opponent highlights.
+                            string badWay = lib != null && lib.Has("SeatSad") ? "SeatSad" : null;
+                            p.Sit(at, 0.08f * MathF.Sin(seatIdx * 5f), Arena.SeatHeight, 0.62f, now, dt, 1, badWay, a.Energy);
+                            if (ev.Style % 2 == 0)
+                            {
+                                p.ReachFrom(true, new Vector3(0.18f, 0.36f, 0.14f), 0.7f);
+                                p.ReachFrom(false, new Vector3(-0.18f, 0.36f, 0.14f), 0.7f);
+                            }
+                        }
+                        else
+                        {
+                            if (actor.Walk == null) actor.Walk = new Walker();
+                            actor.Walk.At = actor.Walk.Goal = at + new Vector2(0, 0.48f);
+                            actor.Walk.Yaw = actor.Walk.Face = MathF.Atan2(ball.X - at.X, Math.Max(3f, ball.Z - at.Y)) * 0.45f;
+                            if (ev.Style == 1)
+                            {
+                                // Overhead towel-wave / spin celebration.
+                                float ang = now * 11f + seatIdx * 1.3f;
+                                p.ReachFrom(true, new Vector3(0.24f + 0.18f * MathF.Cos(ang), 0.84f + 0.14f * MathF.Sin(ang), 0.12f), 1f);
+                                p.Shape(true, HandShape.Fist);
+                                p.ReachFrom(false, new Vector3(-0.28f, 0.46f + 0.06f * MathF.Sin(ang * 0.5f), 0.18f), 0.85f);
+                                p.Shape(false, HandShape.Wave);
+                            }
+                            else if (ev.Style == 2 && lib != null && lib.Has(CheerClips[seatIdx % CheerClips.Length]))
+                            {
+                                if (!p.Busy(now)) p.Play(CheerClips[seatIdx % CheerClips.Length], now, seatIdx % 2 == 1, false, true, 1f);
+                            }
+                            else
+                            {
+                                float t = now * (8.2f + (seatIdx % 3) * 0.9f) + seatIdx;
+                                p.ReachFrom(true, new Vector3(0.24f, 0.76f + 0.09f * MathF.Sin(t), 0.14f), 1f);
+                                p.Shape(true, seatIdx % 3 == 0 ? HandShape.Fist : HandShape.Wave);
+                                if (seatIdx % 2 == 0)
+                                {
+                                    p.ReachFrom(false, new Vector3(-0.24f, 0.72f + 0.09f * MathF.Sin(t + 1.1f), 0.14f), 1f);
+                                    p.Shape(false, HandShape.Flat);
+                                }
+                            }
+                            actor.Walk.Update(p, now, dt);
+                        }
                     }
-                    else p.Sit(at, 0.12f * MathF.Sin(k * 5 + now * 0.05f), Arena.SeatHeight, 0.35f + 0.25f * MathF.Sin(k * 3.1f), now, dt);
+                    else
+                    {
+                        string way = SeatClip(margin, a.Energy, seatIdx, now, out float yawBias);
+                        float baseLean = (tense ? 0.24f : 0f) + 0.20f + 0.18f * MathF.Sin(seatIdx * 3.1f + now * 0.04f);
+                        p.Sit(at, 0.12f * MathF.Sin(seatIdx * 5 + now * 0.05f) + yawBias, Arena.SeatHeight, Math.Max(0.05f, baseLean), now, dt, 1, way, a.Energy);
+                    }
                     actor.Near = false;
                     into.Add(actor);
                 }

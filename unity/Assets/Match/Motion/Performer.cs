@@ -24,6 +24,8 @@ namespace Bm.Match
         public float Low;
         /// <summary>Somebody who walks about beside the game instead of playing in it.</summary>
         public bool Calm;
+        /// <summary>Stamina 0..100 from the match engine (0 = unset, treated as rested).</summary>
+        public float Energy;
     }
 
     /// <summary>
@@ -46,7 +48,7 @@ namespace Bm.Match
         Vector3 shownHips, shownHipsBefore;
         readonly Pose over, old;
         readonly float[] query = new float[MotionLibrary.Features];
-        int clip, armR, armL, thighL, thighR, handL, handR, head, neck, chest, footL, footR;
+        int clip, armR, armL, clavicleL, clavicleR, thighL, thighR, handL, handR, head, neck, chest, footL, footR;
         float frame, searchAt, act, tumble;
         bool started, staged;
         Step stepL, stepR;
@@ -85,6 +87,7 @@ namespace Bm.Match
             shownBefore = new Quaternion[n];
             for (int i = 0; i < n; i++) shown[i] = shownBefore[i] = Quaternion.Identity;
             armL = body.Find("ArmL"); armR = body.Find("ArmR");
+            clavicleL = body.Find("ClavicleL"); clavicleR = body.Find("ClavicleR");
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
             footL = body.Find("FootL"); footR = body.Find("FootR");
@@ -193,7 +196,7 @@ namespace Bm.Match
             grabL = grabR = new Grab { Turned = Quaternion.Identity };
             stood = overlaid = aside = 0; kept = default; Leap = leapt = 0; begun = -99;
             play = default; carried = null; stray = Vector2.Zero; strayYaw = 0; laidL = laidR = default;
-            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = weightSpeed = leanDir = Vector2.Zero; brakeDrop = leanAngle = 0; hasYaw = false; lastYaw = pelvisYaw = pelvisYawVel = thoraxYaw = thoraxYawVel = turnLead = stepSink = stepSinkVel = plantDrop = obliquity = obliquityVel = strideYaw = 0; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0;
+            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = weightSpeed = leanDir = Vector2.Zero; brakeDrop = leanAngle = cutUrgency = 0; hasYaw = false; lastYaw = pelvisYaw = pelvisYawVel = thoraxYaw = thoraxYawVel = turnLead = stepSink = stepSinkVel = plantDrop = obliquity = obliquityVel = strideYaw = 0; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0; exertion = 0; dunkTuck = rimHang = hangSwing = hangSwingVel = 0;
         }
 
         float landed, landSpeed, lastLift, liftFall;
@@ -227,7 +230,7 @@ namespace Bm.Match
         /// idle. Lean is how far they fold towards their knees. With the name of a recording of somebody on a chair
         /// (Tools/room_motion.py) the back, head and arms are his, to and fro through it, and lean only adds to that.
         /// </summary>
-        public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1, string way = null)
+        public void Sit(Vector2 at, float yaw, float seat, float lean, float now, float dt, float handsOnKnees = 1, string way = null, float energy = 100)
         {
             // Down onto it from standing right in front of the chair, never teleported into the air from across the room.
             bool fromStanding = started && Vector2.Distance(at, new Vector2(World.X, World.Z)) < 0.75f && Lift < 0.04f;
@@ -270,6 +273,7 @@ namespace Bm.Match
             Shown(idle, f, 0);
             Settle(dt);
             Pose.Solve(body, rest);
+            Breathe(energy, 0, dt, true);
             float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.21f + 0.04f * MathF.Abs(MathF.Sin(at.X * 13));
             for (int k = 0; k < 2; k++)
             {
@@ -445,10 +449,13 @@ namespace Bm.Match
             Pose.Solve(body, rest);
             PrepareBalance(c, dt);
             Posture(c, on && !upper, dt);
+            Breathe(c.Energy, c.Speed.Length(), dt, false);
             Pose.Hips.Y += Lift / Scale;
             Land(dt);
             Weigh(c, dt);
             Carve(dt);
+            DunkBody(c, dt);
+            ClampSpine();
             Tumble(c, dt);
             Pose.Solve(body, rest);
             Cascade(c, dt);
@@ -492,7 +499,7 @@ namespace Bm.Match
         // ---- physics ------------------------------------------------------------
 
         Vector2 weight, weightSpeed, leanDir, knock, knockSpeed;
-        float brakeDrop, leanAngle;
+        float brakeDrop, leanAngle, cutUrgency;
         Vector3 swaySpeed, lastHips, hipSpeed;
         bool fresh = true;
 
@@ -556,6 +563,8 @@ namespace Bm.Match
             float aMag = weight.Length();
             leanAngle = Math.Min(0.22f, MathF.Atan2(aMag, 9.81f) * 0.85f);
             leanDir = aMag > 1e-4f ? MotionLibrary.Turn(weight / aMag, Yaw) : Vector2.Zero;
+            float wantUrgent = grounded * Math.Max(0f, Math.Min(1f, Math.Max((aCut - 3.2f) / 4.2f, (aBrake - 2.8f) / 4.0f)));
+            cutUrgency += (wantUrgent - cutUrgency) * (1f - MathF.Exp(-dt * (wantUrgent > cutUrgency ? 24f : 9f)));
         }
 
         /// <summary>
@@ -621,7 +630,7 @@ namespace Bm.Match
         {
             var now = library.Clips[clip];
             float speed = c.Speed.Length() / Scale, rate = 1;
-            if (speed > 0.8f && now.Speed > 0.8f) rate = Math.Max(0.6f, Math.Min(1.45f, speed / LocalSpeed(now, (int)frame)));
+            if (speed > 0.8f && now.Speed > 0.8f) rate = Math.Max(0.55f, Math.Min(1.55f, speed / LocalSpeed(now, (int)frame)));
             if (settledIn && started)
             {
                 // Along the recording of somebody who stands about and back again.
@@ -637,7 +646,8 @@ namespace Bm.Match
             searchAt -= dt;
             since += dt;
             bool ended = !settledIn && frame > now.Length - 3;
-            if (!started || ended || searchAt <= 0) Match(c, !started || ended);
+            bool urgentCut = !settledIn && cutUrgency > 0.35f && since > 0.055f;
+            if (!started || ended || searchAt <= 0 || urgentCut) Match(c, !started || ended);
             started = true;
         }
 
@@ -751,9 +761,9 @@ namespace Bm.Match
             Foot(15, r);
             Foot(18, oldFootL);
             Foot(21, oldFootR);
-            bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0, since);
+            bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0, since, cutUrgency);
             if (!jump && !must) return;
-            if (started) { if (left) Blend(6.5f, 10.5f); else Blend(9f, 12.5f); }
+            if (started) { if (left) Blend(6.5f, 10.5f); else Blend(9f + 2.5f * cutUrgency, 12.5f + 5.5f * cutUrgency); }
             clip = k2;
             frame = f2;
             since = 0;
@@ -881,6 +891,8 @@ namespace Bm.Match
         /// step, minus for the left foot). Asked for afresh every frame; it eases in and out by itself.
         /// </summary>
         public float Crouch, Bend, Tip, Twist, Stagger, Kick;
+        /// <summary>Mid-air knee tuck for dunks (0..1) and rim-hang pendulum weight (0..1). Reset every frame.</summary>
+        public float DunkTuck, RimHang;
         /// <summary>Feet further apart than he would have them, 0 to 1: to hold his ground against somebody.</summary>
         public float Wide;
         /// <summary>How far he turns away from his heading, radians: towards the man he passes to.</summary>
@@ -911,6 +923,132 @@ namespace Bm.Match
                 Pose.Local[thighL] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -kick * (Lefty ? 0.6f : 1)) * Pose.Local[thighL];
                 Pose.Local[thighR] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -kick * (Lefty ? 1 : 0.6f)) * Pose.Local[thighR];
             }
+        }
+
+        float breathPhase, exertion;
+        /// <summary>
+        /// Procedural exertion-coupled breathing: drives an asymmetric inhale/exhale cycle through the spine,
+        /// ribcage (chest), and clavicles while counter-rotating the shoulders so hands stay steady on the ball.
+        /// </summary>
+        void Breathe(float energy, float speed, float dt, bool seated)
+        {
+            if (dt <= 1e-4f || tumble > 0.1f) return;
+            float fatigue = energy > 0.01f ? Math.Max(0f, Math.Min(1f, (100f - energy) / 65f)) : 0f;
+            float effort = Math.Max(fatigue, Math.Min(1f, speed / 7.5f) * 0.7f);
+            if (seated) effort *= 0.65f;
+            exertion += (effort - exertion) * (1f - MathF.Exp(-dt * (effort > exertion ? 2.2f : 0.55f)));
+            // Resting ~14 breaths/min (0.24 Hz), heavy exertion ~45 breaths/min (0.75 Hz).
+            float hz = 0.24f + 0.51f * exertion;
+            breathPhase = (breathPhase + dt * hz) % 1f;
+            float seed = ((Build & 15) * 0.173f + Scale * 3.17f) % 1f;
+            float ph = (breathPhase + seed) % 1f;
+            // Asymmetric cycle: sharper inhale (0..0.40), softer exhale (0.40..1.00).
+            float wave = ph < 0.40f
+                ? 0.5f - 0.5f * MathF.Cos(ph / 0.40f * MathF.PI)
+                : 0.5f + 0.5f * MathF.Cos((ph - 0.40f) / 0.60f * MathF.PI);
+            float breath = (wave - 0.5f) * 2f; // -1..+1
+            float amp = (seated ? 0.85f : 1f) * (0.45f + 0.85f * exertion) * (1f - 0.5f * act);
+            float chestPitch = -0.016f * amp * breath;
+            float spinePitch = -0.010f * amp * breath;
+            float clavLift = 0.022f * amp * (wave - 0.35f);
+            // Fatigued dead-ball slump: slight forward lean when exhausted and at ease.
+            float slump = !seated && atEase && exertion > 0.55f && !staged ? (exertion - 0.55f) * 0.22f : 0f;
+            Vector3 rightAxis = Vector3.Transform(Vector3.UnitX, Pose.World[chest]);
+            Unbend(1, rightAxis, spinePitch + slump * 0.55f);
+            Unbend(chest, rightAxis, chestPitch + slump * 0.45f);
+            if (clavicleL >= 0 && clavicleR >= 0)
+            {
+                Vector3 fwdAxis = Vector3.Transform(Vector3.UnitZ, Pose.World[chest]);
+                Unbend(clavicleL, fwdAxis, -clavLift);
+                Unbend(clavicleR, fwdAxis, clavLift);
+                // Counter-rotate upper arms so hands holding the ball or resting on knees do not bob.
+                Unbend(armL, fwdAxis, clavLift * 0.85f);
+                Unbend(armR, fwdAxis, -clavLift * 0.85f);
+            }
+            Unbend(armL, rightAxis, -(spinePitch + chestPitch) * 0.8f);
+            Unbend(armR, rightAxis, -(spinePitch + chestPitch) * 0.8f);
+        }
+
+        float dunkTuck, rimHang, hangSwing, hangSwingVel;
+        /// <summary>
+        /// Athletic mid-air dunk tuck and damped rim-hang pendulum swing for the legs when holding the breakaway rim.
+        /// </summary>
+        void DunkBody(Cue c, float dt)
+        {
+            float k = 1f - MathF.Exp(-dt * 14f);
+            dunkTuck += (DunkTuck - dunkTuck) * k;
+            rimHang += (RimHang - rimHang) * k;
+            DunkTuck = RimHang = 0;
+            if (rimHang > 0.05f)
+            {
+                // Seed forward pendulum velocity from horizontal takeoff speed on initial rim grab.
+                if (MathF.Abs(hangSwing) < 0.01f && MathF.Abs(hangSwingVel) < 0.05f)
+                    hangSwingVel = Math.Min(4.5f, 1.4f + c.Speed.Length() * 0.45f);
+                for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
+                {
+                    float h = Math.Min(left, 0.01f);
+                    hangSwingVel += (-hangSwing * 28f - hangSwingVel * 4.2f) * h;
+                    hangSwing += hangSwingVel * h;
+                }
+                hangSwing = Math.Max(-0.55f, Math.Min(0.65f, hangSwing));
+            }
+            else
+            {
+                hangSwing *= MathF.Exp(-dt * 10f);
+                hangSwingVel *= MathF.Exp(-dt * 10f);
+            }
+            if (dunkTuck > 0.01f || MathF.Abs(hangSwing) > 0.01f)
+            {
+                float thighFlex = -0.38f * dunkTuck - 0.55f * hangSwing * rimHang;
+                float shinFlex = 0.62f * dunkTuck + 0.25f * MathF.Max(0f, -hangSwing) * rimHang;
+                Pose.Local[thighL] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, thighFlex * (Lefty ? 0.85f : 1.05f)) * Pose.Local[thighL];
+                Pose.Local[thighR] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, thighFlex * (Lefty ? 1.05f : 0.85f)) * Pose.Local[thighR];
+                Pose.Local[thighL + 1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, shinFlex) * Pose.Local[thighL + 1];
+                Pose.Local[thighR + 1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, shinFlex) * Pose.Local[thighR + 1];
+            }
+        }
+
+        /// <summary>Soft anatomical limit on cumulative lumbar/thoracic bend so stacked procedural leans never over-arch the spine.</summary>
+        void ClampSpine()
+        {
+            if (tumble > 0.05f) return;
+            for (int b = 1; b <= 2; b++)
+            {
+                Quaternion q = Pose.Local[b];
+                if (q.W < 0) q = Quaternion.Negate(q);
+                float ang = 2f * MathF.Acos(Math.Min(1f, q.W));
+                float maxAng = b == 1 ? 0.58f : 0.62f;
+                if (ang > maxAng)
+                {
+                    float keep = Soft(ang, maxAng);
+                    Pose.Local[b] = Quaternion.Slerp(Quaternion.Identity, q, keep / ang);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Scapulohumeral rhythm: elevates and slightly protracts the clavicle before 2-bone arm IK when reaching overhead
+        /// or across the chest (shots, rebounds, blocks, dunks), eliminating pinched shoulder sockets.
+        /// </summary>
+        void LiftClavicle(int arm, Vector3 targetBody, float weight)
+        {
+            int clav = arm == armL ? clavicleL : clavicleR;
+            if (clav < 0 || weight < 0.04f) return;
+            Vector3 shoulder = Pose.Pos[arm];
+            Vector3 to = targetBody - shoulder;
+            float dist = to.Length();
+            if (dist < 0.05f) return;
+            Vector3 dirLocal = Vector3.Transform(to / dist, Quaternion.Conjugate(Pose.World[chest]));
+            float side = arm == armL ? -1f : 1f;
+            // Elevation ramps in above ~25 degrees of arm abduction/flexion.
+            float high = Smooth((dirLocal.Y - 0.15f) / 0.85f);
+            float forward = Math.Max(-0.5f, Math.Min(1f, dirLocal.Z)) * 0.10f;
+            float lift = high * 0.24f * weight;
+            if (lift < 0.003f && MathF.Abs(forward) < 0.005f) return;
+            Quaternion qLift = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitZ, Pose.World[chest]), side * lift);
+            Quaternion qPro = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, Pose.World[chest]), -side * forward * weight);
+            Pose.World[clav] = Quaternion.Normalize(qPro * qLift * Pose.World[clav]);
+            Pose.Refresh(body, rest, clav);
         }
 
         /// <summary>One foot ahead of the other with room between them, for a ball that goes through the legs.</summary>
@@ -1146,7 +1284,7 @@ namespace Bm.Match
         {
             public bool Live, Down, Away;
             public Vector3 Spot, Off, OffSpeed, Shown, Speed, Was;
-            public float Flat, Arc, Clear, Face, Turn;
+            public float Flat, Arc, Clear, Face, Turn, Strike, PushOff;
         }
 
         float Heads(int foot) { Vector3 toe = Vector3.Transform(rest[foot + 1] - rest[foot], Pose.World[foot]); return MathF.Atan2(toe.X, toe.Z); }
@@ -1209,9 +1347,22 @@ namespace Bm.Match
             at.Y = now.Y + s.Arc + s.Clear;
             if (dt > 1e-4f) s.Speed = Most((at - s.Shown) / dt, 12);
             s.Shown = at;
+            // Heel-strike dorsiflexion on touchdown and toe-off heel lift as the stance foot trails behind the hips.
+            if (landing) s.Strike = Math.Min(1f, 0.3f + speed.Length() * 0.12f);
+            else s.Strike *= MathF.Exp(-dt * 24f);
+            float wantPush = down && !settledIn && rel.Z < -0.08f
+                ? Smooth((drift - maxDrift * 0.45f) / Math.Max(0.04f, maxDrift * 0.55f)) * Smooth((-rel.Z - 0.08f) / 0.14f)
+                : 0f;
+            s.PushOff += (wantPush - s.PushOff) * (1f - MathF.Exp(-dt * 22f));
+            float rollPitch = -0.14f * s.Strike + 0.24f * s.PushOff;
             // From here on it is the ankle. A leg that is too short for the stride lets the heel come up over the ball of the foot.
             turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, s.Turn) * Pose.World[foot]);
-            target = ToWorld(ToBody(at) - new Vector3(toe.X, 0, toe.Z));
+            if (MathF.Abs(rollPitch) > 0.003f && tumble < 0.05f)
+            {
+                Vector3 footRight = Vector3.Transform(Vector3.UnitX, turn);
+                turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(footRight, rollPitch) * turn);
+            }
+            target = ToWorld(ToBody(at) - new Vector3(toe.X, 0, toe.Z) + new Vector3(0, 0.032f * s.PushOff, 0));
         }
 
         void SolveLeg(int foot, Vector3 at, Quaternion turn)
@@ -1225,6 +1376,12 @@ namespace Bm.Match
             Pose.Reach(body, rest, foot - 2, ToBody(at), 1);
             Pose.World[foot] = turn;
             Pose.Refresh(body, rest, foot);
+            float pushOff = foot == footL ? stepL.PushOff : stepR.PushOff;
+            if (pushOff > 0.02f && tumble < 0.05f)
+            {
+                Pose.Local[foot + 1] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.22f * pushOff) * Pose.Local[foot + 1]);
+                Pose.Refresh(body, rest, foot + 1);
+            }
         }
 
         /// <summary>A hand on its way to something: how much it is reaching, and how far it still is from what it reaches for.</summary>
@@ -1287,7 +1444,9 @@ namespace Bm.Match
                 g.At = goal + g.Off;
             }
             g.Goal = goal;
-            Pose.Reach(body, rest, arm, Unfolded(arm, g.At), g.Have);
+            Vector3 reachAt = Unfolded(arm, g.At);
+            LiftClavicle(arm, reachAt, g.Have);
+            Pose.Reach(body, rest, arm, reachAt, g.Have);
             Elbow(arm, g.Have);
         }
 

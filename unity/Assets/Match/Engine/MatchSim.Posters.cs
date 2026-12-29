@@ -58,7 +58,7 @@ namespace Bm.Match
         /// <summary>The man in the way goes up with him, between him and the rim.</summary>
         void MeetAtRim(ShotPlan p)
         {
-            if (!Dunk(p.Act) || p.Act == Act.AlleyOop) return;
+            if (!Dunk(p.Act)) return;
             var a = p.Shooter;
             float contest = Contest(a, a.Pos, true, out var by);
             if (by == null || contest < InTheWay || Vec2.Distance(by.Pos, a.Pos) > 5.5f || by.Act == Act.Fall || by.Act == Act.Stumble) return;
@@ -85,7 +85,7 @@ namespace Bm.Match
             by.Confidence = M.Clamp(by.Confidence - 4, 5, 95);
             a.Confidence = M.Clamp(a.Confidence + 3, 5, 95);
             a.Team.Momentum = M.Clamp(a.Team.Momentum + 4, -100, 100);
-            foreach (var m in a.Team.Five) if (m != a && !m.Busy && rng.Chance(0.5f)) m.Do(Act.Celebrate, 1.3f);
+            foreach (var m in a.Team.Five) if (m != a && !m.Busy && rng.Chance(0.75f)) m.Do(Act.Celebrate, 1.45f);
         }
     }
 }

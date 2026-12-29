@@ -7,11 +7,16 @@ namespace Bm.Match
     public sealed partial class Performer
     {
         // Every shooter has one jumper of his own and keeps it; everything else changes from play to play.
-        static readonly string[] jumpers = { "JumpShot", "SuitJumpShot", "SuitThree" }, quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "JumpShot" },
+        static readonly string[] jumpers = { "JumpShot", "SuitJumpShot", "SuitThree", "VideoJumpShot" }, pullups = { "VideoPullUp", "CrossPullup", "DribblePullup" },
+            quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "JumpShot", "VideoJumpShot" },
             pushes = { "SetShot", "SuitSetShot" }, frees = { "FreeThrow", "SuitFreeThrow" };
         static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup", "VideoDriveLayup" }, euros = { "SuitLayup", "VideoDriveLayup" }, reverses = { "VideoDriveLayup", "Layup" },
-            floaters = { "VideoRunningHook", "SuitLayup" }, ones = { "Layup", "SuitLayup", "VideoDriveLayup" }, dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2" }, lobs = { "VideoTipIn", "SuitDunk2" };
-        static readonly string[] blocks = { "SuitBlock1", "SuitBlock2", "SuitBlock3" }, contests = { "Contest1", "Contest2", "Contest3" }, swipes = { "Swipe1", "Swipe2" },
+            floaters = { "VideoRunningHook", "SuitLayup" },
+            ones = { "SuitDunk1", "VideoDunk", "SuitLeap" },
+            dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2", "TwoFootJump" },
+            lobs = { "VideoTipIn", "SuitDunk2", "SuitDunk1", "SuitLeap" };
+        static readonly string[] catches = { "CatchFace", "CatchTurn", "CatchStep" }, fakes = { "Fake", "FakeBreakR", "FakeBreakL", "FakeDriveL" };
+        static readonly string[] blocks = { "SuitBlock1", "SuitBlock2", "SuitBlock3" }, contests = { "Contest1", "Contest2", "Contest3" }, swipes = { "Swipe1", "Swipe2", "SwipeLow" },
             boards = { "Rebound1", "Rebound2", "Rebound3", "Rebound4" }, tips = { "VideoTipIn", "TipUp" };
         static readonly string[] chestPasses = { "ChestPass", "SuitChestPass", "SuitRunPass" }, overs = { "OverheadPass", "SuitInbound" };
 
@@ -38,7 +43,16 @@ namespace Bm.Match
         static Clip Pick(MotionLibrary lib, string name, bool mirror) => lib.Named(mirror ? name + "~" : name);
         static int Of(float start, int count) => (int)((uint)(int)(start * 10) * 2654435761u % (uint)count);
         /// <summary>One of several recordings of the same move: a different one from play to play, the same one all through a play.</summary>
-        static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror) => Pick(lib, names[Of(start, names.Length)], mirror);
+        static Clip Pick(MotionLibrary lib, string[] names, float start, bool mirror)
+        {
+            int idx = Of(start, names.Length);
+            for (int k = 0; k < names.Length; k++)
+            {
+                string n = names[(idx + k) % names.Length];
+                if (lib.Has(mirror ? n + "~" : n)) return Pick(lib, n, mirror);
+            }
+            return Pick(lib, names[0], mirror);
+        }
         string Own(string[] names) => names[(int)((uint)(Build + 1) * 2654435761u % 1009u % (uint)names.Length)];
 
         /// <summary>Times a recording so that he is at the top of the jump as the ball goes down through the rim.</summary>
@@ -78,7 +92,9 @@ namespace Bm.Match
                 case Act.JumpShot: case Act.StepbackShot: case Act.Fade:
                     // A quick release runs the same captured shot faster, a slow one lingers in it.
                     rate = c.Form == "compact" ? 1.3f : c.Form == "drift" ? 1.08f : c.Form == "high" ? 0.92f : c.Form == "push" ? 0.88f : 1;
-                    var own = Pick(library, Own(c.Form == "push" ? pushes : c.Form == "compact" ? quicks : c.Form == "high" ? highs : jumpers), Lefty);
+                    var own = ran && c.Form != "push" && library.Has("VideoPullUp")
+                        ? Pick(library, pullups, s, Lefty)
+                        : Pick(library, Own(c.Form == "push" ? pushes : c.Form == "compact" ? quicks : c.Form == "high" ? highs : jumpers), Lefty);
                     // He is in the air no longer than the height of this jump takes, and gathers for it before he goes.
                     if (leapt > 0) rate *= Math.Max(0.95f, Math.Min(1.3f, MathF.Sqrt(Peak(own) * Scale / leapt)));
                     before = Math.Min((own.Event - 1) / (float)MotionLibrary.Fps, ran ? 0.5f : 0.8f) / rate;
@@ -91,9 +107,26 @@ namespace Bm.Match
                 case Act.Euro: before = 0.6f; return Flown(Pick(library, euros, s, Lefty), ref before, ref after);
                 case Act.Reverse: before = 0.6f; return Flown(Pick(library, reverses, s, Lefty), ref before, ref after);
                 case Act.Floater: before = 0.6f; return Flown(Pick(library, floaters, s, Lefty), ref before, ref after);
-                case Act.DunkOne: before = 0.7f; return AtRim(Pick(library, ones, s, Lefty), release, out moment);
-                case Act.DunkTwo: before = 0.7f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
-                case Act.AlleyOop: moment = s + 0.2f; return Pick(library, lobs, s, Lefty);
+                case Act.DunkOne:
+                    before = 0.7f;
+                    // Route dunk styles to real aerial dunk clips instead of layups.
+                    string oneClip = c.How == Moves.Hawk && library.Has("SuitDunk1") ? "SuitDunk1"
+                        : c.How == Moves.Windmill && library.Has("SuitLeap") ? "SuitLeap"
+                        : c.How == Moves.Cradle && library.Has("VideoDunk") ? "VideoDunk"
+                        : null;
+                    return AtRim(oneClip != null ? Pick(library, oneClip, Lefty) : Pick(library, ones, s, Lefty), release, out moment);
+                case Act.DunkTwo: before = 0.72f; return AtRim(Pick(library, dunks, s, Lefty), release, out moment);
+                case Act.AlleyOop: before = 0.55f; after = 0.65f; return AtRim(Pick(library, lobs, s, Lefty), s + 0.08f, out moment);
+                case Act.Catch:
+                    if (!library.Has("CatchFace")) { moment = s; return null; }
+                    moment = s + Math.Min(0.35f, c.ActLength * 0.55f);
+                    before = 0.35f; after = 0.32f;
+                    upperOnly = ran;
+                    return Pick(library, ran ? "CatchStep" : catches[Of(s, catches.Length)], Lefty);
+                case Act.Hesitation:
+                    if (!library.Has("Fake")) { moment = s; return null; }
+                    moment = s + c.ActLength * 0.45f; before = 0.3f; after = 0.35f; upperOnly = ran;
+                    return Pick(library, fakes, s, Lefty != (c.Hand > 0));
                 case Act.Block: moment = c.Meet > 0 ? c.Meet : s + c.ActLength * 0.55f; before = 0.4f; after = 0.65f; return Pick(library, blocks, s, Lefty);
                 case Act.Contest:
                     moment = c.Meet > 0 ? c.Meet : s + c.ActLength * 0.5f; before = 0.4f; after = 0.45f; upperOnly = ran && c.Meet <= 0;
