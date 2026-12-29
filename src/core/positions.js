@@ -164,25 +164,97 @@
     }));
   }
 
-  /** Puts a player at a position. Whoever has it in the same unit takes his place in return. */
+  /** Guarantees a clean 1-to-1 PG..C slot assignment for the 5 starters so no two starters stack on the same court spot. */
+  function starterSlots(team, starters) {
+    const list = (starters || GM.core.startingFive(team, GM.sim.selectRotation(team))).slice(0, 5);
+    const taken = new Set();
+    const assigned = new Map();
+    // 1. Honor explicit user-moved spots first
+    list.forEach(p => {
+      const sp = team?.tactics?.spots?.[p.id];
+      if (sp && POSITIONS.includes(sp) && !taken.has(sp)) {
+        assigned.set(p.id, sp);
+        taken.add(sp);
+      }
+    });
+    // 2. Honor natural positions for remaining starters
+    list.forEach(p => {
+      if (assigned.has(p.id)) return;
+      if (POSITIONS.includes(p.pos) && !taken.has(p.pos)) {
+        assigned.set(p.id, p.pos);
+        taken.add(p.pos);
+      }
+    });
+    // 3. Assign any remaining starters to the best-fitting open slot
+    const open = POSITIONS.filter(pos => !taken.has(pos));
+    const unassigned = list.filter(p => !assigned.has(p.id));
+    unassigned.forEach(p => {
+      open.sort((a, b) => ratingAt(p, b) - ratingAt(p, a));
+      const best = open.shift() || p.pos;
+      assigned.set(p.id, best);
+      taken.add(best);
+    });
+    return POSITIONS.map(pos => {
+      const p = list.find(x => assigned.get(x.id) === pos);
+      return p ? { pos, p } : null;
+    }).filter(Boolean);
+  }
+
+  /** Puts a player at a position. Whoever has that slot among the starters cleanly swaps into his old slot. */
   function setSpot(team, id, pos) {
-    const { starters, second } = unitsOf(team);
+    const { starters } = unitsOf(team);
     const p = GM.core.findPlayerById(id);
-    const from = p && placeOf(team, p);
-    if (!p || p.teamId !== team.id || from === pos || !POSITIONS.includes(pos)) return false;
-    const other = [starters, second].find(u => u.includes(p))?.find(x => placeOf(team, x) === pos);
-    writeSpots(team, { [id]: pos, ...(other ? { [other.id]: from } : {}) });
+    if (!p || p.teamId !== team.id || !POSITIONS.includes(pos)) return false;
+    const slots = starterSlots(team, starters);
+    const curEntry = slots.find(s => s.p.id === id);
+    const from = curEntry ? curEntry.pos : placeOf(team, p);
+    if (from === pos) return false;
+    const otherEntry = slots.find(s => s.pos === pos && s.p.id !== id);
+    const updates = { [id]: pos };
+    if (otherEntry) updates[otherEntry.p.id] = from;
+    // Also persist the other starters' clean slots so nobody drifts
+    slots.forEach(s => {
+      if (s.p.id !== id && (!otherEntry || s.p.id !== otherEntry.p.id)) {
+        updates[s.p.id] = s.pos;
+      }
+    });
+    writeSpots(team, updates);
     return true;
   }
 
-  /** A starter and a substitute trade places. The substitute plays where the starter did, the starter goes back to his own position. */
+  /** Swaps the court positions of two starters cleanly. */
+  function swapStarterSpots(team, idA, idB) {
+    if (!team || !idA || !idB || idA === idB) return false;
+    const { starters } = unitsOf(team);
+    const slots = starterSlots(team, starters);
+    const a = slots.find(s => s.p.id === idA);
+    const b = slots.find(s => s.p.id === idB);
+    if (!a || !b) return false;
+    const updates = {};
+    slots.forEach(s => {
+      if (s.p.id === idA) updates[s.p.id] = b.pos;
+      else if (s.p.id === idB) updates[s.p.id] = a.pos;
+      else updates[s.p.id] = s.pos;
+    });
+    writeSpots(team, updates);
+    return true;
+  }
+
+  /** A starter and a substitute trade places. The substitute takes the starter's exact court slot. */
   function bringIn(team, starterId, subId) {
     const starter = GM.core.findPlayerById(starterId);
-    const pos = starter && placeOf(team, starter);
+    const { starters } = unitsOf(team);
+    const slots = starterSlots(team, starters);
+    const entry = slots.find(s => s.p.id === starterId);
+    const pos = entry ? entry.pos : (starter && placeOf(team, starter));
     if (!pos || !GM.core.swapPlaces(team, starterId, subId)) return false;
-    writeSpots(team, { [subId]: pos, [starterId]: starter.pos });
+    const updates = { [subId]: pos, [starterId]: starter.pos };
+    slots.forEach(s => {
+      if (s.p.id !== starterId) updates[s.p.id] = s.pos;
+    });
+    writeSpots(team, updates);
     return true;
   }
 
-  Object.assign(GM.core, { POSITIONS, placeEffect, ratingAt, secondaryPos, posLabel, recordPositionMinutes, updateMainPositions, placeOf, effectFor, byPlace, unitsOf, setSpot, bringIn });
+  Object.assign(GM.core, { POSITIONS, placeEffect, ratingAt, secondaryPos, posLabel, recordPositionMinutes, updateMainPositions, placeOf, effectFor, byPlace, unitsOf, starterSlots, setSpot, swapStarterSpots, bringIn });
 })(window.GM = window.GM || {});

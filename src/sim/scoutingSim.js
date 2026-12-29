@@ -78,12 +78,42 @@
     state.scoutReports.unshift(report);
     if (state.scoutReports.length > 40) state.scoutReports.pop();
     if (GM.core.pushInbox) {
+      const { spoken, weakest } = GM.draftClass.strengths ? GM.draftClass.strengths(player) : { spoken: ['scoring', 'feel'], weakest: 'consistency' };
+      const ovrMid = Math.round((report.ovrLow + report.ovrHigh) / 2);
+      const paMid = Math.round((report.paLow + report.paHigh) / 2);
+      const score = ovrMid * 0.55 + paMid * 0.45 + (player.age <= 23 ? 3 : 0);
+      const grade = score >= 88 ? 'A+' : score >= 84 ? 'A' : score >= 80 ? 'A-' : score >= 76 ? 'B+' : score >= 72 ? 'B' : score >= 68 ? 'C+' : 'C';
+      const verdict = score >= 84 ? 'Would be a standout addition for the core.' : score >= 76 ? 'Strong contributor who fits the rotation.' : score >= 70 ? 'Useful depth piece worth tracking.' : 'Depth option; better value may exist.';
+      const pros = [
+        `Stands out in ${spoken.join(' and ')}`,
+        player.age <= 23 ? `Young upside at age ${Math.floor(player.age)}` : `Experienced pro (${Math.floor(player.age)} yrs old)`,
+        (player.badges || []).length ? `Brings ${GM.core.plural(player.badges.length, 'badge')} to the floor` : `Fits ${player.archetype} role cleanly`
+      ];
+      const cons = [
+        `Weakest area is ${weakest}`,
+        player.salary > 22 ? `Carries a $${player.salary}M cap hit` : player.league === 'DRAFT' ? 'Needs NBA physical adjustment' : 'Requires clear role minutes'
+      ];
       GM.core.pushInbox({
         category: 'scout',
-        title: headline(seen, player),
+        title: `Scouting Finished - ${player.name}`,
         body: report.notes,
         entityType: 'player',
-        entityId: player.id
+        entityId: player.id,
+        attachment: {
+          type: 'scoutReport',
+          playerId: player.id,
+          scoutName: scout.name,
+          grade,
+          verdict,
+          ovrText: report.exact ? String(Math.round(player.overall)) : `${report.ovrLow}-${report.ovrHigh}`,
+          potText: GM.potential.say ? GM.potential.say(state, player) : `${report.paLow}-${report.paHigh}`,
+          pros,
+          cons,
+          marketValue: GM.sim.marketSalary ? GM.sim.marketSalary(player) : (player.salary || 8),
+          knowledge: Math.round(player.scoutKnowledge || 100),
+          salary: player.salary || 0,
+          yearsLeft: player.contractYears || 0
+        }
       });
     }
     return report;

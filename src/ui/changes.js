@@ -62,7 +62,7 @@
     wages: {
       read: () => club().finances.wageBudget,
       write: (id, v) => GM.sim.setWageBudget(v),
-      name: () => 'Wage budget',
+      name: () => 'Payroll cap',
       show: v => `$${v}M`
     },
     board: {

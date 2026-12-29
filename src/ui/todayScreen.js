@@ -22,7 +22,7 @@
     }
     const concerns = (state.concerns || []).filter(c => c.status === 'open');
     if (concerns.length) {
-      items.push(`<b>Dressing room:</b> ${GM.core.plural(concerns.length, 'player')} waiting to talk <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('dynamics')">Talk</button>`);
+      items.push(`<b>Locker room:</b> ${GM.core.plural(concerns.length, 'player')} waiting to talk <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('dynamics')">Talk</button>`);
     }
     const offers = (state.tradeOffers || []).filter(o => o.status === 'open');
     if (offers.length) {
@@ -59,7 +59,7 @@
           const opp = rivalOf(state, game);
           return { label: `Off-day (${game.daysAway}d to ${opp ? opp.short : 'next'})`, call: 'GM.actions.openToday()' };
         }
-        return { label: id === 'match' ? 'Match day' : label, call: 'GM.actions.openToday()' };
+        return { label: id === 'match' ? 'Game Day' : label, call: 'GM.actions.openToday()' };
       }
     }
     return { label: 'Continue', call: "GM.actions.advanceUntil('next')" };

@@ -17,6 +17,115 @@
     'Full-Court Press': [[26, 84], [74, 84], [50, 64], [28, 40], [62, 28]]
   };
 
+  // Individual player directive definitions (On Offense & On Defense)
+  const PLAYER_DIRECTIVES = {
+    offense: [
+      {
+        key: 'shotVolume',
+        label: 'Shot Volume',
+        hint: 'Controls how aggressively this player hunts their own shot.',
+        options: [
+          ['green_light', 'Green Light', 'High usage & shot hunting'],
+          ['balanced', 'Balanced', 'Plays within flow of offense'],
+          ['selective', 'Selective', 'Prioritizes high-% looks']
+        ]
+      },
+      {
+        key: 'attackStyle',
+        label: 'Attack Focus',
+        hint: 'Guides whether they attack downhill or space the perimeter.',
+        options: [
+          ['rim', 'Attack Rim', 'More drives & paint finishes'],
+          ['balanced', 'Balanced', 'Reads the defender'],
+          ['spot_up', 'Spot Up', 'Spaces out for catch-and-shoot 3s']
+        ]
+      },
+      {
+        key: 'playmaking',
+        label: 'Ball Handling & Playmaking',
+        hint: 'Sets how much creation responsibility they carry.',
+        options: [
+          ['creator', 'Primary Creator', 'Initiates sets & creates assists'],
+          ['balanced', 'Secondary', 'Keeps the ball moving'],
+          ['finisher', 'Play Finisher', 'Cuts, spots up, finishes plays']
+        ]
+      },
+      {
+        key: 'postScreen',
+        label: 'Post & Screen Action',
+        hint: 'How they operate off ball screens and in the half court.',
+        options: [
+          ['standard', 'Standard', 'Reads the coverage'],
+          ['post', 'Post Touches', 'Seals mismatches in the paint'],
+          ['roll', 'Roll Hard', 'Dives to the rim off screens'],
+          ['pop', 'Pick & Pop', 'Flares to the arc after screening']
+        ]
+      },
+      {
+        key: 'offBoards',
+        label: 'Offensive Glass',
+        hint: 'Balance second-chance boards against transition defense.',
+        options: [
+          ['crash', 'Crash Glass', 'Hunts offensive rebounds'],
+          ['balanced', 'Balanced', 'Crashes when close to rim'],
+          ['get_back', 'Get Back', 'Sprints back to stop fast breaks']
+        ]
+      }
+    ],
+    defense: [
+      {
+        key: 'onBall',
+        label: 'On-Ball Pressure',
+        hint: 'Sets how tightly they guard the ball handler.',
+        options: [
+          ['pressure', 'Full Pressure', 'Aggressive ball pressure & steals'],
+          ['balanced', 'Standard', 'Contains drives & contests shots'],
+          ['cushion', 'Give Cushion', 'Protects against blow-bys']
+        ]
+      },
+      {
+        key: 'screenNav',
+        label: 'Screen Navigation',
+        hint: 'How they handle ball screens.',
+        options: [
+          ['standard', 'Team Default', 'Follows team defensive scheme'],
+          ['switch', 'Switch', 'Switches onto the screener'],
+          ['over', 'Fight Over', 'Chases shooters over screens'],
+          ['under', 'Go Under', 'Ducks under to cut off drives']
+        ]
+      },
+      {
+        key: 'helpDef',
+        label: 'Help & Rim Protection',
+        hint: 'Whether they roam into passing lanes/paint or stay attached.',
+        options: [
+          ['roam', 'Roam & Protect', 'Helps into the paint for blocks'],
+          ['balanced', 'Balanced', 'Standard help-and-recover'],
+          ['stay_home', 'Stay Home', 'Denies kick-out 3-point shooters']
+        ]
+      },
+      {
+        key: 'defBoards',
+        label: 'Defensive Glass',
+        hint: 'Prioritize securing rebounds or leaking out in transition.',
+        options: [
+          ['box_out', 'Box Out Hard', 'Locks down defensive rebounds'],
+          ['balanced', 'Balanced', 'Standard rebounding duty'],
+          ['leak_out', 'Leak Out', 'Sprints ahead for transition buckets']
+        ]
+      }
+    ]
+  };
+
+  // Active drag state & left-click popover state
+  let dragInfo = null; // { id, role: 'starter'|'bench' }
+  let activeMenu = null; // { id, role: 'starter'|'bench' }
+  let schemeOpen = false;
+  let schemeTab = 'philosophy'; // 'philosophy' | 'offense' | 'defense'
+  let directivesOpen = false;
+  let directivesPlayerId = '';
+  let directivesSide = 'offense'; // 'offense' | 'defense'
+
   /** Half court floor. Units are tenths of a foot: 500 wide, 430 deep. */
   function floor() {
     const planks = Array.from({ length: 24 }, (_, i) => `<path d="M${i * 21} 0V430"/>`).join('');
@@ -28,42 +137,18 @@
     </svg>`;
   }
 
-  // The player whose position is being changed.
-  let picked = '';
-
   const lastName = p => p.name.split(' ').slice(1).join(' ') || p.name;
-
-  /** Up, down or nothing, for what a position does to a rating. */
   const toneOf = by => (by > 0 ? 'good' : by < 0 ? 'bad' : '');
 
-  function board(team, unit, side) {
-    const { ovr, portrait } = GM.ui;
-    const { placeOf, placeEffect, ratingAt, formatHeight } = GM.core;
-    const spots = SHAPES[team.tactics[side]] || SHAPES['5-Out Pace'];
-    return `<div class="board">${floor()}${unit.map((p, i) => {
-      const pos = placeOf(team, p);
-      const by = placeEffect(p, pos);
-      return `
-      <button class="token ${p.id === picked ? 'on' : ''}" aria-pressed="${p.id === picked}" style="left:clamp(86px, ${spots[i][0]}%, calc(100% - 86px));top:${spots[i][1]}%" onclick="GM.actions.pickSpot('${p.id}')">
-        <span class="token-face">${portrait(p)}</span><span class="token-name"><b>${pos}</b><span>${lastName(p)}</span> ${by ? `<small class="${toneOf(by)}">${by > 0 ? '+' : '&minus;'}${Math.abs(by)}</small>` : `<small>${formatHeight(p.heightCm).split(' ')[0]}</small>`} ${ovr(ratingAt(p, pos))}</span>
-      </button>`;
-    }).join('')}</div>`;
+  function directiveCount(team, playerId) {
+    const d = team?.tactics?.playerInstructions?.[playerId];
+    if (!d) return 0;
+    return Object.values(d).filter(v => v && v !== 'balanced' && v !== 'standard').length;
   }
 
-  /** What the chosen player would be worth at each position, or how to choose one. */
-  function spotBar(team, onBench, starters) {
-    const { placeOf, placeEffect, ratingAt, findPlayerById, POSITIONS } = GM.core;
-    const p = picked && findPlayerById(picked);
-    if (!p) {
-      const moved = Object.keys(team.tactics.spots || {}).length;
-      return `<p class="note spot-hint">Press a player to change his position. ${moved ? '<button class="link" onclick="GM.actions.resetSpots()">Everyone back to his own</button>' : ''}</p>`;
-    }
-    if (onBench && starters.includes(p)) return `<p class="note spot-hint">Press who comes in for ${p.name} at ${placeOf(team, p)}. <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Cancel</button></p>`;
-    const now = placeOf(team, p);
-    return `<div class="spot-bar">
-      <p class="note"><b>${p.name}</b> <small>${GM.core.posLabel(p)}</small> <button class="link" onclick="GM.actions.openPlayerModal('${p.id}')">Player page</button> <button class="link" onclick="GM.actions.pickSpot('${p.id}')">Done</button></p>
-      <div>${POSITIONS.map(pos => `<button class="${pos === now ? 'on' : ''}" aria-pressed="${pos === now}" title="${pos === p.pos ? 'His own position' : ''}" onclick="GM.actions.setSpot('${p.id}', '${pos}')"><span>${pos}</span><b class="${toneOf(placeEffect(p, pos))}">${ratingAt(p, pos)}</b></button>`).join('')}</div>
-    </div>`;
+  function totalDirectives(team) {
+    const all = team?.tactics?.playerInstructions || {};
+    return Object.keys(all).reduce((n, id) => n + directiveCount(team, id), 0);
   }
 
   function applied() {
@@ -71,34 +156,141 @@
     GM.ui.renderAll();
   }
 
-  /** First press chooses a player. A second one trades positions with him, or brings a substitute in for a starter. */
-  function pickSpot(id) {
-    const team = GM.core.getUserTeam();
-    const { starters, second } = GM.core.unitsOf(team);
-    const [a, b] = [picked, id].map(GM.core.findPlayerById);
-    const starts = p => starters.includes(p);
-    if (a && a !== b && starts(a) !== starts(b)) {
-      const [starter, sub] = starts(a) ? [a, b] : [b, a];
-      picked = '';
-      GM.core.bringIn(team, starter.id, sub.id);
-      GM.actions.takeOverDuty('rotation');
-      return applied();
-    }
-    if (a && a !== b && [starters, second].some(u => u.includes(a) && u.includes(b)) && GM.core.setSpot(team, a.id, GM.core.placeOf(team, b))) {
-      picked = '';
-      return applied();
-    }
-    picked = picked === id ? '' : id;
-    GM.ui.renderAll();
+  function startersOf(team) {
+    return GM.core.startingFive(team, GM.sim.selectRotation(team));
   }
 
-  function setSpot(id, pos) {
-    if (GM.core.setSpot(GM.core.getUserTeam(), id, pos)) applied();
+  /** Starters-only half-court with clean 1-to-1 PG..C slots, drag-and-drop, and left-click menus. */
+  function startersBoard(team, slots, side) {
+    const { ovr, portrait } = GM.ui;
+    const { placeEffect, ratingAt, formatHeight } = GM.core;
+    const coords = SHAPES[team.tactics[side]] || SHAPES['5-Out Pace'];
+    return `<div class="board tac-court">${floor()}${slots.map(({ pos, p }, i) => {
+      const by = placeEffect(p, pos);
+      const dirs = directiveCount(team, p.id);
+      const isOpen = activeMenu && activeMenu.id === p.id;
+      return `
+      <button class="token tac-drop-target ${isOpen ? 'on' : ''}"
+        draggable="true"
+        data-player-id="${p.id}"
+        data-role="starter"
+        data-ctx-player="${p.id}"
+        ondragstart="GM.actions.tacDragStart(event, '${p.id}', 'starter')"
+        ondragover="GM.actions.tacDragOver(event)"
+        ondragleave="GM.actions.tacDragLeave(event)"
+        ondrop="GM.actions.tacDropOnStarter(event, '${p.id}')"
+        onclick="GM.actions.tacOpenMenu(event, '${p.id}', 'starter')"
+        style="left:clamp(86px, ${coords[i][0]}%, calc(100% - 86px));top:${coords[i][1]}%">
+        <span class="token-face">${portrait(p)}${dirs ? `<i class="tac-dir-dot" title="${dirs} custom directive(s)">${dirs}</i>` : ''}</span>
+        <span class="token-name"><b>${pos}</b><span>${lastName(p)}</span> ${by ? `<small class="${toneOf(by)}">${by > 0 ? '+' : '&minus;'}${Math.abs(by)}</small>` : `<small>${formatHeight(p.heightCm).split(' ')[0]}</small>`} ${ovr(ratingAt(p, pos))}</span>
+      </button>`;
+    }).join('')}</div>`;
   }
 
-  function resetSpots() {
-    GM.core.getUserTeam().tactics.spots = {};
-    applied();
+  /** Dedicated Bench & Reserves panel right beside the court. */
+  function benchPanel(team, slots, benchList, rotation) {
+    const { ovr, portrait } = GM.ui;
+    const esc = GM.core.escapeHtml;
+    const mins = rotation?.minutesById || {};
+    return `
+      <section class="card tac-bench-card">
+        <header class="card-head">
+          <h3>Bench & Reserves <small class="tac-count">${benchList.length}</small></h3>
+          <div class="card-side"><span class="tac-hint-mini">Drag onto starter or click</span></div>
+        </header>
+        <div class="card-body tac-bench-body">
+          ${benchList.length ? benchList.map(p => {
+            const min = Math.round(mins[p.id] || 0);
+            const dirs = directiveCount(team, p.id);
+            const isOpen = activeMenu && activeMenu.id === p.id;
+            const roleTag = min >= 20 ? '6th / Key' : min > 0 ? 'Rotation' : 'Reserve';
+            return `
+              <button class="tac-bench-row ${isOpen ? 'on' : ''}"
+                draggable="true"
+                data-player-id="${p.id}"
+                data-role="bench"
+                data-ctx-player="${p.id}"
+                ondragstart="GM.actions.tacDragStart(event, '${p.id}', 'bench')"
+                onclick="GM.actions.tacOpenMenu(event, '${p.id}', 'bench')">
+                <span class="tac-drag-grip" aria-hidden="true">⋮⋮</span>
+                <span class="tac-bench-face">${portrait(p)}</span>
+                <span class="tac-bench-info">
+                  <b>${esc(p.name)}</b>
+                  <small>${GM.core.posLabel(p)} · ${roleTag}${min > 0 ? ` · ${min}m` : ''}</small>
+                </span>
+                ${dirs ? `<span class="tac-dir-pill" title="${dirs} custom directive(s)">${dirs} dir</span>` : ''}
+                ${ovr(Math.round(p.overall))}
+              </button>`;
+          }).join('') : '<p class="note">No healthy bench players available.</p>'}
+        </div>
+      </section>`;
+  }
+
+  /** Inline left-click action popover for whichever starter or bench player was clicked. */
+  function leftClickActionBar(team, slots, benchList) {
+    if (!activeMenu) return '';
+    const p = GM.core.findPlayerById(activeMenu.id);
+    if (!p || p.teamId !== team.id) { activeMenu = null; return ''; }
+    const esc = GM.core.escapeHtml;
+    const { POSITIONS, placeEffect, ratingAt } = GM.core;
+    const isStarter = activeMenu.role === 'starter';
+    const curSlot = slots.find(s => s.p.id === p.id)?.pos || p.pos;
+
+    if (isStarter) {
+      const topSubs = benchList.slice(0, 6);
+      return `
+        <div class="tac-action-pop">
+          <div class="tac-pop-head">
+            <div>
+              <b>${esc(p.name)}</b>
+              <small>Starting ${curSlot} · ${GM.core.posLabel(p)} · ${Math.round(p.overall)} OVR</small>
+            </div>
+            <div class="tac-pop-links">
+              <button class="btn small primary" onclick="GM.actions.openDirectivesModal('${p.id}')">Player Directives</button>
+              <button class="btn small plain" onclick="GM.actions.openPlayerModal('${p.id}')">Player Profile</button>
+              <button class="btn small plain" onclick="GM.actions.tacCloseMenu()">Close</button>
+            </div>
+          </div>
+          <div class="tac-pop-row">
+            <span class="tac-pop-label">Move / Swap Slot</span>
+            <div class="tac-pos-pills">
+              ${POSITIONS.map(pos => {
+                const eff = placeEffect(p, pos);
+                return `<button class="${pos === curSlot ? 'on' : ''}" onclick="GM.actions.tacMoveStarter('${p.id}', '${pos}')"><span>${pos}</span><b class="${toneOf(eff)}">${ratingAt(p, pos)}</b></button>`;
+              }).join('')}
+            </div>
+          </div>
+          ${topSubs.length ? `
+          <div class="tac-pop-row">
+            <span class="tac-pop-label">Sub in from Bench</span>
+            <div class="tac-sub-pills">
+              ${topSubs.map(sub => `<button onclick="GM.actions.tacSubBench('${p.id}', '${sub.id}')"><b>${GM.core.posLabel(sub)}</b> ${esc(lastName(sub))} <em>${ratingAt(sub, curSlot)}</em></button>`).join('')}
+            </div>
+          </div>` : ''}
+        </div>`;
+    }
+
+    // Bench player left-click menu
+    return `
+      <div class="tac-action-pop">
+        <div class="tac-pop-head">
+          <div>
+            <b>${esc(p.name)}</b>
+            <small>Bench · ${GM.core.posLabel(p)} · ${Math.round(p.overall)} OVR</small>
+          </div>
+          <div class="tac-pop-links">
+            <button class="btn small primary" onclick="GM.actions.openDirectivesModal('${p.id}')">Player Directives</button>
+            <button class="btn small plain" onclick="GM.actions.openPlayerModal('${p.id}')">Player Profile</button>
+            <button class="btn small plain" onclick="GM.actions.tacCloseMenu()">Close</button>
+          </div>
+        </div>
+        <div class="tac-pop-row">
+          <span class="tac-pop-label">Start in place of</span>
+          <div class="tac-sub-pills">
+            ${slots.map(s => `<button onclick="GM.actions.tacSubBench('${s.p.id}', '${p.id}')"><b>${s.pos}</b> ${esc(lastName(s.p))} <em>→ ${ratingAt(p, s.pos)}</em></button>`).join('')}
+          </div>
+        </div>
+      </div>`;
   }
 
   /** Average height of the likely five, ours against the next opponent's. */
@@ -110,86 +302,399 @@
     return `Average height ${mean(starters)}${opp ? `, against ${mean(startersOf(opp))} for ${opp.name}` : ''}.`;
   }
 
-  function startersOf(team) {
-    return GM.core.startingFive(team, GM.sim.selectRotation(team));
-  }
-
-  /** A few choices as one strip, with the chosen one lit. */
   function choice(label, options, current, call) {
     return `<div class="choice"><span>${label}</span><div>${options.map(o => `<button class="${o === current ? 'on' : ''}" aria-pressed="${o === current}" onclick="${call(o)}">${o}</button>`).join('')}</div></div>`;
   }
 
-  /** What the plan is worth on the scoreboard against the next opponent, in points. */
   function worthCard(team, rival) {
     if (!rival) return '';
     const [ours, theirs] = GM.core.planPoints(team, rival);
     const total = Math.round((ours - theirs) * 10) / 10;
     const missing = GM.core.squadBalance(GM.core.planOf(team).ratings).short.slice(0, 2).map(j => j.label).join(' and ');
-    const how = v => (Math.abs(v) < 0.75 ? 'about even' : `${Math.abs(v).toFixed(1)} points ${v > 0 ? 'to you' : 'to them'}`);
-    return GM.ui.card('What your plan is worth', `
-      <p class="plan-worth ${total >= 0.75 ? 'good' : total <= -0.75 ? 'bad' : ''}">${total >= 0.75 ? `${total.toFixed(1)} points better` : total <= -0.75 ? `${Math.abs(total).toFixed(1)} points worse` : 'Even'}</p>
-      <p class="note">With the ball: ${how(ours)}. Without it: ${how(-theirs)}. ${missing ? `Your five are short of ${missing}.` : 'Your five cover every job.'}</p>`, `Against ${rival.name}`);
+    const how = v => (Math.abs(v) < 0.75 ? 'about even' : `${Math.abs(v).toFixed(1)} pts ${v > 0 ? 'edge' : 'deficit'}`);
+    return GM.ui.card('Matchup Projection', `
+      <p class="plan-worth ${total >= 0.75 ? 'good' : total <= -0.75 ? 'bad' : ''}">${total >= 0.75 ? `+${total.toFixed(1)} pts projected edge` : total <= -0.75 ? `${total.toFixed(1)} pts projected deficit` : 'Even matchup'}</p>
+      <p class="note">With the ball: ${how(ours)}. Without the ball: ${how(-theirs)}. ${missing ? `Lineup is light on ${missing}.` : 'Lineup covers every role cleanly.'}</p>`, `vs ${rival.name}`);
   }
 
-  function planTab(state, team) {
+  /** Space-saving Team Scheme & Instructions modal (Philosophy, Tempo, With the Ball, Without the Ball). */
+  function schemeModal(state, team, rival) {
+    if (!schemeOpen) return '';
     const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
-    const { card, tabBar } = GM.ui;
-    const starters = startersOf(team);
     const plan = team.tactics.matchPlan || GM.core.defaultMatchPlan();
-    const onBench = state.ui.boardUnit === 'bench';
-    const units = GM.core.unitsOf(team);
-    if (picked && ![...units.starters, ...units.second, ...units.rest].some(p => p.id === picked)) picked = '';
-    const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
-    const setSide = state.ui.tacSetSide === 'defense' ? 'defense' : 'offense';
     const known = team.tactics.familiarity || {};
-    // A set fits the five who play the most, whoever starts.
     const { ratings } = GM.core.planOf(team);
-    const next = GM.sim.nextUserMatch(state);
-    const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
     const even = rival ? GM.core.evenness(GM.core.levelOf(team), GM.core.levelOf(rival)) : 1;
     const press = field => v => `onclick="GM.actions.${field === 'pace' ? `setPace(${v})` : `setTactic('${field}', '${v}')`}"`;
     const setsFor = s => GM.ui.planSets({ side: s, current: team.tactics[s], five: ratings, theirs: rival?.tactics[s === 'offense' ? 'defense' : 'offense'], known: known[s], press: press(s), even });
-    const short = team.tactics.short;
-    const spans = [[0, 'Every game'], [1, 'Next game'], [3, 'Next 3'], [5, 'Next 5']];
-    // Three games asked for stay lit as three while they count down.
-    const span = !short ? 0 : (spans.find(([n]) => n >= short.left) || spans[3])[0];
     const planChoice = (label, key, options) => choice(label, options, plan[key], o => `GM.actions.setMatchPlan('${key}', '${o}')`);
 
-    return `
-      <div class="plan-span">
-        <div class="choice"><span>Use these tactics for</span><div>${spans.map(([n, label]) => `<button class="${n === span ? 'on' : ''}" aria-pressed="${n === span}" onclick="GM.actions.planFor(${n})">${label}</button>`).join('')}</div></div>
-        ${short ? `<p class="note">${short.left === 1 ? 'One game' : `${short.left} games`}, then your usual plan is back. <button class="link" onclick="GM.actions.keepPlan()">Keep for every game</button></p>` : ''}
-      </div>
-      <div class="tactics-fm">
-        <section class="card tac-board-card">
-          <header class="card-head"><h3>${team.tactics[side]}</h3><div class="card-side">${tabBar(side, [['offense', 'Attack'], ['defense', 'Defense']], id => `GM.actions.setTab('boardSide', '${id}')`)}</div></header>
-          <div class="card-body">
-            <div class="tac-unit">${tabBar(onBench ? 'bench' : 'starters', [['starters', 'Starting five'], ['bench', 'Bench']], id => `GM.actions.setTab('boardUnit', '${id}')`)}<button class="link" onclick="GM.actions.setNav('rotation')">Rotation</button></div>
-            ${spotBar(team, onBench, starters)}
-            ${board(team, onBench ? units.second : starters, side)}
-            ${onBench && units.rest.length ? `<div class="spot-rest">${units.rest.map(p => `<button class="${p.id === picked ? 'on' : ''}" aria-pressed="${p.id === picked}" onclick="GM.actions.pickSpot('${p.id}')"><b>${GM.core.placeOf(team, p)}</b> ${lastName(p)} ${GM.core.ratingAt(p, GM.core.placeOf(team, p))}</button>`).join('')}</div>` : ''}
-            ${onBench ? '' : `<p class="note tac-height">${heightLine(state, starters)}</p>`}
-            ${worthCard(team, rival)}
-          </div>
-        </section>
-        <div class="tac-mid">
-          ${card('Philosophy', GM.ui.planStyles({ philosophy: team.tactics.philosophy, habits: team.tactics.habits || {} }, id => `onclick="GM.actions.setPhilosophy('${id}')"`, id => v => `onclick="GM.actions.setHabit('${id}', ${v})"`))}
-          ${card('Tempo', GM.ui.planTempos(team.tactics.pace, press('pace')))}
-          ${card('Match Plan', `<div class="plan-row-fm">
-            ${planChoice('Crash Boards', 'crashBoards', CRASH_BOARDS)}
-            ${planChoice('3PT Volume', 'threeVolume', THREE_VOLUME)}
-            ${planChoice('Defense', 'defIntensity', DEF_INTENSITY)}
-            ${choice('Rest Stars', ['Full star minutes', 'Resting stars'], plan.restStars ? 'Resting stars' : 'Full star minutes', o => `GM.actions.setMatchPlan('restStars', ${o === 'Resting stars'})`)}</div>`)}
+    const tileCard = (title, hint, options, current, onPick) => `
+      <div class="tac-inst-tile">
+        <h5>${title}</h5>
+        <small>${hint}</small>
+        <div class="tac-inst-opts">
+          ${options.map(([val, lbl]) => `<button class="${current === val ? 'on' : ''}" onclick="${onPick(val)}">${lbl}</button>`).join('')}
         </div>
-        <section class="card tac-sets-card">
-          <header class="card-head"><h3>${setSide === 'offense' ? 'With the ball' : 'Without the ball'}</h3><div class="card-side">${tabBar(setSide, [['offense', 'Offense'], ['defense', 'Defense']], id => `GM.actions.setTab('tacSetSide', '${id}')`)}</div></header>
+      </div>`;
+
+    let body = '';
+    if (schemeTab === 'philosophy') {
+      body = `
+        <div class="tac-modal-grid2">
+          <div class="tac-modal-block">
+            <h4>Team Philosophy & Habits</h4>
+            ${GM.ui.planStyles({ philosophy: team.tactics.philosophy, habits: team.tactics.habits || {} }, id => `onclick="GM.actions.setPhilosophy('${id}')"`, id => v => `onclick="GM.actions.setHabit('${id}', ${v})"`)}
+          </div>
+          <div class="tac-modal-block">
+            <h4>Tempo & Game Pace</h4>
+            ${GM.ui.planTempos(team.tactics.pace, press('pace'))}
+            <div class="tac-inst-grid" style="margin-top:14px">
+              ${tileCard('Star Load Management', 'Control heavy minutes for your top players.', [[false, 'Full Star Minutes'], [true, 'Rest Stars']], !!plan.restStars, v => `GM.actions.setMatchPlan('restStars', ${v})`)}
+            </div>
+          </div>
+        </div>`;
+    } else if (schemeTab === 'offense') {
+      body = `
+        <div class="tac-modal-grid2">
+          <div class="tac-modal-block">
+            <h4>Offensive System (With the Ball)</h4>
+            ${setsFor('offense')}
+          </div>
+          <div class="tac-modal-block">
+            <h4>Offensive Instructions</h4>
+            <div class="tac-inst-grid">
+              ${tileCard('3-Point Volume', 'How often your offense looks for perimeter threes.', THREE_VOLUME.map(v => [v, v]), plan.threeVolume, v => `GM.actions.setMatchPlan('threeVolume', '${v}')`)}
+              ${tileCard('Offensive Rebounding', 'Crash the offensive glass or sprint back in transition.', CRASH_BOARDS.map(v => [v, v]), plan.crashBoards, v => `GM.actions.setMatchPlan('crashBoards', '${v}')`)}
+              ${tileCard('Ball Movement', 'Encourage extra passes or empower star isolation.', [['share', 'Share the Ball'], ['balanced', 'Balanced'], ['iso', 'Star Isolation']], plan.ballMovement || 'balanced', v => `GM.actions.setMatchPlan('ballMovement', '${v}')`)}
+              ${tileCard('Shot Focus', 'Where your half-court offense hunts high-value shots.', [['paint', 'Attack the Paint'], ['balanced', 'Balanced'], ['perimeter', 'Spread & Shoot']], plan.attackFocus || 'balanced', v => `GM.actions.setMatchPlan('attackFocus', '${v}')`)}
+            </div>
+          </div>
+        </div>`;
+    } else {
+      body = `
+        <div class="tac-modal-grid2">
+          <div class="tac-modal-block">
+            <h4>Defensive System (Without the Ball)</h4>
+            ${setsFor('defense')}
+          </div>
+          <div class="tac-modal-block">
+            <h4>Defensive Instructions</h4>
+            <div class="tac-inst-grid">
+              ${tileCard('Defensive Pressure', 'Balance disruption and steals against foul trouble & fatigue.', DEF_INTENSITY.map(v => [v, v]), plan.defIntensity, v => `GM.actions.setMatchPlan('defIntensity', '${v}')`)}
+              ${tileCard('Pick & Roll Coverage', 'Default screen defense across your rotation.', [['drop', 'Drop Coverage'], ['switch', 'Switch Screens'], ['hedge', 'Hedge & Recover']], plan.pnrCoverage || 'drop', v => `GM.actions.setMatchPlan('pnrCoverage', '${v}')`)}
+              ${tileCard('Help & Rotations', 'Protect the paint or stay glued to corner shooters.', [['paint', 'Pack the Paint'], ['balanced', 'Balanced'], ['shooters', 'Stay Home on 3s']], plan.helpStyle || 'balanced', v => `GM.actions.setMatchPlan('helpStyle', '${v}')`)}
+              ${tileCard('Transition Defense', 'Prioritize stopping fast breaks after missed shots.', [['safe', 'Prevent Fast Breaks'], ['balanced', 'Balanced'], ['push', 'Leak Out & Run']], plan.transDef || 'balanced', v => `GM.actions.setMatchPlan('transDef', '${v}')`)}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="tac-overlay" onclick="if(event.target===this)GM.actions.closeSchemeModal()">
+        <div class="tac-modal tac-scheme-modal" role="dialog" aria-label="Scheme & Instructions">
+          <header class="tac-modal-head">
+            <div>
+              <h3>Scheme & Team Instructions</h3>
+              <small>${GM.core.escapeHtml(team.tactics.offense)} · ${GM.core.escapeHtml(team.tactics.defense)} · ${GM.core.tempoOf(team.tactics.pace).label}</small>
+            </div>
+            <button class="btn small plain" onclick="GM.actions.closeSchemeModal()">Done</button>
+          </header>
+          <div class="tac-modal-tabs">
+            <button class="${schemeTab === 'philosophy' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('philosophy')">Philosophy & Tempo</button>
+            <button class="${schemeTab === 'offense' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('offense')">With the Ball</button>
+            <button class="${schemeTab === 'defense' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('defense')">Without the Ball</button>
+          </div>
+          <div class="tac-modal-body">${body}</div>
+        </div>
+      </div>`;
+  }
+
+  /** Individual Player Directives modal (On Offense & On Defense per-player overrides). */
+  function directivesModal(team, slots, benchList) {
+    if (!directivesOpen) return '';
+    const roster = [...slots.map(s => ({ p: s.p, label: s.pos, starter: true })), ...benchList.map(p => ({ p, label: p.pos, starter: false }))];
+    const selected = roster.find(r => r.p.id === directivesPlayerId) || roster[0];
+    if (!selected) return '';
+    directivesPlayerId = selected.p.id;
+    const p = selected.p;
+    const esc = GM.core.escapeHtml;
+    const cur = (team.tactics.playerInstructions && team.tactics.playerInstructions[p.id]) || {};
+    const list = PLAYER_DIRECTIVES[directivesSide] || PLAYER_DIRECTIVES.offense;
+    const customN = directiveCount(team, p.id);
+
+    return `
+      <div class="tac-overlay" onclick="if(event.target===this)GM.actions.closeDirectivesModal()">
+        <div class="tac-modal tac-dir-modal" role="dialog" aria-label="Player Directives">
+          <header class="tac-modal-head">
+            <div>
+              <h3>Player Directives</h3>
+              <small>Tailor individual on-court tendencies beyond your team scheme.</small>
+            </div>
+            <div class="tac-pop-links">
+              ${customN ? `<button class="btn small plain" onclick="GM.actions.resetPlayerDirectives('${p.id}')">Reset ${esc(lastName(p))}</button>` : ''}
+              <button class="btn small primary" onclick="GM.actions.closeDirectivesModal()">Done</button>
+            </div>
+          </header>
+          <div class="tac-dir-layout">
+            <aside class="tac-dir-roster">
+              <div class="tac-dir-group">Starting Five</div>
+              ${roster.filter(r => r.starter).map(r => {
+                const n = directiveCount(team, r.p.id);
+                return `<button class="tac-dir-player ${r.p.id === p.id ? 'on' : ''}" onclick="GM.actions.selectDirectivesPlayer('${r.p.id}')">
+                  <b>${r.label}</b><span>${esc(r.p.name)}</span>${n ? `<em>${n}</em>` : ''}
+                </button>`;
+              }).join('')}
+              <div class="tac-dir-group">Bench</div>
+              ${roster.filter(r => !r.starter).map(r => {
+                const n = directiveCount(team, r.p.id);
+                return `<button class="tac-dir-player ${r.p.id === p.id ? 'on' : ''}" onclick="GM.actions.selectDirectivesPlayer('${r.p.id}')">
+                  <b>${r.label}</b><span>${esc(r.p.name)}</span>${n ? `<em>${n}</em>` : ''}
+                </button>`;
+              }).join('')}
+            </aside>
+            <div class="tac-dir-main">
+              <div class="tac-dir-hero">
+                ${GM.ui.portrait(p)}
+                <div>
+                  <h4>${esc(p.name)}</h4>
+                  <small>${selected.starter ? `Starting ${selected.label}` : 'Bench'} · ${GM.core.posLabel(p)} · ${esc(p.archetype || 'All-Around')} · ${Math.round(p.overall)} OVR</small>
+                </div>
+                <div class="tac-modal-tabs compact">
+                  <button class="${directivesSide === 'offense' ? 'on' : ''}" onclick="GM.actions.setDirectivesSide('offense')">On Offense</button>
+                  <button class="${directivesSide === 'defense' ? 'on' : ''}" onclick="GM.actions.setDirectivesSide('defense')">On Defense</button>
+                </div>
+              </div>
+              <div class="tac-inst-grid">
+                ${list.map(d => {
+                  const activeVal = cur[d.key] || (d.options.find(o => o[0] === 'standard' || o[0] === 'balanced') || d.options[0])[0];
+                  return `
+                    <div class="tac-inst-tile">
+                      <h5>${d.label}</h5>
+                      <small>${d.hint}</small>
+                      <div class="tac-inst-opts">
+                        ${d.options.map(([val, lbl, tip]) => `<button class="${activeVal === val ? 'on' : ''}" title="${esc(tip)}" onclick="GM.actions.setPlayerDirective('${p.id}', '${d.key}', '${val}')">${lbl}</button>`).join('')}
+                      </div>
+                    </div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function planTab(state, team) {
+    const { tabBar } = GM.ui;
+    const rotation = GM.sim.selectRotation(team);
+    const starters = startersOf(team);
+    const slots = GM.core.starterSlots(team, starters);
+    const units = GM.core.unitsOf(team, rotation);
+    const benchList = [...units.second, ...units.rest];
+    const side = state.ui.boardSide === 'defense' ? 'defense' : 'offense';
+    const next = GM.sim.nextUserMatch(state);
+    const rival = next && GM.core.getTeam(next.homeId === state.userTeamId ? next.awayId : next.homeId);
+    const short = team.tactics.short;
+    const spans = [[0, 'Every game'], [1, 'Next game'], [3, 'Next 3'], [5, 'Next 5']];
+    const span = !short ? 0 : (spans.find(([n]) => n >= short.left) || spans[3])[0];
+    const moved = Object.keys(team.tactics.spots || {}).length;
+    const philObj = (GM.data.PHILOSOPHIES || []).find(ph => ph.id === team.tactics.philosophy);
+    const dirCount = totalDirectives(team);
+
+    return `
+      <div class="tac-top-bar">
+        <div class="plan-span">
+          <div class="choice"><span>Apply for</span><div>${spans.map(([n, label]) => `<button class="${n === span ? 'on' : ''}" aria-pressed="${n === span}" onclick="GM.actions.planFor(${n})">${label}</button>`).join('')}</div></div>
+          ${short ? `<p class="note">${short.left === 1 ? '1 game' : `${short.left} games`} left. <button class="link" onclick="GM.actions.keepPlan()">Make permanent</button></p>` : ''}
+        </div>
+        <div class="tac-primary-actions">
+          <button class="btn primary" onclick="GM.actions.openSchemeModal('philosophy')">Scheme & Instructions</button>
+          <button class="btn plain" onclick="GM.actions.openDirectivesModal()">Player Directives${dirCount ? ` (${dirCount})` : ''}</button>
+          <button class="btn plain" onclick="GM.actions.setNav('rotation')">Rotation</button>
+        </div>
+      </div>
+
+      <div class="tac-summary-strip">
+        <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('philosophy')"><small>Philosophy</small><b>${GM.core.escapeHtml(philObj?.label || 'Balanced')}</b></button>
+        <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('philosophy')"><small>Tempo</small><b>${GM.core.escapeHtml(GM.core.tempoOf(team.tactics.pace).label)}</b></button>
+        <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('offense')"><small>With the Ball</small><b>${GM.core.escapeHtml(team.tactics.offense)}</b></button>
+        <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('defense')"><small>Without the Ball</small><b>${GM.core.escapeHtml(team.tactics.defense)}</b></button>
+        <button class="tac-sum-pill" onclick="GM.actions.openDirectivesModal()"><small>Player Directives</small><b>${dirCount ? `${dirCount} Active` : 'Team Default'}</b></button>
+      </div>
+
+      ${leftClickActionBar(team, slots, benchList)}
+
+      <div class="tac-workspace">
+        <section class="card tac-board-card">
+          <header class="card-head">
+            <h3>Starting Five · ${GM.core.escapeHtml(team.tactics[side])}</h3>
+            <div class="card-side">
+              ${moved ? '<button class="link" style="margin-right:10px" onclick="GM.actions.resetSpots()">Reset positions</button>' : ''}
+              ${tabBar(side, [['offense', 'Offense'], ['defense', 'Defense']], id => `GM.actions.setTab('boardSide', '${id}')`)}
+            </div>
+          </header>
           <div class="card-body">
-            ${setsFor(setSide)}
+            <p class="note spot-hint">Drag players to swap court slots or sub in from the bench. Left-click any player for quick swaps and directives.</p>
+            ${startersBoard(team, slots, side)}
+            <p class="note tac-height">${heightLine(state, starters)}</p>
           </div>
         </section>
+
+        <div class="tac-side-col">
+          ${benchPanel(team, slots, benchList, rotation)}
+          ${worthCard(team, rival)}
+        </div>
       </div>
+
+      ${schemeModal(state, team, rival)}
+      ${directivesModal(team, slots, benchList)}
     `;
   }
+
+  // ---- Drag & Drop + Left-Click Actions -------------------------------------
+
+  function tacDragStart(ev, id, role) {
+    dragInfo = { id, role };
+    if (ev && ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', JSON.stringify(dragInfo));
+    }
+  }
+
+  function tacDragOver(ev) {
+    if (!ev) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    const el = ev.currentTarget;
+    if (el && el.classList) el.classList.add('drag-over');
+  }
+
+  function tacDragLeave(ev) {
+    const el = ev && ev.currentTarget;
+    if (el && el.classList) el.classList.remove('drag-over');
+  }
+
+  function tacDropOnStarter(ev, targetStarterId) {
+    if (ev) {
+      ev.preventDefault();
+      if (ev.currentTarget && ev.currentTarget.classList) ev.currentTarget.classList.remove('drag-over');
+    }
+    let info = dragInfo;
+    if (!info && ev?.dataTransfer) {
+      try { info = JSON.parse(ev.dataTransfer.getData('text/plain')); } catch (_) {}
+    }
+    dragInfo = null;
+    if (!info || !info.id || info.id === targetStarterId) return;
+    const team = GM.core.getUserTeam();
+    activeMenu = null;
+    if (info.role === 'starter') {
+      if (GM.core.swapStarterSpots(team, info.id, targetStarterId)) applied();
+    } else {
+      if (GM.core.bringIn(team, targetStarterId, info.id)) {
+        GM.actions.takeOverDuty('rotation');
+        applied();
+      }
+    }
+  }
+
+  function tacOpenMenu(ev, id, role) {
+    if (ev) ev.stopPropagation();
+    if (activeMenu && activeMenu.id === id) {
+      activeMenu = null;
+    } else {
+      activeMenu = { id, role };
+    }
+    GM.ui.renderAll();
+  }
+
+  function tacCloseMenu() {
+    activeMenu = null;
+    GM.ui.renderAll();
+  }
+
+  function tacMoveStarter(id, pos) {
+    const team = GM.core.getUserTeam();
+    if (GM.core.setSpot(team, id, pos)) {
+      activeMenu = null;
+      applied();
+    }
+  }
+
+  function tacSubBench(starterId, benchId) {
+    const team = GM.core.getUserTeam();
+    if (GM.core.bringIn(team, starterId, benchId)) {
+      activeMenu = null;
+      GM.actions.takeOverDuty('rotation');
+      applied();
+    }
+  }
+
+  function openSchemeModal(tab) {
+    activeMenu = null;
+    directivesOpen = false;
+    schemeTab = tab || schemeTab || 'philosophy';
+    schemeOpen = true;
+    GM.ui.renderAll();
+  }
+
+  function closeSchemeModal() {
+    schemeOpen = false;
+    GM.ui.renderAll();
+  }
+
+  function setSchemeTab(tab) {
+    schemeTab = tab;
+    GM.ui.renderAll();
+  }
+
+  function openDirectivesModal(playerId) {
+    activeMenu = null;
+    schemeOpen = false;
+    if (playerId) directivesPlayerId = playerId;
+    directivesOpen = true;
+    GM.ui.renderAll();
+  }
+
+  function closeDirectivesModal() {
+    directivesOpen = false;
+    GM.ui.renderAll();
+  }
+
+  function selectDirectivesPlayer(playerId) {
+    directivesPlayerId = playerId;
+    GM.ui.renderAll();
+  }
+
+  function setDirectivesSide(side) {
+    directivesSide = side === 'defense' ? 'defense' : 'offense';
+    GM.ui.renderAll();
+  }
+
+  function setPlayerDirective(playerId, key, val) {
+    const team = GM.core.getUserTeam();
+    team.tactics.playerInstructions = team.tactics.playerInstructions || {};
+    team.tactics.playerInstructions[playerId] = team.tactics.playerInstructions[playerId] || {};
+    team.tactics.playerInstructions[playerId][key] = val;
+    applied();
+  }
+
+  function resetPlayerDirectives(playerId) {
+    const team = GM.core.getUserTeam();
+    if (team.tactics.playerInstructions) {
+      delete team.tactics.playerInstructions[playerId];
+      applied();
+    }
+  }
+
+  function resetSpots() {
+    GM.core.getUserTeam().tactics.spots = {};
+    activeMenu = null;
+    applied();
+  }
+
+  // Legacy aliases kept for compatibility
+  function pickSpot(id) { tacOpenMenu(null, id, 'starter'); }
+  function setSpot(id, pos) { tacMoveStarter(id, pos); }
 
   function badgesTab(team) {
     const { card, table, playerCell } = GM.ui;
@@ -218,7 +723,6 @@
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fde047" stroke-width="5" stroke-linecap="round"/><line x1="${(x2 + px).toFixed(1)}" y1="${(y2 + py).toFixed(1)}" x2="${(x2 - px).toFixed(1)}" y2="${(y2 - py).toFixed(1)}" stroke="#fde047" stroke-width="6" stroke-linecap="round"/>`;
   }
 
-  /** Half-court mini diagram for a single play (500x430 space, rim at 250, 52). */
   function playDiagram(play) {
     const d = play.diagram || { at: [], screens: [], cuts: [], passes: [] };
     const cuts = (d.cuts || []).map(([[x1, y1], [x2, y2]]) =>
@@ -245,9 +749,7 @@
     const beats = (play.bestAgainst || []).length ? `<span class="pb-tag good">Beats ${esc(play.bestAgainst.join(', '))}</span>` : '';
     const slotBadge = slot >= 0
       ? `<span class="pb-slot on">In-Game #${slot + 1}</span>`
-      : inBook
-        ? `<span class="pb-slot">Reserve</span>`
-        : '';
+      : inBook ? `<span class="pb-slot">Reserve</span>` : '';
     const controls = inBook
       ? `<button class="btn small plain" onclick="GM.actions.movePlaybook('${play.id}', -1)" ${idx <= 0 ? 'disabled' : ''} aria-label="Move ${esc(play.label)} earlier">←</button>
          <button class="btn small plain" onclick="GM.actions.movePlaybook('${play.id}', 1)" ${idx >= total - 1 ? 'disabled' : ''} aria-label="Move ${esc(play.label)} later">→</button>
@@ -338,14 +840,22 @@
   }
 
   GM.actions = GM.actions || {};
-  Object.assign(GM.actions, { pickSpot, setSpot, resetSpots, togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage });
+  Object.assign(GM.actions, {
+    pickSpot, setSpot, resetSpots,
+    tacDragStart, tacDragOver, tacDragLeave, tacDropOnStarter,
+    tacOpenMenu, tacCloseMenu, tacMoveStarter, tacSubBench,
+    openSchemeModal, closeSchemeModal, setSchemeTab,
+    openDirectivesModal, closeDirectivesModal, selectDirectivesPlayer,
+    setDirectivesSide, setPlayerDirective, resetPlayerDirectives,
+    togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage
+  });
 
   GM.views.tactics = function viewTactics() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const tab = state.ui.tacTab || 'plan';
-    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Tactics'], ['playbook', 'Playbook'], ['opponent', 'Next Opponent'], ['badges', 'Rotation Badges']]);
+    const tabBar = GM.ui.tabs('tacTab', tab, [['plan', 'Game Plan'], ['playbook', 'Playbook'], ['opponent', 'Scouting Report'], ['badges', 'Rotation Badges']]);
     const body = tab === 'playbook' ? playbookTab(state, team) : tab === 'opponent' ? GM.tabs.nextOpponent(state) : tab === 'badges' ? badgesTab(team) : planTab(state, team);
-    return GM.ui.page('Tactics', `${team.tactics.offense} / ${team.tactics.defense}`, tabBar, body);
+    return GM.ui.page('Game Plan', `${team.tactics.offense} / ${team.tactics.defense}`, tabBar, body);
   };
 })(window.GM = window.GM || {});

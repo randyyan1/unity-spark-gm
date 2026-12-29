@@ -15,8 +15,8 @@
       const list = GM.staff.people(team, id);
       if (!list.length) return [{ cells: [`<b>${post(id).label}</b>`, '', button('Find one', `GM.actions.openStaffMarket('${id}')`)] }];
       return list.map(p => ({
-        cells: [`<button class="person" onclick="event.stopPropagation(); GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`, attr(p.rating), p.courseDays ? 'On a course' : p.strength],
-        call: `class="opens" onclick="GM.actions.openStaffMember('${p.id}')"`
+        cells: [`<button class="person" data-ctx-staff="${p.id}" onclick="event.stopPropagation(); GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`, attr(p.rating), p.courseDays ? 'On a course' : p.strength],
+        call: `class="opens" data-ctx-staff="${p.id}" onclick="GM.actions.openStaffMember('${p.id}')"`
       }));
     });
     return table(['Name', 'Rating', 'Best at'], lines.map(l => l.cells), '', lines.map(l => l.call));
@@ -51,14 +51,14 @@
     return card(count(team), table(['Name', 'Rating', 'Yours', 'Best at', 'Wage', ''], list.map(c => {
       const { replaces, problem } = GM.sim.hiringCheck(team, c);
       return [
-        `<div class="person">${named(c, null)}</div>`,
+        `<div class="person" data-ctx-staff-market="${c.id}">${named(c, null)}</div>`,
         attr(c.rating),
         GM.staff.people(team, c.post).map(p => p.rating).join(', ') || 'None',
         c.strength,
         `$${c.wage}M`,
         problem ? `<span title="${problem}">Full</span>` : button(replaces ? 'Replace' : 'Hire', `GM.actions.hireStaff('${c.id}')`, 'primary')
       ];
-    }), 'Nobody is free right now.'), filter);
+    }), 'Nobody is free right now.', list.map(c => `data-ctx-staff-market="${c.id}"`)), filter);
   }
 
   function dutiesTab(state, team) {
@@ -98,11 +98,14 @@
         <div class="stack">
           ${card('Owner', line('owner', team, `<div><b>${boss.name}</b><small class="under">${boss.type.label}</small></div>`))}
           ${card('Reporters', list('reporter', GM.interviews.ensurePress(state).journalists, j => `<div><b>${j.name}</b><small class="under">${j.outlet}, ${GM.data.PRESS.JOURNALIST_STYLES[j.style].label.toLowerCase()}</small></div>`))}
-          ${card('Staff', list('staff', bonds.staffOf(team), p => `<button class="person" onclick="GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`))}
+          ${card('Staff', list('staff', bonds.staffOf(team), p => `<button class="person" data-ctx-staff="${p.id}" onclick="GM.actions.openStaffMember('${p.id}')">${named(p, team)}</button>`))}
         </div>
         ${card('Players', list('player', GM.core.getTeamPlayers(team.id, 'NBA'), p => playerCell(p)))}
       </div>`;
   }
+
+  GM.tabs = GM.tabs || {};
+  GM.tabs.bonds = bondsTab;
 
   GM.actions = GM.actions || {};
   GM.actions.openStaffMember = openStaffMember;
@@ -110,16 +113,12 @@
   GM.views.staff = function viewStaff() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
-    const chem = GM.core.computeTeamChemistry(team);
     const bodies = {
       staff: () => staffTab(team),
-      room: () => GM.tabs.dressingRoom(state, team),
-      leaders: () => GM.tabs.hierarchy(team) + GM.tabs.socialGroups(team),
-      bonds: () => bondsTab(state, team),
       market: () => marketTab(state, team),
       duties: () => dutiesTab(state, team)
     };
     const tab = bodies[state.ui.staffTab] ? state.ui.staffTab : 'staff';
-    return GM.ui.page('Staff & Chemistry', `Team chemistry is ${chem.chemistry}%.`, GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['room', 'Dressing Room'], ['leaders', 'Leaders & Groups'], ['bonds', 'Relationships'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
+    return GM.ui.page('Staff', `${count(team)} on your bench and in the office.`, GM.ui.tabs('staffTab', tab, [['staff', 'Staff'], ['market', 'Hire Staff'], ['duties', 'Responsibilities']]), bodies[tab]());
   };
 })(window.GM = window.GM || {});

@@ -57,6 +57,7 @@
         parts.append(node.data.slice(at, from));
         const link = document.createElement('button');
         link.className = 'name-link';
+        link.dataset.ctxPlayer = ids.get(name);
         link.textContent = name;
         link.addEventListener('click', e => {
           e.stopPropagation();

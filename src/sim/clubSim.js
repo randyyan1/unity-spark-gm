@@ -65,9 +65,9 @@
     const steps = { win_now: [0, 3, 5], balanced: [0, 4, 7], rebuild: [0, 6, 12] }[team.ownerType] || [0, 4, 7];
     const plans = steps.map(step => Math.max(first, Math.min(58, first + step)));
     const culture = {
-      win_now: [['stars', 'Keep a star rated 88 or better', 'Required'], ['fans', 'Keep supporters above 60%', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Desired']],
-      balanced: [['youth', 'Give players under 23 real minutes', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Required'], ['harmony', 'Keep a united dressing room', 'Preferred']],
-      rebuild: [['youth', 'Give players under 23 real minutes', 'Required'], ['age', 'Keep the average age under 27', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Required']]
+      win_now: [['stars', 'Keep a star rated 88 or better', 'Required'], ['fans', 'Keep fanbase support above 60%', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Desired']],
+      balanced: [['youth', 'Give players under 23 real minutes', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Required'], ['harmony', 'Keep a united locker room', 'Preferred']],
+      rebuild: [['youth', 'Give players under 23 real minutes', 'Required'], ['age', 'Keep the average age under 27', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Required']]
     }[team.ownerType] || [];
     return {
       startSeason: state.season,
@@ -200,7 +200,7 @@
     };
     return [
       ...Object.keys(GM.data.FACILITIES).map(facility),
-      { id: 'wages', label: 'Raise the wage budget by $8M', note: 'Permanent increase', cost: 0, difficulty: 0.3 },
+      { id: 'wages', label: 'Raise the payroll cap by $8M', note: 'Permanent increase', cost: 0, difficulty: 0.3 },
       { id: 'scout', label: 'Add another scout', note: 'Up to six scouts', cost: 1.5, blocked: GM.core.getState().scouts.length >= 6, difficulty: 0.1 },
       { id: 'time', label: 'Ask for more time', note: 'Eases job pressure if they agree', cost: 0, difficulty: 0.25 }
     ];

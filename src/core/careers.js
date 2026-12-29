@@ -145,10 +145,13 @@
   }
 
   /** Starts a new career. The one being played goes on the shelf first. `league` can change the new league before the first game, such as adding clubs. */
-  async function beginCareer({ coach, teamId, fog = true, league = null }) {
+  async function beginCareer({ coach, teamId, fog = true, league = null, leagueMode = 'NBA', globalClubId = null }) {
     if (!(await shelveCareer())) return { ok: false, message: 'Your present career could not be put aside, so the new one was not started.' };
     const font = GM.ui ? GM.ui.fontNow() : 'source';
     const state = GM.core.createInitialState(teamId, 'GM Pro', fog, 10);
+    state.managedLeague = leagueMode || 'NBA';
+    state.managedGlobalId = globalClubId || null;
+    if (GM.sim.ensureGlobalLeague) GM.sim.ensureGlobalLeague(state);
     GM.core.migrateState(state);
     state.careerId = newId();
     state.ui.font = font;

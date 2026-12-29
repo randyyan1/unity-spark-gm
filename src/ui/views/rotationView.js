@@ -4,7 +4,8 @@
   GM.views = GM.views || {};
   GM.actions = GM.actions || {};
 
-  // The rotation: press two players, or drag one onto the other, and they trade places. Everything applies at once and can be undone.
+  // The rotation: press two players, or drag one onto the other, and they trade places.
+  // Minutes are flexible targets (auto-balanced in game based on stamina, hot/cold form, agreed role and multi-position coverage).
 
   let picked = '';
   let history = [];
@@ -69,7 +70,6 @@
     const { five, bench } = GM.core.depthOf(club());
     const now = [...five, ...bench].find(r => r.p.id === id).minutes;
     change(team => GM.core.setMinutes(team, id, now + by));
-    // Drawing the screen again drops the focus, so the keyboard stays on the button that was pressed.
     document.querySelector(`[data-man="${id}"] [data-step="${by}"]`)?.focus({ preventScroll: true });
   }
 
@@ -77,6 +77,18 @@
   function typeRotation(id, minutes) {
     change(team => GM.core.setMinutes(team, id, minutes === '' ? NaN : Number(minutes)), true);
     setTimeout(() => { if (GM.core.getState().ui.view === 'rotation') GM.ui.renderAll(); }, 250);
+  }
+
+  function toggleRotationPos(id, pos) {
+    if (!GM.core.toggleEligiblePos(club(), id, pos)) return;
+    GM.core.saveState();
+    GM.ui.renderAll();
+  }
+
+  function setRotationRole(id, role) {
+    const result = GM.sim.setSquadRole(id, role);
+    GM.ui.renderAll();
+    if (result?.message) GM.ui.showToast(result.message);
   }
 
   const shareRotation = () => change(team => GM.core.evenOut(team));
@@ -110,24 +122,45 @@
 
   // ---- the screen ---------------------------------------------------------------------
 
+  function posPills(p) {
+    const allowed = GM.core.eligiblePositions(p);
+    const all = GM.core.POSITIONS || ['PG', 'SG', 'SF', 'PF', 'C'];
+    return `<span class="rot-pos-pills" title="Positions this player can cover in auto-subs (not 1-for-1)">${all.map(pos => {
+      const on = allowed.includes(pos);
+      const nat = pos === p.pos;
+      return `<button type="button" class="rot-pos-pill ${on ? 'on' : ''} ${nat ? 'nat' : ''}" onclick="event.stopPropagation(); GM.actions.toggleRotationPos('${p.id}', '${pos}')" aria-pressed="${on}">${pos}</button>`;
+    }).join('')}</span>`;
+  }
+
+  function roleSelect(p) {
+    const opts = Object.entries(GM.data.SQUAD_ROLES || {}).map(([id, r]) =>
+      `<option value="${id}" ${(p.squadRole || 'rotation') === id ? 'selected' : ''}>${r.label}</option>`
+    ).join('');
+    return `<select class="rot-role" aria-label="Agreed role for ${p.name}" onchange="GM.actions.setRotationRole('${p.id}', this.value)">${opts}</select>`;
+  }
+
   function man({ p, minutes }, standIn) {
     const { face, attr } = GM.ui;
     const vision = Math.round(GM.core.visionOf(p));
     const out = p.injury ? `<em class="bad">Out ${GM.core.plural(p.injury.daysLeft, 'day')}${standIn ? `, ${standIn.name.split(' ').slice(1).join(' ') || standIn.name} starts` : ''}</em>` : '';
     const swap = canSwap(picked, p.id);
-    const step = (by, label) => `<button data-step="${by}" aria-label="${label} minutes for ${p.name}" onclick="GM.actions.stepRotation('${p.id}', ${by})">${by > 0 ? '+' : '&minus;'}</button>`;
+    const step = (by, label) => `<button data-step="${by}" aria-label="${label} target minutes for ${p.name}" onclick="GM.actions.stepRotation('${p.id}', ${by})">${by > 0 ? '+' : '&minus;'}</button>`;
     return `
-      <li class="rot-man ${p.id === picked ? 'on' : ''} ${swap ? 'can-swap' : ''} ${minutes ? '' : 'idle'}" data-man="${p.id}" draggable="true">
-        <button class="rot-who" aria-pressed="${p.id === picked}" onclick="GM.actions.pickRotation('${p.id}')">
-          ${face(p)}<span><b>${p.name}</b><small>${GM.core.placeOf(club(), p) !== p.pos ? `${GM.core.placeOf(club(), p)} (${GM.core.posLabel(p)})` : GM.core.posLabel(p)}, ${GM.core.ratingAt(p, GM.core.placeOf(club(), p))}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
-        </button>
-        <span class="rot-figs">${attr(Math.round(p.fitness || 90))}${attr(Math.round(p.form || 74))}${attr(vision)}</span>
-        <span class="rot-min">${step(-2, 'Fewer')}<input type="number" min="0" max="42" value="${minutes}" aria-label="Minutes for ${p.name}" onchange="GM.actions.typeRotation('${p.id}', this.value)" />${step(2, 'More')}</span>
+      <li class="rot-man rot-man-flex ${p.id === picked ? 'on' : ''} ${swap ? 'can-swap' : ''} ${minutes ? '' : 'idle'}" data-man="${p.id}" data-ctx-player="${p.id}" draggable="true">
+        <div class="rot-who-col">
+          <button class="rot-who" aria-pressed="${p.id === picked}" onclick="GM.actions.pickRotation('${p.id}')">
+            ${face(p)}<span><b>${p.name}</b><small>${GM.core.placeOf(club(), p) !== p.pos ? `${GM.core.placeOf(club(), p)} (${GM.core.posLabel(p)})` : GM.core.posLabel(p)}, ${GM.core.ratingAt(p, GM.core.placeOf(club(), p))}${out ? `. ${out}` : ''}</small></span>${swap ? '<i>Swap</i>' : ''}
+          </button>
+          ${posPills(p)}
+        </div>
+        <span class="rot-role-wrap">${roleSelect(p)}</span>
+        <span class="rot-figs">${attr(Math.round(p.fitness || 90))}${attr(vision)}</span>
+        <span class="rot-min">${step(-2, 'Fewer')}<input type="number" min="0" max="42" value="${minutes}" aria-label="Target minutes for ${p.name}" onchange="GM.actions.typeRotation('${p.id}', this.value)" />${step(2, 'More')}</span>
       </li>`;
   }
 
   const list = rows => `
-    <div class="rot-heads" aria-hidden="true"><span>Fitness</span><span>Form</span><span>Reads plan</span><span>Minutes</span></div>
+    <div class="rot-heads rot-heads-flex" aria-hidden="true"><span>Agreed role</span><span>Fit</span><span>Plan</span><span>Target min</span></div>
     <ul class="rot-list" ondragstart="GM.ui.rotationDrag.start(event)" ondragover="GM.ui.rotationDrag.over(event)" ondragleave="GM.ui.rotationDrag.leave(event)" ondrop="GM.ui.rotationDrag.drop(event)">${rows.join('')}</ul>`;
 
   /** Who starts for each starter who is out, in the order of `five`. */
@@ -150,20 +183,19 @@
     const rows = [...five, ...bench];
     if (picked && !rows.some(r => r.p.id === picked)) picked = '';
     const total = rows.reduce((s, r) => s + r.minutes, 0);
-    const off = GM.core.GAME_MINUTES - total;
     const subs = standIns(team, five);
     const assistant = GM.staff.voice(team, GM.data.DUTIES.rotation.by).name;
     const chosen = picked && GM.core.findPlayerById(picked);
     const hint = chosen
       ? `<b>${chosen.name}</b> trades places with whoever you press next. <button class="link" onclick="GM.actions.openPlayerModal('${picked}')">Player page</button> <button class="link" onclick="GM.actions.pickRotation('${picked}')">Cancel</button>`
-      : 'Press two players to swap them, or drag one onto the other.';
+      : 'Set target minutes, agreed roles, and multi-position coverage. Auto-subs adjust live for hot/cold play, stamina, and role.';
     return GM.ui.page('Rotation', '', `<div class="tools">
         ${button('Undo', 'GM.actions.undoRotation()', 'plain', !past().length)}
         ${button("Use the staff's pick", 'GM.actions.staffRotation()')}
       </div>`, `
       <div class="rot-bar">
         <p class="no-links">${hint}</p>
-        <p class="rot-total">${off ? `<span class="warn">${Math.abs(off)} minutes ${off > 0 ? 'left to give' : 'too many'}</span> ${button('Share out', 'GM.actions.shareRotation()', 'primary')}` : `${total} minutes`}</p>
+        <p class="rot-total"><span>Target total: <b>${total} min</b> <small class="pf-muted">(auto-balanced to 240 in game)</small></span></p>
       </div>
       <div class="split top">
         ${card('Starting five', list(five.map(r => man(r, subs.get(r.p.id)))))}
@@ -175,5 +207,5 @@
   };
 
   GM.ui.rotationDrag = drag;
-  Object.assign(GM.actions, { pickRotation, swapRotation, stepRotation, typeRotation, shareRotation, staffRotation, undoRotation });
+  Object.assign(GM.actions, { pickRotation, swapRotation, stepRotation, typeRotation, shareRotation, staffRotation, undoRotation, toggleRotationPos, setRotationRole });
 })(window.GM = window.GM || {});

@@ -47,7 +47,7 @@
           const t = GM.core.getTeam(o.teamId);
           return row(GM.ui.clubCell(t, `${t.w}-${t.l}, ${OWNER_ARCHETYPES[t.ownerType].label}, prestige ${t.prestige}`), o.status === 'open' ? button('Apply', `GM.actions.openJobInterview('${t.id}')`, 'primary') : tag('Turned you down', 'bad'));
         }).join('') || empty('No vacancies right now. Struggling clubs change GM midseason and in the offseason.'))}
-        ${card('Your job', `${row(GM.ui.clubCell(team), `Job security <b>${team.ownerPatience}%</b>`)}<div>${button('Resign', 'GM.actions.confirmResign()', 'danger')}</div>`)}
+        ${card('Your job', `${row(GM.ui.clubCell(team), `<span>${team.w}-${team.l} · ${GM.data.OWNER_ARCHETYPES[team.ownerType]?.label || ''}</span>`)}<div>${button('Resign', 'GM.actions.confirmResign()', 'danger')}</div>`)}
       </div>
       ${card('GM carousel', state.gmCarouselLog.slice(0, 12).map(l => row(l.text, `<small>${l.year}</small>`)).join(''))}
     `;

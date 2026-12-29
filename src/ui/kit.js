@@ -174,19 +174,19 @@
   /** Face, name and a small note: the first cell of any list of players. */
   function playerCell(p, note = GM.core.posLabel(p)) {
     const open = `event.stopPropagation(); GM.actions.openPlayerModal('${p.id}')`;
-    return `<div class="person opens" onclick="${open}">${face(p)}<div><button class="chip" onclick="${open}">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
+    return `<div class="person opens" data-ctx-player="${p.id}" onclick="${open}">${face(p)}<div><button class="chip" onclick="${open}">${p.name}</button>${note ? `<small>${note}</small>` : ''}</div></div>`;
   }
 
   /** Club mark, name and a small note, opening the club's page. */
   function clubCell(team, note = '') {
-    return `<button class="person" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span>${team.name}${note ? `<small>${note}</small>` : ''}</span></button>`;
+    return `<button class="person" data-ctx-team="${team.id}" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span>${team.name}${note ? `<small>${note}</small>` : ''}</span></button>`;
   }
 
   /** Player card in the style of a 2K collectible: face, overall, name and a few figures. */
   function playerCard(p, { rating = p.overall, line = '', active = false, call = '' } = {}) {
     const [first, ...rest] = p.name.split(' ');
     return `
-      <button class="pcard ${Number.isFinite(Number(rating)) ? '' : 'unknown'} ${active ? 'on' : ''}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
+      <button class="pcard ${Number.isFinite(Number(rating)) ? '' : 'unknown'} ${active ? 'on' : ''}" data-ctx-player="${p.id}" onclick="${call || `GM.actions.openPlayerModal('${p.id}')`}" style="${GM.ui.clubVars(p.teamId)}">
         <span class="pcard-top"><b>${rating}</b><i>${GM.core.posLabel(p)}</i></span>
         <span class="pcard-face">${GM.ui.portrait(p)}</span>
         <span class="pcard-name"><small>${first}</small><b>${rest.join(' ') || first}</b></span>

@@ -5,11 +5,11 @@
 
   function chipPlayer(p) {
     if (!p) return '';
-    return `<button onclick="GM.actions.openPlayerModal('${p.id}')" class="chip">${p.name} <small>${GM.core.posLabel(p)}</small></button>`;
+    return `<button data-ctx-player="${p.id}" onclick="GM.actions.openPlayerModal('${p.id}')" class="chip">${p.name} <small>${GM.core.posLabel(p)}</small></button>`;
   }
 
   function chipGLeague(t) {
-    return `<button onclick="GM.actions.openTeamPage('${t.id}')" class="chip chip-club">${t.gName}</button>`;
+    return `<button data-ctx-team="${t.id}" onclick="GM.actions.openTeamPage('${t.id}')" class="chip chip-club">${t.gName}</button>`;
   }
 
   function chipComp(label, tab = 'nba') {

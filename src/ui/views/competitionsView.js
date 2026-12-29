@@ -120,10 +120,48 @@
     `;
   }
 
+  function gleagueTab(state) {
+    const { card, table, ovr, playerCell } = GM.ui;
+    const teams = [...state.teams].sort((a, b) => (b.gw || 0) - (a.gw || 0) || (a.gl || 0) - (b.gl || 0));
+    const stand = table(['#', 'Affiliate', 'Parent', 'W', 'L', 'Win%'], teams.map((t, i) => {
+      const gp = (t.gw || 0) + (t.gl || 0);
+      return [i + 1, `<b>${GM.core.escapeHtml(t.gName)}</b>`, GM.ui.clubCell(t), t.gw || 0, t.gl || 0, gp ? (t.gw / gp).toFixed(3) : '.000'];
+    }));
+    const stars = state.players.filter(p => p.league === 'GLEAGUE' || (p.farm && p.farm.gp > 0))
+      .sort((a, b) => ((b.farm?.pts || 0) / Math.max(1, b.farm?.gp || 1)) - ((a.farm?.pts || 0) / Math.max(1, a.farm?.gp || 1)) || b.overall - a.overall)
+      .slice(0, 15);
+    const leaders = table(['OVR', 'Player', 'GP', 'PPG', 'RPG', 'APG'], stars.map(p => {
+      const f = p.farm || { gp: 0, pts: 0, reb: 0, ast: 0 };
+      const g = Math.max(1, f.gp);
+      return [ovr(GM.ui.knownRating(p)), playerCell(p), f.gp, f.gp ? (f.pts / g).toFixed(1) : '0.0', f.gp ? (f.reb / g).toFixed(1) : '0.0', f.gp ? (f.ast / g).toFixed(1) : '0.0'];
+    }), 'No G League stats recorded yet.');
+    return `<div class="split top">${card('G League Standings (50-Game Season)', stand)}${card('G League Leaders', leaders)}</div>`;
+  }
+
+  function globalLeagueTab(state) {
+    if (GM.sim.ensureGlobalLeague) GM.sim.ensureGlobalLeague(state);
+    const { card, table, ovr, playerCell } = GM.ui;
+    const clubs = [...(state.globalClubs || [])].sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa));
+    const stand = table(['#', 'Club', 'League', 'W', 'L', 'Diff'], clubs.map((c, i) => {
+      const diff = (c.pf || 0) - (c.pa || 0);
+      return [i + 1, `<b>${GM.core.escapeHtml(c.name)}</b> <small>${GM.ui.nationLabel ? GM.ui.nationLabel(c.country) : c.country}</small>`, c.conf, c.w || 0, c.l || 0, `${diff >= 0 ? '+' : ''}${diff}`];
+    }));
+    const stars = (state.worldProPlayers || []).filter(p => p.globalClubId)
+      .sort((a, b) => ((b.globalStats?.pts || 0) / Math.max(1, b.globalStats?.gp || 1)) - ((a.globalStats?.pts || 0) / Math.max(1, a.globalStats?.gp || 1)) || b.overall - a.overall)
+      .slice(0, 15);
+    const leaders = table(['OVR', 'Player', 'Club', 'GP', 'PPG', 'APG'], stars.map(p => {
+      const c = clubs.find(x => x.id === p.globalClubId);
+      const gs = p.globalStats || { gp: 0, pts: 0, ast: 0 };
+      const g = Math.max(1, gs.gp);
+      return [ovr(GM.ui.knownRating(p)), playerCell(p), c ? c.short : p.league, gs.gp, gs.gp ? (gs.pts / g).toFixed(1) : '0.0', gs.gp ? (gs.ast / g).toFixed(1) : '0.0'];
+    }), 'Global Pro League tips off alongside the NBA season.');
+    return `<div class="split top">${card('Global Pro League Standings (EuroLeague & NBL)', stand)}${card('Global Scoring Leaders', leaders)}</div>`;
+  }
+
   GM.views.competitions = function viewCompetitions() {
     const state = GM.core.getState();
-    const bodies = { nba: standingsTab, playoffs: bracketTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history, expansion: GM.tabs.expansion };
+    const bodies = { nba: standingsTab, gleague: gleagueTab, global: globalLeagueTab, playoffs: bracketTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history, expansion: GM.tabs.expansion };
     const tab = bodies[state.ui.compTab] ? state.ui.compTab : 'nba';
-    return GM.ui.page('Competitions & FIBA', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA Standings'], ['playoffs', 'Playoffs'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'League Leaders'], ['awards', 'Awards'], ['history', 'Records & History'], ['expansion', 'Expansion']]), bodies[tab](state));
+    return GM.ui.page('Competitions & Leagues', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA'], ['gleague', 'G League'], ['global', 'Global League'], ['playoffs', 'Playoffs'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'Leaders'], ['awards', 'Awards'], ['history', 'History'], ['expansion', 'Expansion']]), bodies[tab](state));
   };
 })(window.GM = window.GM || {});

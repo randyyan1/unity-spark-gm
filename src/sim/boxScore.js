@@ -22,18 +22,31 @@
   const PROMISE_LIFT = 0.04;
 
   /** How much of the offense, the glass and the passing runs through a player for each minute on the floor. */
-  function usageOf(p) {
+  function usageOf(p, isBench = false, min = 20, instr = null) {
     const a = GM.core.attributesFor(p);
     // Nobody scores in five ways, so a scorer is judged on the three things they do best.
     const scoring = [a.three, a.mid, a.close, a.layup, a.dunk].sort((x, y) => y - x).slice(0, 3);
-    const skill = GM.core.avg(scoring) * 0.45 + (p.overall || 70) * 0.55;
+    const scoreAvg = GM.core.avg(scoring);
+    const skill = scoreAvg * 0.45 + (p.overall || 70) * 0.55;
     const lift = 1 + GM.potential.promise(p) * PROMISE_LIFT;
+    // Sixth-man / bench creators carry a higher usage share against second units when playing real minutes.
+    const benchRole = p.squadRole === 'sixth' || p.squadRole === 'star' || p.squadRole === 'starter';
+    const benchBoost = isBench && min >= 18 && (scoreAvg >= 78 || benchRole)
+      ? 1 + GM.core.clamp((scoreAvg - 72) * 0.015 + (benchRole ? 0.14 : 0.04), 0.08, 0.34)
+      : 1;
+    // Individual player directives from Tactics
+    const ptsDir = instr?.shotVolume === 'green_light' ? 1.18 : instr?.shotVolume === 'selective' ? 0.84 : 1;
+    const playDir = instr?.playmaking === 'creator' ? 1.22 : instr?.playmaking === 'finisher' ? 0.86 : 1;
+    const finPts = instr?.playmaking === 'finisher' ? 1.07 : 1;
+    const rebDir = (instr?.offBoards === 'crash' ? 1.12 : instr?.offBoards === 'get_back' ? 0.94 : 1)
+      * (instr?.defBoards === 'box_out' ? 1.12 : instr?.defBoards === 'leak_out' ? 0.90 : 1);
     return {
       a,
       lift,
-      pts: lift * exp((skill - 80) / 13) * (1 + Math.max(0, (p.overall || 0) - 84) * 0.025) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
-      reb: lift * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
-      ast: lift * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 10) * badgeLift(p, id => ASSIST_BADGES.includes(id))
+      instr,
+      pts: lift * benchBoost * ptsDir * finPts * exp((skill - 80) / 12.5) * (1 + Math.max(0, (p.overall || 0) - 84) * 0.025) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
+      reb: lift * rebDir * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
+      ast: lift * playDir * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 10) * badgeLift(p, id => ASSIST_BADGES.includes(id))
     };
   }
 
@@ -52,7 +65,7 @@
     const mean = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) / (mins.reduce((a, b) => a + b, 0) || 1) || 1;
     usage.forEach(u => {
       const load = u.pts / mean;
-      u.pts = load <= 1.6 ? load : 1.6 + (load - 1.6) * 0.35;
+      u.pts = load <= 1.75 ? load : 1.75 + (load - 1.75) * 0.45;
     });
   }
 
@@ -65,11 +78,14 @@
   }
 
   /** Steals, blocks and threes for one night. Threes are part of the points already scored. */
-  function sideStats(a, min, pts, lift = 1) {
-    const deep = GM.core.clamp(0.34 + (a.three - 78) * 0.016, 0.02, 0.45);
+  function sideStats(a, min, pts, lift = 1, instr = null) {
+    const threeMod = instr?.attackStyle === 'spot_up' || instr?.postScreen === 'pop' ? 1.24 : instr?.attackStyle === 'rim' || instr?.postScreen === 'post' ? 0.76 : 1;
+    const stlMod = instr?.onBall === 'pressure' ? 1.24 : instr?.onBall === 'cushion' ? 0.85 : 1;
+    const blkMod = instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1;
+    const deep = GM.core.clamp((0.34 + (a.three - 78) * 0.016) * threeMod, 0.02, 0.55);
     return {
-      stl: chanceCount(lift * min * 0.026 * exp((a.steal - 76) / 25)),
-      blk: chanceCount(lift * min * 0.0105 * exp((a.block - 72) / 14)),
+      stl: chanceCount(lift * stlMod * min * 0.026 * exp((a.steal - 76) / 25)),
+      blk: chanceCount(lift * blkMod * min * 0.0105 * exp((a.block - 72) / 14)),
       tpm: Math.min(Math.floor(pts / 3), chanceCount((pts * deep) / 3))
     };
   }
@@ -77,7 +93,10 @@
   /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
   function simBoxScore({ players, minutesById }, score) {
     const mins = players.map(p => minutesById[p.id] || 12);
-    const usage = players.map(usageOf);
+    const team = players[0]?.teamId ? GM.core.getTeam(players[0].teamId) : null;
+    const starterIds = new Set(team && GM.core.startingFive ? GM.core.startingFive(team, { players, minutesById }).map(p => p.id) : players.slice(0, 5).map(p => p.id));
+    const dirs = team?.tactics?.playerInstructions || {};
+    const usage = players.map((p, i) => usageOf(p, !starterIds.has(p.id), mins[i], dirs[p.id]));
     capLoad(usage, mins);
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
@@ -106,7 +125,7 @@
     }
     const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
     players.forEach((p, i) => {
-      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i].a, mins[i], pts[i], usage[i].lift), expected: (usage[i].pts * mins[i] / load) * score };
+      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i].a, mins[i], pts[i], usage[i].lift, usage[i].instr), expected: (usage[i].pts * mins[i] / load) * score };
     });
     return lines;
   }

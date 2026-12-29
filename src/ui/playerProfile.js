@@ -3,50 +3,63 @@
 
   GM.ui = GM.ui || {};
 
-  /** Exact ratings for players you know. Others show a letter grade, like an early scouting read. */
-  function attributeGrid(p, exact) {
-    const { ATTRIBUTES, ATTRIBUTE_GROUPS } = GM.data;
-    const { attr, meter } = GM.ui;
-    const attrs = GM.core.attributesFor(p);
-    const groups = GM.core.groupRatings(p);
-    const show = v => attr(exact ? v : GM.core.letterGrade(v));
-    return `
-      <div class="ratings">
-        ${Object.entries(ATTRIBUTE_GROUPS).map(([group, label]) => `
-          <section>
-            <header><h4>${label}</h4><span>${GM.core.letterGrade(groups[group])}</span></header>
-            ${exact ? meter(groups[group]) : ''}
-            <dl>${Object.entries(ATTRIBUTES).filter(([, d]) => d.group === group).map(([key, d]) => `<div><dt>${d.label}</dt><dd>${show(attrs[key])}</dd></div>`).join('')}</dl>
-          </section>`).join('')}
-      </div>
-    `;
-  }
+  // ---- helpers --------------------------------------------------------------
 
-  function takeoverPanel(p) {
-    const { INTANGIBLES } = GM.data;
-    const { card, meter, tag, attr } = GM.ui;
-    const t = GM.core.takeoverOf(p);
-    const x = GM.core.intangiblesFor(p);
-    return card(`Takeover: ${t.name}`, `
-      ${meter(t.heat, t.active ? 'bg-sky-400' : 'bg-amber-400')}
-      <p class="text-slate-300">${t.active ? `Plays ${t.boost} rating points better until the next loss.` : `Lights up after ${t.needed} wins in a row (${p.hotStreak || 0} so far) and adds ${t.boost} rating points.`}</p>
-      <div class="split thirds">
-        ${Object.entries(INTANGIBLES).map(([key, d]) => `<div><b>${d.label}</b> ${attr(x[key])}<div class="text-slate-400">${d.note}</div></div>`).join('')}
-      </div>
-    `, t.active ? tag('Active', 'info') : '');
-  }
+  const esc = s => GM.core.escapeHtml(s == null ? '' : String(s));
+  const cap = words => (words ? words[0].toUpperCase() + words.slice(1) : '');
+  const factList = facts => `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
-  function talkPanel(p) {
-    const { TALK_TOPICS, TALK_TONES } = GM.data;
-    const { select, button, card, field } = GM.ui;
-    return card(`Talk to ${p.name.split(' ')[0]}`, `
-      <div class="form-line">
-        ${field('Topic', select(Object.entries(TALK_TOPICS).map(([id, t]) => [id, t.label]), 'praise_form', '', 'id="talk-topic"'))}
-        ${field('Tone', select(Object.entries(TALK_TONES), 'calm', '', 'id="talk-tone"'))}
-        ${button('Start chat', `GM.actions.talkToPlayer('${p.id}')`, 'primary')}
-      </div>
-      ${field('Expected playing time', select(Object.entries(GM.data.SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`))}
-    `);
+  const COUNTRY_INFO = {
+    USA: ['🇺🇸', 'United States'],
+    SRB: ['🇷🇸', 'Serbia'],
+    FRA: ['🇫🇷', 'France'],
+    CAN: ['🇨🇦', 'Canada'],
+    GER: ['🇩🇪', 'Germany'],
+    ESP: ['🇪🇸', 'Spain'],
+    AUS: ['🇦🇺', 'Australia'],
+    JPN: ['🇯🇵', 'Japan'],
+    BRA: ['🇧🇷', 'Brazil'],
+    GRE: ['🇬🇷', 'Greece'],
+    NGA: ['🇳🇬', 'Nigeria'],
+    SSD: ['🇸🇸', 'South Sudan'],
+    SLO: ['🇸🇮', 'Slovenia'],
+    LTU: ['🇱🇹', 'Lithuania'],
+    ITA: ['🇮🇹', 'Italy'],
+    CRO: ['🇭🇷', 'Croatia'],
+    ARG: ['🇦🇷', 'Argentina'],
+    DOM: ['🇩🇴', 'Dominican Republic'],
+    CMR: ['🇨🇲', 'Cameroon'],
+    BAH: ['🇧🇸', 'Bahamas'],
+    GBR: ['🇬🇧', 'United Kingdom'],
+    TUR: ['🇹🇷', 'Turkey'],
+    LAT: ['🇱🇻', 'Latvia'],
+    FIN: ['🇫🇮', 'Finland'],
+    PHI: ['🇵🇭', 'Philippines'],
+    CHN: ['🇨🇳', 'China'],
+    MEX: ['🇲🇽', 'Mexico'],
+    PUR: ['🇵🇷', 'Puerto Rico'],
+    NZL: ['🇳🇿', 'New Zealand'],
+    BEL: ['🇧🇪', 'Belgium'],
+    POL: ['🇵🇱', 'Poland'],
+    SEN: ['🇸🇳', 'Senegal'],
+    GEO: ['🇬🇪', 'Georgia'],
+    BIH: ['🇧🇦', 'Bosnia & Herzegovina'],
+    MNE: ['🇲🇪', 'Montenegro'],
+    ISR: ['🇮🇱', 'Israel'],
+    NED: ['🇳🇱', 'Netherlands'],
+    SUI: ['🇨🇭', 'Switzerland'],
+    SWE: ['🇸🇪', 'Sweden'],
+    CZE: ['🇨🇿', 'Czech Republic'],
+    UKR: ['🇺🇦', 'Ukraine'],
+    JAM: ['🇯🇲', 'Jamaica'],
+    ANG: ['🇦🇴', 'Angola'],
+    CIV: ['🇨🇮', 'Ivory Coast']
+  };
+
+  function nationLabel(code) {
+    const raw = String(code || 'USA').trim();
+    const entry = COUNTRY_INFO[raw.toUpperCase()];
+    return entry ? `${entry[0]} ${entry[1]}` : raw;
   }
 
   /** Whether you may see real ratings. Draft prospects stay a scouts' opinion until they are picked. */
@@ -64,79 +77,300 @@
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
   }
 
-  // ---- the player's page ----------------------------------------------------
+  // ---- overview panels ------------------------------------------------------
 
-  const TABS = [['overview', 'Overview'], ['ratings', 'Ratings and badges'], ['talk', 'Talk'], ['contract', 'Contract'], ['career', 'Career']];
-  // The tab stays put while you go from player to player.
-  let tab = 'overview';
+  // Position coordinates on a compact half-court SVG (220x148).
+  const COURT_DOTS = {
+    PG: [110, 118],
+    SG: [44, 96],
+    SF: [176, 96],
+    PF: [56, 46],
+    C: [164, 46]
+  };
 
-  /** Everyone in the same list, so the arrows go through the squad, the draft board or the free agents. */
-  function neighbours(state, p) {
-    if (p.league === 'DRAFT') return GM.draftClass.boardOrder(state);
-    const pool = state.players.includes(p) ? state.players : state.worldProPlayers || [];
-    return pool.filter(x => x.teamId === p.teamId && (x.league === p.league || !state.players.includes(p))).sort((a, b) => b.overall - a.overall);
+  function positionColor(p, pos) {
+    if (pos === p.pos) return 'nat';
+    if (pos === p.pos2) return 'sec';
+    const diff = GM.core.placeEffect(p, pos);
+    if (diff >= -3) return 'sec';
+    if (diff >= -7) return 'ok';
+    return 'low';
   }
 
-  function pager(state, p) {
-    const list = neighbours(state, p);
-    const at = list.indexOf(p);
-    if (list.length < 2 || at < 0) return '';
-    const arrow = (by, label, path) => {
-      const to = list[(at + by + list.length) % list.length];
-      return `<button onclick="GM.ui.openPlayerModal('${to.id}', true)" aria-label="${label}: ${to.name}" title="${to.name}"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="${path}"/></svg></button>`;
-    };
-    return `<div class="pager">${arrow(-1, 'Previous player', 'm10 3-5 5 5 5')}<span>${at + 1} of ${list.length}</span>${arrow(1, 'Next player', 'm6 3 5 5-5 5')}</div>`;
+  function positionsPanel(p, exact) {
+    const { POSITIONS, ratingAt, posLabel } = GM.core;
+    const roleSuitability = POSITIONS.map(pos => {
+      const r = ratingAt(p, pos);
+      const tone = positionColor(p, pos);
+      return { pos, r, tone };
+    }).sort((a, b) => (a.pos === p.pos ? -1 : b.pos === p.pos ? 1 : a.pos === p.pos2 ? -1 : b.pos === p.pos2 ? 1 : b.r - a.r));
+
+    const dots = POSITIONS.map(pos => {
+      const [cx, cy] = COURT_DOTS[pos];
+      const tone = positionColor(p, pos);
+      const r = exact ? ratingAt(p, pos) : '';
+      return `
+        <g class="pf-dot dot-${tone}">
+          <circle cx="${cx}" cy="${cy}" r="${tone === 'nat' ? 13 : 10}" />
+          <text x="${cx}" y="${cy + 3.5}" text-anchor="middle">${pos}</text>
+          ${r ? `<title>${pos}: ${r} OVR</title>` : ''}
+        </g>`;
+    }).join('');
+
+    return `
+      <section class="pf-panel pf-pos-panel">
+        <header class="pf-panel-head">
+          <h4>Positions</h4>
+          <span class="pf-muted">${posLabel(p)}</span>
+        </header>
+        <svg class="pf-court" viewBox="0 0 220 148" aria-label="Position suitability">
+          <rect x="4" y="4" width="212" height="140" rx="4" class="pf-court-bg" />
+          <rect x="70" y="4" width="80" height="58" class="pf-court-key" />
+          <circle cx="110" cy="62" r="22" class="pf-court-line" />
+          <path d="M22 4V48A88 88 0 0 0 198 48V4" class="pf-court-line" />
+          <line x1="94" y1="16" x2="126" y2="16" class="pf-court-rim" />
+          <circle cx="110" cy="22" r="5" class="pf-court-rim" />
+          ${dots}
+        </svg>
+        <div class="pf-role-list">
+          ${roleSuitability.map((item, i) => `
+            <div class="pf-role-row ${i === 0 ? 'on' : ''}">
+              <span class="pf-role-pos dot-${item.tone}">${item.pos}</span>
+              <span class="pf-role-name">${item.pos === p.pos ? 'Natural' : item.pos === p.pos2 ? 'Secondary' : item.tone === 'ok' ? 'Capable' : 'Out of pos'}</span>
+              <span class="pf-role-ovr">${exact ? GM.ui.attr(item.r) : GM.ui.attr(GM.core.letterGrade(item.r))}</span>
+            </div>`).join('')}
+        </div>
+      </section>`;
   }
 
-  /** Everything the tabs need to know about how much of this player you may see. */
-  function viewOf(p) {
-    const state = GM.core.getState();
-    const mine = p.teamId === state.userTeamId;
-    const exact = isExact(p);
-    const prospect = p.league === 'DRAFT';
-    return {
-      p, state, mine, exact, prospect,
-      team: p.teamId ? GM.core.getTeam(p.teamId) : null,
-      seen: mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40,
-      onRoster: state.players.includes(p)
-    };
+  function attrRow(label, val, exact) {
+    const shown = exact ? val : GM.core.letterGrade(val);
+    const band = exact ? (val >= 88 ? 'hi' : val >= 78 ? 'good' : '') : '';
+    return `<div class="pf-attr-row ${band}"><span>${label}</span>${GM.ui.attr(shown)}</div>`;
   }
 
-  const factList = facts => `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-  const cap = words => words[0].toUpperCase() + words.slice(1);
+  function attributesPanel(p, exact, seen) {
+    if (!seen) {
+      return `<section class="pf-panel pf-attrs-empty">${GM.ui.empty('Not scouted yet. Send a scout to uncover ratings.')}</section>`;
+    }
+    const { ATTRIBUTES, INTANGIBLES } = GM.data;
+    const attrs = GM.core.attributesFor(p);
+    const intang = GM.core.intangiblesFor(p);
 
-  /** What made this player, in as few words as it takes. The rest of the past is on the Career tab. */
-  function storyCard(state, p) {
+    const byGroup = grp => Object.entries(ATTRIBUTES)
+      .filter(([, d]) => d.group === grp)
+      .map(([k, d]) => attrRow(d.label, attrs[k], exact)).join('');
+
+    const intangRows = Object.entries(INTANGIBLES)
+      .map(([k, d]) => attrRow(d.label, intang[k], exact)).join('');
+
+    return `
+      <div class="pf-attrs-cols">
+        <section class="pf-panel">
+          <h4 class="pf-col-head">Inside Scoring</h4>
+          <div class="pf-attr-list">${byGroup('inside')}</div>
+          <h4 class="pf-col-head pf-sub-head">Outside Scoring</h4>
+          <div class="pf-attr-list">${byGroup('outside')}</div>
+        </section>
+        <section class="pf-panel">
+          <h4 class="pf-col-head">Playmaking</h4>
+          <div class="pf-attr-list">${byGroup('playmaking')}</div>
+          <h4 class="pf-col-head pf-sub-head">Defense</h4>
+          <div class="pf-attr-list">${byGroup('defense')}</div>
+        </section>
+        <section class="pf-panel">
+          <h4 class="pf-col-head">Athleticism</h4>
+          <div class="pf-attr-list">${byGroup('athletic')}</div>
+          <h4 class="pf-col-head pf-sub-head">Rebounding &amp; Mental</h4>
+          <div class="pf-attr-list">${byGroup('rebounding')}${intangRows}</div>
+        </section>
+      </div>`;
+  }
+
+  function infoPanel(p, seen) {
+    const { formatHeight, formatWeight, lookOf, personalityLabel } = GM.core;
+    const t = GM.core.takeoverOf(p);
+    const shoe = GM.shoes.of(p).model.label;
+    const favMoves = seen ? [
+      GM.data.MOVES.handle.find(m => m.id === GM.moves.favourite(p, 'handle'))?.label,
+      GM.data.MOVES.form.find(m => m.id === GM.moves.favourite(p, 'form'))?.label
+    ].filter(Boolean) : [];
+    const badgeDef = id => (Array.isArray(GM.data.BADGES) ? GM.data.BADGES.find(x => x.id === id) : GM.data.BADGES?.[id]);
+    const prettyId = id => String(id || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const badges = seen ? (p.badges || []).slice(0, 4).map(b => badgeDef(b.id)?.name || badgeDef(b.id)?.label || prettyId(b.id)) : [];
+
+    return `
+      <section class="pf-panel pf-info-panel">
+        <header class="pf-panel-head"><h4>Player Info</h4></header>
+        <dl class="pf-info-list">
+          <div><dt>Height</dt><dd>${formatHeight(p.heightCm).split(' (')[0]}</dd></div>
+          <div><dt>Weight</dt><dd>${formatWeight(lookOf(p).weightKg)}</dd></div>
+          <div><dt>Archetype</dt><dd>${esc(p.archetype)}</dd></div>
+          <div><dt>Personality</dt><dd>${seen ? esc(personalityLabel(p)) : 'Unknown'}</dd></div>
+          <div><dt>Takeover</dt><dd>${seen ? esc(t.name) : 'Unknown'}${t.active ? ' <em class="good">Active</em>' : ''}</dd></div>
+          <div><dt>Shoes</dt><dd>${esc(shoe)}</dd></div>
+        </dl>
+        ${favMoves.length ? `<div class="pf-traits"><h5>Signature Style</h5><ul>${favMoves.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}
+        ${badges.length ? `<div class="pf-traits"><h5>Key Badges</h5><ul>${badges.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div>` : ''}
+      </section>`;
+  }
+
+  function bottomStrip({ p, mine }) {
+    const s = GM.sim.perGame(p);
+    const po = GM.sim.playoffAverages(p);
+    const mood = GM.sim.happinessLabel(p);
+    const fit = Math.round(p.fitness || 90);
+    const train = (p.trainRating || 6.6).toFixed(1);
+    const spans = GM.clubs.spans(p);
+    const clubCount = new Set(spans.filter(x => x.id).map(x => x.id)).size || (p.teamId ? 1 : 0);
+    const pastSeasons = GM.records.seasonsOf(p);
+    const totalGp = (s.gp || 0) + pastSeasons.reduce((sum, h) => sum + (h.gp || 0), 0);
+    const totalPts = Math.round((s.gp || 0) * (s.pts || 0) + pastSeasons.reduce((sum, h) => sum + (h.gp || 0) * Number(h.pts || 0), 0));
+
+    const statRows = [
+      s.gp ? `<tr><td>Regular Season</td><td>${s.gp}</td><td>${Math.round(p.avgMin || 0)}</td><td><b>${s.pts.toFixed(1)}</b></td><td>${s.reb.toFixed(1)}</td><td>${s.ast.toFixed(1)}</td></tr>` : '',
+      po.gp ? `<tr><td>Playoffs</td><td>${po.gp}</td><td>—</td><td><b>${po.pts.toFixed(1)}</b></td><td>${po.reb.toFixed(1)}</td><td>${po.ast.toFixed(1)}</td></tr>` : ''
+    ].filter(Boolean).join('') || '<tr><td colspan="6" class="pf-muted">No games played this season yet.</td></tr>';
+
+    return `
+      <div class="pf-bottom-strip">
+        <section class="pf-mini">
+          <h5>Happiness</h5>
+          <b class="${mood === 'Delighted' || mood === 'Happy' ? 'good' : mood === 'Unhappy' ? 'bad' : ''}">${mood}</b>
+          <small>Morale ${Math.round(p.morale || 70)}%</small>
+        </section>
+        <section class="pf-mini">
+          <h5>Fitness</h5>
+          <b class="${p.injury ? 'bad' : fit >= 85 ? 'good' : 'warn'}">${p.injury ? `Out ${p.injury.daysLeft}d` : `${fit}%`}</b>
+          <small>${p.injury ? esc(p.injury.name) : fit >= 90 ? 'Peak condition' : 'Game ready'}</small>
+        </section>
+        <section class="pf-mini">
+          <h5>Training</h5>
+          <b>${train}</b>
+          <small>${mine && p.trainingFocus && GM.data.SKILL_WORK?.[p.trainingFocus] ? GM.ui.workName(p.trainingFocus) : 'General work'}</small>
+        </section>
+        <section class="pf-mini pf-mini-wide">
+          <h5>Season Stats</h5>
+          <table class="pf-mini-table">
+            <thead><tr><th>Split</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead>
+            <tbody>${statRows}</tbody>
+          </table>
+        </section>
+        <section class="pf-mini">
+          <h5>Career Stats</h5>
+          <b>${GM.core.plural(clubCount, 'Team')}</b>
+          <small>${totalGp} GP · ${totalPts.toLocaleString()} PTS</small>
+        </section>
+      </div>`;
+  }
+
+  function overviewTab(view) {
+    const { p, exact, prospect, seen } = view;
+    return `
+      ${prospect ? GM.ui.draftFile(p) : ''}
+      <div class="pf-overview-grid">
+        ${positionsPanel(p, exact)}
+        ${attributesPanel(p, exact, seen)}
+        ${infoPanel(p, seen)}
+      </div>
+      ${bottomStrip(view)}`;
+  }
+
+  // ---- talk & contract / badges & style tabs --------------------------------
+
+  function talkPanel(p) {
+    const { TALK_TOPICS, TALK_TONES } = GM.data;
+    const { select, button, card, field } = GM.ui;
+    return card(`Talk to ${p.name.split(' ')[0]}`, `
+      <div class="form-line">
+        ${field('Topic', select(Object.entries(TALK_TOPICS).map(([id, t]) => [id, t.label]), 'praise_form', '', 'id="talk-topic"'))}
+        ${field('Tone', select(Object.entries(TALK_TONES), 'calm', '', 'id="talk-tone"'))}
+        ${button('Start chat', `GM.actions.talkToPlayer('${p.id}')`, 'primary')}
+      </div>
+      ${field('Agreed role', select(Object.entries(GM.data.SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`))}
+    `);
+  }
+
+  function gearPanel(p) {
+    const g = p.customGear || {};
+    const opt = (key, label, items, cur) => `<div class="gear-row"><span>${label}</span><div>${items.map(([v, t]) => `<button class="${(cur || 'auto') === v ? 'on' : ''}" onclick="GM.ui.setPlayerGear('${p.id}','${key}','${v}')">${t}</button>`).join('')}</div></div>`;
+    return GM.ui.card('Gear & shoes', `<div class="gear-grid">
+      ${opt('band', 'Headband', [['auto', 'Auto'], ['none', 'None'], ['terry', 'Terry'], ['slim', 'Slim'], ['tied', 'Tied']], g.band)}
+      ${opt('arms', 'Arm sleeves', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.arms)}
+      ${opt('legs', 'Leg gear', [['auto', 'Auto'], ['none', 'None'], ['tights', 'Tights'], ['knee', 'Knee']], g.legs)}
+      ${opt('wrist', 'Wristbands', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.wrist)}
+      ${opt('tint', 'Gear color', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team']], g.tint)}
+      ${opt('shoe', 'Shoes', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team'], ['gold', 'Gold']], g.shoe)}
+    </div>`);
+  }
+
+  function setPlayerGear(playerId, key, value) {
+    const p = GM.core.findPlayerById(playerId);
+    if (!p) return;
+    p.customGear = p.customGear || {};
+    if (value === 'auto') delete p.customGear[key];
+    else p.customGear[key] = value;
+    if (!Object.keys(p.customGear).length) delete p.customGear;
+    GM.core.saveState();
+    openPlayerModal(playerId, true);
+  }
+
+  function contractCard({ p, mine, team, onRoster }) {
+    const { card } = GM.ui;
+    const market = GM.sim.marketSalary(p);
+    const held = onRoster && team;
+    const facts = [
+      ...(held ? [
+        ['Team', team.name],
+        ['Salary', `$${p.salary}M a year`],
+        ['Years left', p.contractYears || 0],
+        ['Option', p.option ? `${p.option[0].toUpperCase()}${p.option.slice(1)} option` : 'None'],
+        ['No-trade clause', p.noTrade ? 'Yes' : 'No']
+      ] : [['Team', 'None']]),
+      ['Market value', `$${market}M a year`],
+      ...(mine && p.squadRole ? [['Agreed role', GM.data.SQUAD_ROLES[p.squadRole].label]] : [])
+    ];
+    return card('Contract', factList(facts));
+  }
+
+  function personalTab(view) {
+    const { p, state, mine } = view;
     const story = GM.story.of(p);
     const { text, hint } = GM.story.tell(p);
     const heard = GM.story.known(state, p);
     const cares = GM.story.cares(p);
     const fan = state.teams.find(t => t.id === story.fan);
-    return GM.ui.card('Backstory', `
-      ${heard ? `<p>${text}${hint ? ` ${hint}` : ''}</p>` : GM.ui.empty('Scout or interview this player to hear it.')}
-      ${factList([
-        ['From', story.town],
-        ['Played for', story.school.replace(/^the /, '')],
-        ...(fan ? [['Grew up supporting', fan.name]] : []),
-        ...(heard && cares.length ? [['Cares about', cap(GM.core.listOf(cares))]] : [])
-      ])}`);
-  }
-
-  function overviewTab({ p, state, mine, exact, prospect, seen }) {
-    const { card } = GM.ui;
-    const condition = [['Morale', Math.round(p.morale)], ['Form', Math.round(p.form)], ['Fitness', Math.round(p.fitness)], ['Training', (p.trainRating || 6.6).toFixed(1)]];
     return `
-      ${prospect ? GM.ui.draftFile(p) : ''}
-      ${GM.ui.numbersCard(state, p)}
-      ${storyCard(state, p)}
-      ${seen ? `<div class="split web-row">
-        ${card('Skills', GM.ui.skillWeb(p, exact))}
-        <div class="stack">${GM.ui.reportCard(state, p, exact)}${mine ? card('Condition', factList(condition)) : ''}</div>
-      </div>` : ''}
-    `;
+      ${mine ? talkPanel(p) : ''}
+      <div class="split top">
+        ${contractCard(view)}
+        ${GM.ui.card('Backstory', `
+          ${heard ? `<p>${text}${hint ? ` ${hint}` : ''}</p>` : GM.ui.empty('Scout or interview this player to hear it.')}
+          ${factList([
+            ['From', story.town],
+            ['Played for', story.school.replace(/^the /, '')],
+            ...(fan ? [['Childhood team', fan.name]] : []),
+            ...(heard && cares.length ? [['Cares about', cap(GM.core.listOf(cares))]] : [])
+          ])}`)}
+      </div>
+      ${mine ? GM.ui.teammatePanel(p) : ''}
+      ${mine ? gearPanel(p) : ''}`;
   }
 
-  /** The moves a player goes to, which the player works out alone from what comes off in games. */
+  function takeoverPanel(p) {
+    const { INTANGIBLES } = GM.data;
+    const { card, meter, tag, attr } = GM.ui;
+    const t = GM.core.takeoverOf(p);
+    const x = GM.core.intangiblesFor(p);
+    return card(`Takeover: ${t.name}`, `
+      ${meter(t.heat, t.active ? 'bg-sky-400' : 'bg-amber-400')}
+      <p class="text-slate-300">${t.active ? `Plays ${t.boost} rating points better until the next loss.` : `Lights up after ${t.needed} wins in a row (${p.hotStreak || 0} so far) and adds ${t.boost} rating points.`}</p>
+      <div class="split thirds">
+        ${Object.entries(INTANGIBLES).map(([key, d]) => `<div><b>${d.label}</b> ${attr(x[key])}<div class="text-slate-400">${d.note}</div></div>`).join('')}
+      </div>
+    `, t.active ? tag('Active', 'info') : '');
+  }
+
   function styleCard(p) {
     const { card } = GM.ui;
     const { MOVES } = GM.data;
@@ -157,15 +391,17 @@
       ['Shoes', GM.shoes.of(p).model.label]
     ].filter(([, text]) => text);
     const log = (GM.records.openMoves(p)?.log || []).map(([season, kind, id]) => `<li>${GM.core.seasonName(season)}: ${GM.moves.say(kind, id).replace('now ', '')}.</li>`).join('');
-    return card('Playing style', `
-      ${factList(rows)}
-      ${log ? `<ul class="note">${log}</ul>` : ''}`);
+    return card('Playing style', `${factList(rows)}${log ? `<ul class="note">${log}</ul>` : ''}`);
   }
 
-  function ratingsTab({ p, mine, exact, seen }) {
+  function performanceTab({ p, state, mine, exact, seen }) {
     const { card, empty } = GM.ui;
     return `
-      ${seen ? attributeGrid(p, exact) : card('Ratings', empty('Not scouted yet. Send a scout to learn about this player.'))}
+      ${GM.ui.numbersCard(state, p)}
+      ${seen ? `<div class="split web-row">
+        ${card('Skill Radar', GM.ui.skillWeb(p, exact))}
+        <div class="stack">${GM.ui.reportCard(state, p, exact)}</div>
+      </div>` : ''}
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
         ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
@@ -173,82 +409,200 @@
       ${seen ? styleCard(p) : ''}`;
   }
 
-  function contractTab({ p, mine, team, onRoster }) {
-    const { card } = GM.ui;
-    const market = GM.sim.marketSalary(p);
-    const held = onRoster && team;
-    const facts = [
-      ...(held ? [
-        ['Club', team.name],
-        ['Salary', `$${p.salary}M a year`],
-        ['Years left', p.contractYears || 0],
-        ['Option', p.option ? `${p.option[0].toUpperCase()}${p.option.slice(1)} option` : 'None'],
-        ['No-trade clause', p.noTrade ? 'Yes' : 'No']
-      ] : [['Club', 'None']]),
-      ['Market value', `$${market}M a year`],
-      ...(mine && p.squadRole ? [['Expected playing time', GM.data.SQUAD_ROLES[p.squadRole].label]] : [])
-    ];
-    return `
-      ${card('Contract', factList(facts))}`;
-  }
+  // ---- history tab ----------------------------------------------------------
 
-  /** This season and its playoffs so far, above the seasons that are over. */
   function seasonRows(p, exact) {
     const { ovr } = GM.ui;
     const { seasonName } = GM.core;
     const { season } = GM.core.getState();
-    const club = p.teamId ? GM.core.getTeam(p.teamId).short : '';
-    const line = (label, s) => (s.gp ? [[label, club, s.gp, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), exact ? ovr(Math.round(p.overall)) : '??']] : []);
+    const club = p.teamId ? GM.core.getTeam(p.teamId) : null;
+    const clubLabel = t => (t ? `<span class="pf-hist-club">${GM.ui.crest(t.id)}<span>${esc(t.name)}</span></span>` : 'Free agent');
+    const line = (label, s) => (s.gp ? [[label, clubLabel(club), s.gp, s.pts.toFixed(1), s.reb.toFixed(1), s.ast.toFixed(1), exact ? ovr(Math.round(p.overall)) : '??']] : []);
     return [
-      ...line(`${seasonName(season)} playoffs`, GM.sim.playoffAverages(p)),
+      ...line(`${seasonName(season)} PO`, GM.sim.playoffAverages(p)),
       ...line(seasonName(season), GM.sim.perGame(p)),
-      ...GM.records.seasonsOf(p).map(h => [seasonName(h.season), h.team, h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'])
+      ...GM.records.seasonsOf(p).map(h => {
+        const t = GM.core.getState().teams.find(x => x.short === h.team || x.id === h.team);
+        return [seasonName(h.season), t ? clubLabel(t) : esc(h.team), h.gp, h.pts, h.reb, h.ast, exact ? ovr(h.ovr) : '??'];
+      })
     ];
   }
 
-  /** Every club so far, the newest first. */
-  function clubsCard(state, p) {
-    const spans = GM.clubs.spans(p).reverse();
-    const years = s => (s.to === null ? `Since ${s.from}` : s.to - s.from <= 1 ? `${s.from}` : `${s.from} to ${s.to}`);
-    return GM.ui.card('Clubs', spans.map(s => GM.ui.row(s.id ? GM.ui.clubCell(GM.core.getTeam(s.id)) : 'Without a club', years(s))).join('') || GM.ui.empty('No NBA club yet.'));
-  }
-
-  /** The years before the first season on record: who believed in the player, the draft and old teammates. */
-  function beginnings(state, p) {
+  function careerTab({ p, state, exact, team }) {
+    const { table, empty, clubCell } = GM.ui;
     const story = GM.story.of(p);
-    const friends = GM.story.friends(state, p).slice(0, 2);
-    return [
-      [story.school.replace(/^the /, ''), GM.story.schoolYears(p)],
-      ...(GM.story.known(state, p) ? [['First believer', cap(GM.story.believer(p))]] : []),
-      ...(friends.length ? [['Old teammates', friends.map(f => `${f.name} (${GM.core.getTeam(f.teamId).short})`).join(', ')]] : [])
-    ];
-  }
-
-  function careerTab({ p, state, exact }) {
-    const { card, table, empty } = GM.ui;
+    const { text, hint } = GM.story.tell(p);
+    const heard = GM.story.known(state, p);
+    const spans = GM.clubs.spans(p).reverse();
     const seasons = seasonRows(p, exact);
+    const pastSeasons = GM.records.seasonsOf(p);
+    const curStats = GM.sim.perGame(p);
+    const totalGp = (curStats.gp || 0) + pastSeasons.reduce((sum, h) => sum + (h.gp || 0), 0);
+    const totalPts = Math.round((curStats.gp || 0) * (curStats.pts || 0) + pastSeasons.reduce((sum, h) => sum + (h.gp || 0) * Number(h.pts || 0), 0));
+    const uniqueClubs = [...new Set(spans.filter(s => s.id).map(s => s.id))];
+    const lastName = (p.name.split(' ').slice(1).join(' ') || p.name).toUpperCase();
+    const jerseyNum = p.number != null ? p.number : Math.abs(p.name.charCodeAt(0) % 99);
+    const fanTeam = state.teams.find(t => t.id === story.fan);
+    const friends = GM.story.friends(state, p).slice(0, 4);
+    const honours = p.honours || [];
+    const school = story.school.replace(/^the /, '');
+    const country = nationLabel(p.nationality);
+
+    const bioLead = `${p.name} is a ${Math.floor(p.age)}-year-old ${GM.core.posLabel(p)} (${p.archetype})${team ? ` playing for ${team.name}` : ''}.`;
+    const bioBody = heard
+      ? `${text}${hint ? ` ${hint}` : ''} Developed at ${school} (${GM.story.schoolYears(p)}) before reaching the pro ranks${p.draft?.no ? ` as the No. ${p.draft.no} overall pick` : ''}.`
+      : `Born in ${story.town}, ${p.name} came up through ${school} (${GM.story.schoolYears(p)})${p.draft?.no ? ` and entered the league as pick No. ${p.draft.no}` : ''}.`;
+
     return `
-      ${clubsCard(state, p)}
-      ${card('Seasons', seasons.length ? table(['Season', 'Team', 'Games', 'Points', 'Rebounds', 'Assists', 'Rating'], seasons) : empty('No games yet.'))}
-      ${(p.honours || []).length ? card('Honours', `<p>${p.honours.slice(0, 8).join(', ')}</p>`) : ''}
-      ${GM.ui.draftFile(p)}
-      ${card('Early years', factList(beginnings(state, p)))}`;
+      <div class="pf-career-top">
+        <section class="pf-panel pf-bio-card">
+          <header class="pf-panel-head"><h4>Bio</h4></header>
+          <div class="pf-bio-body">
+            <div class="pf-jersey" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
+              <span class="pf-jersey-name">${esc(lastName)}</span>
+              <strong class="pf-jersey-num">${jerseyNum}</strong>
+            </div>
+            <div class="pf-bio-copy">
+              <b>${esc(bioLead)}</b>
+              <p>${esc(bioBody)}</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="pf-panel pf-career-stats">
+          <header class="pf-panel-head">
+            <h4>Career Stats</h4>
+            <div class="pf-career-totals">
+              <span><small>Teams</small><b>${uniqueClubs.length || (team ? 1 : 0)}</b></span>
+              <span><small>GP</small><b>${totalGp}</b></span>
+              <span><small>PTS</small><b>${totalPts.toLocaleString()}</b></span>
+            </div>
+          </header>
+          ${seasons.length ? table(['Season', 'Team', 'GP', 'PTS', 'REB', 'AST', 'OVR'], seasons) : empty('No pro seasons recorded yet.')}
+        </section>
+
+        <section class="pf-panel pf-nat-card">
+          <header class="pf-panel-head"><h4>Origin &amp; Draft</h4></header>
+          <div class="pf-nat-head">
+            <b>${esc(country)}</b>
+            <small>${esc(story.town)}</small>
+          </div>
+          <dl class="pf-info-list">
+            <div><dt>College / School</dt><dd>${esc(school)}</dd></div>
+            <div><dt>Years</dt><dd>${esc(GM.story.schoolYears(p))}</dd></div>
+            <div><dt>Draft</dt><dd>${p.draft?.no ? `Pick #${p.draft.no} (${p.draft.year || ''})` : 'Undrafted / Vet'}</dd></div>
+            <div><dt>Personality</dt><dd>${esc(GM.core.personalityLabel(p))}</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <div class="pf-career-bot">
+        <section class="pf-panel">
+          <header class="pf-panel-head"><h4>Connections</h4></header>
+          <div class="pf-fav-list">
+            ${heard ? `<div class="pf-fav-row"><span>Mentor</span><b>${esc(cap(GM.story.believer(p)))}</b></div>` : ''}
+            ${friends.length ? friends.map(f => `<div class="pf-fav-row"><span>Former teammate</span>${GM.ui.chipPlayer(f)}</div>`).join('') : '<p class="pf-muted">No former teammates in the league.</p>'}
+          </div>
+        </section>
+
+        <section class="pf-panel">
+          <header class="pf-panel-head"><h4>Teams</h4></header>
+          <div class="pf-fav-clubs">
+            <h5>Played For (${uniqueClubs.length})</h5>
+            ${uniqueClubs.length ? uniqueClubs.slice(0, 3).map(id => `<div class="pf-fav-club">${clubCell(GM.core.getTeam(id))}</div>`).join('') : '<p class="pf-muted">No NBA teams yet.</p>'}
+            ${fanTeam ? `<h5>Childhood Team</h5><div class="pf-fav-club">${clubCell(fanTeam)}</div>` : ''}
+          </div>
+        </section>
+
+        <section class="pf-panel">
+          <header class="pf-panel-head"><h4>Details</h4></header>
+          <dl class="pf-info-list">
+            <div><dt>Country</dt><dd>${esc(country)}</dd></div>
+            <div><dt>Hometown</dt><dd>${esc(story.town)}</dd></div>
+            ${p.wasArchetype ? `<div><dt>Evolved from</dt><dd>${esc(p.wasArchetype)}</dd></div>` : ''}
+            <div><dt>Joined team</dt><dd>${p.joinedSeason ? GM.core.seasonName(p.joinedSeason) : '—'}</dd></div>
+          </dl>
+        </section>
+
+        <section class="pf-panel pf-milestones">
+          <header class="pf-panel-head"><h4>Accolades</h4></header>
+          <div class="pf-mile-grid">
+            <div class="pf-mile-list">
+              ${honours.length ? honours.slice(0, 5).map(h => `<div class="pf-mile-item"><span class="pf-trophy" aria-hidden="true">&#127942;</span><span>${esc(h)}</span></div>`).join('') : '<p class="pf-muted">No major awards or titles yet.</p>'}
+            </div>
+            <div class="pf-mile-counts">
+              <div><span>Awards</span><b>${honours.length}</b></div>
+              <div><span>Seasons</span><b>${seasons.length}</b></div>
+              <div><span>Teams</span><b>${uniqueClubs.length}</b></div>
+              <div><span>Badges</span><b>${(p.badges || []).length}</b></div>
+            </div>
+          </div>
+        </section>
+      </div>`;
   }
 
-  const BODIES = { overview: overviewTab, ratings: ratingsTab, talk: ({ p }) => talkPanel(p) + GM.ui.teammatePanel(p), contract: contractTab, career: careerTab };
+  // ---- navigation & modal shell ---------------------------------------------
 
-  /** Prospects have no contract or past seasons, so those tabs stay away. */
-  const tabsFor = p => (p.league === 'DRAFT' ? TABS.slice(0, 2) : TABS.filter(([id]) => id !== 'talk' || p.teamId === GM.core.getState().userTeamId));
+  const TABS = [
+    ['overview', 'Overview'],
+    ['personal', 'Talk & Contract'],
+    ['performance', 'Badges & Style'],
+    ['career', 'History']
+  ];
+  let tab = 'overview';
+
+  function neighbours(state, p) {
+    if (p.league === 'DRAFT') return GM.draftClass.boardOrder(state);
+    const pool = state.players.includes(p) ? state.players : state.worldProPlayers || [];
+    return pool.filter(x => x.teamId === p.teamId && (x.league === p.league || !state.players.includes(p))).sort((a, b) => b.overall - a.overall);
+  }
+
+  function pager(state, p) {
+    const list = neighbours(state, p);
+    const at = list.indexOf(p);
+    if (list.length < 2 || at < 0) return '';
+    const arrow = (by, label, path) => {
+      const to = list[(at + by + list.length) % list.length];
+      return `<button onclick="GM.ui.openPlayerModal('${to.id}', true)" aria-label="${label}: ${to.name}" title="${to.name}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="${path}"/></svg></button>`;
+    };
+    return `<div class="pf-pager">${arrow(-1, 'Previous player', 'm3 10 5-5 5 5')}${arrow(1, 'Next player', 'm3 6 5 5 5-5')}</div>`;
+  }
+
+  function viewOf(p) {
+    const state = GM.core.getState();
+    const mine = p.teamId === state.userTeamId;
+    const exact = isExact(p);
+    const prospect = p.league === 'DRAFT';
+    return {
+      p, state, mine, exact, prospect,
+      team: p.teamId ? GM.core.getTeam(p.teamId) : null,
+      seen: mine || state.fogMode === false || (p.scoutKnowledge || 0) >= 40,
+      onRoster: state.players.includes(p)
+    };
+  }
+
+  const BODIES = {
+    overview: overviewTab,
+    personal: personalTab,
+    performance: performanceTab,
+    career: careerTab
+  };
+
+  const tabsFor = p => (p.league === 'DRAFT' ? [TABS[0], TABS[2]] : TABS);
 
   function pageBody(p) {
     const list = tabsFor(p);
     const open = list.some(([id]) => id === tab) ? tab : 'overview';
-    return `${GM.ui.tabBar(open, list, id => `GM.ui.showPlayerTab('${p.id}', '${id}')`)}<div class="player-body">${BODIES[open](viewOf(p))}</div>`;
+    return `
+      <div class="pf-tab-row">
+        ${GM.ui.tabBar(open, list, id => `GM.ui.showPlayerTab('${p.id}', '${id}')`)}
+        <button class="btn btn-plain pf-cmp-btn" onclick="GM.actions.comparePlayer('${p.id}')"><span>Compare</span></button>
+      </div>
+      <div class="player-body">${BODIES[open](viewOf(p))}</div>`;
   }
 
-  /** Changes the tab without touching the 3D model at the top. */
   function showPlayerTab(playerId, id) {
-    tab = id;
+    tab = id === 'talk' ? 'personal' : id === 'ratings' ? 'performance' : id === 'contract' ? 'personal' : id;
     const p = GM.core.findPlayerById(playerId);
     const box = document.querySelector('#generic-modal .player-page');
     if (!p || !box) return;
@@ -256,80 +610,96 @@
     GM.ui.linkPlayers(box);
   }
 
-  function gearPanel(p) {
-    const g = p.customGear || {};
-    const opt = (key, label, items, cur) => `<div class="gear-row"><span>${label}</span><div>${items.map(([v, t]) => `<button class="${(cur || 'auto') === v ? 'on' : ''}" onclick="GM.ui.setPlayerGear('${p.id}','${key}','${v}')">${t}</button>`).join('')}</div></div>`;
-    return `<details class="gear-box"><summary>Gear &amp; shoes</summary><div class="gear-grid">
-      ${opt('band', 'Headband', [['auto', 'Auto'], ['none', 'None'], ['terry', 'Terry'], ['slim', 'Slim'], ['tied', 'Tied']], g.band)}
-      ${opt('arms', 'Arm sleeves', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.arms)}
-      ${opt('legs', 'Leg gear', [['auto', 'Auto'], ['none', 'None'], ['tights', 'Tights'], ['knee', 'Knee']], g.legs)}
-      ${opt('wrist', 'Wristbands', [['auto', 'Auto'], ['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']], g.wrist)}
-      ${opt('tint', 'Gear color', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team']], g.tint)}
-      ${opt('shoe', 'Shoes', [['auto', 'Auto'], ['white', 'White'], ['black', 'Black'], ['team', 'Team'], ['gold', 'Gold']], g.shoe)}
-    </div></details>`;
+  function actionsDropdown({ p, state, mine, team, onRoster }) {
+    const items = [];
+    if (mine || (!p.teamId && p.league !== 'DRAFT')) {
+      items.push(`<button onclick="GM.actions.openContractTalks('${p.id}')">${mine ? 'Offer new contract' : 'Offer contract'}</button>`);
+    }
+    if (mine) {
+      items.push(`<button onclick="GM.ui.showPlayerTab('${p.id}', 'personal')">Talk to player</button>`);
+      items.push(`<button onclick="GM.actions.toggleTradeListed('${p.id}')">${p.tradeListed ? 'Take off trade block' : 'Put on trade block'}</button>`);
+      if (p.league === 'GLEAGUE' || p.overall < 80) {
+        items.push(`<button onclick="GM.actions.toggleLeagueAssign('${p.id}')">${p.league === 'NBA' ? 'Assign to G League' : 'Call up to NBA'}</button>`);
+      }
+    } else {
+      if (team && onRoster) items.push(`<button onclick="GM.actions.startTradeFor('${p.id}')">Start a trade</button>`);
+      items.push(`<button onclick="GM.actions.toggleShortlist('${p.id}')">${state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist'}</button>`);
+      items.push(GM.targets.of(state, p.id)
+        ? `<button onclick="GM.actions.openTarget('${p.id}')">Open target file</button>`
+        : `<button onclick="GM.actions.addTarget('${p.id}')">Make a target</button>`);
+      if (state.fogMode !== false && (p.scoutKnowledge || 0) < 92) {
+        items.push(`<button onclick="GM.actions.sendScoutTo('${p.id}')">Send scout</button>`);
+      }
+    }
+    items.push(`<button onclick="GM.actions.comparePlayer('${p.id}')">Compare player</button>`);
+    return `
+      <details class="pf-actions">
+        <summary class="btn btn-primary"><span>Actions &#9662;</span></summary>
+        <div class="pf-actions-drop">${items.join('')}</div>
+      </details>`;
   }
 
-  function setPlayerGear(playerId, key, value) {
-    const p = GM.core.findPlayerById(playerId);
-    if (!p) return;
-    p.customGear = p.customGear || {};
-    if (value === 'auto') delete p.customGear[key];
-    else p.customGear[key] = value;
-    if (!Object.keys(p.customGear).length) delete p.customGear;
-    GM.core.saveState();
-    openPlayerModal(playerId, true);
-  }
-
-  /** The player's page, as a pop-up from anywhere. `turn` swaps the player in place, for the arrows. */
+  /** The player's page, dense basketball layout, as a pop-up from anywhere. */
   function openPlayerModal(playerId, turn = false) {
     const { SQUAD_ROLES } = GM.data;
-    const { findPlayerById, formatHeight, formatWeight, lookOf, personalityLabel } = GM.core;
-    const { button, tag, moodTag, ovr } = GM.ui;
+    const { findPlayerById } = GM.core;
+    const { tag, ovr } = GM.ui;
     const p = findPlayerById(playerId);
     if (!p) return;
     const view = viewOf(p);
-    const { state, mine, exact, prospect, seen, team, onRoster } = view;
+    const { state, mine, prospect, team, onRoster } = view;
     const rating = knownRating(p);
-    const [first, ...rest] = p.name.split(' ');
+    const jerseyNum = p.number != null ? p.number : '';
+    const market = GM.sim.marketSalary(p);
+    const roleLabel = mine && p.squadRole ? SQUAD_ROLES[p.squadRole].label : team ? p.archetype : p.league === 'FA' ? 'Free agent' : 'Draft prospect';
+    const totalGp = (GM.sim.perGame(p).gp || 0) + GM.records.seasonsOf(p).reduce((sum, h) => sum + (h.gp || 0), 0);
+    const country = nationLabel(p.nationality);
 
     GM.ui.showModal(`
-      <header class="hero" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
-        <div class="hero-top">${pager(state, p)}<button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button></div>
-        <div class="hero-face">${GM.figure.stage(p)}</div>
-        <div class="hero-main">
-          <h3><small>${first}</small>${rest.join(' ') || first}</h3>
-          <p>${GM.core.posLabel(p)}, ${formatHeight(p.heightCm)}, ${formatWeight(lookOf(p).weightKg)}, age ${Math.floor(p.age)}. ${p.archetype}, ${team ? team.name : p.league === 'FA' ? 'free agent' : prospect ? 'draft prospect' : p.league}</p>
-          <div class="hero-tags">
-            ${seen ? tag(personalityLabel(p), 'info') : ''}
-            ${GM.core.archetypeRarity(p.archetype) === 'unicorn' ? tag('Unicorn', 'warn') : GM.core.archetypeRarity(p.archetype) === 'rare' ? tag('Rare archetype', 'good') : ''}
-            ${p.wasArchetype ? tag(`Evolved from ${p.wasArchetype}`, 'slate') : ''}
-            ${GM.potential.read(state, p).bloomer ? tag('Late bloomer', 'good') : ''}
-            ${mine ? moodTag(p) + GM.ui.bondWord('player', p) : ''}
-            ${mine && p.squadRole ? tag(SQUAD_ROLES[p.squadRole].label) : ''}
-            ${team && team.captainId === p.id ? tag('Captain', 'warn') : ''}
-            ${p.tradeListed ? tag('On the trade block', 'warn') : ''}
-            ${p.wantsOut ? tag('Wants out', 'bad') : ''}
-            ${state.scouts.filter(s => s.targetId === p.id).map(s => tag(`${s.name} is watching`, 'info')).join('')}
-            ${p.injury ? tag(`${p.injury.name}, ${p.injury.daysLeft} days`, 'bad') : ''}
+      <div class="pf-shell">
+        <header class="pf-hero" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
+          <button onclick="GM.actions.closeModal()" class="close pf-close" aria-label="Close">✕</button>
+          <div class="pf-id-col">
+            <div class="pf-face-wrap" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>${GM.ui.portrait(p)}</div>
+            ${pager(state, p)}
+            <div class="pf-name-block">
+              <div class="pf-name-row">
+                <h3>${esc(p.name)}</h3>
+                ${jerseyNum !== '' ? `<span class="pf-num">${jerseyNum}</span>` : ''}
+                ${p.injury ? tag(`Out ${p.injury.daysLeft}d`, 'bad') : ''}
+                ${p.tradeListed ? tag('Trade block', 'warn') : ''}
+              </div>
+              <p class="pf-sub">${GM.core.posLabel(p)} · ${esc(country)} · ${Math.floor(p.age)} years old</p>
+              <div class="pf-hero-btns">
+                ${actionsDropdown(view)}
+                ${GM.ui.scoutButton(state, p)}
+              </div>
+            </div>
           </div>
-          <div class="hero-actions">
-            ${mine || (!p.teamId && p.league !== 'DRAFT') ? button(mine ? 'New contract' : 'Offer contract', `GM.actions.openContractTalks('${p.id}')`, 'primary') : ''}
-            ${mine ? button(p.tradeListed ? 'Take off trade block' : 'Put on trade block', `GM.actions.toggleTradeListed('${p.id}')`) : ''}
-            ${!mine && team && onRoster ? button('Start a trade', `GM.actions.startTradeFor('${p.id}')`, 'primary') : ''}
-            ${mine && !state.shortlist.includes(p.id) ? '' : button(state.shortlist.includes(p.id) ? 'Remove from shortlist' : 'Add to shortlist', `GM.actions.toggleShortlist('${p.id}')`)}
-            ${mine ? '' : GM.targets.of(state, p.id) ? button('Main target', `GM.actions.openTarget('${p.id}')`) : button('Make a target', `GM.actions.addTarget('${p.id}')`)}
-            ${GM.ui.scoutButton(state, p)}
-            ${button('Compare', `GM.actions.comparePlayer('${p.id}')`)}
+
+          <div class="pf-meta-strip">
+            <div class="pf-meta-cell">
+              ${team ? `<button class="pf-club-btn" data-ctx-team="${team.id}" onclick="GM.actions.openTeamPage('${team.id}')">${GM.ui.crest(team.id)}<span><b>${esc(team.name)}</b><small>${esc(roleLabel)}</small></span></button>`
+                : `<div><b>${prospect ? 'Draft Class' : 'Free Agent'}</b><small>${esc(roleLabel)}</small></div>`}
+            </div>
+            <div class="pf-meta-cell">
+              <b>${esc(country)}</b>
+              <small>${totalGp} career GP · ${esc(p.archetype)}</small>
+            </div>
+            <div class="pf-meta-cell">
+              <b>$${market}M / yr</b>
+              <small>${onRoster && team ? `$${p.salary}M · ${GM.core.plural(p.contractYears || 0, 'yr')} left` : 'No current contract'}</small>
+            </div>
+            <div class="pf-meta-cell pf-ability-cell">
+              <div class="pf-rating-pair">
+                <div><small>Overall</small><div>${ovr(rating)}</div></div>
+                <div><small>Potential</small><div class="pf-pot-inline">${GM.ui.potential(p)}</div></div>
+              </div>
+            </div>
           </div>
-          ${mine ? gearPanel(p) : ''}
-          ${GM.figure.controls()}
-        </div>
-        <div class="hero-ovr">
-          <div class="now-hero"${exact ? '' : ' title="Scouts\' view"'}>${ovr(rating, 'big')}</div>
-          ${GM.ui.potentialHero(p)}
-        </div>
-      </header>
-      <div class="player-page">${pageBody(p)}</div>
+        </header>
+        <div class="player-page">${pageBody(p)}</div>
+      </div>
     `, { key: `player:${p.id}`, label: p.name, draw: () => openPlayerModal(p.id), turn });
   }
 
@@ -346,6 +716,7 @@
       <div class="compare">${players.map(p => GM.ui.playerCard(p, { rating: known(p) ? Math.round(p.overall) : knownRating(p) })).join('<b>vs</b>')}</div>
       ${GM.ui.table(['', players[0].name, players[1].name], [
         ['Position and age', ...players.map(p => `${GM.core.posLabel(p)}, ${Math.floor(p.age)}`)],
+        ['Country', ...players.map(p => nationLabel(p.nationality))],
         ['Contract', ...players.map(p => `$${p.salary}M, ${p.contractYears || 0} year${p.contractYears === 1 ? '' : 's'}`)],
         line('Overall', players.map(p => Math.round(p.overall))),
         ['Potential', ...players.map(p => GM.ui.potential(p))],
@@ -355,5 +726,5 @@
     `, { key: `compare:${ids.join()}`, label: 'the comparison', draw: () => openCompareModal(ids) });
   }
 
-  Object.assign(GM.ui, { knownRating, openPlayerModal, showPlayerTab, openCompareModal, setPlayerGear });
+  Object.assign(GM.ui, { knownRating, nationLabel, openPlayerModal, showPlayerTab, openCompareModal, setPlayerGear });
 })(window.GM = window.GM || {});

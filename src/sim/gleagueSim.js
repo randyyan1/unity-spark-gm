@@ -39,6 +39,7 @@
 
   /** Affiliates meet on the same nights as their parent clubs, over a shorter 50-game season. */
   function playGLeagueRound(state, roundNumber, fixtures) {
+    if (GM.sim.playGlobalRound) GM.sim.playGlobalRound(state, roundNumber);
     const gamesBy = n => Math.ceil((n * GAMES) / GM.data.CBA.REG_GAMES);
     if (gamesBy(roundNumber) === gamesBy(roundNumber - 1)) return;
     fixtures.forEach(({ homeId, awayId }) => {

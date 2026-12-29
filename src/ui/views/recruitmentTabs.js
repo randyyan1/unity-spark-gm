@@ -104,10 +104,19 @@
     const labels = ['This season', 'Next season', 'In two seasons', 'In three seasons', 'In four seasons'];
     const roster = GM.core.getTeamPlayers(state.userTeamId, 'NBA');
     const ages = [['Under 23', p => p.age < 23], ['23 to 26', p => p.age >= 23 && p.age <= 26], ['27 to 30', p => p.age >= 27 && p.age <= 30], ['Over 30', p => p.age > 30]];
+    const posToggle = p => {
+      const allowed = GM.core.eligiblePositions(p);
+      return `<div class="plan-pills">${(GM.core.POSITIONS || ['PG', 'SG', 'SF', 'PF', 'C']).map(pos => {
+        const on = allowed.includes(pos);
+        const nat = pos === p.pos;
+        return `<button type="button" class="rot-pos-pill ${on ? 'on' : ''} ${nat ? 'nat' : ''}" onclick="event.stopPropagation(); GM.actions.toggleRotationPos('${p.id}', '${pos}')" aria-pressed="${on}">${pos}</button>`;
+      }).join('')}</div>`;
+    };
     return `
       ${tabBar(offset, labels.map((l, i) => [i, l]), i => `GM.actions.setTab('planYear', ${i})`)}
+      <p class="note">Toggle positions on any player below (or on Rotation) to allow multi-position coverage and non-1-for-1 auto-subs.</p>
       <div class="split fifths">
-        ${plan.map(slot => card(slot.pos, (slot.depth.map(d => `<div class="depth">${playerCell(d.p, d.last ? 'Last year of deal' : `Age ${Math.floor(d.p.age) + offset}`)}${ovr(d.ovr)}</div>`).join('') || GM.ui.empty('Nobody under contract')), slot.gap ? tag('Needs work', 'bad') : tag('Covered', 'good'))).join('')}
+        ${plan.map(slot => card(slot.pos, (slot.depth.map(d => `<div class="depth depth-flex"><div class="depth-top">${playerCell(d.p, `${d.primary ? '' : 'Flex · '}${d.last ? 'Last year of deal' : `Age ${Math.floor(d.p.age) + offset}`}`)}${ovr(d.ovr)}</div>${offset === 0 ? posToggle(d.p) : ''}</div>`).join('') || GM.ui.empty('Nobody under contract')), slot.gap ? tag('Needs work', 'bad') : tag('Covered', 'good'))).join('')}
       </div>
       ${card('Age profile', statBand(ages.map(([label, test]) => {
         const group = roster.filter(test);

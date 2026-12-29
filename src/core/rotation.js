@@ -118,5 +118,27 @@
     saveDepth(team, depth);
   }
 
-  Object.assign(GM.core, { GAME_MINUTES: GAME, shareOut, depthOf, startingFive, swapPlaces, setMinutes, evenOut });
+  /** All positions a player is allowed to cover in auto-subs (natural + secondary by default, customizable). */
+  function eligiblePositions(p) {
+    if (!p) return ['PG'];
+    const order = GM.core.POSITIONS || ['PG', 'SG', 'SF', 'PF', 'C'];
+    if (Array.isArray(p.eligiblePos) && p.eligiblePos.length) {
+      return order.filter(pos => p.eligiblePos.includes(pos));
+    }
+    const base = [p.pos, p.pos2].filter(Boolean);
+    return order.filter(pos => base.includes(pos));
+  }
+
+  /** Toggles whether a player can fill a position during non-1-for-1 auto-subs (always keeps at least 1). */
+  function toggleEligiblePos(team, id, pos) {
+    const p = GM.core.findPlayerById(id);
+    if (!p || !(GM.core.POSITIONS || ['PG', 'SG', 'SF', 'PF', 'C']).includes(pos)) return false;
+    const cur = eligiblePositions(p);
+    const has = cur.includes(pos);
+    if (has && cur.length <= 1) return false;
+    p.eligiblePos = has ? cur.filter(x => x !== pos) : [...cur, pos];
+    return true;
+  }
+
+  Object.assign(GM.core, { GAME_MINUTES: GAME, shareOut, depthOf, startingFive, swapPlaces, setMinutes, evenOut, eligiblePositions, toggleEligiblePos });
 })(window.GM = window.GM || {});

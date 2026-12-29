@@ -79,42 +79,16 @@
     closeModal();
   });
 
+  /** Navigates straight to the unified Club Site for any team (yours or any opponent). */
   function openTeamPage(teamId) {
-    const { OWNER_ARCHETYPES } = GM.data;
-    const { getTeam, getUserTeam, getTeamPlayers, getTeamPayroll, formatHeight } = GM.core;
-    const { card, table, ovr, playerCell, playerCard, statBand, button, knownRating } = GM.ui;
-    const t = getTeam(teamId) || getUserTeam();
-    const me = GM.core.coachPerson();
-    const mine = t.id === getUserTeam().id;
-    const nba = getTeamPlayers(t.id, 'NBA').sort((a, b) => b.overall - a.overall);
-    const gl = getTeamPlayers(t.id, 'GLEAGUE').sort((a, b) => b.overall - a.overall);
-    const owner = OWNER_ARCHETYPES[t.ownerType] || OWNER_ARCHETYPES.balanced;
-    const roster = list => table(['Rating', 'Player', 'Age', 'Height', 'Potential'], list.map(p => [
-      ovr(knownRating(p)), playerCell(p), Math.floor(p.age), `<span class="nowrap" data-sort="${p.heightCm}">${formatHeight(p.heightCm).split(' (')[0]}</span>`, GM.ui.potential(p)
-    ]), 'Nobody on this roster.');
-
-    showModal(`
-      <header class="club-hero" style="${GM.ui.clubVars(t.id)}">
-        <button onclick="GM.actions.closeModal()" class="close" aria-label="Close">✕</button>
-        <span class="club-ghost">${t.short}</span>
-        <div>
-          <h3>${t.name}</h3>
-          <p>${t.w}-${t.l} this season. ${owner.label}. ${mine ? `Coached by ${me.name === 'You' ? 'you' : GM.core.escapeHtml(me.name)}` : `GM: ${GM.core.escapeHtml(t.gm.name)} (${t.gm.competency})`}.</p>
-          <div class="hero-actions">${mine ? button('Open Squad', "GM.actions.closeModal(); GM.actions.setNav('squad')", 'primary') : button('Talk trade', `GM.actions.closeModal(); GM.actions.setTradePartner('${t.id}'); GM.actions.setTab('foTab', 'trade', 'frontoffice')`, 'primary')}</div>
-        </div>
-        <div class="versus-cards">${nba.slice(0, 3).map(p => playerCard(p, { rating: knownRating(p) })).join('')}</div>
-      </header>
-      ${statBand([
-        [t.prestige, 'Prestige'],
-        [`$${getTeamPayroll(t.id)}M`, 'Payroll'],
-        [t.windowState, 'Window'],
-        [GM.core.escapeHtml(t.staff.headCoach.name), 'Head coach']
-      ])}
-      <div class="split top">
-        ${card('NBA Roster', roster(nba))}
-        ${card('G League Affiliate', roster(gl), `<span>${t.gName}, ${t.gw}-${t.gl}</span>`)}
-      </div>
-    `, { key: `club:${t.id}`, label: t.name, draw: () => openTeamPage(t.id) });
+    const state = GM.core.getState();
+    const t = GM.core.getTeam(teamId) || GM.core.getUserTeam();
+    if (!t) return;
+    closeModal();
+    state.ui.clubTeamId = t.id;
+    state.ui.clubTab = 'overview';
+    state.ui.clubCompareId = '';
+    GM.actions.setNav('club');
   }
 
   function openQuickSimModal() {

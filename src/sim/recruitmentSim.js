@@ -168,7 +168,8 @@
     state.tradeOffers = state.tradeOffers || [];
     state.tradeOffers.unshift(offer);
     GM.fans.rumor(state, partner, mine, theirs);
-    GM.core.pushInbox({ category: 'offer', title, body, status: 'open', offerId: offer.id, entityType: 'player', entityId: theirs.id });
+    offer.expiresDay = (state.dayOfYear || 1) + 7;
+    GM.core.pushInbox({ category: 'offer', title, body: `${body} You have 7 days (until Day ${offer.expiresDay}) to respond.`, status: 'open', offerId: offer.id, expiresDay: offer.expiresDay, entityType: 'player', entityId: theirs.id });
   }
 
   function maybeGenerateTradeOffer(state) {
@@ -482,12 +483,24 @@
     if (!terms.delegated) GM.core.logDecision('contract', 'signed', { ratio: Number((offer.salary / ask.salary).toFixed(2)), years: offer.years, squadRole: offer.squadRole });
     GM.fans.signed(state, p, own);
     const extras = [offer.option !== 'none' ? `${offer.option} option` : '', offer.noTrade ? 'no-trade clause' : '', offer.bonus ? `$${offer.bonus}M bonus` : ''].filter(Boolean);
+    const valueGap = offer.salary - GM.sim.marketSalary(p);
+    const boardReact = valueGap <= 2 ? 'Board pleased with the contract value and cap discipline.' : valueGap <= 6 ? 'Board views the deal as fair market value for the roster.' : 'Board notes the hefty commitment and expects immediate production.';
+    const fanReact = p.overall >= 84 ? `Supporters are thrilled to ${own ? 'keep' : 'land'} ${p.name}.` : p.overall >= 76 ? `Fans welcome ${p.name} as a solid rotation piece.` : `Supporters are taking a wait-and-see view on the signing.`;
     pushInbox({
       category: 'contract',
-      title: `${p.name} signed`,
-      body: `${offer.years}-year deal at $${offer.salary}M${extras.length ? `, with a ${extras.join(', ')}` : ''}. Wage room is now $${GM.sim.getWageRoom(ut.id)}M.`,
+      title: `${ut.name} ${own ? 're-sign' : 'sign'} ${p.name}`,
+      body: `We have completed the ${own ? 'contract extension' : 'signing'} of ${p.name} on a ${offer.years}-year deal at $${offer.salary}M/yr${extras.length ? ` (${extras.join(', ')})` : ''}. Wage room is now $${GM.sim.getWageRoom(ut.id)}M.`,
       entityType: 'player',
-      entityId: p.id
+      entityId: p.id,
+      attachment: {
+        type: 'dealConfirm',
+        kind: 'signing',
+        playerId: p.id,
+        teamId: ut.id,
+        terms: `$${offer.salary}M / yr · ${GM.core.plural(offer.years, 'year')}${extras.length ? ` · ${extras.join(', ')}` : ''}`,
+        boardReaction: boardReact,
+        fanReaction: fanReact
+      }
     });
     saveState();
     return { ok: true, answer: 'signed', message: `${p.name} agreed to ${GM.core.plural(offer.years, 'year')} at $${offer.salary}M.` };
@@ -530,8 +543,12 @@
     const years = p => (p.contractYears || 0) + (p.reSignedThisOffseason ? 1 : 0);
     return POSITIONS.map(pos => {
       const depth = roster
-        .filter(p => p.pos === pos && years(p) > offset && (offset > 0 || p.league === 'NBA'))
-        .map(p => ({ p, ovr: projectedOverall(p, offset), last: years(p) === offset + 1 }))
+        .filter(p => GM.core.eligiblePositions(p).includes(pos) && years(p) > offset && (offset > 0 || p.league === 'NBA'))
+        .map(p => {
+          const base = projectedOverall(p, offset);
+          const adj = Math.max(40, base + (GM.core.placeEffect ? GM.core.placeEffect(p, pos) : 0));
+          return { p, ovr: adj, primary: p.pos === pos, last: years(p) === offset + 1 };
+        })
         .sort((a, b) => b.ovr - a.ovr);
       return { pos, depth, gap: depth.length < 2 || depth[0].ovr < 76 };
     });

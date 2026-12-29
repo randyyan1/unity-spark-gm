@@ -18,13 +18,9 @@
   const trail = [];
   let at = -1;
 
-  // The screen last open in each side menu group, so the menu brings you back to it.
-  const lastIn = {};
-
   const groupOf = view => GM.data.NAV_GROUPS.find(g => g.screens.includes(view)) || GM.data.NAV_GROUPS[0];
 
   function trackView(view) {
-    lastIn[groupOf(view).id] = view;
     if (trail[at] === view) return;
     trail.length = at + 1;
     trail.push(view);
@@ -39,11 +35,12 @@
     GM.actions.setNav(trail[at]);
   }
 
-  /** Opens a side menu group where you left it. Choosing the group you are in goes to its first screen. */
+  /** Opens a side menu group directly on its main screen. */
   function openGroup(id) {
     const group = GM.data.NAV_GROUPS.find(g => g.id === id);
-    const here = group.screens.includes(GM.core.getState().ui.view);
-    GM.actions.setNav(here ? group.screens[0] : lastIn[id] || group.screens[0]);
+    if (!group) return;
+    if (id === 'club') GM.core.getState().ui.clubTeamId = GM.core.getState().userTeamId;
+    GM.actions.setNav(group.screens[0]);
   }
 
   // ---- sidebar --------------------------------------------------------------
@@ -103,16 +100,9 @@
     if (!navEl) return;
     const counts = badgeCounts(state);
     const here = groupOf(state.ui.view);
-    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => {
-      const sub = g === here && g.screens.length > 1
-        ? `<div class="nav-sub">${g.screens.map(id => {
-          const item = GM.data.NAV_ITEMS.find(n => n.id === id);
-          if (!item) return '';
-          return `<a href="#" onclick="event.preventDefault(); GM.actions.setNav('${id}')" class="${id === state.ui.view ? 'on' : ''}">${item.label}${count(counts[item.badge])}</a>`;
-        }).join('')}</div>`
-        : '';
-      return `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>${sub}`;
-    }).join('');
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g =>
+      `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`
+    ).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
@@ -264,7 +254,6 @@
         }
       }
       if (at >= trail.length) at = trail.length - 1;
-      if (lastIn[groupOf(viewId).id] === viewId) delete lastIn[groupOf(viewId).id];
     }
   });
 })(window.GM = window.GM || {});

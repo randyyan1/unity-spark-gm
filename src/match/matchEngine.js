@@ -344,23 +344,36 @@
       const gone = elapsed();
       const closing = m.q >= 4 && m.clock < 330 && Math.abs(margin(0)) <= 14;
       const garbage = m.q === 4 && m.clock < 300 && Math.abs(margin(0)) >= 22;
+      const perfAdj = p => {
+        const b = box[p.id];
+        if (!b) return 0;
+        const hot = (b.fga >= 4 && b.fgm / b.fga >= 0.56) || b.pts >= 16 || p.confidence >= 74;
+        const cold = b.fga >= 5 && b.fgm / b.fga <= 0.24 && b.pts <= 6;
+        return (hot ? 9 : 0) + (cold ? -6 : 0) + clamp((p.confidence - 50) * 0.12, -4, 5);
+      };
       const value = p => {
         const share = Math.max(0.12, gone / (4 * QUARTER));
         const owed = p.targetMin * share - box[p.id].min;
         const foulTrouble = box[p.id].pf >= Math.min(5, m.q + 1) && !closing ? 14 : 0;
-        const fatigue = Math.max(0, 74 - p.energy) * (closing ? 0.25 : 0.9);
+        const fatigue = Math.max(0, 74 - p.energy) * (closing ? 0.28 : 0.92);
+        const roleBonus = ((p.roleRank ?? 2) - 2) * (closing ? 3.2 : 2.2);
         if (garbage) return -p.overall - fatigue;
-        return p.overall * (closing ? 1.6 : 0.7) + clamp(owed * 3.2, -16, 16) * (closing ? 0.15 : 1) - foulTrouble - fatigue;
+        return p.overall * (closing ? 1.45 : 0.68) + clamp(owed * 3.0, -16, 16) * (closing ? 0.2 : 1) + perfAdj(p) + roleBonus - foulTrouble - fatigue;
       };
       const queued = new Set(side.subQueue.flatMap(s => [s.outId, s.inId]));
       // The coach's own changes stand for a few minutes before the assistant may touch them.
       Object.keys(side.holds).filter(id => side.holds[id] > gone).forEach(id => queued.add(id));
       const outs = onFloor(side).filter(p => !queued.has(p.id)).sort((a, b) => value(a) - value(b));
       const ins = bench(side).filter(p => !p.foulsOut && !queued.has(p.id) && (p.targetMin > 0 || garbage)).sort((a, b) => value(b) - value(a));
-      const bigs = new Set(['PF', 'C']);
+      const posOf = p => (Array.isArray(p.eligiblePos) && p.eligiblePos.length ? p.eligiblePos : [p.pos]);
+      const canCover = (incoming, outgoing) => {
+        const inPos = posOf(incoming);
+        const outPos = posOf(outgoing);
+        return inPos.some(pos => outPos.includes(pos));
+      };
       outs.forEach(out => {
-        const idx = ins.findIndex(p => bigs.has(p.pos) === bigs.has(out.pos) && value(p) > value(out) + 7);
-        const wide = ins.findIndex(p => value(p) > value(out) + 16);
+        const idx = ins.findIndex(p => canCover(p, out) && value(p) > value(out) + 6);
+        const wide = ins.findIndex(p => value(p) > value(out) + 14);
         const use = idx >= 0 ? idx : wide;
         if (use < 0) return;
         side.subQueue.push({ outId: out.id, inId: ins[use].id });

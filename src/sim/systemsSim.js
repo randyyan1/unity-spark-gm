@@ -18,9 +18,74 @@
     GM.clubs.note(state);
     GM.sim.keepScoutsBusy(state);
     GM.fans.ensure(state);
+    if (GM.sim.ensureGlobalLeague) GM.sim.ensureGlobalLeague(state);
     [...state.players, ...(state.worldProPlayers || []), ...(state.draftClass || [])].forEach(GM.core.ensureBadges);
     state.players.forEach(p => { if (p.startOverall == null) p.startOverall = p.overall; });
     return state;
+  }
+
+  function runOfferExpiryAndVarietyMail(state) {
+    // Expire incoming trade offers after their 7-day window
+    (state.tradeOffers || []).forEach(o => {
+      if (o.status === 'open' && o.expiresDay && state.dayOfYear > o.expiresDay) {
+        o.status = 'expired';
+        (state.inbox || []).forEach(m => { if (m.offerId === o.id) m.status = 'expired'; });
+        const partner = GM.core.getTeam(o.partnerId);
+        GM.core.pushInbox({
+          category: 'offer',
+          title: `Trade offer from ${partner ? partner.short : 'rival'} expired`,
+          body: `${partner ? partner.name : 'The other club'} pulled their offer off the table after 7 days without a response.`
+        });
+      }
+    });
+
+    // Organic world & club variety mails every ~5 days
+    if (state.phaseIndex < 1 || state.phaseIndex > 5 || state.dayOfYear % 5 !== 0) return;
+    const ut = GM.core.getUserTeam();
+    const roster = GM.core.getTeamPlayers(ut.id, 'NBA').sort((a, b) => b.overall - a.overall);
+    const star = roster[0];
+    const coach = GM.core.coachPerson();
+    const coachName = coach.name === 'You' ? 'your staff' : coach.name;
+    const pick = state.dayOfYear % 20;
+    if (pick === 5 && star) {
+      const leg = GM.clubSite?.legacy ? GM.clubSite.legacy(state, ut.id).legends[0] : null;
+      const speaker = leg ? leg.name : 'Franchise alumnus';
+      GM.core.pushInbox({
+        category: 'media',
+        title: `${speaker} hails ${star.name}'s impact`,
+        body: `Speaking on league radio, ${speaker} praised ${star.name}'s two-way consistency and leadership for the ${ut.name} this season.`,
+        entityType: 'player',
+        entityId: star.id
+      });
+    } else if (pick === 10) {
+      const good = ut.w >= ut.l;
+      GM.core.pushInbox({
+        category: 'board',
+        title: good ? 'Board pleased with club vision progress' : 'Board monitoring season trajectory',
+        body: good
+          ? `Ownership noted strong alignment with the ${ut.name} club culture and recent on-court execution (${ut.w}-${ut.l}).`
+          : `The front office is watching chemistry and results closely (${ut.w}-${ut.l}) as the season unfolds.`
+      });
+    } else if (pick === 15) {
+      GM.core.pushInbox({
+        category: 'media',
+        title: state.fanApproval >= 65 ? 'Supporters thrilled with club direction' : 'Supporters looking for a spark',
+        body: state.fanApproval >= 65
+          ? `Fan forums and local beat writers are buzzing about ${coachName} and the energy around ${ut.name} basketball.`
+          : `Supporters are calling for sharper execution and rotation tweaks to build momentum.`
+      });
+    } else if (pick === 0) {
+      const rival = state.teams.filter(t => t.id !== ut.id).sort((a, b) => b.w - a.w)[0];
+      if (rival) {
+        GM.core.pushInbox({
+          category: 'media',
+          title: `League pulse: ${rival.name} setting the pace`,
+          body: `${rival.name} (${rival.w}-${rival.l}) have turned heads across the league with their recent run.`,
+          entityType: 'team',
+          entityId: rival.id
+        });
+      }
+    }
   }
 
   function runDailySystems(state) {
@@ -38,6 +103,7 @@
     GM.sim.runDraftDay(state);
     GM.fans.runFanDay(state);
     if (state.dayOfYear % 7 === 0) GM.sim.refreshRequirements(state);
+    runOfferExpiryAndVarietyMail(state);
   }
 
   /** Before the summer rollover wipes records and stats. */

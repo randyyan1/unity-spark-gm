@@ -202,7 +202,6 @@
         ${statBand([
           [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Eff. OVR (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus})`],
           [`${chem.chemistry}%`, `Chemistry (${chem.devSpeedMult}x dev)`, '', meter(chem.chemistry)],
-          [`${ut.ownerPatience}%`, 'Job security', '', meter(ut.ownerPatience)],
           [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
           [`$${payroll}M`, `Payroll / $${budget}M budget`, '', meter((payroll / budget) * 100, payroll > budget ? 'bg-rose-400' : 'bg-slate-300')],
           [GM.ui.money(ut.finances?.cash), `Room $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Finances</button>']

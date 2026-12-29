@@ -52,7 +52,7 @@
     const nextPayroll = getTeamPayroll(ut.id) - outSal + inSal;
     const budget = ut.finances?.wageBudget || 999;
     if (nextPayroll > budget + 0.05) {
-      return { ok: false, message: `Trade would put payroll at $${nextPayroll.toFixed(1)}M, over the $${budget}M wage budget.` };
+      return { ok: false, message: `Trade would put payroll at $${nextPayroll.toFixed(1)}M, over the $${budget}M payroll cap.` };
     }
 
     const verdict = GM.sim.evaluateTrade(partner.id, state.trade.outIds, state.trade.inIds);
@@ -92,10 +92,23 @@
     });
 
     if (pushInbox) {
+      const headliner = state.trade.inIds.map(id => state.players.find(x => x.id === id)).filter(Boolean).sort((a, b) => b.overall - a.overall)[0];
       pushInbox({
         category: 'offer',
-        title: `Trade completed with ${partner.short}`,
-        body: `${ut.name} sent ${assets(state.trade.outIds)} and received ${assets(state.trade.inIds)}. Payroll is now $${Math.round(nextPayroll)}M.`
+        title: `Trade confirmed with ${partner.name}`,
+        body: `${ut.name} sent ${assets(state.trade.outIds)} to ${partner.name} and received ${assets(state.trade.inIds)}. Payroll is now $${Math.round(nextPayroll)}M.`,
+        entityType: headliner ? 'player' : 'team',
+        entityId: headliner ? headliner.id : partner.id,
+        attachment: {
+          type: 'dealConfirm',
+          kind: 'trade',
+          playerId: headliner ? headliner.id : null,
+          teamId: ut.id,
+          partnerId: partner.id,
+          terms: `Received: ${assets(state.trade.inIds)} · Sent: ${assets(state.trade.outIds)}`,
+          boardReaction: nextPayroll <= budget ? 'Board approves the trade within the payroll cap.' : 'Board flags the payroll increase following this deal.',
+          fanReaction: headliner && headliner.overall >= 82 ? `Supporters are energized by the arrival of ${headliner.name}.` : 'Supporters are debating how the new pieces fit the rotation.'
+        }
       });
     }
 

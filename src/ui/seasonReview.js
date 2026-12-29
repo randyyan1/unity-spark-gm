@@ -61,12 +61,12 @@
         [`${team.w}-${team.l}`, 'Your record'],
         [GM.core.ordinal(place), conf ? `In the ${conf}ern Conference` : `Out of ${state.teams.length} clubs`],
         [`${state.fanApproval}%`, 'Fan approval'],
-        [`${team.ownerPatience}%`, 'Job security']
+        [`${GM.core.computeTeamChemistry(team).chemistry}%`, 'Team chemistry']
       ])}
       <div class="split">
         ${card('Your best three', `<div class="versus-cards">${best.map(p => playerCard(p, { line: line(GM.sim.perGame(p)) })).join('')}</div>`)}
         ${card('What the board asked for', (state.board?.objectives || []).map(GM.ui.objectiveRow).join('') || empty('The board had no targets this season.'))}
-        ${card('Honours for your club', honours.map(a => row(`<b>${a.name}</b>`, tag(a.label, 'good'))).join('') || empty('No awards this season.'))}
+        ${card('Season Hardware', honours.map(a => row(`<b>${a.name}</b>`, tag(a.label, 'good'))).join('') || empty('No awards this season.'))}
         ${card('Around the league', league.map(a => row(`<b>${a.name}</b> <small>${a.team}</small>`, tag(a.label, 'info'))).join(''))}
       </div>
       <p class="note">${expiring ? `${plural(expiring, 'contract')} at your club ${expiring === 1 ? 'runs' : 'run'} out this summer. Talk to the players you want to keep before the next season starts.` : 'Nobody at your club is out of contract this summer.'}</p>

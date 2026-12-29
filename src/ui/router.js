@@ -12,6 +12,7 @@
     }
     GM.ui.applyFont(state.ui.font);
 
+    GM.ui.closeContextMenu?.();
     const main = document.getElementById('main-content');
     if (!main) return;
     GM.ui.applyTheme();

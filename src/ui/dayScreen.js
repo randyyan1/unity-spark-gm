@@ -194,15 +194,28 @@
    * Plays a run of days (see GM.sim.startAdvance) while you watch them go by. You can stop at any day.
    * `done` runs once the run ends or is stopped.
    */
+  let simPaceMs = 3500;
+
+  function setSimPace(ms) {
+    simPaceMs = Number(ms) || 3500;
+    const state = GM.core.getState && GM.core.getState();
+    if (state?.ui) state.ui.simPaceMs = simPaceMs;
+  }
+
   function playDays(run, total, done) {
-    const pace = Math.max(120, Math.min(480, 7000 / total));
+    const saved = GM.core.getState?.()?.ui?.simPaceMs;
+    if (saved) simPaceMs = Number(saved);
+    const getPace = () => (run.holiday ? Math.min(simPaceMs, 600) : simPaceMs);
     const form = [];
     const news = [];
     let latest = null;
     let stopped = false;
-    const el = show(frame('', '', '<div class="day-strip-box"></div>', '<div class="day-game"></div><div class="day-form"></div>', '<h4>Along the way</h4><ul class="day-news"></ul>', '',
-      GM.ui.loadBar(run.holiday ? 'Your staff are in charge' : 'Days are passing', 0, '<button class="btn btn-plain"><span>Stop here</span></button>')), done, () => { stopped = true; });
-    el.style.setProperty('--slide', `${Math.round(pace * 0.8)}ms`);
+    const paceOpts = [[3500, '3.5s/day'], [5000, '5s/day'], [8000, '8s/day'], [350, 'Fast']]
+      .map(([ms, lbl]) => `<option value="${ms}" ${simPaceMs === ms ? 'selected' : ''}>${lbl}</option>`).join('');
+    const controls = `<div class="day-pace-bar"><label>Pace <select onchange="GM.ui.setSimPace(this.value)">${paceOpts}</select></label><button class="btn btn-plain" onclick="GM.ui.skipDay(); GM.actions.setNav('inbox')"><span>Open Inbox</span></button><button class="btn btn-plain"><span>Stop here</span></button></div>`;
+    const el = show(frame('', '', '<div class="day-strip-box"></div>', '<div class="day-game"></div><div class="day-form"></div>', '<h4>Incoming Mail &amp; News</h4><ul class="day-news"></ul>', '',
+      GM.ui.loadBar(run.holiday ? 'Your staff are in charge' : 'Days are passing', 0, controls)), done, () => { stopped = true; });
+    el.style.setProperty('--slide', '380ms');
     const put = (sel, html) => { el.querySelector(sel).innerHTML = html; };
 
     const next = () => {
@@ -226,10 +239,10 @@
       put('.day-news', news.map(n => `<li class="in"><small>Day ${n.day}, ${n.kind.toLowerCase()}</small><span>${n.title}</span></li>`).join('') || '<li class="in"><span>Nothing to report yet.</span></li>');
       GM.ui.setLoadBar(el, run.done ? GM.sim.advanceNote(run) : '', run.done ? 100 : Math.min(97, (run.days / total) * 100));
       if (run.done) later(900, close);
-      else later(Math.max(20, pace - (performance.now() - began)), next);
+      else later(Math.max(80, getPace() - (performance.now() - began)), next);
     };
     next();
   }
 
-  Object.assign(GM.ui, { dayStrip: strip, dayDuel: duel, playDay, playDays, skipDay: close, dayScreenOpen: () => !!live });
+  Object.assign(GM.ui, { dayStrip: strip, dayDuel: duel, playDay, playDays, setSimPace, skipDay: close, dayScreenOpen: () => !!live });
 })(window.GM = window.GM || {});

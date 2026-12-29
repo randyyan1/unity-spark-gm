@@ -38,7 +38,8 @@
     { id: 'competitions', label: 'Competitions', icon: SVG_ICONS.trophy },
     { id: 'scouting', label: 'Scouting', icon: SVG_ICONS.search },
     { id: 'draft', label: 'Draft', badge: 'draft', icon: SVG_ICONS.star },
-    { id: 'staff', label: 'Staff & Chemistry', badge: 'concerns', icon: SVG_ICONS.briefcase },
+    { id: 'dynamics', label: 'Dynamics', badge: 'concerns', icon: SVG_ICONS.heart },
+    { id: 'staff', label: 'Staff', icon: SVG_ICONS.briefcase },
     { id: 'frontoffice', label: 'Front Office & Trades', icon: SVG_ICONS.repeat },
     { id: 'club', label: 'Club & Career', icon: SVG_ICONS.building }
   ];
@@ -46,11 +47,12 @@
   // The side menu. Every screen above belongs to exactly one group, and the page title switches between them.
   const NAV_GROUPS = [
     { id: 'home', label: 'Home', note: 'Inbox, social', icon: SVG_ICONS.home, screens: ['home', 'inbox', 'socials'] },
-    { id: 'squad', label: 'Squad', note: 'Training, staff', icon: SVG_ICONS.users, screens: ['squad', 'training', 'staff'] },
-    { id: 'tactics', label: 'Tactics', note: 'Rotation, match plan', icon: SVG_ICONS.clipboard, screens: ['tactics', 'rotation'] },
+    { id: 'squad', label: 'Roster', note: 'Training, staff', icon: SVG_ICONS.users, screens: ['squad', 'training', 'staff'] },
+    { id: 'dynamics', label: 'Locker Room', note: 'Chemistry, leaders, promises', icon: SVG_ICONS.heart, screens: ['dynamics', 'promises'] },
+    { id: 'tactics', label: 'Game Plan', note: 'Lineup, scheme, directives', icon: SVG_ICONS.clipboard, screens: ['tactics', 'rotation'] },
     { id: 'season', label: 'Season', note: 'Calendar, competitions', icon: SVG_ICONS.trophy, screens: ['calendar', 'competitions'] },
-    { id: 'recruitment', label: 'Recruitment', note: 'Scouting, draft, trades', icon: SVG_ICONS.search, screens: ['scouting', 'draft', 'frontoffice'] },
-    { id: 'club', label: 'Club', note: 'Career, promises', icon: SVG_ICONS.building, screens: ['club', 'promises'] }
+    { id: 'recruitment', label: 'Front Office', note: 'Scouting, draft, trades', icon: SVG_ICONS.search, screens: ['scouting', 'draft', 'frontoffice'] },
+    { id: 'club', label: 'Franchise', note: 'History, legacy, finances', icon: SVG_ICONS.building, screens: ['club'] }
   ];
 
   Object.assign(GM.data, { SVG_ICONS, NAV_ITEMS, NAV_GROUPS });
