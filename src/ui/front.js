@@ -13,9 +13,18 @@
   const ARROW = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
   let back = null; // what Escape and the Back button do on this page
+  let activeCutscene = null;
+
+  function stopCutscene() {
+    if (activeCutscene && activeCutscene.dispose) {
+      try { activeCutscene.dispose(); } catch {}
+    }
+    activeCutscene = null;
+  }
 
   /** Puts a page up. `teamId` dresses it in that club's colours. */
   function show(kind, html, { teamId = null, onBack = null } = {}) {
+    stopCutscene();
     const el = root();
     document.body.classList.add('in-front');
     GM.ui.closeModal();
@@ -45,6 +54,7 @@
 
   /** Takes the layer away and shows the career. */
   function leave() {
+    stopCutscene();
     document.body.classList.remove('in-front');
     if (GM.locker) GM.locker.close();
     const el = root();
@@ -113,31 +123,44 @@
     'A trade partner answers better when the deal fixes a hole in its own rotation.'
   ];
 
-  /** Runs `steps`, each [text, work], behind the loading screen. */
+  /** Runs `steps`, each [text, work], behind the loading screen with a safe live arrival cutscene. */
   async function load(title, steps, teamId) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-    show('load', `
+    const el = show('load', `
+      <div class="front-cutscene" aria-hidden="true"></div>
       <header class="front-bar"><span class="wordmark">Basketball Manager</span><span class="front-bar-note">D Studios</span></header>
       <div class="front-load-main">
-        <small class="front-kicker">Loading</small>
+        <small class="front-kicker">Live • Pregame Arrivals</small>
         <h1>${title}</h1>
       </div>
       <div class="front-load-foot">
         <article class="front-tile front-tip"><small>Tip from your staff</small><p>${tip}</p></article>
         ${GM.ui.loadBar(steps[0][0], 4)}
       </div>`, { teamId });
-    // The room behind stands still while the page is busy, and the walk into it starts once everything is ready.
+    const bgDiv = el.querySelector('.front-cutscene');
+    if (bgDiv && !calm() && GM.figure && GM.figure.arrivalCutscene && GM.figure.arrivalCutscene.mount) {
+      try {
+        activeCutscene = GM.figure.arrivalCutscene.mount(bgDiv, { teamId, title, minimalOverlay: true });
+      } catch (err) {
+        console.warn('Launch arrival cutscene skipped:', err);
+        activeCutscene = null;
+      }
+    }
     const began = performance.now();
     for (let i = 0; i < steps.length; i++) {
       const [text, work] = steps[i];
-      GM.ui.setLoadBar(root(), text, Math.max(4, (i / steps.length) * 100));
-      await wait(30); // lets the text show before the work holds up the page
+      const pct = Math.max(4, (i / steps.length) * 100);
+      GM.ui.setLoadBar(root(), text, pct);
+      if (activeCutscene && activeCutscene.setProgress) activeCutscene.setProgress(pct, text);
+      await wait(16);
       await work();
     }
     GM.ui.setLoadBar(root(), '', 100);
+    if (activeCutscene && activeCutscene.setProgress) activeCutscene.setProgress(100, 'Ready');
     const room = GM.locker && GM.locker.isOpen();
     if (room) GM.locker.walkIn();
-    await wait(room && !calm() ? GM.locker.WALK_IN : Math.max(260, 1100 - (performance.now() - began)));
+    await wait(Math.max(220, 650 - (performance.now() - began)));
+    stopCutscene();
   }
 
   /** The 3D bodies and the coach's clothes, so the menu opens with him standing there. */
@@ -153,17 +176,16 @@
     const quick = GM.core.currentCareer();
     if (quick) GM.ui.applyTheme();
     const teamId = quick ? quick.teamId : colours();
-    // Once the studio's name stands still, the room is built and the bodies are read under it, where a pause does not show.
+    // Kick off heavy asset fetches immediately in parallel with the studio ident instead of waiting 2 seconds.
+    if (GM.locker) GM.locker.fonts();
+    const preloadModels = GM.figure.load().then(m => (m ? GM.figure.openWardrobe(m).then(() => m) : null)).catch(() => null);
     const early = setTimeout(() => {
       if (GM.locker) GM.locker.open(teamId, 'load');
-      setTimeout(() => GM.figure.load(), 60);
-    }, calm() ? 100 : 2000);
-    if (GM.locker) GM.locker.fonts();
+    }, calm() ? 80 : 900);
     await playIdent();
     clearTimeout(early);
     await load('Basketball Manager', [
-      ['Turning on the lights', () => Promise.race([document.fonts.ready, wait(1500)])],
-      ...figures(),
+      ['Turning on the lights', () => Promise.all([Promise.race([document.fonts.ready, wait(800)]), preloadModels])],
       ['Calling your coach', () => GM.figure.prepare(menuCoach()).catch(err => console.warn('Coach model failed:', err))]
     ], teamId);
     openMenu();

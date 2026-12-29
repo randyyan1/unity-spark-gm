@@ -341,7 +341,8 @@
       text: id === 'evasive' ? GM.data.PRESS.NO_COMMENT : fill(source.a[id], spec.vars)
     }));
     if (GM.dialogueEngine && GM.dialogueEngine.pressOptions) {
-      answers = GM.dialogueEngine.pressOptions(answers, spec.vars, { count: 7, seed: `${spec.topic}:${journalist.id}:${press.history.length}` });
+      const count = extra.followUp ? 4 : 5;
+      answers = GM.dialogueEngine.pressOptions(answers, spec.vars, { count, seed: `${spec.topic}:${journalist.id}:${press.history.length}` });
     }
     // Somebody who likes you asks nicely, and somebody who does not never does.
     const sharp = journalist.relation < 40 || (journalist.relation < 62 && (GM.data.PRESS.JOURNALIST_STYLES[journalist.style] || { bite: 1 }).bite >= 1);
@@ -785,7 +786,7 @@
       vars: spec.vars,
       text: phrase(spec.topic, [spec.away && TV[spec.topic].away ? ['a', TV[spec.topic].away] : ['q', TV[spec.topic].q]], spec.vars, press),
       answers: GM.dialogueEngine && GM.dialogueEngine.tvOptions
-        ? GM.dialogueEngine.tvOptions(Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) })), spec.vars, { count: 6, seed: `${slot}:${spec.topic}:${press.history.length}` })
+        ? GM.dialogueEngine.tvOptions(Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) })), spec.vars, { count: pre ? 4 : 5, seed: `${slot}:${spec.topic}:${press.history.length}` })
         : Object.entries(TV[spec.topic].a).map(([id, a]) => ({ id, label: TV_LABELS[id], text: fill(a, spec.vars) })),
       page: 0
     }));
@@ -882,8 +883,8 @@
       return { id, label: (old && old.label) || labels[id] || id, text: (old && old.text) || '' };
     });
     question.answers = isTv
-      ? GM.dialogueEngine.tvOptions(base, question.vars, { count: 6, page, seed: `${question.topic}:${question.journalistId || 'tv'}` })
-      : GM.dialogueEngine.pressOptions(base, question.vars, { count: 7, page, seed: `${question.topic}:${question.journalistId || 'pr'}` });
+      ? GM.dialogueEngine.tvOptions(base, question.vars, { count: 4, page, seed: `${question.topic}:${question.journalistId || 'tv'}` })
+      : GM.dialogueEngine.pressOptions(base, question.vars, { count: question.followUp ? 4 : 5, page, seed: `${question.topic}:${question.journalistId || 'pr'}` });
     return question;
   }
 

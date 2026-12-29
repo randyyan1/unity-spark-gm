@@ -83,7 +83,7 @@
     const subDefs = bank().SUB_TONES || {};
     const subKeys = Object.keys(subDefs);
     const rot = (opts.page || 0) % Math.max(1, subKeys.length);
-    const wantTotal = opts.count || 7;
+    const wantTotal = opts.count || 5;
     const out = [];
     (existingAnswers || []).forEach(a => {
       out.push({
@@ -106,9 +106,9 @@
     return out.slice(0, wantTotal);
   }
 
-  /** TV options: 3 canonical + 3 sub-stances (6 total) with punchy broadcast length. */
+  /** TV options: 3 canonical + 1 contextual sub-stance (4 total) with punchy broadcast length. */
   function tvOptions(existingAnswers, vars = {}, opts = {}) {
-    return pressOptions(existingAnswers, vars, { ...opts, count: opts.count || 6, short: true });
+    return pressOptions(existingAnswers, vars, { ...opts, count: opts.count || 4, short: true });
   }
 
   /** Expands locker-room opening options up to 7–8 varied options per step. */
@@ -132,7 +132,7 @@
         effect: ex.effect
       });
     });
-    return mapped.slice(0, 8);
+    return mapped.slice(0, 5);
   }
 
   /** Returns sideline shout yell + outcome reaction toast. */
