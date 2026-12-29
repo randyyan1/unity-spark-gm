@@ -436,7 +436,7 @@
     const rank = { 'Fan Favorite': 1, Icon: 2, Legend: 3 };
     Object.entries(now).forEach(([name, tier]) => {
       if ((rank[tier] || 0) > (rank[prev[name]] || 0)) {
-        const active = GM.core.teamPlayers(team.id).find(p => p.name === name);
+        const active = GM.core.getTeamPlayers(team.id).find(p => p.name === name);
         if (active && GM.core.pushInbox) {
           GM.core.pushInbox({
             category: 'awards',

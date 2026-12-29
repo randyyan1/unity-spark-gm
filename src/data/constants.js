@@ -40,8 +40,8 @@
 
   const CBA = {
     REG_GAMES: 82,
-    SOFT_CAP: 141,
-    LUXURY_TAX: 165,
+    SOFT_CAP: 154,
+    LUXURY_TAX: 187,
     MAX_ROSTER: 15,
     MAX_YEARS_OWN: 5,
     MAX_YEARS_NEW: 4

@@ -44,9 +44,9 @@
       a,
       lift,
       instr,
-      pts: lift * benchBoost * ptsDir * finPts * exp((skill - 80) / 12.5) * (1 + Math.max(0, (p.overall || 0) - 84) * 0.025) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
-      reb: lift * rebDir * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 17) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
-      ast: lift * playDir * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 10) * badgeLift(p, id => ASSIST_BADGES.includes(id))
+      pts: lift * benchBoost * ptsDir * finPts * exp((skill - 80) / 14.5) * (1 + Math.max(0, (p.overall || 0) - 86) * 0.014) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
+      reb: lift * rebDir * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 20) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
+      ast: lift * playDir * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13.5) * badgeLift(p, id => ASSIST_BADGES.includes(id))
     };
   }
 
@@ -60,13 +60,19 @@
     return out;
   }
 
-  /** Even on a poor team the ball has to be shared, so past 1.6 times the average a scorer's extra load counts for less. */
+  /** Even on a poor team the ball has to be shared, so extreme per-minute loads taper smoothly above team average. */
   function capLoad(usage, mins) {
-    const mean = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) / (mins.reduce((a, b) => a + b, 0) || 1) || 1;
-    usage.forEach(u => {
-      const load = u.pts / mean;
-      u.pts = load <= 1.75 ? load : 1.75 + (load - 1.75) * 0.45;
-    });
+    const totalMin = mins.reduce((a, b) => a + b, 0) || 1;
+    const taper = (key, threshold, slope) => {
+      const mean = usage.reduce((sum, u, i) => sum + u[key] * mins[i], 0) / totalMin || 1;
+      usage.forEach(u => {
+        const load = u[key] / mean;
+        u[key] = load <= threshold ? load : threshold + (load - threshold) * slope;
+      });
+    };
+    taper('pts', 1.55, 0.30);
+    taper('reb', 1.85, 0.35);
+    taper('ast', 2.1, 0.35);
   }
 
   /** A whole number that averages `mean` over many games. */
@@ -80,8 +86,10 @@
   /** Steals, blocks and threes for one night. Threes are part of the points already scored. */
   function sideStats(a, min, pts, lift = 1, instr = null) {
     const threeMod = instr?.attackStyle === 'spot_up' || instr?.postScreen === 'pop' ? 1.24 : instr?.attackStyle === 'rim' || instr?.postScreen === 'post' ? 0.76 : 1;
-    const stlMod = instr?.onBall === 'pressure' ? 1.24 : instr?.onBall === 'cushion' ? 0.85 : 1;
-    const blkMod = instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1;
+    const stlNav = instr?.screenNav === 'over' ? 1.06 : instr?.screenNav === 'switch' ? 1.03 : 1;
+    const blkNav = instr?.screenNav === 'switch' ? 1.05 : instr?.screenNav === 'under' ? 1.06 : 1;
+    const stlMod = (instr?.onBall === 'pressure' ? 1.24 : instr?.onBall === 'cushion' ? 0.85 : 1) * stlNav;
+    const blkMod = (instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1) * blkNav;
     const deep = GM.core.clamp((0.34 + (a.three - 78) * 0.016) * threeMod, 0.02, 0.55);
     return {
       stl: chanceCount(lift * stlMod * min * 0.026 * exp((a.steal - 76) / 25)),
@@ -115,14 +123,14 @@
     capLoad(usage, mins);
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
-    // A franchise player has the odd night nobody forgets: a 60-point game, once in a rare while 70.
+    // A franchise player has the odd night nobody forgets: a 55-point game, once in a rare while 65.
     const star = players.reduce((best, p, i) => ((p.overall || 0) > (players[best].overall || 0) ? i : best), 0);
     const ovr = players[star].overall || 0;
-    const monster = ovr >= 85 && random() < (ovr - 82) * 0.0016 + (ovr >= 92 ? 0.004 : 0) ? (random() < 0.12 ? 11 : 6) : 0;
+    const monster = ovr >= 85 && random() < (ovr - 82) * 0.0016 + (ovr >= 92 ? 0.004 : 0) ? (random() < 0.12 ? 8.5 : 4.8) : 0;
     const weights = usage.map((u, i) => u.pts * mins[i] * Math.max(0.15, 1 + gauss() * (i === star ? 0.16 : 0.3)) * (i === star && monster ? monster : 1));
     const pts = split(score, weights);
     const reb = share('reb', round(43 + gauss() * 5), 0.32);
-    const ast = share('ast', round(score * 0.3 + gauss() * 3.5), 0.35);
+    const ast = share('ast', round(score * 0.24 + gauss() * 3.2), 0.35);
     // Stars sometimes fill every column: pull a few boards and dimes toward the best all-round player.
     const star3 = players.reduce((best, p, i) => {
       const f = usage[i].reb * usage[i].ast * pts[i] * mins[i];

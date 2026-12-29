@@ -63,23 +63,65 @@
   }
 
   function financePane(ut) {
-    const { statBand, card, table, money, field, input } = GM.ui;
+    const { statBand, card, table, money, field, input, tag } = GM.ui;
+    const { CBA, isTestWageMode } = GM.data;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
+    const softCap = CBA.SOFT_CAP || 141;
+    const taxLine = CBA.LUXURY_TAX || 165;
+    const apron = taxLine + 13;
+    const payroll = GM.core.getTeamPayroll(ut.id);
     const room = GM.sim.getWageRoom(ut.id);
+    const capSpace = softCap - payroll;
+    const taxOver = Math.max(0, payroll - taxLine);
+    const taxBill = taxOver > 0 ? taxOver * 1.5 : 0;
+    const roster = GM.core.getTeamPlayers(ut.id, 'NBA').sort((a, b) => (b.salary || 0) - (a.salary || 0));
+    const expiring = roster.filter(p => (p.contractYears || 0) <= 1).reduce((s, p) => s + (p.salary || 0), 0);
+    const scaleMax = Math.max(apron + 22, payroll + 15, 200);
+    const pct = v => `${Math.min(100, Math.max(0, (v / scaleMax) * 100)).toFixed(1)}%`;
+    const statusLabel = payroll > apron ? tag('Over Apron', 'bad') : payroll > taxLine ? tag('Luxury Tax', 'warn') : payroll > softCap ? tag('Over Soft Cap', 'info') : tag(`$${capSpace.toFixed(1)}M Cap Space`, 'good');
+    const yrs = y => roster.reduce((s, p) => s + ((p.contractYears || 0) >= y ? (p.salary || 0) : 0), 0);
+    const cell = (p, y) => ((p.contractYears || 0) >= y ? `$${p.salary}M` : '<span class="pf-muted">–</span>');
+    const testCard = isTestWageMode && isTestWageMode() ? card('Wage budget (Test Mode)', `
+      <div class="form-line">${field('Budget for the season ($M)', input('wage-budget', fin.wageBudget, 'type="number" min="50" max="999" step="1" onchange="GM.actions.setWageBudget(this.value)"'))}</div>
+      <p class="note">Test mode enabled. The owner covers wages above $${taxLine}M.</p>
+    `) : '';
+
     return `
       ${statBand([
-        [money(fin.cash), 'Operating cash'],
-        [`$${GM.core.getTeamPayroll(ut.id)}M`, 'NBA payroll'],
-        [`$${fin.wageBudget}M`, 'Wage budget'],
-        [`$${room}M`, 'Wage room'],
-        [money(fin.incomeYtd), 'Season income'],
-        [money(fin.expenseYtd), 'Season costs']
+        [`$${payroll}M`, capSpace >= 0 ? `$${capSpace.toFixed(1)}M cap space` : `$${Math.abs(capSpace).toFixed(1)}M over cap`],
+        [`$${softCap}M`, 'NBA Soft Cap'],
+        [`$${taxLine}M`, taxOver > 0 ? `Est. tax $${taxBill.toFixed(1)}M` : 'Below luxury tax'],
+        [`$${apron}M`, payroll > apron ? 'Hard apron triggered' : `$${(apron - payroll).toFixed(1)}M below apron`],
+        [`$${expiring.toFixed(1)}M`, 'Expiring deals'],
+        [money(fin.cash), `Budget room $${room}M`]
       ])}
-      ${card('Wage budget', `
-        <div class="form-line">${field('Budget for the season ($M)', input('wage-budget', fin.wageBudget, 'type="number" min="50" max="999" step="1" onchange="GM.actions.setWageBudget(this.value)"'))}</div>
-        <p class="note">For testing. The owner pays wages above $${GM.data.CBA.LUXURY_TAX}M.</p>
-      `)}
-      ${card('Recent Ledger', `<p class="empty">Home dates pay the gate. Wages and tax come out after games.</p>${table(['Day', 'Item', '$M'], (fin.ledger || []).map(r => [r.day, r.label, `<b class="${r.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.amount >= 0 ? '+' : ''}${r.amount}</b>`]), 'The ledger fills after the first game day.')}`)}
+      ${card('Salary Cap & Apron Sheet', `
+        <div class="cap-meter-wrap">
+          <div class="cap-meter">
+            <div class="cap-fill ${payroll > apron ? 'over-apron' : payroll > taxLine ? 'over-tax' : payroll > softCap ? 'over-cap' : 'under-cap'}" style="width:${pct(payroll)}"></div>
+            <i class="cap-mark" style="left:${pct(softCap)}" title="Soft Cap $${softCap}M"><span>Cap $${softCap}M</span></i>
+            <i class="cap-mark tax" style="left:${pct(taxLine)}" title="Luxury Tax $${taxLine}M"><span>Tax $${taxLine}M</span></i>
+            <i class="cap-mark apron" style="left:${pct(apron)}" title="Apron $${apron}M"><span>Apron $${apron}M</span></i>
+          </div>
+          <div class="cap-totals">
+            <span><b>This Yr:</b> $${yrs(1).toFixed(1)}M</span>
+            <span><b>Yr +1:</b> $${yrs(2).toFixed(1)}M</span>
+            <span><b>Yr +2:</b> $${yrs(3).toFixed(1)}M</span>
+            <span><b>Yr +3:</b> $${yrs(4).toFixed(1)}M</span>
+          </div>
+        </div>
+        ${table(['Player', 'Pos', 'This Yr', 'Yr +1', 'Yr +2', 'Yr +3', 'Clauses'], roster.map(p => [
+          GM.ui.playerCell(p, `Age ${Math.floor(p.age)}`),
+          GM.core.posLabel(p),
+          `<b>${cell(p, 1)}</b>`,
+          cell(p, 2),
+          cell(p, 3),
+          cell(p, 4),
+          `${p.option ? tag(`${p.option[0].toUpperCase()}${p.option.slice(1)} opt`, 'info') : ''}${p.noTrade ? tag('NTC', 'warn') : (!p.option ? '<span class="pf-muted">Standard</span>' : '')}`
+        ]))}
+      `, statusLabel)}
+      ${testCard}
+      ${card('Club Ledger', `<p class="empty">Operating cash ${money(fin.cash)} · Income ${money(fin.incomeYtd)} · Costs ${money(fin.expenseYtd)}. Home dates pay the gate; wages and tax come out after games.</p>${table(['Day', 'Item', '$M'], (fin.ledger || []).map(r => [r.day, r.label, `<b class="${r.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.amount >= 0 ? '+' : ''}${r.amount}</b>`]), 'The ledger fills after the first game day.')}`)}
     `;
   }
 
@@ -96,7 +138,7 @@
     `;
   }
 
-  /** The inside of the trade window (src/ui/tradeDesk.js). */
+  /** The inside of the trade window (src/ui/tradeDesk.js) and inline Trade Machine tab. */
   function viewTradeDesk(state) {
     const ut = GM.core.getUserTeam();
     const picked = GM.core.getTeam(state.trade.partnerId);
@@ -108,14 +150,21 @@
     const state = getState();
     const ut = getUserTeam();
     const bodies = {
-      finance: () => financePane(ut),
+      trades: () => viewTradeDesk(state),
       contracts: () => contractPane(state, ut),
+      finance: () => financePane(ut),
       pitch: () => GM.tabs.pitchPlayers(state),
       moves: () => GM.tabs.leagueMoves(state)
     };
-    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'finance';
-    return GM.ui.page('Front Office, Trades & Contracts', GM.tabs.tradeWindowNote(state),
-      GM.ui.button('Open trades', 'GM.actions.openTradeDesk()', 'primary') + GM.ui.tabs('foTab', tab, [['finance', 'Finances'], ['contracts', 'Contracts'], ['pitch', 'Pitch Players'], ['moves', 'League Moves']]), bodies[tab]());
+    const tab = bodies[state.ui.foTab] ? state.ui.foTab : 'trades';
+    return GM.ui.page('Trade & Cap Desk', GM.tabs.tradeWindowNote(state),
+      GM.ui.button('Pop-out Trade Desk', 'GM.actions.openTradeDesk()', 'plain') + GM.ui.tabs('foTab', tab, [
+        ['trades', 'Trade Machine'],
+        ['contracts', 'Contracts & FA'],
+        ['finance', 'Cap & Apron Sheet'],
+        ['pitch', 'Recruiting Pitches'],
+        ['moves', 'League Wire']
+      ]), bodies[tab]());
   }
 
   GM.views.tradeDesk = viewTradeDesk;

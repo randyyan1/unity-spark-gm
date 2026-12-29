@@ -153,46 +153,36 @@
     if (att.type === 'scoutReport') {
       const p = GM.core.findPlayerById(att.playerId);
       const country = p && GM.ui.nationLabel ? GM.ui.nationLabel(p.nationality) : '';
+      const exact = !!p && (state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= 92));
+      const isTarget = p && GM.targets?.of?.(state, p.id);
+      const onList = p && (state.shortlist || []).includes(p.id);
       return `
-        <div class="mail-attach">
-          <div class="mail-attach-kicker">Scouting Report · Filed by ${esc(att.scoutName || 'Scouting Staff')}</div>
-          <div class="mail-scout-grid">
-            <div class="mail-scout-main">
-              <div class="mail-scout-head">
-                <div class="mail-scout-who">
-                  ${p ? GM.ui.face(p) : ''}
-                  <div>
-                    ${p ? `<button class="link" onclick="GM.actions.openPlayerModal('${p.id}')"><b>${esc(p.name)}</b></button>` : ''}
-                    <small>${p ? `${GM.core.posLabel(p)} · ${esc(country)}` : ''}</small>
-                  </div>
-                </div>
-                <div class="mail-grade-box">
-                  <span class="mail-grade">${esc(att.grade)}</span>
-                  <div><b>Recommendation</b><small>${esc(att.verdict)}</small></div>
+        <div class="mail-attach mail-dossier">
+          <div class="mail-attach-kicker">Tape &amp; Intel Dossier · Filed by ${esc(att.scoutName || 'Scouting Staff')} · ${att.knowledge ?? Math.round(p?.scoutKnowledge || 0)}% film logged</div>
+          ${p ? `
+            <div class="mail-dos-head">
+              <div class="mail-scout-who">
+                ${GM.ui.face(p)}
+                <div>
+                  <button class="link" onclick="GM.actions.openPlayerModal('${p.id}')"><b>${esc(p.name)}</b></button>
+                  <small>${GM.core.posLabel(p)} · ${esc(p.archetype)} · ${esc(country)}</small>
                 </div>
               </div>
-              <div class="mail-scout-ratings">
-                <div><small>Overall</small><b>${esc(att.ovrText)}</b></div>
-                <div><small>Potential</small><b>${esc(att.potText)}</b></div>
-                <div><small>Knowledge</small><b>${att.knowledge}%</b></div>
-              </div>
-              <div class="mail-procon">
-                <div>
-                  <h6 class="good">Pros (${(att.pros || []).length})</h6>
-                  <ul>${(att.pros || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-                </div>
-                <div>
-                  <h6 class="bad">Cons (${(att.cons || []).length})</h6>
-                  <ul>${(att.cons || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-                </div>
+              <div class="mail-dos-acts">
+                <button class="btn btn-primary" onclick="GM.actions.openPlayerModal('${p.id}')"><span>Open Profile</span></button>
+                ${isTarget ? `<button class="btn btn-plain" onclick="GM.actions.openTarget('${p.id}')"><span>Target File</span></button>` : `<button class="btn btn-plain" onclick="GM.actions.addTarget('${p.id}')"><span>Make Target</span></button>`}
+                <button class="btn btn-plain" onclick="GM.actions.toggleShortlist('${p.id}')"><span>${onList ? 'Shortlisted' : 'Shortlist'}</span></button>
               </div>
             </div>
-            <div class="mail-scout-side">
-              <div><small>Market Value</small><b>$${att.marketValue}M / yr</b></div>
-              <div><small>Current Deal</small><b>${att.salary ? `$${att.salary}M (${att.yearsLeft}y)` : 'Free Agent / Draft'}</b></div>
-              ${p ? `<button class="btn btn-primary" onclick="GM.actions.openPlayerModal('${p.id}')"><span>Open Player</span></button>` : ''}
+            ${GM.ui.tapeDossier(state, p, { exact, compact: true })}
+          ` : `
+            <div class="mail-scout-ratings">
+              <div><small>Overall</small><b>${esc(att.ovrText)}</b></div>
+              <div><small>Potential</small><b>${esc(att.potText)}</b></div>
+              <div><small>Knowledge</small><b>${att.knowledge}%</b></div>
             </div>
-          </div>
+            <p class="note">${esc(att.verdict || '')}</p>
+          `}
         </div>`;
     }
     if (att.type === 'dealConfirm') {

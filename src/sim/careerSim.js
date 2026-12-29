@@ -102,6 +102,20 @@
     return s.pts + s.reb * 0.8 + s.ast * 1.1 + ((p.overall || 70) - 75) * 0.7 + winPct * 10;
   }
 
+  function mvpScore(state, p) {
+    const s = perGame(p);
+    const team = state.teams.find(t => t.id === p.teamId);
+    const winPct = team && team.w + team.l ? team.w / (team.w + team.l) : 0.5;
+    const winBonus = winPct * 22 - (winPct < 0.48 ? (0.48 - winPct) * 30 : 0);
+    const mvpWins = (state.awards || []).filter(a => a.label === 'Most Valuable Player' && (a.playerId === p.id || a.name === p.name) && a.season < state.season);
+    const wonSeason = new Set(mvpWins.map(a => a.season));
+    let streak = 0;
+    for (let yr = state.season - 1; wonSeason.has(yr); yr -= 1) streak += 1;
+    const streakPenalty = streak === 1 ? 2.8 : streak === 2 ? 5.8 : streak >= 3 ? 9.0 : 0;
+    const totalPenalty = Math.min(2.4, mvpWins.length * 0.8);
+    return s.pts + s.reb * 0.75 + s.ast * 1.05 + ((p.overall || 70) - 75) * 0.35 + winBonus - streakPenalty - totalPenalty;
+  }
+
   function eligible(state, minGames) {
     return state.players.filter(p => p.teamId && p.league === 'NBA' && (p.gp || 0) >= minGames);
   }
@@ -143,7 +157,7 @@
       return `${s.pts.toFixed(1)} points, ${s.reb.toFixed(1)} rebounds, ${s.ast.toFixed(1)} assists a game.`;
     };
     const score = p => awardScore(state, p);
-    const mvp = top(pool, score);
+    const mvp = top(pool, p => mvpScore(state, p));
     giveAward(state, 'Most Valuable Player', mvp, line(mvp));
     const defender = top(pool, p => {
       const a = GM.core.attributesFor(p);

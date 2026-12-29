@@ -147,12 +147,12 @@
 
     const myPicks = (state.picks || []).filter(pk => pk.ownerId === userTeam.id && pk.year <= state.year + 2).slice(0, 4);
     const theirPicks = (state.picks || []).filter(pk => pk.ownerId === partner.id && pk.year <= state.year + 2).slice(0, 4);
-    const myBench = GM.core.teamPlayers(userTeam.id).filter(pl => !negDraft.outIds.includes(pl.id)).sort((a, b) => a.overall - b.overall).slice(0, 5);
-    const theirBench = GM.core.teamPlayers(partner.id).filter(pl => !negDraft.inIds.includes(pl.id)).sort((a, b) => b.overall - a.overall).slice(0, 5);
+    const myBench = GM.core.getTeamPlayers(userTeam.id, 'NBA').filter(pl => !negDraft.outIds.includes(pl.id)).sort((a, b) => a.overall - b.overall).slice(0, 5);
+    const theirBench = GM.core.getTeamPlayers(partner.id, 'NBA').filter(pl => !negDraft.inIds.includes(pl.id)).sort((a, b) => b.overall - a.overall).slice(0, 5);
 
     const labelAsset = id => {
       const pl = GM.core.findPlayerById(id);
-      if (pl) return `${esc(pl.name)} (${pl.pos}, ${Math.round(pl.overall)} OVR · $${(pl.contract?.salary || 0).toFixed(1)}M)`;
+      if (pl) return `${esc(pl.name)} (${pl.pos}, ${Math.round(pl.overall)} OVR · $${(pl.salary ?? pl.contract?.salary ?? 0).toFixed(1)}M)`;
       const pk = (state.picks || []).find(x => x.id === id);
       if (pk) return `${pk.year} Round ${pk.round} Pick (${GM.core.getTeam(pk.origTeamId)?.short || pk.origTeamId})`;
       return esc(id);

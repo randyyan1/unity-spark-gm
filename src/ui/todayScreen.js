@@ -26,7 +26,7 @@
     }
     const offers = (state.tradeOffers || []).filter(o => o.status === 'open');
     if (offers.length) {
-      items.push(`<b>Trade desk:</b> ${GM.core.plural(offers.length, 'incoming offer')} <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('trades')">Review</button>`);
+      items.push(`<b>Trade desk:</b> ${GM.core.plural(offers.length, 'incoming offer')} <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('inbox')">Review</button>`);
     }
     if (!items.length) return '';
     return `<div class="today-briefing" style="margin:0 0 12px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-size:0.9rem;display:grid;gap:6px;">${items.map(i => `<div>${i}</div>`).join('')}</div>`;

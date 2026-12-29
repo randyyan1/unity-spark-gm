@@ -162,6 +162,31 @@
       staff: crewOf(team),
       players: available.map(p => {
         const takeover = takeoverOf(p);
+        const dir = team.tactics?.playerInstructions?.[p.id] || null;
+        const baseRatings = { ...attributesFor(p), ...intangiblesFor(p) };
+        if (dir) {
+          const nudge = (k, d) => { if (baseRatings[k] != null) baseRatings[k] = clamp(Math.round(baseRatings[k] + d), 25, 99); };
+          if (dir.shotVolume === 'green_light') { nudge('three', 2); nudge('mid', 2); nudge('shotIq', -1); }
+          else if (dir.shotVolume === 'selective') { nudge('shotIq', 4); nudge('three', 1); }
+          if (dir.attackStyle === 'spot_up') { nudge('three', 4); nudge('offball', 4); nudge('post', -4); nudge('dunk', -3); }
+          else if (dir.attackStyle === 'rim') { nudge('layup', 5); nudge('dunk', 5); nudge('speedBall', 2); nudge('three', -3); }
+          if (dir.playmaking === 'creator') { nudge('pass', 5); nudge('vision', 5); nudge('handle', 4); }
+          else if (dir.playmaking === 'finisher') { nudge('offball', 4); nudge('close', 3); nudge('handle', -2); }
+          if (dir.postScreen === 'post') { nudge('post', 5); nudge('close', 4); nudge('strength', 2); nudge('three', -3); }
+          else if (dir.postScreen === 'roll') { nudge('dunk', 4); nudge('standDunk', 4); nudge('vertical', 3); }
+          else if (dir.postScreen === 'pop') { nudge('three', 4); nudge('mid', 4); nudge('orb', -2); }
+          if (dir.offBoards === 'crash') nudge('orb', 5);
+          else if (dir.offBoards === 'get_back') { nudge('perimD', 3); nudge('orb', -3); }
+          if (dir.defBoards === 'box_out') { nudge('drb', 5); nudge('strength', 2); }
+          else if (dir.defBoards === 'leak_out') { nudge('speed', 3); nudge('drb', -3); }
+          if (dir.onBall === 'pressure') { nudge('steal', 5); nudge('perimD', 4); }
+          else if (dir.onBall === 'cushion') { nudge('help', 3); nudge('steal', -2); }
+          if (dir.screenNav === 'switch') { nudge('interiorD', 2); nudge('perimD', 2); }
+          else if (dir.screenNav === 'over') { nudge('perimD', 4); nudge('agility', 2); }
+          else if (dir.screenNav === 'under') { nudge('help', 3); nudge('interiorD', 3); }
+          if (dir.helpDef === 'roam') { nudge('block', 5); nudge('help', 4); }
+          else if (dir.helpDef === 'stay_home') { nudge('perimD', 4); nudge('block', -2); }
+        }
         return {
           id: p.id,
           name: p.name,
@@ -182,7 +207,8 @@
           rookie: p.rookieSeason === GM.core.getState().season,
           // A young player with a lot left to give plays above the rating, as in simulated games. So does a man in a better position, and below it in a worse one.
           takeover: (takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0) + GM.potential.promise(p) * 0.15 + GM.core.effectFor(team, p),
-          ratings: { ...attributesFor(p), ...intangiblesFor(p) },
+          ratings: baseRatings,
+          directives: dir,
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
           look: lookFor(p),
           style: styleFor(p)

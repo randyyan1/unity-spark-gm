@@ -176,6 +176,47 @@
     return fitWorth(fit) + w.balance * balance + w.counter * counter + w.know * ((known + vision) / 2 - 55) / 45 + (coach - 78) * 0.012;
   }
 
+  /** What active per-player tactical directives are worth for these players, bounded around ±1.8 points. */
+  function directiveWorth(team, rotation) {
+    const instrMap = team?.tactics?.playerInstructions;
+    if (!instrMap || typeof instrMap !== 'object') return 0;
+    const { players = [], minutesById = {} } = rotation || GM.sim.selectRotation(team);
+    const totalMin = players.reduce((s, p) => s + (minutesById[p.id] || 0), 0) || 1;
+    let delta = 0;
+    players.forEach(p => {
+      const d = instrMap[p.id];
+      if (!d) return;
+      const min = minutesById[p.id] || 0;
+      if (min <= 0) return;
+      const a = GM.core.attributesFor(p);
+      const topScore = [a.three, a.mid, a.close, a.layup, a.dunk].sort((x, y) => y - x).slice(0, 3);
+      const scoreAvg = meanOf(topScore);
+      let s = 0;
+      if (d.shotVolume === 'green_light') s += scoreAvg >= 81 ? 0.55 : scoreAvg < 71 ? -0.55 : 0;
+      else if (d.shotVolume === 'selective') s += (scoreAvg < 73 ? 0.3 : 0) + ((a.shotIq || 70) >= 78 ? 0.25 : 0);
+      if (d.attackStyle === 'spot_up') s += (meanOf([a.three, a.offball]) - 74) * 0.04;
+      else if (d.attackStyle === 'rim') s += (meanOf([a.layup, a.dunk, a.speedBall]) - 74) * 0.04;
+      if (d.playmaking === 'creator') s += (meanOf([a.pass, a.vision, a.handle]) - 74) * 0.045;
+      else if (d.playmaking === 'finisher') s += ((meanOf([a.offball, Math.max(a.dunk, a.close, a.three)]) - 72) * 0.03) + ((a.handle || 70) < 74 ? 0.2 : -0.15);
+      if (d.postScreen === 'post') s += (meanOf([a.post, a.strength, a.close]) - 74) * 0.04;
+      else if (d.postScreen === 'roll') s += (meanOf([a.dunk, a.standDunk, a.vertical]) - 74) * 0.04;
+      else if (d.postScreen === 'pop') s += (meanOf([a.three, a.mid]) - 74) * 0.04;
+      if (d.offBoards === 'crash') s += ((a.orb || 65) - 70) * 0.03;
+      else if (d.offBoards === 'get_back') s += (meanOf([a.speed, a.perimD]) - 72) * 0.03;
+      if (d.defBoards === 'box_out') s += (meanOf([a.drb, a.strength]) - 72) * 0.03;
+      else if (d.defBoards === 'leak_out') s += (meanOf([a.speed, Math.max(a.layup, a.dunk)]) - 73) * 0.03;
+      if (d.onBall === 'pressure') s += (meanOf([a.perimD, a.steal, a.agility]) - 74) * 0.04;
+      else if (d.onBall === 'cushion') s += (a.agility || 72) < 70 ? 0.25 : -0.1;
+      if (d.screenNav === 'switch') s += (meanOf([a.perimD, a.interiorD, a.agility]) - 73) * 0.04;
+      else if (d.screenNav === 'over') s += (meanOf([a.perimD, a.agility]) - 73) * 0.035;
+      else if (d.screenNav === 'under') s += (meanOf([a.help, a.interiorD]) - 73) * 0.03;
+      if (d.helpDef === 'roam') s += (meanOf([a.block, a.help, a.interiorD]) - 73) * 0.04;
+      else if (d.helpDef === 'stay_home') s += ((a.perimD || 70) - 72) * 0.03;
+      delta += GM.core.clamp(s, -1.2, 1.2) * (min / totalMin) * 2.5;
+    });
+    return GM.core.clamp(delta, -1.8, 1.8);
+  }
+
   /** What the two plans are worth against each other, in points for each team. */
   function planPoints(a, b, rotA, rotB) {
     const [pa, pb] = [planOf(a, rotA), planOf(b, rotB)];
@@ -188,11 +229,14 @@
       vision: plan.vision,
       coach: GM.staff.bench(team, kind)
     });
-    const attack = (off, planOff, def, planDef) => {
+    const attack = (off, planOff, rotOff, def, planDef) => {
       const c = counterOf(off.tactics.offense, def.tactics.defense) * even;
-      return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE + choiceWorth(planOff.ratings, off.tactics.matchPlan) + habitWorth(planOff.ratings, habitsOf(off.tactics));
+      return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE
+        + choiceWorth(planOff.ratings, off.tactics.matchPlan)
+        + habitWorth(planOff.ratings, habitsOf(off.tactics))
+        + directiveWorth(off, rotOff);
     };
-    return [attack(a, pa, b, pb), attack(b, pb, a, pa)];
+    return [attack(a, pa, rotA, b, pb), attack(b, pb, rotB, a, pa)];
   }
 
   const tempoOf = pace => {
@@ -469,7 +513,7 @@
 
   Object.assign(GM.core, {
     POINTS_PER_EDGE, planCentres, setFits, squadBalance, evenness, levelOf, counterOf, visionOf, learnVision,
-    planOf, planPoints, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans,
+    planOf, planPoints, directiveWorth, planEdge: edgeOf, tempoOf, fitWord: word, bestSet, choosePlans,
     tacticDevelop, gameTeaches, maybeMutateArchetype, reviewArchetypeMutations,
     habitsOf, habitWorth, planFor, planPlayed,
     MAX_PLAYBOOK, IN_GAME_PLAYS, playById, defaultPlaybookFor, ensurePlaybook, matchPlaybook,
