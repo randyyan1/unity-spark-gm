@@ -336,22 +336,67 @@ namespace Bm.Match
                     if (MathF.Abs(a.Pos.z) > HalfZ - 0.4f && a != inbounder) a.Pos.z = MathF.Sign(a.Pos.z) * (HalfZ - 0.4f);
                     if (a == inbounder && MathF.Abs(a.Pos.x) < HalfX - 0.5f && MathF.Abs(a.Pos.z) < HalfZ - 0.5f) inbounder = null;
                 }
-            // Bodies cannot share a spot. The stronger, more planted one gives less ground.
+            // Bodies cannot share a spot. Includes paired body-up hip-riding and screen-wall fight-through physics.
             for (int i = 0; i < 10; i++)
                 for (int j = i + 1; j < 10; j++)
                 {
                     Agent a = all[i], b = all[j];
                     Vec2 d = a.Pos - b.Pos;
                     float gap = d.Length;
-                    // In the air they brush past closer than on the floor, but never through each other.
-                    float body = a.Height > 0.8f || b.Height > 0.8f ? 2 : 2.5f;
+                    bool opponents = a.Team != b.Team;
+                    bool screenPair = opponents && (a.Act == Act.Screen || b.Act == Act.Screen);
+                    bool bodyUpPair = opponents && !screenPair && (a == Ball.Holder || b == Ball.Holder) && a.Height < 0.4f && b.Height < 0.4f;
+                    // In the air they brush past closer than on the floor; body-ups & screens engage slightly earlier.
+                    float body = a.Height > 0.8f || b.Height > 0.8f ? 2f : screenPair ? 2.95f : bodyUpPair ? 2.85f : 2.5f;
                     if (gap >= body) continue;
                     Vec2 n = gap > 0.01f ? d * (1 / gap) : new Vec2(1, 0);
+                    Vec2 tang = new Vec2(-n.z, n.x);
                     float sa = Mass(a), sb = Mass(b);
                     // They lean on each other and give way over a few steps, never in one jump.
                     float push = (body - gap) * M.Clamp01(dt * (gap < 1.7f ? 16 : 7));
                     a.Pos += n * (push * sb / (sa + sb));
                     b.Pos -= n * (push * sa / (sa + sb));
+
+                    // Paired Screen Wall: stop chest penetration and channel the defender around the screener's shoulder.
+                    if (screenPair)
+                    {
+                        Agent screenerA = a.Act == Act.Screen ? a : b;
+                        Agent defA = screenerA == a ? b : a;
+                        Vec2 toDef = screenerA == a ? -n : n;
+                        float intoScreen = -Vec2.Dot(defA.Vel, toDef);
+                        if (intoScreen > 0)
+                        {
+                            // Absorb head-on impact and redirect smoothly around the screener's outer edge
+                            float sideSign = Vec2.Dot(defA.Vel, tang) >= 0 ? 1f : -1f;
+                            defA.Vel += toDef * (intoScreen * M.Clamp01(dt * 14f));
+                            defA.Vel += tang * (sideSign * intoScreen * M.Clamp01(dt * 4.5f));
+                        }
+                    }
+                    // Paired Body-Up / Hip-Ride: defender channels ball-handler laterally with strength/perimD resistance.
+                    else if (bodyUpPair)
+                    {
+                        Agent bh = a == Ball.Holder ? a : b;
+                        Agent df = bh == a ? b : a;
+                        if (df.Stance || df.StanceWeight > 0.35f)
+                        {
+                            float defEdge = M.Clamp(0.55f + 0.35f * (M.R(df.Rt.strength) + M.R(df.Rt.perimD) - M.R(bh.Rt.strength) - M.R(bh.Rt.handle)), 0.25f, 1.15f);
+                            Vec2 toBh = bh == a ? n : -n;
+                            float driveInto = -Vec2.Dot(bh.Vel, toBh);
+                            if (driveInto > 0)
+                            {
+                                // Slow head-on bulldozing and channel the ball-handler along the hip-ride tangent
+                                float damp = driveInto * M.Clamp01(dt * 8.5f * defEdge);
+                                bh.Vel += toBh * damp;
+                                df.Vel -= toBh * (damp * 0.45f);
+                            }
+                            // Subtle tangential hip-ride friction so defender stays glued to the driver's hip
+                            float slipT = Vec2.Dot(bh.Vel - df.Vel, tang);
+                            float ride = slipT * M.Clamp01(dt * 3.8f * defEdge);
+                            bh.Vel -= tang * (ride * 0.42f);
+                            df.Vel += tang * (ride * 0.58f);
+                        }
+                    }
+
                     // Running into somebody costs you your speed. It does not carry you through them.
                     float closing = Vec2.Dot(b.Vel - a.Vel, n);
                     if (closing <= 0) continue;

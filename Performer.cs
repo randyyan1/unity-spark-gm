@@ -723,7 +723,7 @@ namespace Bm.Match
             Foot(21, oldFootR);
             bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0, since);
             if (!jump && !must) return;
-            if (started) { if (left) Blend(7, 13); else Blend(11, 17); }
+            if (started) { if (left) Blend(6.5f, 10.5f); else Blend(9f, 12.5f); }
             clip = k2;
             frame = f2;
             since = 0;
@@ -761,9 +761,9 @@ namespace Bm.Match
             Array.Copy(Pose.Local, topped, topped.Length);
         }
 
-        /// <summary>How quickly the arms and the back, and the hips and legs, are over to the new motion. Arms take their time.</summary>
-        void Blend(float arms = 19, float legs = 19) { blend = true; quickArms = arms; quickLegs = legs; }
-        float quickArms = 19, quickLegs = 19;
+        /// <summary>How quickly the arms and the back, and the hips and legs, inertialize into the new motion.</summary>
+        void Blend(float arms = 12f, float legs = 13.5f) { blend = true; quickArms = arms; quickLegs = legs; }
+        float quickArms = 12f, quickLegs = 13.5f;
 
         Clip source;
         float sourceFrame, sourceRate, lastDt, stood;
@@ -798,31 +798,44 @@ namespace Bm.Match
         {
             if (blend)
             {
-                // Against where the new motion was a picture ago and two ago, for the gap and how fast it closes.
-                bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f;
+                // True C1 inertialization: compute exact offset and relative angular velocity against the
+                // CURRENT target Pose so clip switches have zero 1-frame discontinuity and carry momentum cleanly.
+                bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f && source != null;
                 float back = dt * MotionLibrary.Fps * sourceRate;
-                var first = Pose;
-                if (moving) { old.Sample(source, sourceFrame - back); first = old; }
-                for (int i = 0; i < slip.Length; i++) { slip[i] = Turned(Quaternion.Conjugate(first.Local[i]) * shown[i]); slipSpeed[i] = Vector3.Zero; }
-                hipsSlip = shownHips - first.Hips;
-                hipsSlipSpeed = Vector3.Zero;
+                if (moving) old.Sample(source, sourceFrame - back);
+                for (int i = 0; i < slip.Length; i++)
+                {
+                    // Instantaneous rotational offset from new target Pose.Local[i] to last shown[i]
+                    slip[i] = Most(Turned(Quaternion.Conjugate(Pose.Local[i]) * shown[i]), 2.2f);
+                    if (moving)
+                    {
+                        Vector3 prevVel = Turned(Quaternion.Conjugate(shownBefore[i]) * shown[i]) / lastDt;
+                        Vector3 targetVel = Turned(Quaternion.Conjugate(old.Local[i]) * Pose.Local[i]) / dt;
+                        slipSpeed[i] = Most(prevVel - targetVel, 8.5f);
+                    }
+                    else slipSpeed[i] = Vector3.Zero;
+                }
+                hipsSlip = Most(shownHips - Pose.Hips, 0.35f);
                 if (moving)
                 {
-                    old.Sample(source, sourceFrame - back - lastDt * MotionLibrary.Fps * sourceRate);
-                    for (int i = 0; i < slip.Length; i++) slipSpeed[i] = Most((slip[i] - Turned(Quaternion.Conjugate(old.Local[i]) * shownBefore[i])) / lastDt, 14);
-                    hipsSlipSpeed = Most((hipsSlip - (shownHipsBefore - old.Hips)) / lastDt, 3);
+                    Vector3 prevHipsV = (shownHips - shownHipsBefore) / lastDt;
+                    Vector3 targetHipsV = (Pose.Hips - old.Hips) / dt;
+                    hipsSlipSpeed = Most(prevHipsV - targetHipsV, 2.0f);
                 }
+                else hipsSlipSpeed = Vector3.Zero;
                 blend = odd = false;
             }
+            float armRate = slow > 0 ? 7f : quickArms;
+            float legRate = slow > 0 ? 8f : quickLegs;
             for (int i = 0; i < slip.Length; i++)
             {
                 bool leg = i == 0 || i >= thighL && i < thighL + 4 || i >= thighR && i < thighR + 4;
-                Fade(ref slip[i], ref slipSpeed[i], slow > 0 ? 8 : leg ? quickLegs : quickArms, dt);
+                Fade(ref slip[i], ref slipSpeed[i], leg ? legRate : armRate, dt);
                 Pose.Local[i] = Quaternion.Normalize(Pose.Local[i] * Turning(slip[i]));
                 shownBefore[i] = shown[i];
                 shown[i] = Pose.Local[i];
             }
-            Fade(ref hipsSlip, ref hipsSlipSpeed, slow > 0 ? 8 : quickLegs, dt);
+            Fade(ref hipsSlip, ref hipsSlipSpeed, legRate, dt);
             Pose.Hips += hipsSlip;
             shownHipsBefore = shownHips;
             shownHips = Pose.Hips;
