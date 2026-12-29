@@ -77,11 +77,13 @@ h1, h2, h3, h4 { font-family: var(--display); letter-spacing: 0.02em; }
   display: flex;
   flex-direction: column;
   height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
   overflow: hidden;
   background: var(--side);
   color: var(--text);
 }
-#sidebar-club { position: relative; padding: 18px 16px 14px; }
+#sidebar-club { position: relative; flex: 0 0 auto; padding: 18px 16px 14px; }
 .club-ghost { display: none; }
 .club-mark { position: relative; display: block; font: 600 22px/1.2 var(--copy); }
 .club-mark:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -133,8 +135,9 @@ body small { font-size: 13px; }
 .joining .club-tile { align-content: center; }
 .joining-copy { display: grid; align-content: center; gap: 14px; padding-left: 8px; max-width: 62ch; }
 
-#nav-container { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 4px; padding: 6px 12px; }
+#nav-container { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; }
 .nav-item {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -156,7 +159,7 @@ body small { font-size: 13px; }
 .count { color: var(--dim); font-size: 13.5px; font-style: normal; font-weight: 400; }
 .nav-item.on .count { color: var(--soft); }
 
-#sidebar-foot { display: grid; padding: 12px; }
+#sidebar-foot { flex: 0 0 auto; display: grid; padding: 12px; }
 #sidebar-foot button { padding: 10px 6px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.9); background: transparent; border-radius: var(--r-sm); }
 #sidebar-foot button:hover { background: rgba(0, 0, 0, 0.4); color: #fff; }
 #sidebar-foot button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
@@ -1434,7 +1437,9 @@ button.person small { font-weight: 400; }
 .fm-inbox {
   display: grid;
   grid-template-columns: minmax(310px, 410px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0;
+  min-height: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -1444,6 +1449,8 @@ button.person small { font-weight: 400; }
   display: flex;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   background: color-mix(in oklab, var(--side) 55%, var(--panel));
 }
@@ -1482,6 +1489,7 @@ button.person small { font-weight: 400; }
   min-height: 0;
   max-height: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: none;
   padding: 4px 0;
 }
@@ -1538,7 +1546,7 @@ button.person small { font-weight: 400; }
 .mail-row:not(.unread) .mail-subject { font-weight: 600; color: var(--soft); }
 .mail-time { font: 600 11.5px/1 var(--copy); color: var(--dim); align-self: start; padding-top: 2px; }
 
-.fm-inbox .letter { padding: 24px 28px; overflow-y: auto; }
+.fm-inbox .letter { padding: 24px 28px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .letter-top {
   display: flex;
   align-items: center;
