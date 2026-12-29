@@ -50,7 +50,7 @@
     const state = GM.core.getState();
     if (teamId === state.userTeamId && state.manager?.look) {
       const me = GM.core.coachPerson(state);
-      return { ...lookFor(me), ...dressed(me.look.clothes, teamId), glasses: me.look.clothes.glasses };
+      return { ...lookFor(me), ...dressed(me.look.clothes, teamId), glasses: me.look.clothes.glasses || 'none', heightCm: me.look.heightCm || 185 };
     }
     // A coach's body, not a player's: nobody on a sideline has a player's shoulders under his suit.
     const id = `coach_${teamId}_${coach?.name || ''}`;
@@ -58,8 +58,9 @@
     const age = coach?.age || 50;
     const [type, main] = RIVALS[Math.floor(luck('clothes') * RIVALS.length)];
     const clothes = { type, main, quiet: main !== '#33353b', trousers: main, shirt: '#eceef2', tie: 'club', shoes: '#121214', glasses: 'none' };
-    const look = GM.core.lookFrom(GM.core.peopleOf({ id, nationality: 'USA' }), id, age, { heightCm: 178 + Math.floor(luck('height') * 18), build: 0.25 + luck('build') * 0.55, clothes });
-    return { ...lookFor({ isCoach: true, id, look, age }), ...dressed(clothes, teamId) };
+    const heightCm = 178 + Math.floor(luck('height') * 18);
+    const look = GM.core.lookFrom(GM.core.peopleOf({ id, nationality: 'USA' }), id, age, { heightCm, build: 0.25 + luck('build') * 0.55, clothes });
+    return { ...lookFor({ isCoach: true, id, look, age }), ...dressed(clothes, teamId), heightCm };
   }
 
   // Who walks in behind you: both assistants, then one from each of these jobs, then whoever else is there. Unity has room for five.

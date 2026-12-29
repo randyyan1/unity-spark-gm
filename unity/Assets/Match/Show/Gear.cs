@@ -143,6 +143,86 @@ namespace Bm.Match
                 }
         }
 
+        /// <summary>Rims, bridge, and temple arms skinned to the head bone, matching src/figure/wardrobe.js.</summary>
+        public static void Glasses(PersonMesh m, Vector3[] eyes, Vector3[] skin, int headBone, string style)
+        {
+            if (eyes == null || eyes.Length == 0) return;
+            bool isRound = style == "round";
+            float wide = isRound ? 0.0235f : 0.0265f;
+            float high = isRound ? 0.022f : 0.0175f;
+            float sq = isRound ? 2.3f : 4.5f;
+            float thick = isRound ? 0.0016f : 0.0021f;
+            Vector3 mid = Vector3.Zero;
+            float maxZ = -9f;
+            foreach (var v in eyes) { mid += v; if (v.Z > maxZ) maxZ = v.Z; }
+            mid /= eyes.Length;
+            float eyeX = 0.032f;
+            float front = maxZ + 0.0135f;
+            float Bow(float x) => -3.5f * x * x;
+
+            float WidthAt(float z)
+            {
+                float w = 0.068f;
+                for (int i = 0; i < skin.Length; i++)
+                {
+                    float ax = MathF.Abs(skin[i].X);
+                    if (ax > w && ax < 0.095f && MathF.Abs(skin[i].Y - mid.Y - 0.012f) < 0.014f && MathF.Abs(skin[i].Z - z) < 0.015f) w = ax;
+                }
+                return w;
+            }
+
+            void Tube(Vector3[] pts, bool closed, float r)
+            {
+                const int seg = 6;
+                int n = pts.Length;
+                int rings = closed ? n + 1 : n;
+                int first = m.P.Count;
+                for (int i = 0; i < rings; i++)
+                {
+                    int idx = i % n;
+                    Vector3 prev = pts[(idx - 1 + n) % n], next = pts[(idx + 1) % n];
+                    Vector3 tan = closed ? next - prev : idx == 0 ? next - pts[0] : idx == n - 1 ? pts[n - 1] - prev : next - prev;
+                    tan = tan.LengthSquared() > 1e-8f ? Vector3.Normalize(tan) : Vector3.UnitX;
+                    Vector3 refUp = MathF.Abs(tan.Y) > 0.85f ? Vector3.UnitZ : Vector3.UnitY;
+                    Vector3 u = Vector3.Normalize(Vector3.Cross(tan, refUp));
+                    Vector3 v = Vector3.Normalize(Vector3.Cross(tan, u));
+                    for (int k = 0; k < seg; k++)
+                    {
+                        float a = k * 2f * MathF.PI / seg;
+                        Vector3 nrm = u * MathF.Cos(a) + v * MathF.Sin(a);
+                        m.P.Add(pts[idx] + nrm * r);
+                        m.N.Add(nrm);
+                        m.Uv.Add(Vector2.Zero);
+                        m.Bone.Add(new Vector4(headBone, 0, 0, 0));
+                        m.Weight.Add(new Vector4(1, 0, 0, 0));
+                        m.Part.Add(new Vector4(8, 0, 0, 1));
+                    }
+                }
+                Weave(m, first, rings, seg);
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                const int N = 20;
+                var ring = new Vector3[N];
+                for (int i = 0; i < N; i++)
+                {
+                    float a = i * 2f * MathF.PI / N;
+                    float ca = MathF.Cos(a), sa = MathF.Sin(a);
+                    float px = MathF.Sign(ca) * MathF.Pow(MathF.Abs(ca), 2f / sq);
+                    float py = MathF.Sign(sa) * MathF.Pow(MathF.Abs(sa), 2f / sq);
+                    float x = side * (eyeX + 0.001f) + px * wide;
+                    ring[i] = new Vector3(x, mid.Y - 0.001f + py * high, front + Bow(x));
+                }
+                Tube(ring, true, thick);
+                var hinge = new Vector3(side * (eyeX + wide + 0.001f), mid.Y + high * 0.45f, front + Bow(eyeX + wide));
+                Vector3 Arm(float back, float drop) => new Vector3(side * Math.Max(WidthAt(maxZ - back) + 0.0015f, eyeX + wide - 0.002f), mid.Y + high * 0.45f - drop, maxZ - back);
+                Tube(new[] { hinge, Arm(0.022f, 0f), Arm(0.050f, 0.002f), Arm(0.082f, 0.005f), Arm(0.100f, 0.016f) }, false, thick * 0.85f);
+            }
+            float inner = eyeX - wide;
+            Tube(new[] { new Vector3(-inner, mid.Y + 0.003f, front), new Vector3(0, mid.Y + 0.007f, front + 0.0025f), new Vector3(inner, mid.Y + 0.003f, front) }, false, thick);
+        }
+
         static void Even(float[,] reach, int rings, int around, float usual, int passes)
         {
             for (int r = 0; r < rings; r++)

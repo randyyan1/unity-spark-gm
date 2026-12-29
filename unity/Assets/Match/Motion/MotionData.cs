@@ -439,7 +439,7 @@ namespace Bm.Match
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // Near full stretch it gives a little: the last centimetre would otherwise snap the knee or the elbow straight.
             bool isLeg = rest[end].Y < 0.3f;
-            float Give = isLeg ? 0.04f : 0.015f;
+            float Give = isLeg ? 0.04f : 0.022f;
             float d = Math.Max(Math.Abs(ab - bc) + 0.02f, Vector3.Distance(a, goal)), full = ab + bc - 0.004f;
             if (d > full - Give) d = full - Give * MathF.Exp((full - Give - d) / Give);
             Vector3 dir = Vector3.Normalize(goal - a);
@@ -457,7 +457,20 @@ namespace Bm.Match
                     + Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.02f : 0.02f, 0, 0.05f), World[0]);
                 pole += toePole * (0.35f + 0.65f * straight);
             }
-            if (pole.LengthSquared() < 1e-5f) pole = Vector3.Transform(new Vector3(0, 0, 1), World[root]);
+            else
+            {
+                // Elbows bend backward (-Z) and slightly outward when the hand is low, never forward like a knee.
+                float straight = 1f - Math.Min(1f, pole.Length() / 0.14f);
+                float side = rest[end].X < 0 ? -1f : 1f;
+                float high = Math.Max(0f, Math.Min(1f, (goal.Y - a.Y + 0.25f) / 0.55f));
+                Vector3 chestPole = Vector3.Transform(new Vector3(side * 0.42f, -0.35f * high - 0.15f, -0.85f * (1f - high) + 0.25f * high), World[2]);
+                chestPole -= dir * Vector3.Dot(chestPole, dir);
+                if (chestPole.LengthSquared() > 1e-6f)
+                    pole += Vector3.Normalize(chestPole) * (0.04f + 0.12f * straight);
+            }
+            if (pole.LengthSquared() < 1e-5f)
+                pole = isLeg ? Vector3.Transform(new Vector3(0, 0, 1), World[root])
+                    : Vector3.Transform(new Vector3(rest[end].X < 0 ? -0.4f : 0.4f, -0.2f, -0.85f), World[2]);
             pole = Vector3.Normalize(pole - dir * Vector3.Dot(pole, dir));
             float x = (ab * ab - bc * bc + d * d) / (2 * d);
             float y = MathF.Sqrt(Math.Max(0, ab * ab - x * x));

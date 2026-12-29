@@ -471,7 +471,7 @@ namespace Bm.Match
             else if (says != null) baseHand = HandShape.Mix(HandShape.OpenTalk, HandShape.Point, 0.5f + 0.5f * MathF.Sin(fingerClock * 1.9f + (Build & 7)));
             else if (c.Act == Act.Celebrate) baseHand = HandShape.Mix(HandShape.Wave, HandShape.Fist, 0.5f + 0.5f * MathF.Sin(fingerClock * 3.1f + (Build & 7)));
             else if (moveSpeed > 2.2f) baseHand = HandShape.Mix(HandShape.Loose, HandShape.Running, 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin(fingerClock * (2.6f + moveSpeed * 0.35f) + (Build & 7))));
-            else baseHand = HandShape.Mix(HandShape.Loose, HandShape.OpenTalk, 0.35f + 0.35f * MathF.Sin(fingerClock * 1.25f + (Build & 7)));
+            else baseHand = HandShape.Mix(HandShape.Loose, new HandShape(0.48f, 0.62f, 0.05f), 0.45f + 0.25f * MathF.Sin(fingerClock * 1.1f + (Build & 7)));
             Fingers(baseHand, dt);
             Leave(handL, ref grabL, dt);
             Leave(handR, ref grabR, dt);

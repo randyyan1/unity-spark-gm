@@ -43,7 +43,7 @@ namespace Bm.Match
                 var spec = sim.Sides[s].Spec;
                 int seed = 0;
                 foreach (char c in spec.id ?? "") seed += c;
-                float tall = 1.84f + 0.03f * (seed % 4);
+                float tall = spec.coachLook != null && spec.coachLook.heightCm > 100f ? spec.coachLook.heightCm / 100f : 1.84f + 0.03f * (seed % 4);
                 int build = body.People?.Cast(spec.coachLook, tall, seed + s, 52) ?? 1;
                 var p = new Performer(lib, body, build, tall, false) { Jacket = true };
                 Coaches[s] = new Actor

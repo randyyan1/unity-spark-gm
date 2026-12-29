@@ -20,14 +20,14 @@ namespace Bm.Match
         {
             ["bald"] = new Cut { Stubble = 0.12f },
             ["buzz"] = new Cut { Stubble = 0.85f, Top = 0.0042f, Side = 0.003f, Curl = 0.1f, Layers = 4 },
-            ["fade"] = new Cut { Stubble = 0.9f, Top = 0.013f, Side = 0.0016f, Curl = 0.55f, Layers = 7 },
-            ["hightop"] = new Cut { Stubble = 0.9f, Top = 0.05f, Side = 0.0025f, Curl = 0.75f, Layers = 11, Flat = 1 },
-            ["afro"] = new Cut { Stubble = 0.95f, Top = 0.062f, Side = 0.044f, Curl = 0.95f, Layers = 11 },
-            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.016f, Side = 0.0035f, Curl = 1, Layers = 7, Dense = 0.95f, Combed = true },
-            ["crop"] = new Cut { Stubble = 0.8f, Top = 0.007f, Side = 0.005f, Curl = 0.2f, Layers = 5, Comb = 0.9f, Combed = true },
-            ["braids"] = new Cut { Stubble = 0.8f, Top = 0.0085f, Side = 0.0075f, Curl = 0.35f, Layers = 7, Rows = 3.9f },
-            ["dreads"] = new Cut { Stubble = 0.85f, Top = 0.012f, Side = 0.01f, Curl = 0.8f, Layers = 5, HasLocs = true },
-            ["quiff"] = new Cut { Stubble = 0.8f, Top = 0.008f, Side = 0.004f, Curl = 0.12f, Layers = 5, Comb = -0.9f, Combed = true },
+            ["fade"] = new Cut { Stubble = 0.85f, Top = 0.013f, Side = 0.0016f, Curl = 0.55f, Layers = 9 },
+            ["hightop"] = new Cut { Stubble = 0.85f, Top = 0.05f, Side = 0.0025f, Curl = 0.75f, Layers = 16, Flat = 1 },
+            ["afro"] = new Cut { Stubble = 0.9f, Top = 0.062f, Side = 0.044f, Curl = 0.95f, Layers = 16 },
+            ["curls"] = new Cut { Stubble = 0.9f, Top = 0.016f, Side = 0.0035f, Curl = 1, Layers = 10, Dense = 0.95f, Combed = true },
+            ["crop"] = new Cut { Stubble = 0.75f, Top = 0.007f, Side = 0.005f, Curl = 0.2f, Layers = 7, Comb = 0.9f, Combed = true },
+            ["braids"] = new Cut { Stubble = 0.85f, Top = 0.0085f, Side = 0.0075f, Curl = 0.35f, Layers = 7, Rows = 3.9f },
+            ["dreads"] = new Cut { Stubble = 0.8f, Top = 0.012f, Side = 0.01f, Curl = 0.8f, Layers = 7, HasLocs = true },
+            ["quiff"] = new Cut { Stubble = 0.75f, Top = 0.008f, Side = 0.004f, Curl = 0.12f, Layers = 7, Comb = -0.9f, Combed = true },
             ["slick"] = new Cut { Stubble = 0.8f, Top = 0.005f, Side = 0.004f, Curl = 0.1f, Layers = 4, Comb = -0.9f, Combed = true },
             ["swept"] = new Cut { Stubble = 0.8f, Top = 0.006f, Side = 0.004f, Curl = 0.1f, Layers = 4, Comb = -0.5f, Combed = true },
         };
@@ -35,7 +35,7 @@ namespace Bm.Match
         /// <summary>Beard shade on the skin, then lengths on the jaw, the chin and the lip.</summary>
         static readonly Dictionary<string, float[]> facial = new Dictionary<string, float[]>
         {
-            ["stubble"] = new[] { 0.5f, 0, 0, 0 }, ["goatee"] = new[] { 0.7f, 0, 0.0055f, 0.0045f }, ["short"] = new[] { 0.95f, 0.0042f, 0.0058f, 0.0042f }, ["full"] = new[] { 1f, 0.0125f, 0.0165f, 0.0065f }
+            ["stubble"] = new[] { 0.5f, 0, 0, 0 }, ["goatee"] = new[] { 0.35f, 0, 0.0055f, 0.0045f }, ["short"] = new[] { 0.72f, 0.0042f, 0.0058f, 0.0042f }, ["full"] = new[] { 0.82f, 0.0125f, 0.0165f, 0.0065f }
         };
         static readonly float[] clean = { 0.06f, 0, 0, 0 };
 
@@ -63,8 +63,10 @@ namespace Bm.Match
             // The arena's light is strong and warm, so fair skin is held back or it burns out.
             var skin = Shape.Rgb(l.skin);
             float light = Shape.Light(skin);
-            o.Skin = Vector3.Lerp(new Vector3(light), skin, 0.9f) * Mix(1.12f, 0.62f, Step(0.06f, 0.4f, light));
-            o.Hair = Shape.Rgb(l.hair);
+            o.Skin = Vector3.Lerp(new Vector3(light), skin, 0.94f) * Mix(1.04f, 0.74f, Step(0.06f, 0.4f, light));
+            var hairCol = Shape.Rgb(l.hair);
+            float hGrey = hairCol.X * 0.3f + hairCol.Y * 0.5f + hairCol.Z * 0.2f;
+            o.Hair = Vector3.Lerp(hairCol, new Vector3(hGrey), 0.22f) * 0.85f;
             o.Beard = FacialOf(l)[0] * (l.beardStyle == "" || l.beardStyle == "none" ? 1 : l.beardAmount);
             o.Scalp = cut.Stubble;
             if (!o.Suit) o.Sleeve = 0;
@@ -140,8 +142,10 @@ namespace Bm.Match
                 limb[i] = Gear.Place(skin, i, bare[i], who.Joints, limbs);
                 if (limb[i].on > 0) at[i] += n[i] * Gear.Lift(worn[limb[i].on - 1], limb[i].along, n[i], limb[i].on > 2);
             }
-            if (suit && who.Wear != "shirt") Tuck(all.Place(all.Get(who.Wear == "zip" ? "ZipTop" : "Jacket"), who), at, who.Joints[skeleton.Find("Neck")]);
-            if (who.Wear == "shirt")
+            bool zipLike = who.Wear == "zip" || who.Wear == "crew" || who.Wear == "track";
+            bool shirtLike = who.Wear == "shirt" || who.Wear == "polo";
+            if (suit && !shirtLike) Tuck(all.Place(all.Get(zipLike ? "ZipTop" : "Jacket"), who), at, who.Joints[skeleton.Find("Neck")]);
+            if (shirtLike)
             {
                 // The chest in the opening of the shirt lies a little behind the cloth.
                 Vector3 neck = who.Joints[skeleton.Find("Neck")];
@@ -158,10 +162,12 @@ namespace Bm.Match
             Wear(m, all, who, "Eyes", 1, detail);
             if (suit)
             {
-                Wear(m, all, who, who.Wear == "zip" ? "ZipTop" : who.Wear == "shirt" ? "Shirt" : "Jacket", Tailored, detail, skeleton);
-                if (who.Wear != "shirt") Wear(m, all, who, "Trousers", Tailored, detail, null, who.Wear == "zip" ? 1.30f : 9);
-                if (who.Wear == "zip") Wear(m, all, who, "Shoes", Sneakers, detail);
+                Wear(m, all, who, zipLike ? "ZipTop" : shirtLike ? "Shirt" : "Jacket", Tailored, detail, skeleton);
+                if (who.Wear != "shirt") Wear(m, all, who, "Trousers", Tailored, detail, null, (zipLike || who.Wear == "polo") ? 1.30f : 9);
+                if (zipLike) Wear(m, all, who, "Shoes", Sneakers, detail);
                 else Wear(m, all, who, "DressShoes", 8, detail);
+                if (detail != Detail.Faint && !string.IsNullOrEmpty(look.glasses) && look.glasses != "none")
+                    Gear.Glasses(m, all.Place(all.Get("Eyes"), who), bare, skeleton.Find("Head"), look.glasses);
             }
             else { Wear(m, all, who, "Jersey", Jersey, detail); Wear(m, all, who, "Shorts", Shorts, detail); Wear(m, all, who, "Shoes", Sneakers, detail); }
             if (suit || detail == Detail.Faint) return m;

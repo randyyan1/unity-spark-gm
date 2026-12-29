@@ -633,6 +633,7 @@ namespace Bm.Match
                     // Gradual reach weight while standing/running prevents sudden arm pops; seated keeps full clearance.
                     float wReach = seated ? 1f : Math.Min(0.92f, 0.38f + MathF.Sqrt(shiftSq) * 14f);
                     Pose.Reach(body, rest, arm, target, wReach);
+                    Elbow(arm, wReach);
                     Pose.World[hand] = handRot;
                     Pose.Refresh(body, rest, hand);
                     elbow = Pose.Pos[fore];
@@ -717,6 +718,9 @@ namespace Bm.Match
                         }
                     }
                 }
+
+                // Prevent backward-bent / forward-bulging elbows on idle, walking, or hanging arms.
+                GuardElbow(arm);
             }
 
             // 3. Arm-vs-arm self-clearance when hands aren't intentionally clasping/clapping.
@@ -905,6 +909,55 @@ namespace Bm.Match
         /// No sleeve or skin is wrung out like a towel: an upper arm turns so far in the shoulder and a hand so far against the upper arm. What
         /// is asked for beyond that is not done, and the rest is shared out along the forearm. Joints stay where they are.
         /// </summary>
+        /// <summary>
+        /// Keeps hanging and relaxed arms anatomically aligned: elbows point slightly back and out (never forward
+        /// toward the stomach like a hyperextended hinge), with a subtle natural bend when hanging straight down.
+        /// </summary>
+        void GuardElbow(int arm)
+        {
+            int fore = arm + 1, hand = arm + 2;
+            Vector3 a = Pose.Pos[arm], b = Pose.Pos[fore], c = Pose.Pos[hand];
+            Vector3 line = c - a;
+            float len = line.Length();
+            if (len < 0.12f) return;
+            Quaternion invChest = Quaternion.Conjugate(Pose.World[chest]);
+            Vector3 cLocal = Vector3.Transform(c - a, invChest);
+            // Only intervene when the arm is below shoulder level (hanging, walking, standing, or low gestures).
+            if (cLocal.Y > 0.08f) return;
+            Vector3 dir = line / len;
+            Vector3 radial = b - a - dir * Vector3.Dot(b - a, dir);
+            Vector3 radLocal = Vector3.Transform(radial, invChest);
+            float side = arm == armL ? -1f : 1f;
+            float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
+            // If the elbow is poking forward (+Z) or nearly locked straight while hanging down, re-solve with a gentle natural bend.
+            bool hyper = radLocal.Z > 0.004f;
+            bool stiff = cLocal.Y < -0.25f && len > (ab + bc) * 0.965f;
+            if (!hyper && !stiff) return;
+            Quaternion handRot = Pose.World[hand];
+            if (stiff)
+            {
+                Vector3 softGoal = a + dir * ((ab + bc) * 0.96f);
+                Pose.Reach(body, rest, arm, softGoal, 1f);
+            }
+            // Force elbow pole strictly to anatomical back-and-out (-Z, side * +X) when below shoulder height.
+            a = Pose.Pos[arm]; b = Pose.Pos[fore]; c = Pose.Pos[hand];
+            line = c - a;
+            if (line.LengthSquared() > 1e-4f)
+            {
+                dir = Vector3.Normalize(line);
+                Vector3 has = b - a - dir * Vector3.Dot(b - a, dir);
+                Vector3 want = Vector3.Transform(new Vector3(side * 0.42f, -0.18f, -0.88f), Pose.World[chest]);
+                want -= dir * Vector3.Dot(want, dir);
+                if (has.LengthSquared() > 1e-6f && want.LengthSquared() > 1e-5f)
+                {
+                    float ang = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), dir), Vector3.Dot(has, want));
+                    Swing(arm, dir, ang);
+                }
+            }
+            Pose.World[hand] = handRot;
+            Pose.Refresh(body, rest, hand);
+        }
+
         void Unwring(int arm)
         {
             const float Shoulder = 1.15f, Whole = 1.75f, Fore = 0.95f;

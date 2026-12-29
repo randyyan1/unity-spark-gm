@@ -251,5 +251,7 @@ namespace Bm.Match
         public string outfit = "";          // suit, shirt, zip
         public string cloth = "", shirt = "", tie = "", trousers = "", shoes = "";
         public bool open;                   // a suit without a tie
+        public string glasses = "";         // none, round, square
+        public float heightCm;              // coach height from editor (0 = fallback)
     }
 }

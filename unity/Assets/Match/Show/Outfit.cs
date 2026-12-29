@@ -179,11 +179,13 @@ namespace Bm.Match
                 ShoeSole = S(l.shoes, "#121214");
                 Open = l.open;
             }
-            if (Wear != "zip") return;
-            Shoe = legs;
-            ShoeAccent = legs * 2.5f;
+            bool zipLike = Wear == "zip" || Wear == "crew" || Wear == "track";
+            if (!zipLike) return;
+            Vector3 shoeCol = !string.IsNullOrEmpty(l.shoes) ? S(l.shoes, "#121214") : legs;
+            Shoe = shoeCol;
+            ShoeAccent = shoeCol * 1.8f + new Vector3(0.015f);
             Sock = legs;
-            ShoeSole = legs;
+            ShoeSole = shoeCol;
         }
 
         public static Outfit Coach(int seed, Vector3 tie, int build)
