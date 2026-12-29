@@ -162,38 +162,41 @@
 
     const ut = getUserTeam();
     if (state.phaseIndex >= 1 && state.phaseIndex <= 3 && state.gamesPlayed < CBA.REG_GAMES) {
-      playScheduledRound(state, liveMatch);
-      state.gamesPlayed += 1;
+      const nextRound = GM.sim.getRound(state, state.gamesPlayed + 1);
+      const isGameDay = !!liveMatch || !nextRound || !nextRound.gameDay || state.dayOfYear >= nextRound.gameDay;
       if (state.meetingCooldown > 0) state.meetingCooldown -= 1;
-
-      GM.sim.updateTeamPromises(state);
-
       GM.sim.advanceScouting();
       if (GM.sim.maybeGenerateTradeOffer) GM.sim.maybeGenerateTradeOffer(state);
-      if (GM.sim.reviewBoard) GM.sim.reviewBoard(state, null);
 
-      if (state.gamesPlayed % 5 === 0) {
-        GM.fans.buzz(state);
-      }
-      if (state.gamesPlayed % 20 === 0 && ut.finances) {
-        pushInbox({
-          category: 'finance',
-          title: 'Finance desk update',
-          body: `The club has $${Math.round(ut.finances.cash)}M in cash and $${GM.sim.getWageRoom(ut.id)}M of wage room. Income so far this season is $${Math.round(ut.finances.incomeYtd)}M.`
-        });
-      }
+      if (isGameDay) {
+        playScheduledRound(state, liveMatch);
+        state.gamesPlayed += 1;
+        GM.sim.updateTeamPromises(state);
+        if (GM.sim.reviewBoard) GM.sim.reviewBoard(state, null);
 
-      if (state.gamesPlayed >= CBA.REG_GAMES) {
-        GM.sim.setupPlayoffs();
-        if (pushInbox) {
+        if (state.gamesPlayed % 5 === 0) {
+          GM.fans.buzz(state);
+        }
+        if (state.gamesPlayed % 20 === 0 && ut.finances) {
           pushInbox({
-            category: 'board',
-            title: state.phaseIndex === 4 ? 'The play-in is next' : 'Playoffs are set',
-            body: playoffBrief(state, ut)
+            category: 'finance',
+            title: 'Finance desk update',
+            body: `The club has $${Math.round(ut.finances.cash)}M in cash and $${GM.sim.getWageRoom(ut.id)}M of wage room. Income so far this season is $${Math.round(ut.finances.incomeYtd)}M.`
           });
         }
-      } else {
-        state.phaseIndex = state.gamesPlayed >= 58 ? 3 : state.gamesPlayed >= 28 ? 2 : 1;
+
+        if (state.gamesPlayed >= CBA.REG_GAMES) {
+          GM.sim.setupPlayoffs();
+          if (pushInbox) {
+            pushInbox({
+              category: 'board',
+              title: state.phaseIndex === 4 ? 'The play-in is next' : 'Playoffs are set',
+              body: playoffBrief(state, ut)
+            });
+          }
+        } else {
+          state.phaseIndex = state.gamesPlayed >= 58 ? 3 : state.gamesPlayed >= 28 ? 2 : 1;
+        }
       }
     } else if ([4, 5].includes(state.phaseIndex) && state.playoffs) {
       GM.sim.advancePlayoffsDay(liveMatch);
@@ -224,7 +227,16 @@
   function dayMessage(state) {
     const ut = GM.core.getUserTeam();
     const last = state.lastMatch;
-    if (!last || last.day !== state.dayOfYear || last.season !== state.season) return state.phaseIndex === 6 ? 'The season is over.' : state.phaseIndex >= 4 ? GM.sim.playoffNews(state) : 'Your team did not play today.';
+    if (!last || last.day !== state.dayOfYear || last.season !== state.season) {
+      if (state.phaseIndex === 6) return 'The season is over.';
+      if (state.phaseIndex >= 4) return GM.sim.playoffNews(state);
+      const next = GM.sim.nextUserMatch && GM.sim.nextUserMatch(state);
+      if (next && next.future) {
+        const opp = GM.core.getTeam(next.homeId === ut.id ? next.awayId : next.homeId);
+        return `Off-day complete. ${GM.core.plural(next.daysAway, 'day')} until ${next.label} vs ${opp ? opp.short : 'next opponent'}.`;
+      }
+      return 'Off-day complete. Next up: game day.';
+    }
     const home = last.homeId === ut.id;
     const [mine, theirs] = home ? [last.hScore, last.aScore] : [last.aScore, last.hScore];
     const opp = GM.core.getTeam(home ? last.awayId : last.homeId);

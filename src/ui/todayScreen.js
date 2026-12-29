@@ -10,15 +10,40 @@
 
   const rivalOf = (state, game) => GM.core.getTeam(game.homeId === state.userTeamId ? game.awayId : game.homeId);
 
-  /** The day in order. `off` is why a step does not take place, `done` its grade. */
-  function steps(state) {
+  /** Compact daily club briefing: tired starters, open player concerns, trade offers, and training focus. */
+  function dailyBriefing(state) {
+    const ut = GM.core.getUserTeam && GM.core.getUserTeam();
+    if (!ut) return '';
+    const items = [];
+    const roster = GM.core.getTeamPlayers(ut.id).filter(p => p.league === 'NBA' && !p.injury);
+    const tired = roster.filter(p => (p.fitness ?? 92) < 78).sort((a, b) => (a.fitness ?? 92) - (b.fitness ?? 92));
+    if (tired.length) {
+      items.push(`<b>Fatigue watch:</b> ${tired.slice(0, 2).map(p => `${p.name} (${Math.round(p.fitness)}%)`).join(', ')} <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('rotation')">Rotation</button>`);
+    }
+    const concerns = (state.concerns || []).filter(c => c.status === 'open');
+    if (concerns.length) {
+      items.push(`<b>Dressing room:</b> ${GM.core.plural(concerns.length, 'player')} waiting to talk <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('dynamics')">Talk</button>`);
+    }
+    const offers = (state.tradeOffers || []).filter(o => o.status === 'open');
+    if (offers.length) {
+      items.push(`<b>Trade desk:</b> ${GM.core.plural(offers.length, 'incoming offer')} <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('trades')">Review</button>`);
+    }
+    if (!items.length) return '';
+    return `<div class="today-briefing" style="margin:0 0 12px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-size:0.9rem;display:grid;gap:6px;">${items.map(i => `<div>${i}</div>`).join('')}</div>`;
+  }
+
+  /** The day in order. Off-days focus on Recovery/Practice, Film, and Front Office; Game Days lead to tip-off. */
+  function steps(state, game = GM.sim.nextUserMatch(state)) {
     const practice = GM.sim.practiceDone(state);
     const film = GM.sim.filmDone(state);
-    return [
-      { id: 'practice', label: 'Practice', done: practice?.grade || '', off: practice ? '' : GM.sim.practiceBar(state) && 'Rest' },
-      { id: 'film', label: 'Film', done: film?.grade || '', off: '' },
-      { id: 'match', label: 'Match', done: '', off: '' }
+    const restDay = GM.sim.isRecoveryDay && GM.sim.isRecoveryDay(state);
+    const offDay = !!(game && game.future);
+    const list = [
+      { id: 'practice', label: offDay ? 'Practice & Recovery' : 'Practice', done: practice?.grade || (restDay ? 'Rest' : ''), off: practice || restDay ? '' : GM.sim.practiceBar(state) && 'Rest' },
+      { id: 'film', label: 'Film', done: film?.grade || '', off: '' }
     ];
+    list.push(offDay ? { id: 'offday', label: 'End Off-Day', done: '', off: '' } : { id: 'match', label: 'Match', done: '', off: '' });
+    return list;
   }
 
   const isOpen = step => !step.done && !step.off;
@@ -27,8 +52,13 @@
   function nextUp(state) {
     if (state.job?.status !== 'fired') {
       if (state.phaseIndex === 6) return { label: GM.sim.nextDraftStep(state), call: 'GM.actions.advanceDay()' };
-      if (GM.sim.nextUserMatch(state)) {
-        const { id, label } = steps(state).find(isOpen);
+      const game = GM.sim.nextUserMatch(state);
+      if (game) {
+        const { id, label } = steps(state, game).find(isOpen) || { id: game.future ? 'offday' : 'match', label: game.future ? 'End Off-Day' : 'Match' };
+        if (id === 'offday') {
+          const opp = rivalOf(state, game);
+          return { label: `Off-day (${game.daysAway}d to ${opp ? opp.short : 'next'})`, call: 'GM.actions.openToday()' };
+        }
         return { label: id === 'match' ? 'Match day' : label, call: 'GM.actions.openToday()' };
       }
     }
@@ -59,13 +89,26 @@
   }
 
   const STAGES = {
-    practice(state) {
+    practice(state, game) {
       const { drills } = GM.sim.practicePlan(state);
-      return choice('Practice', `${list(drills.map(id => GM.data.DRILLS[id].label))}
-        <p><button class="link" onclick="GM.actions.setNav('training')">Change it in Training</button></p>`, 'Lead practice', 'GM.actions.leadPractice()', "GM.actions.simulateToday('practice')");
+      const restBtn = game && game.future
+        ? GM.ui.button('Light recovery day (+fitness)', "GM.actions.takeRecoveryDay()", 'plain btn-big')
+        : '';
+      return `${dailyBriefing(state)}<h3>${game && game.future ? 'Practice & Recovery' : 'Practice'}</h3>
+        ${list(drills.map(id => GM.data.DRILLS[id].label))}
+        <p><button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('training')">Change plan in Training</button></p>
+        <div class="today-choice">${GM.ui.button('Lead practice', 'GM.actions.leadPractice()', 'go')}${GM.ui.button('Simulate', "GM.actions.simulateToday('practice')", 'plain btn-big')}${restBtn}</div>`;
     },
     film(state, game) {
-      return choice(`Film on the ${GM.core.nickname(rivalOf(state, game))}`, list(GM.sim.filmClips(state).map(c => c.title)), 'Lead film', 'GM.actions.leadFilm()', "GM.actions.simulateToday('film')");
+      return `${dailyBriefing(state)}${choice(`Film on the ${GM.core.nickname(rivalOf(state, game))}`, list(GM.sim.filmClips(state).map(c => c.title)), 'Lead film', 'GM.actions.leadFilm()', "GM.actions.simulateToday('film')")}`;
+    },
+    offday(state, game) {
+      const opp = rivalOf(state, game);
+      const awayText = `${GM.core.plural(game.daysAway, 'day')} until ${game.label} (${game.homeId === state.userTeamId ? 'home vs' : 'away at'} ${opp ? opp.name : 'next opponent'}).`;
+      return `${dailyBriefing(state)}<h3>Off-day wrap-up</h3>
+        <p>${awayText}</p>
+        <p>Check <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('training')">Training</button>, <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('scouting')">Scouting</button>, or <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('tactics')">Tactics</button> before moving on.</p>
+        <div class="today-choice">${GM.ui.button('Advance 1 day', 'GM.actions.closeToday(); GM.actions.advanceDay()', 'go')}${GM.ui.button('Skip to game day', "GM.actions.closeToday(); GM.actions.advanceUntil('next')", 'plain btn-big')}</div>`;
     },
     match(state, game) {
       const gap = GM.sim.squadGap(state);
@@ -77,7 +120,7 @@
       const team = GM.core.getUserTeam();
       const five = GM.core.startingFive(team, GM.sim.selectRotation(team));
       notes.unshift(`Starting: ${GM.core.listOf(five.map(p => p.name))}. <button class="link" onclick="GM.actions.closeToday(); GM.actions.setNav('rotation')">Change rotation</button>`);
-      return `${inlinePressTask(state)}${GM.ui.dayDuel(state, game)}${choice(`${game.homeId === state.userTeamId ? 'At home to' : 'Away at'} the ${rivalOf(state, game).name}`,
+      return `${dailyBriefing(state)}${inlinePressTask(state)}${GM.ui.dayDuel(state, game)}${choice(`${game.homeId === state.userTeamId ? 'At home to' : 'Away at'} the ${rivalOf(state, game).name}`,
         notes.map(n => `<p>${n}</p>`).join(''), 'Coach match', 'GM.actions.openMatch()', "GM.actions.simulateToday('match')")}`;
     }
   };
@@ -86,11 +129,12 @@
     const state = GM.core.getState();
     const game = state.job?.status !== 'fired' && state.phaseIndex !== 6 && GM.sim.nextUserMatch(state);
     if (!game) return '';
-    const all = steps(state);
+    const all = steps(state, game);
     const open = all.filter(isOpen);
     const now = open.find(x => x.id === chosen) || open[0];
+    const sub = game.future ? `Off-day • ${GM.core.plural(game.daysAway, 'day')} to ${game.label}` : game.label;
     return `
-      ${GM.ui.windowHead(`Day ${state.dayOfYear + 1}`, game.label, GM.ui.dayStrip(state), 'GM.actions.closeToday()')}
+      ${GM.ui.windowHead(`Day ${state.dayOfYear + 1}`, sub, GM.ui.dayStrip(state), 'GM.actions.closeToday()')}
       <div class="today-body">
         <ol class="today-steps">${all.map(x => `
           <li><button class="${x === now ? 'on' : ''}" ${x === now ? 'aria-current="step"' : ''} ${x.done || x.off ? 'disabled' : ''} onclick="GM.actions.pickToday('${x.id}')"><b>${x.label}</b><span>${x.done || x.off}</span></button></li>`).join('')}</ol>
@@ -98,7 +142,8 @@
       </div>
       <footer class="window-foot">
         ${GM.ui.button('Skip ahead', 'GM.actions.openQuickSimModal()')}
-        ${open.length > 1 ? GM.ui.button('Simulate the whole day', "GM.actions.simulateToday('day')") : ''}
+        ${game.future ? GM.ui.button('Skip to game day', "GM.actions.closeToday(); GM.actions.advanceUntil('next')") : ''}
+        ${open.length > 1 ? GM.ui.button(game.future ? 'Finish off-day' : 'Simulate the whole day', "GM.actions.simulateToday('day')") : ''}
       </footer>`;
   }
 
@@ -132,6 +177,13 @@
     GM.actions.advanceDay();
   }
 
+  function takeRecoveryDay() {
+    if (GM.sim.setRecoveryDay) GM.sim.setRecoveryDay();
+    chosen = '';
+    GM.ui.renderAll();
+    screen.redraw();
+  }
+
   Object.assign(GM.ui, { nextUp });
-  Object.assign(GM.actions, { openToday, closeToday: screen.close, pickToday, simulateToday });
+  Object.assign(GM.actions, { openToday, closeToday: screen.close, pickToday, simulateToday, takeRecoveryDay });
 })(window.GM = window.GM || {});

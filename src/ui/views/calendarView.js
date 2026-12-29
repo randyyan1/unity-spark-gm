@@ -37,7 +37,7 @@
     return list([
       ...state.schedule.filter(r => r.round > played).flatMap(r => {
         const game = r.games.find(g => isMine(state, g));
-        const days = r.round - played - 1;
+        const days = r.gameDay != null ? Math.max(0, r.gameDay - (state.dayOfYear || 1) - 1) : r.round - played - 1;
         return [
           game ? line(state, game, when(days), days ? '' : 'now') : '',
           r.round === GM.sim.DEADLINE_GAME ? mark('Trade deadline') : ''

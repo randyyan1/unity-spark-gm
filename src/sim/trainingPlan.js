@@ -52,10 +52,10 @@
     const side = g => ({ oppId: g.homeId === state.userTeamId ? g.awayId : g.homeId, home: g.homeId === state.userTeamId });
     if (away === 1) {
       const next = GM.sim.nextUserMatch(state);
-      return next ? side(next) : null;
+      return next && !next.future ? side(next) : null;
     }
     if (state.phaseIndex > 3) return null;
-    const round = (state.schedule || []).find(r => r.round === (state.gamesPlayed || 0) + away);
+    const round = (state.schedule || []).find(r => (r.gameDay != null ? r.gameDay === day : r.round === (state.gamesPlayed || 0) + away));
     const game = round?.games.find(g => g.homeId === state.userTeamId || g.awayId === state.userTeamId);
     return game ? { ...side(game), round: round.round } : null;
   }

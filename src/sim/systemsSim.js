@@ -110,7 +110,7 @@
     }
     run.days += 1;
     run.reason = whyStop(state, run);
-    run.done = !!run.reason || run.days >= 130 || state.phaseIndex === 6 || run.stop.done(state, run.start);
+    run.done = !!run.reason || run.days >= 260 || state.phaseIndex === 6 || run.stop.done(state, run.start);
   }
 
   function advanceNote(run) {
@@ -129,7 +129,7 @@
   /** Roughly how many days a run takes, for the loading bar. */
   function daysUntil(target) {
     const state = GM.core.getState();
-    const left = game => Math.max(1, game - state.gamesPlayed);
+    const left = game => Math.max(1, Math.round((game - state.gamesPlayed) * 2.1));
     const season = GM.data.CBA.REG_GAMES;
     return {
       week: 7,

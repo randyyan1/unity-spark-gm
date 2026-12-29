@@ -215,24 +215,59 @@
     return home;
   }
 
-  /** 82 nights on which every club plays: 41 home games each, and no long spells in one building. */
-  function generateSchedule(clubs) {
+  /** Assigns realistic NBA calendar days (~170-175 days for 82 games: 1-2 off-days between most games, ~12-14 back-to-backs, All-Star break). */
+  function assignGameDays(schedule, startDay = 2, fromRound = 1, seasonSeed = 1) {
+    let day = startDay;
+    let prevGap = 2;
+    schedule.forEach((r, idx) => {
+      if (r.round < fromRound) return;
+      if (r.round === fromRound) {
+        r.gameDay = day;
+        return;
+      }
+      // All-Star break right after round 52.
+      if (r.round === 53) {
+        day += 5;
+        prevGap = 5;
+        r.gameDay = day;
+        return;
+      }
+      // Season-seeded varied cadence: ~14-16% back-to-backs (never 3-in-3), ~58% 1 off-day, ~24% 2 off-days, ~3% 3 off-days.
+      const roll = ((idx * 37 + (seasonSeed || 1) * 29 + 13) % 100);
+      let gap;
+      if (prevGap > 1 && roll < 16) gap = 1;
+      else if (roll < 74) gap = 2;
+      else if (roll < 97) gap = 3;
+      else gap = 4;
+      day += gap;
+      prevGap = gap;
+      r.gameDay = day;
+    });
+    return schedule;
+  }
+
+  /** 82 nights on which every club plays: 41 home games each, spaced across an NBA-style calendar. */
+  function generateSchedule(clubs, seasonSeed = 1) {
     if (!clubs || clubs.length < 4 || clubs.length % 2) return [];
     const nights = spreadOut(drawPairings(meetings(clubs)));
     const home = pickVenues(nights, clubs.length);
-    return nights.map((games, r) => ({
+    const schedule = nights.map((games, r) => ({
       round: r + 1,
       games: shuffled(games).map(([a, b]) => {
         const [h, v] = home[a][r] ? [a, b] : [b, a];
         return { homeId: clubs[h].id, awayId: clubs[v].id, played: false, hScore: null, aScore: null };
       })
     }));
+    return assignGameDays(schedule, 2, 1, seasonSeed);
   }
 
   function ensureSchedule(state) {
     if (!state) return [];
     if (!Array.isArray(state.schedule) || state.schedule.length !== ROUNDS) {
-      state.schedule = generateSchedule(state.teams);
+      state.schedule = generateSchedule(state.teams, state.season || 1);
+    } else if (state.schedule.some(r => !r.gameDay)) {
+      const nextRound = Math.min(ROUNDS, (state.gamesPlayed || 0) + 1);
+      assignGameDays(state.schedule, (state.dayOfYear || 1) + 1, nextRound);
     }
     return state.schedule;
   }
@@ -249,10 +284,17 @@
     if (!round) return null;
     const game = round.games.find(g => g.homeId === state.userTeamId || g.awayId === state.userTeamId);
     if (!game) return null;
-    return { round: round.round, ...game };
+    return { round: round.round, gameDay: round.gameDay || null, ...game };
   }
 
-  /** The game the user can coach today, or null when there is none (offseason, eliminated, dismissed). */
+  /** True when the next advanceDay() will tip off a scheduled regular-season round. */
+  function isMatchDay(state, day = (state.dayOfYear || 1) + 1) {
+    if (!state || state.phaseIndex > 3 || (state.gamesPlayed || 0) >= ROUNDS) return false;
+    const round = getRound(state, (state.gamesPlayed || 0) + 1);
+    return !!(round && (!round.gameDay || day >= round.gameDay));
+  }
+
+  /** The next game for the user; `future: true` when today is an off-day before tip-off. */
   function nextUserMatch(state) {
     if (state.job?.status === 'fired') return null;
     if ([4, 5].includes(state.phaseIndex) && state.playoffs) {
@@ -260,14 +302,23 @@
         s => !s.winner && (s.a === state.userTeamId || s.b === state.userTeamId)
       );
       return series
-        ? { ...GM.sim.seriesFixture(series), isPlayoff: true, series, label: series.playIn ? 'Play-in game' : `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
+        ? { ...GM.sim.seriesFixture(series), isPlayoff: true, future: false, daysAway: 0, series, label: series.playIn ? 'Play-in game' : `${state.playoffs.name}, game ${series.aw + series.bw + 1}` }
         : null;
     }
     if (state.phaseIndex > 3 || state.gamesPlayed >= ROUNDS) return null;
     const fixture = nextUserFixture(state);
-    return fixture && !fixture.played
-      ? { homeId: fixture.homeId, awayId: fixture.awayId, isPlayoff: false, label: `Game ${fixture.round} of ${ROUNDS}` }
-      : null;
+    if (!fixture || fixture.played) return null;
+    const nextDay = (state.dayOfYear || 1) + 1;
+    const daysAway = fixture.gameDay ? Math.max(0, fixture.gameDay - nextDay) : 0;
+    return {
+      homeId: fixture.homeId,
+      awayId: fixture.awayId,
+      isPlayoff: false,
+      future: daysAway > 0,
+      daysAway,
+      gameDay: fixture.gameDay,
+      label: `Game ${fixture.round} of ${ROUNDS}`
+    };
   }
 
   function markRoundPlayed(state, roundNumber, results) {
@@ -288,6 +339,7 @@
     ensureSchedule,
     getRound,
     nextUserFixture,
+    isMatchDay,
     nextUserMatch,
     markRoundPlayed
   });

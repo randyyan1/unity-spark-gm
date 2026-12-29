@@ -43,12 +43,17 @@
   /** Heals everyone by a day, then rolls for new injuries. Free agents heal too, or an injured star could never sign again. */
   function runInjuryDay(state) {
     const care = Object.fromEntries(state.teams.map(t => [t.id, 1 - (GM.staff.rating(t, 'trainer', 'Preventing injuries') - 78) * 0.008]));
+    const gameDay = GM.sim.isMatchDay ? GM.sim.isMatchDay(state, state.dayOfYear) : true;
+    const userRest = GM.sim.isRecoveryDay ? GM.sim.isRecoveryDay(state, state.dayOfYear) : false;
     state.players.forEach(p => {
       if (p.injury) {
         p.injury.daysLeft -= 1;
         if (p.injury.daysLeft <= 0) recover(state, p);
-      } else if (p.teamId && Math.random() < DAILY_RISK * GM.sim.injuryRisk(p).value * (care[p.teamId] || 1)) {
-        hurt(state, p);
+      } else if (p.teamId) {
+        const dayFactor = gameDay ? 1 : (userRest && p.teamId === state.userTeamId ? 0.06 : 0.18);
+        if (Math.random() < DAILY_RISK * dayFactor * GM.sim.injuryRisk(p).value * (care[p.teamId] || 1)) {
+          hurt(state, p);
+        }
       }
     });
   }

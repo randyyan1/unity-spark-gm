@@ -198,17 +198,23 @@
     });
 
     const openCount = state.concerns.filter(c => c.status === 'open').length;
-    if (openCount >= 3 || state.dayOfYear < 10) return;
+    if (openCount >= 3 || (state.gamesPlayed || 0) < 4) return;
     nbaRoster(state, team.id).forEach(p => {
       if (state.concerns.filter(c => c.status === 'open').length >= 3) return;
-      if (p.wantsOut || p.injury || now - (p.lastConcernAt || 0) < 25 || p.morale > 74) return;
+      if (p.wantsOut || p.injury || now - (p.lastConcernAt || 0) < 38) return;
       if (state.promises.some(pr => pr.playerId === p.id && pr.status === 'Active')) return;
       const f = happinessFactors(state, p, team);
       const [kind, worst] = Object.entries(f).filter(([k]) => k !== 'training').sort((a, b) => a[1] - b[1])[0];
       const patience = GM.core.ensurePersonality(p).temperament;
-      if (worst <= -3 && Math.random() < 0.3 - patience * 0.01) {
+      const expected = GM.data.SQUAD_ROLES[p.squadRole || 'rotation']?.minutes || 18;
+      const minGap = p.avgMin != null && expected - p.avgMin >= 7;
+      const contractGap = (f.contract || 0) <= -3;
+      const roleOrPay = minGap || contractGap;
+      if (p.morale > (roleOrPay ? 88 : 76)) return;
+      if ((worst <= -2 || roleOrPay) && Math.random() < Math.max(0.02, 0.09 - patience * 0.003)) {
         p.lastConcernAt = now;
-        openConcern(state, p, kind);
+        const topic = minGap && worst > -2 ? 'minutes' : (contractGap && worst > -2 ? 'contract' : kind);
+        openConcern(state, p, topic);
       }
     });
   }

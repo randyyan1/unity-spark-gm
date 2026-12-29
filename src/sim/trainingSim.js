@@ -85,18 +85,19 @@
       const today = 5 + q.professionalism * 0.11 + (p.morale - 60) * 0.015 + (p.fitness - 75) * 0.012 + (Math.random() - 0.5) * 2.4;
       p.trainRating = Number(clamp((p.trainRating || 6.6) * 0.9 + today * 0.1, 3, 10).toFixed(2));
       const quality = (0.7 + (p.trainRating - 5) * 0.18) * worth * (1 + (practice?.bonus[p.id] || 0));
+      const calScale = (state.phaseIndex >= 1 && state.phaseIndex <= 4) ? 0.46 : 1;
       day.forEach(session => {
         Object.entries(session.gains).forEach(([bucket, w]) => {
-          develop(p, bucket, BASE_GAIN * w * quality * growthFactor(state, team, p, bucket));
+          develop(p, bucket, BASE_GAIN * calScale * w * quality * growthFactor(state, team, p, bucket));
         });
       });
       const work = GM.sim.workOf(p);
       const focus = GM.data.SKILL_WORK[work]?.bucket;
       if (focus) {
-        develop(p, focus, BASE_GAIN * OWN_WORK * quality * growthFactor(state, team, p, focus));
+        develop(p, focus, BASE_GAIN * calScale * OWN_WORK * quality * growthFactor(state, team, p, focus));
         GM.sim.workDay(p, work, quality, GM.staff.rating(team, COACH_FOR[focus], p), day.some(x => x.gains[focus] >= 0.8));
       }
-      else BUCKETS.forEach(b => develop(p, b, BASE_GAIN * 0.15 * quality * growthFactor(state, team, p, b)));
+      else BUCKETS.forEach(b => develop(p, b, BASE_GAIN * calScale * 0.15 * quality * growthFactor(state, team, p, b)));
       if (work === 'engine') p.fitness = clamp(p.fitness + 0.8, 40, 100);
     });
 
@@ -149,24 +150,63 @@
     });
   }
 
+  /** Weekly training & load-management digest so the coach sees who is improving and who needs rest. */
+  function weeklyTrainingDigest(state) {
+    if (!state || state.phaseIndex < 1 || state.phaseIndex > 5 || state.dayOfYear % 14 !== 0) return;
+    const ut = GM.core.getUserTeam && GM.core.getUserTeam();
+    if (!ut || !GM.core.pushInbox) return;
+    const roster = GM.core.getTeamPlayers(ut.id).filter(p => p.league === 'NBA' && !p.injury);
+    if (!roster.length) return;
+    const top = [...roster].sort((a, b) => (b.trainRating || 6.5) - (a.trainRating || 6.5)).slice(0, 2);
+    const tired = roster.filter(p => (p.fitness ?? 92) < 78).sort((a, b) => (a.fitness ?? 92) - (b.fitness ?? 92)).slice(0, 3);
+    const risers = top.map(p => `${p.name} (${(p.trainRating || 6.6).toFixed(1)}/10)`).join(', ');
+    const loadNote = tired.length
+      ? ` Fatigue watch: ${tired.map(p => `${p.name} (${Math.round(p.fitness)}%)`).join(', ')}. Consider a light recovery day or extra bench minutes.`
+      : ' Legs look fresh across the rotation.';
+    GM.core.pushInbox({
+      category: 'training',
+      title: 'Weekly training & fitness report',
+      body: `Standouts in practice this week: ${risers}.${loadNote}`
+    });
+  }
+
+  /** Marks the upcoming day as a light recovery day for the user's squad (extra fitness recovery, no drill drain). */
+  function setRecoveryDay(state = GM.core.getState()) {
+    const nextDay = (state.dayOfYear || 1) + 1;
+    state.recoveryDay = { season: state.season, day: nextDay };
+    GM.core.saveState();
+    return { ok: true, message: 'Light recovery day scheduled. Players will rest and recover extra fitness.' };
+  }
+
+  const isRecoveryDay = (state, day = (state.dayOfYear || 1) + 1) => !!(state?.recoveryDay && state.recoveryDay.season === state.season && state.recoveryDay.day === day);
+
   function applyTrainingTick(state) {
     ensureTraining(state);
     GM.sim.ensureSquadFields(state);
-    state.teams.forEach(team => trainDay(state, team));
+    const userRest = isRecoveryDay(state, state.dayOfYear);
+    state.teams.forEach(team => {
+      if (userRest && team.id === state.userTeamId) return;
+      trainDay(state, team);
+    });
     runMentoring(state);
+    weeklyTrainingDigest(state);
     GM.sim.forgetPastDays(state);
   }
 
-  /** Daily recovery closes a share of the gap to full fitness, so heavy minutes settle at a level instead of the floor. */
+  /** Daily recovery closes more of the gap on off-days (and extra on light recovery days) than on game/back-to-back days. */
   function recoverCondition(state) {
     const { clamp } = GM.core;
+    const gameDay = GM.sim.isMatchDay ? GM.sim.isMatchDay(state, state.dayOfYear) : false;
+    const baseShare = gameDay ? 0.16 : 0.38;
+    const userRest = isRecoveryDay(state, state.dayOfYear);
     state.players.forEach(p => {
       if (!p.teamId) return;
       const team = state.teams.find(t => t.id === p.teamId);
       const trainer = team ? GM.staff.rating(team, 'trainer', 'Fresh legs') : 78;
-      const share = 0.32 + (trainer - 75) * 0.003 + ((team?.facilities?.medical || 5) - 5) * 0.008 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
+      const share = baseShare + (trainer - 75) * 0.0025 + ((team?.facilities?.medical || 5) - 5) * 0.007 + (GM.core.intangiblesFor(p).motor - 70) * 0.001;
       const now = p.fitness == null ? 90 : p.fitness;
-      p.fitness = clamp(now + (100 - now) * share, 40, 100);
+      const bonus = userRest && p.teamId === state.userTeamId ? 6 : 0;
+      p.fitness = clamp(now + (100 - now) * share + bonus, 40, 100);
       p.form = clamp((p.form || 74) + (74 - (p.form || 74)) * 0.08, 40, 99);
     });
   }
@@ -258,6 +298,8 @@
     familiarityOf,
     applyTrainingTick,
     recoverCondition,
+    setRecoveryDay,
+    isRecoveryDay,
     injuryRisk,
     setTrainingSlot,
     setTrainingTemplate,

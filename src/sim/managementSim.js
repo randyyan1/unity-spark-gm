@@ -113,12 +113,17 @@
 
   function applyPostGameCondition(team, players, minutesById, won, lines = {}) {
     const { clamp } = GM.core;
+    const state = GM.core.getState();
+    const today = state ? (state.dayOfYear || 1) : 1;
     const aggressive = team.tactics?.matchPlan?.defIntensity === 'Aggressive';
     GM.sim.recordPlayingTime(team, minutesById);
     players.forEach(p => {
       const mins = minutesById[p.id] || 18;
-      const drain = mins * 0.32 + (aggressive ? 3.5 : 1.2);
-      p.fitness = clamp((p.fitness || 90) - drain, 40, 100);
+      const b2b = p.lastGameDay != null && today - p.lastGameDay <= 1 ? 5.0 : 0;
+      const ageTax = Math.max(0, (p.age || 25) - 31) * 0.6;
+      const drain = mins * 0.42 + (aggressive ? 4.5 : 1.8) + b2b + ageTax;
+      p.fitness = clamp((p.fitness == null ? 92 : p.fitness) - drain, 40, 100);
+      p.lastGameDay = today;
       // Form follows results and how the player did against what is normal for them, and always drifts back to average.
       const line = lines[p.id];
       const night = line ? clamp((line.pts - line.expected) * 0.35, -3, 3) : 0;
