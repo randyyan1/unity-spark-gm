@@ -59,7 +59,7 @@ async function main() {
   console.log('Opened:', JSON.stringify(facts));
   assert(seconds < Number(process.env.SLOWEST_START || 30), `the game took ${seconds} seconds to open`);
   // The game reopens on the screen it was closed on, and the live models are on Home.
-  await page.locator('#nav-container button').first().click();
+  await page.locator('#nav-container button.nav-item').first().click();
   if (await page.evaluate(() => !!(GM.figure && GM.figure.canDraw))) {
     await page.waitForSelector('.figure-stage.ready', { timeout: 120000 });
     facts.secondsToModels = since();
@@ -69,9 +69,9 @@ async function main() {
   assert(facts.window.size.every((side, i) => side <= [facts.window.room.width, facts.window.room.height][i]), 'the window is larger than the screen');
   await shot('1-home');
 
-  const screens = await page.locator('#nav-container button').count();
+  const screens = await page.locator('#nav-container button.nav-item').count();
   for (let i = 0; i < screens; i++) {
-    await page.locator('#nav-container button').nth(i).click();
+    await page.locator('#nav-container button.nav-item').nth(i).click();
     const text = await page.locator('#main-content').innerText();
     assert(text.length > 40, `screen ${i + 1} is empty`);
     assert(!/undefined|NaN|\[object/.test(text), `screen ${i + 1} shows broken text`);

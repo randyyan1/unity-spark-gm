@@ -200,7 +200,7 @@ function createWindow() {
               var desktopApi = !!(window.desktopAPI && window.desktopAPI.isDesktop);
               var title = main && main.querySelector('.page-head h2');
               var titleRendered = !!title && title.textContent === 'Home';
-              var navCount = document.querySelectorAll('#nav-container button').length;
+              var navCount = document.querySelectorAll('#nav-container button.nav-item').length;
               var navExpected = window.GM && GM.data ? GM.data.NAV_GROUPS.length : null;
               var dayBefore = window.GM && GM.core ? GM.core.getState().dayOfYear : null;
               var neuralTagged = window.GM && GM.core ? GM.core.getState().players.filter(function (p) { return p.neuralTag && p.neuralTag !== 'fallback'; }).length : 0;
