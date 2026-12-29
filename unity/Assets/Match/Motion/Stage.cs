@@ -506,7 +506,7 @@ namespace Bm.Match
                     if (i != f.Rejected)
                     {
                         p.Bend = -0.22f * close;
-                        p.Lift = Math.Max(p.Lift, close * Math.Max(0, Math.Min(0.3f, grab.Y - 0.72f * p.Scale - (p.Chest.Y - lifted[i]))));
+                        if (c.Act != Act.None) p.Lift = Math.Max(p.Lift, close * Math.Max(0, Math.Min(0.24f, grab.Y - 0.72f * p.Scale - (p.Chest.Y - lifted[i]))));
                     }
                     var hoop = Hoops[rim.X > 0 ? 0 : 1];
                     if (into > hit) grab = hoop.Place(grab);
@@ -716,11 +716,28 @@ namespace Bm.Match
             var h = OnFloor[f.Holder];
             Act act = f.Agents[f.Holder].Act;
             bool one = act == Act.DunkOne || oneHand;
-            if (bounces) h.Grasp(Ball, BallRadius, strongHand, !strongHand);
+            if (bounces)
+            {
+                // Live dribble hand-to-ball IK: track bounce apex & side-pocket cleanly while releasing near the floor.
+                float dribW = Smooth01((Ball.Y - 0.50f * h.Scale) / (0.44f * h.Scale));
+                if (dribW > 0.05f)
+                {
+                    Vector3 pocket = Ball + new Vector3(0, BallRadius * 0.88f, 0) - h.Forward * (BallRadius * 0.24f);
+                    h.Reach(strongHand, pocket, 0.78f * dribW);
+                    h.Shape(strongHand, HandShape.Open);
+                }
+                h.Grasp(Ball, BallRadius, strongHand, !strongHand);
+            }
             else
             {
-                // Up at the face the ball sits on the shooting hand.
+                // Up at the face the ball sits on the shooting hand; during gather, wrap both hands cleanly onto the pocket.
                 float set = act >= Act.JumpShot && act <= Act.FreeThrow ? Smooth01((Ball.Y - h.Chest.Y - 0.05f) / 0.3f) : 0;
+                if (!one && act != Act.None)
+                {
+                    Vector3 side = new Vector3(h.Forward.Z, 0, -h.Forward.X);
+                    float guideSign = h.Lefty ? 1f : -1f;
+                    h.Reach(false, Ball + side * (guideSign * BallRadius * 0.92f) - h.Forward * (BallRadius * 0.15f), 0.70f * (1f - 0.35f * set));
+                }
                 h.Grasp(Ball, BallRadius, true, !one, set);
             }
         }

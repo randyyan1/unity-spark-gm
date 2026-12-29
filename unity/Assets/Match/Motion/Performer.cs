@@ -256,7 +256,7 @@ namespace Bm.Match
             else
             {
                 // A back bends all along its length, a little at the hips and most in the middle, and the neck comes back up.
-                float fold = 0.08f + 0.62f * lean;
+                float fold = Math.Min(0.46f, 0.08f + 0.48f * lean);
                 Pose.Local[0] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f);
                 for (int i = 1; i < head; i++) Pose.Local[i] = Quaternion.Slerp(Quaternion.Identity, Pose.Local[i], 0.35f);
                 Pose.Local[1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, fold * 0.36f) * Pose.Local[1];
@@ -270,7 +270,7 @@ namespace Bm.Match
             Shown(idle, f, 0);
             Settle(dt);
             Pose.Solve(body, rest);
-            float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.17f + 0.05f * MathF.Abs(MathF.Sin(at.X * 13));
+            float sway = MathF.Sin(now * 0.7f + at.X * 9) * 0.02f, wide = 0.21f + 0.04f * MathF.Abs(MathF.Sin(at.X * 13));
             for (int k = 0; k < 2; k++)
             {
                 int foot = k == 0 ? footL : footR;
@@ -303,6 +303,36 @@ namespace Bm.Match
             }
             Raise(dt);
             Arms(dt);
+            // Seated thigh-clearance pass: keep hands & elbows cleanly above/outside both thighs so limbs never merge when seated.
+            for (int k = 0; k < 2; k++)
+            {
+                int hand = k == 0 ? handL : handR;
+                int elbow = hand - 1;
+                int arm = hand - 2;
+                int thigh = k == 0 ? thighL : thighR;
+                Vector3 hip = Pose.Pos[thigh], knee = Pose.Pos[thigh + 1];
+                Vector3 seg = knee - hip;
+                float segLenSq = Math.Max(1e-4f, seg.LengthSquared());
+                Vector3 hPos = Pose.Pos[hand];
+                float tH = Math.Max(0f, Math.Min(1.05f, Vector3.Dot(hPos - hip, seg) / segLenSq));
+                Vector3 closestH = hip + seg * tH;
+                Vector3 diffH = hPos - closestH;
+                float minClearH = 0.145f;
+                if (diffH.Length() < minClearH)
+                {
+                    Vector3 push = diffH.Y < 0.05f ? Vector3.Normalize(new Vector3(diffH.X * 0.4f + (k == 0 ? -0.15f : 0.15f), 1f, diffH.Z * 0.2f)) : Vector3.Normalize(diffH);
+                    Pose.Reach(body, rest, arm, closestH + push * minClearH, 1f);
+                }
+                Vector3 ePos = Pose.Pos[elbow];
+                float tE = Math.Max(0f, Math.Min(1.0f, Vector3.Dot(ePos - hip, seg) / segLenSq));
+                Vector3 closestE = hip + seg * tE;
+                Vector3 diffE = ePos - closestE;
+                if (diffE.Length() < 0.135f)
+                {
+                    Vector3 outDir = new Vector3(k == 0 ? -0.75f : 0.75f, 0.65f, 0f);
+                    Pose.Reach(body, rest, arm, Pose.Pos[hand] + outDir * (0.135f - diffE.Length()), 0.85f);
+                }
+            }
             if (handsOnKnees > 0 && s > 0.9f)
                 for (int k = 0; k < 2; k++)
                 {
@@ -1042,6 +1072,18 @@ namespace Bm.Match
                 Unbend(1, Vector3.UnitY, -0.55f * strideYaw);
                 Unbend(chest, Vector3.UnitY, -0.45f * strideYaw);
             }
+            // Anti-levitation floor clamp: when grounded with no jump/lift, pull floating hips down so the lowest foot touches the court.
+            if (ground && act < 0.08f && Lift < 0.01f)
+            {
+                float minFootY = Math.Min(Pose.Pos[footL].Y, Pose.Pos[footR].Y);
+                if (minFootY > floor + 0.012f)
+                {
+                    float dropFloat = Math.Min(0.32f, minFootY - floor);
+                    Pose.Hips.Y -= dropFloat;
+                    Pose.Pos[0] = Pose.Hips;
+                    Pose.Refresh(body, rest, 0);
+                }
+            }
             SolveLeg(footL, targetL, turnL);
             SolveLeg(footR, targetR, turnR);
             for (int k = 0; k < 2; k++)
@@ -1124,18 +1166,18 @@ namespace Bm.Match
             Vector3 rel = ToBody(ankleSpot) - Pose.Pos[foot - 2];
             float legLen = ((rest[foot - 1] - rest[foot - 2]).Length() + (rest[foot] - rest[foot - 1]).Length()) * Scale;
             bool crossed = foot == footL ? rel.X > 0.10f : rel.X < -0.10f;
-            float maxDrift = settledIn && easy > 0.35f && !otherAway ? 0.06f : (crossed ? 0.25f : 0.35f) * Math.Max(0.95f, Scale);
-            bool stretched = Vector3.Distance(hipWorld, ankleSpot) > legLen * (otherAway ? 1.08f : 1.04f);
+            float maxDrift = settledIn && easy > 0.35f && !otherAway ? 0.045f : (crossed ? 0.16f : 0.22f) * Math.Max(0.95f, Scale);
+            bool stretched = Vector3.Distance(hipWorld, ankleSpot) > legLen * (otherAway ? 1.05f : 1.02f);
             // Whoever has stopped brings the feet back under the hips, one and then the other, and does not stay in half a stride.
             if (down && (!planted || drift > maxDrift || stretched)) { down = false; s.Away = planted; }
-            else if (!down && planted && (!s.Away || left < 0.03f)) { down = true; s.Away = false; }
+            else if (!down && planted && (!s.Away || left < 0.025f)) { down = true; s.Away = false; }
             if (!planted) s.Away = false;
-            const float Quick = 36;
+            const float Quick = 48;
             landing = down && !s.Down;
             if (down != s.Down)
             {
-                // A landing foot runs out in a few centimetres; one that leaves takes its place in the stride over a few pictures.
-                if (down) s.Spot = s.Shown + Most(new Vector3(s.Speed.X, 0, s.Speed.Z) / Quick, 0.07f);
+                // Lock planted foot tightly in world XZ with minimal runout (<=2.5cm) to prevent foot skating on cuts & pivots.
+                if (down) s.Spot = s.Shown + Most(new Vector3(s.Speed.X, 0, s.Speed.Z) / Quick, 0.025f);
                 // At few pictures a second the body has gone on since the last one, and the foot lands under it, not where it was.
                 if (down && dt > 1 / 30f) s.Spot += new Vector3(speed.X, 0, speed.Z) * (dt - 1 / 30f);
                 Vector3 to = down ? s.Spot : now - speed * dt;
