@@ -192,6 +192,22 @@
         ? (GM.ui.fanGlimpse(state) || empty('Quiet out there.'))
         : squadWatch(players);
 
+    const warRoomDesk = () => {
+      const openOffers = (state.tradeOffers || []).filter(o => o.status === 'open').length;
+      const onBlock = state.players.filter(p => p.teamId === ut.id && p.tradeListed).length;
+      const targetCount = GM.targets?.list ? GM.targets.list(state).length : 0;
+      const scoutingNow = (state.scouts || []).filter(s => s.targetId).length;
+      const tokens = players.reduce((s, p) => s + (p.badgeTokens || 0), 0);
+      const dirCount = Object.values(ut.tactics?.playerInstructions || {}).reduce((s, d) => s + Object.values(d || {}).filter(v => v && v !== 'balanced' && v !== 'standard').length, 0);
+      const items = [
+        ['Trade Machine', openOffers ? `${openOffers} open offer${openOffers === 1 ? '' : 's'}` : onBlock ? `${onBlock} on trade block` : 'Explore swaps & cap room', "GM.actions.setTab('foTab', 'trades', 'frontoffice')"],
+        ['Target Recruiting', `${targetCount} target${targetCount === 1 ? '' : 's'} · ${scoutingNow} scouting`, "GM.actions.setTab('scoutTab', 'targets', 'scouting')"],
+        ['Player Lab & Badges', tokens ? `${tokens} badge token${tokens === 1 ? '' : 's'} ready` : 'Weights, mentors & drills', "GM.actions.setTab('trainTab', 'players', 'training')"],
+        ['Playbook & Directives', `${ut.tactics?.offense || 'Motion'} · ${dirCount} directive${dirCount === 1 ? '' : 's'}`, "GM.actions.setNav('tactics')"]
+      ];
+      return `<div class="war-desk">${items.map(([t, sub, call]) => `<button class="war-desk-tile" onclick="${call}"><small>${t}</small><b>${sub}</b></button>`).join('')}</div>`;
+    };
+
     return GM.ui.page('Home', `${ut.name} • ${owner.label} • Affiliate: ${chipGLeague(ut)}`, '', `
       <div class="home-fm">
         ${summerHubHtml(state)}
@@ -199,12 +215,13 @@
           <div class="stack">${matchup(state, ut)}${pressTaskHtml(state)}${gameDay(state)}</div>
           ${news(state)}
         </div>
+        ${warRoomDesk()}
         ${statBand([
           [(topEight(ut.id) + chem.courtOvrBonus).toFixed(1), `Eff. OVR (${chem.courtOvrBonus >= 0 ? '+' : ''}${chem.courtOvrBonus})`],
           [`${chem.chemistry}%`, `Chemistry (${chem.devSpeedMult}x dev)`, '', meter(chem.chemistry)],
           [`${state.fanApproval}%`, 'Fan approval', '', meter(state.fanApproval)],
-          [`$${payroll}M`, `Payroll / $${budget}M budget`, '', meter((payroll / budget) * 100, payroll > budget ? 'bg-rose-400' : 'bg-slate-300')],
-          [GM.ui.money(ut.finances?.cash), `Room $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Finances</button>']
+          [`$${payroll}M`, `Cap / $${budget}M budget`, '', meter((payroll / budget) * 100, payroll > budget ? 'bg-rose-400' : 'bg-slate-300')],
+          [GM.ui.money(ut.finances?.cash), `Room $${GM.sim.getWageRoom ? GM.sim.getWageRoom(ut.id) : 0}M`, '', '<button class="link" onclick="GM.actions.setFoTab(\'finance\'); GM.actions.setNav(\'frontoffice\')">Cap Sheet</button>']
         ])}
         <div class="home-bottom">
           ${standings(state)}

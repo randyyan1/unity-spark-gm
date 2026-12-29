@@ -188,6 +188,9 @@
     const state = GM.core.getState();
     const bodies = { nba: standingsTab, gleague: gleagueTab, global: globalLeagueTab, playoffs: bracketTab, international: fibaTab, data: GM.tabs.teamData, leaders: GM.tabs.leagueLeaders, awards: GM.tabs.awards, history: GM.tabs.history, expansion: GM.tabs.expansion };
     const tab = bodies[state.ui.compTab] ? state.ui.compTab : 'nba';
-    return GM.ui.page('Competitions & Leagues', '', GM.ui.tabs('compTab', tab, [['nba', 'NBA'], ['gleague', 'G League'], ['global', 'Global League'], ['playoffs', 'Playoffs'], ['international', 'FIBA & U19'], ['data', 'Team Data'], ['leaders', 'Leaders'], ['awards', 'Awards'], ['history', 'History'], ['expansion', 'Expansion']]), bodies[tab](state));
+    const primary = [['nba', 'NBA'], ['playoffs', 'Playoffs'], ['gleague', 'G League'], ['global', 'Euro & NBL'], ['international', 'FIBA Summer'], ['expansion', 'Expansion']];
+    const secondary = [['leaders', 'Leaders'], ['data', 'Team Analytics'], ['awards', 'Awards'], ['history', 'History']];
+    const secBar = `<div class="comp-sec-tabs" role="tablist" aria-label="League stats and records">${secondary.map(([id, label]) => `<button role="tab" aria-selected="${tab === id}" onclick="GM.actions.setTab('compTab', '${id}')" class="comp-pill ${tab === id ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+    return GM.ui.page('Competitions & Leagues', '', secBar + GM.ui.tabs('compTab', tab, primary), bodies[tab](state));
   };
 })(window.GM = window.GM || {});

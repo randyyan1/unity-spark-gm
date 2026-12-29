@@ -80,8 +80,10 @@
   /** Steals, blocks and threes for one night. Threes are part of the points already scored. */
   function sideStats(a, min, pts, lift = 1, instr = null) {
     const threeMod = instr?.attackStyle === 'spot_up' || instr?.postScreen === 'pop' ? 1.24 : instr?.attackStyle === 'rim' || instr?.postScreen === 'post' ? 0.76 : 1;
-    const stlMod = instr?.onBall === 'pressure' ? 1.24 : instr?.onBall === 'cushion' ? 0.85 : 1;
-    const blkMod = instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1;
+    const stlNav = instr?.screenNav === 'over' ? 1.06 : instr?.screenNav === 'switch' ? 1.03 : 1;
+    const blkNav = instr?.screenNav === 'switch' ? 1.05 : instr?.screenNav === 'under' ? 1.06 : 1;
+    const stlMod = (instr?.onBall === 'pressure' ? 1.24 : instr?.onBall === 'cushion' ? 0.85 : 1) * stlNav;
+    const blkMod = (instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1) * blkNav;
     const deep = GM.core.clamp((0.34 + (a.three - 78) * 0.016) * threeMod, 0.02, 0.55);
     return {
       stl: chanceCount(lift * stlMod * min * 0.026 * exp((a.steal - 76) / 25)),

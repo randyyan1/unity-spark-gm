@@ -83,7 +83,7 @@
       const paMid = Math.round((report.paLow + report.paHigh) / 2);
       const score = ovrMid * 0.55 + paMid * 0.45 + (player.age <= 23 ? 3 : 0);
       const grade = score >= 88 ? 'A+' : score >= 84 ? 'A' : score >= 80 ? 'A-' : score >= 76 ? 'B+' : score >= 72 ? 'B' : score >= 68 ? 'C+' : 'C';
-      const verdict = score >= 84 ? 'Would be a standout addition for the core.' : score >= 76 ? 'Strong contributor who fits the rotation.' : score >= 70 ? 'Useful depth piece worth tracking.' : 'Depth option; better value may exist.';
+      const verdict = score >= 84 ? 'Core-level talent worth pursuing aggressively.' : score >= 76 ? 'Rotation contributor with clear scheme upside.' : score >= 70 ? 'Situational depth fit to keep on the board.' : 'Long-term flyer; monitor film before committing.';
       const pros = [
         `Stands out in ${spoken.join(' and ')}`,
         player.age <= 23 ? `Young upside at age ${Math.floor(player.age)}` : `Experienced pro (${Math.floor(player.age)} yrs old)`,
@@ -95,7 +95,7 @@
       ];
       GM.core.pushInbox({
         category: 'scout',
-        title: `Scouting Finished - ${player.name}`,
+        title: headline(seen, player).replace(/^Scout report:/, 'Tape Dossier Ready -'),
         body: report.notes,
         entityType: 'player',
         entityId: player.id,

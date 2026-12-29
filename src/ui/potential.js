@@ -91,11 +91,89 @@
       </svg>`;
   }
 
-  function reportCard(state, p, exact) {
-    const { pros, cons, fit } = GM.core.reportOn(state, p, exact);
-    const list = (items, tone) => (items.length ? `<ul class="points ${tone}">${items.map(t => `<li>${t}</li>`).join('')}</ul>` : '');
-    return GM.ui.card('Staff report', `<p>${fit}</p>${list(pros, 'good')}${list(cons, 'bad')}`);
+  /** Basketball Half-Court Hot & Impact Zones SVG replacing soccer-style radar/pitch diagrams. */
+  function hotZoneCourt(zones, { compact = false, seen = true } = {}) {
+    if (!seen || !zones) return GM.ui.empty('Scout this player to map shot and impact zones.');
+    const fill = tier => `hz-${tier || 'avg'}`;
+    const cell = (z, x, y, textY = y) => `
+      <text x="${x}" y="${textY - 4}" text-anchor="middle" class="hz-val">${z.text}</text>
+      <text x="${x}" y="${textY + 9}" text-anchor="middle" class="hz-lbl">${z.label}</text>`;
+    const cls = compact ? 'hz-svg hz-compact' : 'hz-svg';
+    return `
+      <div class="hz-wrap">
+        <svg class="${cls}" viewBox="0 0 260 178" role="img" aria-label="Half-court hot and impact zones">
+          <rect x="2" y="2" width="256" height="174" rx="5" class="hz-floor"/>
+          <!-- Above-the-break / Top 3 zone -->
+          <path d="M2 108 A128 128 0 0 0 258 108 L258 176 L2 176 Z" class="hz-zone ${fill(zones.pullup3.tier)}"/>
+          <!-- Corner 3s -->
+          <rect x="2" y="2" width="38" height="108" class="hz-zone ${fill(zones.corner3.tier)}"/>
+          <rect x="220" y="2" width="38" height="108" class="hz-zone ${fill(zones.corner3.tier)}"/>
+          <!-- Mid-range -->
+          <path d="M40 2 L40 108 A128 128 0 0 0 220 108 L220 2 L176 2 L176 86 L84 86 L84 2 Z" class="hz-zone ${fill(zones.mid.tier)}"/>
+          <!-- Paint / Post -->
+          <rect x="84" y="2" width="92" height="84" class="hz-zone ${fill(zones.paint.tier)}"/>
+          <!-- Restricted Rim area -->
+          <path d="M104 2 L156 2 L156 24 A26 26 0 0 1 104 24 Z" class="hz-zone ${fill(zones.rim.tier)}"/>
+          <!-- Court markings -->
+          <line x1="112" y1="14" x2="148" y2="14" class="hz-rim"/>
+          <circle cx="130" cy="21" r="6" class="hz-rim-ring"/>
+          <rect x="84" y="2" width="92" height="84" class="hz-line"/>
+          <path d="M40 2 L40 108 A128 128 0 0 0 220 108 L220 2" class="hz-line"/>
+          ${cell(zones.rim, 130, 34, 35)}
+          ${cell(zones.paint, 130, 68, 69)}
+          ${cell(zones.corner3, 21, 56, 56)}
+          ${cell(zones.corner3, 239, 56, 56)}
+          ${cell(zones.mid, 63, 108, 108)}
+          ${cell(zones.mid, 197, 108, 108)}
+          ${cell(zones.pullup3, 130, 148, 149)}
+        </svg>
+        <div class="hz-pillars">
+          ${[zones.playmaking, zones.perimeterD, zones.interiorD].map(z => `<div class="hz-pillar ${fill(z.tier)}"><small>${z.label}</small><b>${z.text}</b></div>`).join('')}
+        </div>
+      </div>`;
   }
 
-  Object.assign(GM.ui, { numbersLine, numbersCard, potential, potentialLine, potentialHero, scoutButton, skillWeb, reportCard, potentialBars: bars });
+  /** Front-Office Tape & Intel Dossier replacing FM26's grade box + Pros/Cons bullet card. */
+  function tapeDossier(state, p, { exact = false, compact = false } = {}) {
+    const d = GM.core.dossierOn(state, p, exact);
+    const pr = d.projection;
+    const sf = d.schemeFit;
+    const ci = d.capIntel;
+    const conf = bars(pr.confidenceLevel);
+    return `
+      <div class="dossier ${compact ? 'dossier-compact' : ''}">
+        <div class="dossier-grid">
+          <div class="dossier-court">${hotZoneCourt(d.zones, { compact, seen: true })}</div>
+          <div class="dossier-intel">
+            <div class="dos-block">
+              <header><small>Floor → Ceiling Projection</small><span>${conf} <em>${pr.confidenceLabel}</em></span></header>
+              <div class="dos-track">
+                <div><small>Floor</small><b>${pr.floorLabel}</b></div>
+                <div><small>Now</small><b>${pr.nowLabel}</b></div>
+                <div><small>Ceiling</small><b>${pr.ceilingLabel}</b></div>
+              </div>
+              <p class="dos-split">${pr.mediaSplit}</p>
+            </div>
+            <div class="dos-block">
+              <header><small>System Fit · ${sf.offense} / ${sf.defense}</small><b class="dos-fit-tag">${sf.label}</b></header>
+              <p class="dos-fit-line">${d.fit}${sf.fills.length ? ` <em>Key boost: ${sf.fills.join(', ')}.</em>` : ''}</p>
+            </div>
+            <div class="dos-block dos-notes">
+              <div><small>Tape Strengths</small><p>${d.filmNotes.offense.join(' · ') || 'Needs more film'}</p></div>
+              <div><small>Red Flags</small><p>${d.filmNotes.concerns.join(' · ') || 'No major concerns flagged'}</p></div>
+            </div>
+            <div class="dos-foot">
+              <span class="tag tag-${ci.tone}">${ci.verdict}${ci.salary ? ` ($${ci.salary}M vs $${ci.market}M)` : ''}</span>
+              ${d.tendencies.slice(0, 2).map(t => `<span class="dos-chip">${t}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function reportCard(state, p, exact) {
+    return GM.ui.card('Tape & Intel Dossier', tapeDossier(state, p, { exact }));
+  }
+
+  Object.assign(GM.ui, { numbersLine, numbersCard, potential, potentialLine, potentialHero, scoutButton, skillWeb, hotZoneCourt, tapeDossier, reportCard, potentialBars: bars });
 })(window.GM = window.GM || {});

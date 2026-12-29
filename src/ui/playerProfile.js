@@ -97,47 +97,32 @@
     return 'low';
   }
 
-  function positionsPanel(p, exact) {
+  function positionsPanel(p, exact, seen = true) {
     const { POSITIONS, ratingAt, posLabel } = GM.core;
     const roleSuitability = POSITIONS.map(pos => {
       const r = ratingAt(p, pos);
       const tone = positionColor(p, pos);
-      return { pos, r, tone };
-    }).sort((a, b) => (a.pos === p.pos ? -1 : b.pos === p.pos ? 1 : a.pos === p.pos2 ? -1 : b.pos === p.pos2 ? 1 : b.r - a.r));
-
-    const dots = POSITIONS.map(pos => {
-      const [cx, cy] = COURT_DOTS[pos];
-      const tone = positionColor(p, pos);
-      const r = exact ? ratingAt(p, pos) : '';
-      return `
-        <g class="pf-dot dot-${tone}">
-          <circle cx="${cx}" cy="${cy}" r="${tone === 'nat' ? 13 : 10}" />
-          <text x="${cx}" y="${cy + 3.5}" text-anchor="middle">${pos}</text>
-          ${r ? `<title>${pos}: ${r} OVR</title>` : ''}
-        </g>`;
-    }).join('');
+      const tag = pos === p.pos ? 'Primary'
+        : pos === p.pos2 ? 'Secondary'
+          : tone === 'ok' ? (pos === 'C' || pos === 'PF' ? 'Small-Ball' : 'Switchable')
+            : tone === 'sec' ? 'Combo Fit' : 'Mismatch';
+      return { pos, r, tone, tag };
+    });
+    const zones = seen ? GM.core.dossierOn(GM.core.getState(), p, exact).zones : null;
 
     return `
       <section class="pf-panel pf-pos-panel">
         <header class="pf-panel-head">
-          <h4>Positions</h4>
+          <h4>Hot Zones &amp; Lineup Fit</h4>
           <span class="pf-muted">${posLabel(p)}</span>
         </header>
-        <svg class="pf-court" viewBox="0 0 220 148" aria-label="Position suitability">
-          <rect x="4" y="4" width="212" height="140" rx="4" class="pf-court-bg" />
-          <rect x="70" y="4" width="80" height="58" class="pf-court-key" />
-          <circle cx="110" cy="62" r="22" class="pf-court-line" />
-          <path d="M22 4V48A88 88 0 0 0 198 48V4" class="pf-court-line" />
-          <line x1="94" y1="16" x2="126" y2="16" class="pf-court-rim" />
-          <circle cx="110" cy="22" r="5" class="pf-court-rim" />
-          ${dots}
-        </svg>
-        <div class="pf-role-list">
-          ${roleSuitability.map((item, i) => `
-            <div class="pf-role-row ${i === 0 ? 'on' : ''}">
+        ${GM.ui.hotZoneCourt(zones, { compact: true, seen })}
+        <div class="pf-role-list pf-lineup-strip">
+          ${roleSuitability.map(item => `
+            <div class="pf-role-row ${item.pos === p.pos ? 'on' : ''}">
               <span class="pf-role-pos dot-${item.tone}">${item.pos}</span>
-              <span class="pf-role-name">${item.pos === p.pos ? 'Natural' : item.pos === p.pos2 ? 'Secondary' : item.tone === 'ok' ? 'Capable' : 'Out of pos'}</span>
-              <span class="pf-role-ovr">${exact ? GM.ui.attr(item.r) : GM.ui.attr(GM.core.letterGrade(item.r))}</span>
+              <span class="pf-role-name">${item.tag}</span>
+              <span class="pf-role-ovr">${seen ? (exact ? GM.ui.attr(item.r) : GM.ui.attr(GM.core.letterGrade(item.r))) : '<span class="pf-muted">??</span>'}</span>
             </div>`).join('')}
         </div>
       </section>`;
@@ -269,7 +254,7 @@
     return `
       ${prospect ? GM.ui.draftFile(p) : ''}
       <div class="pf-overview-grid">
-        ${positionsPanel(p, exact)}
+        ${positionsPanel(p, exact, seen)}
         ${attributesPanel(p, exact, seen)}
         ${infoPanel(p, seen)}
       </div>
@@ -278,16 +263,50 @@
 
   // ---- talk & contract / badges & style tabs --------------------------------
 
+  function pickTalk(group, val, btn) {
+    const id = group === 'topic' ? 'talk-topic' : 'talk-tone';
+    const inp = document.getElementById(id);
+    if (inp) inp.value = val;
+    btn.closest('.talk-pills')?.querySelectorAll('.talk-pill').forEach(b => b.classList.toggle('on', b === btn));
+  }
+
   function talkPanel(p) {
-    const { TALK_TOPICS, TALK_TONES } = GM.data;
-    const { select, button, card, field } = GM.ui;
-    return card(`Talk to ${p.name.split(' ')[0]}`, `
-      <div class="form-line">
-        ${field('Topic', select(Object.entries(TALK_TOPICS).map(([id, t]) => [id, t.label]), 'praise_form', '', 'id="talk-topic"'))}
-        ${field('Tone', select(Object.entries(TALK_TONES), 'calm', '', 'id="talk-tone"'))}
-        ${button('Start chat', `GM.actions.talkToPlayer('${p.id}')`, 'primary')}
+    const { TALK_TOPICS, TALK_TONES, SQUAD_ROLES } = GM.data;
+    const { button, card } = GM.ui;
+    const entries = Object.entries(TALK_TOPICS);
+    const groups = [
+      ['Praise', entries.filter(([id]) => id.startsWith('praise_') || id === 'encourage')],
+      ['Challenge', entries.filter(([id]) => id.startsWith('criticise_'))],
+      ['Role & Situation', entries.filter(([id]) => id.startsWith('discuss_'))]
+    ];
+    const tones = Object.entries(TALK_TONES);
+    return card(`Pull ${p.name.split(' ')[0]} Aside`, `
+      <input type="hidden" id="talk-topic" value="praise_form" />
+      <input type="hidden" id="talk-tone" value="calm" />
+      <div class="talk-cards">
+        ${groups.map(([label, items]) => `
+          <div class="talk-group">
+            <small>${label}</small>
+            <div class="talk-pills">
+              ${items.map(([id, t]) => `<button type="button" class="talk-pill ${id === 'praise_form' ? 'on' : ''}" onclick="GM.ui.pickTalk('topic','${id}',this)">${t.label}</button>`).join('')}
+            </div>
+          </div>`).join('')}
+        <div class="talk-bar">
+          <div class="talk-group">
+            <small>Approach</small>
+            <div class="talk-pills">
+              ${tones.map(([id, lbl]) => `<button type="button" class="talk-pill ${id === 'calm' ? 'on' : ''}" onclick="GM.ui.pickTalk('tone','${id}',this)">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          ${button('Start Conversation', `GM.actions.talkToPlayer('${p.id}')`, 'primary')}
+        </div>
+        <div class="talk-group">
+          <small>Agreed Role</small>
+          <div class="talk-pills">
+            ${Object.entries(SQUAD_ROLES).map(([id, r]) => `<button type="button" class="talk-pill ${p.squadRole === id ? 'on' : ''}" onclick="GM.actions.setSquadRole('${p.id}', '${id}')">${r.label}</button>`).join('')}
+          </div>
+        </div>
       </div>
-      ${field('Agreed role', select(Object.entries(GM.data.SQUAD_ROLES).map(([id, r]) => [id, r.label]), p.squadRole, `GM.actions.setSquadRole('${p.id}', this.value)`))}
     `);
   }
 
@@ -398,10 +417,7 @@
     const { card, empty } = GM.ui;
     return `
       ${GM.ui.numbersCard(state, p)}
-      ${seen ? `<div class="split web-row">
-        ${card('Skill Radar', GM.ui.skillWeb(p, exact))}
-        <div class="stack">${GM.ui.reportCard(state, p, exact)}</div>
-      </div>` : ''}
+      ${seen ? GM.ui.reportCard(state, p, exact) : ''}
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
         ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
@@ -726,5 +742,5 @@
     `, { key: `compare:${ids.join()}`, label: 'the comparison', draw: () => openCompareModal(ids) });
   }
 
-  Object.assign(GM.ui, { knownRating, nationLabel, openPlayerModal, showPlayerTab, openCompareModal, setPlayerGear });
+  Object.assign(GM.ui, { knownRating, nationLabel, openPlayerModal, showPlayerTab, openCompareModal, setPlayerGear, pickTalk });
 })(window.GM = window.GM || {});

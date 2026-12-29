@@ -2903,3 +2903,110 @@ button.person small { font-weight: 400; }
   background: rgba(255,255,255,.04); cursor: pointer; opacity: .82;
 }
 .cs-retire-btn:hover { opacity: 1; border-color: var(--club, #38bdf8); }
+
+/* ---- De-FM26 Basketball UI & Unburied Nav -------------------------------- */
+.nav-sub { display: grid; gap: 2px; margin: -2px 0 4px 18px; padding-left: 12px; border-left: 1px solid var(--line); }
+.nav-sub-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); color: var(--dim); font-size: 13px; text-align: left; }
+.nav-sub-item:hover { background: var(--raised); color: var(--text); }
+.nav-sub-item.on { background: var(--on); color: #fff; font-weight: 600; }
+
+.screens button { padding: 4px 10px; border-radius: var(--r-sm); background: rgba(255,255,255,0.045); border: 1px solid var(--line); font-size: 13.5px; color: var(--soft); }
+.screens button:hover { background: var(--on); border-color: var(--act); color: #fff; }
+
+.war-desk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.war-desk-tile { display: grid; gap: 2px; padding: 11px 14px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--act); border-radius: var(--r-md); }
+.war-desk-tile:hover { background: var(--on); border-color: var(--act); }
+.war-desk-tile small { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); }
+.war-desk-tile b { font-size: 14px; color: var(--text); }
+@media (max-width: 900px) { .war-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.comp-sec-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.comp-pill { padding: 4px 11px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--line); background: var(--raised); color: var(--soft); }
+.comp-pill:hover, .comp-pill.on { background: var(--on); border-color: var(--act); color: #fff; }
+
+.cap-meter-wrap { display: grid; gap: 10px; margin-bottom: 14px; }
+.cap-meter { position: relative; height: 18px; background: rgba(255,255,255,0.07); border-radius: 4px; overflow: visible; margin: 18px 0 8px; }
+.cap-fill { height: 100%; border-radius: 4px; transition: width 0.2s var(--ease); }
+.cap-fill.under-cap { background: var(--good); }
+.cap-fill.over-cap { background: var(--info); }
+.cap-fill.over-tax { background: var(--warn); }
+.cap-fill.over-apron { background: var(--bad); }
+.cap-mark { position: absolute; top: -6px; bottom: -6px; width: 2px; background: rgba(255,255,255,0.65); }
+.cap-mark.tax { background: var(--warn); }
+.cap-mark.apron { background: var(--bad); }
+.cap-mark span { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-style: normal; color: var(--soft); }
+.cap-totals { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--soft); }
+.cap-totals b { color: var(--text); }
+
+/* Half-Court Hot Zones */
+.hz-wrap { display: grid; gap: 8px; }
+.hz-svg { width: 100%; height: auto; display: block; border-radius: 4px; }
+.hz-compact { max-width: 268px; margin: 0 auto; }
+.hz-floor { fill: #19202b; stroke: rgba(255,255,255,0.14); stroke-width: 1.5; }
+.hz-zone { stroke: rgba(255,255,255,0.12); stroke-width: 1; }
+.hz-cold { fill: rgba(96,145,214,0.22); }
+.hz-avg { fill: rgba(148,163,184,0.16); }
+.hz-warm { fill: rgba(224,184,101,0.26); }
+.hz-hot { fill: rgba(224,127,92,0.34); }
+.hz-elite { fill: rgba(110,200,143,0.36); }
+.hz-line { fill: none; stroke: rgba(255,255,255,0.45); stroke-width: 1.4; }
+.hz-rim { stroke: #f59e0b; stroke-width: 3; }
+.hz-rim-ring { fill: none; stroke: #f59e0b; stroke-width: 2; }
+.hz-val { fill: #fff; font: 700 12px var(--copy); }
+.hz-lbl { fill: rgba(255,255,255,0.72); font: 600 8.5px var(--copy); text-transform: uppercase; letter-spacing: 0.04em; }
+.hz-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hz-pillar { display: grid; justify-items: center; padding: 6px 4px; border-radius: 4px; border: 1px solid var(--line); }
+.hz-pillar small { font-size: 11px; color: var(--soft); }
+.hz-pillar b { font-size: 14px; color: #fff; }
+.pf-lineup-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
+.pf-lineup-strip .pf-role-row { display: grid; justify-items: center; gap: 2px; padding: 6px 3px; text-align: center; border-radius: 4px; background: var(--raised); border: 1px solid transparent; }
+.pf-lineup-strip .pf-role-row.on { border-color: var(--act); background: var(--on); }
+.pf-lineup-strip .pf-role-name { font-size: 10px; color: var(--dim); }
+
+/* Tape & Intel Dossier */
+.dossier-grid { display: grid; grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.dossier-compact .dossier-grid { grid-template-columns: minmax(195px, 235px) minmax(0, 1fr); }
+@media (max-width: 780px) { .dossier-grid, .dossier-compact .dossier-grid { grid-template-columns: 1fr; } }
+.dossier-intel { display: grid; gap: 9px; }
+.dos-block { padding: 9px 11px; background: rgba(255,255,255,0.035); border: 1px solid var(--line); border-radius: 4px; }
+.dos-block header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--dim); }
+.dos-block header em { font-style: normal; color: var(--soft); margin-left: 4px; }
+.dos-track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.dos-track > div { padding: 6px; background: rgba(0,0,0,0.22); border-radius: 4px; }
+.dos-track small { display: block; font-size: 11px; color: var(--dim); }
+.dos-track b { font-size: 14px; color: #fff; }
+.dos-split { margin: 6px 0 0; font-size: 12.5px; color: var(--soft); }
+.dos-fit-tag { color: var(--good); font-size: 12px; }
+.dos-fit-line { margin: 0; font-size: 13px; color: var(--text); }
+.dos-fit-line em { color: var(--info); font-style: normal; }
+.dos-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dos-notes small { display: block; font-size: 11px; text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
+.dos-notes p { margin: 0; font-size: 12.5px; color: var(--soft); }
+.dos-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dos-chip { font-size: 12px; padding: 3px 8px; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); color: var(--soft); }
+.mail-dos-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.mail-dos-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Coach Pull-Aside Prompt Cards */
+.talk-cards { display: grid; gap: 12px; }
+.talk-group small { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); margin-bottom: 5px; }
+.talk-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.talk-pill { padding: 5px 10px; font-size: 12.5px; border-radius: 4px; border: 1px solid var(--line); background: var(--raised); color: var(--soft); }
+.talk-pill:hover { border-color: var(--act); color: #fff; }
+.talk-pill.on { background: var(--on); border-color: var(--act); color: #fff; font-weight: 600; }
+.talk-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* Arena Rafter Banners & Contender Window Bands */
+.rafter-banners { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 6px 0; }
+.rafter-banner { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 108px; padding: 14px 8px 22px; background: var(--ban-bg, #1f2937); border: 2px solid var(--ban-trim, #e5e7eb); clip-path: polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%); color: #fff; text-align: center; }
+.rafter-banner.banner-gold { box-shadow: inset 0 0 0 2px rgba(245,158,11,0.75); }
+.rafter-banner b { font: 800 32px/1 var(--display); text-shadow: 0 2px 6px rgba(0,0,0,0.45); }
+.rafter-banner span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.92; }
+.cs-band-po { fill: rgba(110,200,143,0.08); }
+.cs-band-pi { fill: rgba(224,184,101,0.08); }
+.cs-band-lot { fill: rgba(224,127,127,0.08); }
+.cs-zone-key { margin-left: auto; display: flex; gap: 8px; font-size: 11px; }
+.cs-zone-key em { font-style: normal; }
+.cs-zone-key .po { color: var(--good); }
+.cs-zone-key .pi { color: var(--warn); }
+.cs-zone-key .lot { color: var(--bad); }

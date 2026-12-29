@@ -8,18 +8,35 @@
 
   // ---- SVG jersey kits & League History chart -------------------------------
 
-  function jerseySvg(primary, secondary, label) {
+  function jerseySvg(primary, secondary, label, num = '') {
     return `
       <div class="cs-kit">
-        <svg viewBox="0 0 64 72" width="54" height="62" aria-label="${esc(label)} jersey">
-          <path d="M18 6 L24 6 Q32 16 40 6 L46 6 L56 18 L49 26 L46 23 L46 66 L18 66 L18 23 L15 26 L8 18 Z"
-            fill="${primary}" stroke="${secondary}" stroke-width="2.2" stroke-linejoin="round"/>
-          <path d="M24 6 Q32 17 40 6" fill="none" stroke="${secondary}" stroke-width="2.4"/>
-          <rect x="24" y="28" width="16" height="4" rx="2" fill="${secondary}" opacity="0.85"/>
-          <rect x="27" y="36" width="10" height="14" rx="2" fill="${secondary}" opacity="0.9"/>
+        <svg viewBox="0 0 64 78" width="54" height="66" aria-label="${esc(label)} jersey">
+          <path d="M18 6 L24 6 Q32 22 40 6 L46 6 L50 22 L48 26 L48 72 L16 72 L16 26 L14 22 Z"
+            fill="${primary}" stroke="${secondary}" stroke-width="2.4" stroke-linejoin="round"/>
+          <path d="M24 6 Q32 21 40 6" fill="none" stroke="${secondary}" stroke-width="2.4"/>
+          <path d="M16 26 Q23 21 20 6" fill="none" stroke="${secondary}" stroke-width="2"/>
+          <path d="M48 26 Q41 21 44 6" fill="none" stroke="${secondary}" stroke-width="2"/>
+          <rect x="21" y="29" width="22" height="4" rx="1.5" fill="${secondary}" opacity="0.9"/>
+          ${num ? `<text x="32" y="55" text-anchor="middle" fill="${secondary}" font-size="20" font-weight="800" font-family="var(--display)">${esc(num)}</text>` : `<rect x="26" y="40" width="12" height="16" rx="2" fill="${secondary}" opacity="0.9"/>`}
         </svg>
         <small>${esc(label)}</small>
       </div>`;
+  }
+
+  function rafterBanners(honours, colors) {
+    const [pCol, sCol] = colors;
+    const cards = [
+      { count: honours[0]?.count || 0, title: 'World Champs', cls: 'banner-gold' },
+      { count: honours[1]?.count || 0, title: 'Conf. Titles', cls: 'banner-conf' },
+      { count: honours[2]?.count || 0, title: 'Div. Titles', cls: 'banner-div' }
+    ];
+    return `<div class="rafter-banners">${cards.map(c => `
+      <div class="rafter-banner ${c.cls}" style="--ban-bg:${pCol};--ban-trim:${sCol}">
+        <i class="rafter-cord"></i>
+        <b>${c.count}</b>
+        <span>${esc(c.title)}</span>
+      </div>`).join('')}</div>`;
   }
 
   function leagueHistoryChart(state, team, series, compareId) {
@@ -43,7 +60,8 @@
     const cmpPts = compareSeries ? compareSeries.slice(-series.length).map((s, i) => [xOf(i), yOf(s.pos), s]) : [];
     const cmpD = cmpPts.length ? cmpPts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ') : '';
 
-    const gridLines = [1, 4, 8, 12, 15].map(rank => {
+    const bandRect = (from, to, cls) => `<rect x="${padL}" y="${yOf(from).toFixed(1)}" width="${innerW}" height="${(yOf(to) - yOf(from)).toFixed(1)}" class="${cls}"/>`;
+    const gridLines = [1, 6, 10, 15].map(rank => {
       const y = yOf(rank).toFixed(1);
       return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="cs-chart-grid" />
         <text x="${padL - 8}" y="${Number(y) + 3.5}" text-anchor="end" class="cs-chart-axis">${rank}</text>`;
@@ -72,12 +90,15 @@
 
     return `
       <div class="cs-chart-head">
-        <h4>League History <small>(${team.conf}ern Conference Finish)</small></h4>
+        <h4>Championship Window <small>(${team.conf}ern Conf. Seed: Playoff · Play-In · Lottery)</small></h4>
         <label class="cs-compare-wrap"><span>Compare With</span>
           <select onchange="GM.actions.setClubCompare(this.value)">${compareOpts}</select>
         </label>
       </div>
-      <svg class="cs-chart" viewBox="0 0 ${W} ${H}" aria-label="League finish history">
+      <svg class="cs-chart" viewBox="0 0 ${W} ${H}" aria-label="Championship window seed history">
+        ${bandRect(1, 6.5, 'cs-band-po')}
+        ${bandRect(6.5, 10.5, 'cs-band-pi')}
+        ${bandRect(10.5, 15, 'cs-band-lot')}
         ${gridLines}
         <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" class="cs-chart-axis-line" />
         <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" class="cs-chart-axis-line" />
@@ -89,10 +110,11 @@
       <div class="cs-chart-legend">
         <span><i style="background:${lineColor}"></i><b>${esc(team.name)}</b> (${GM.core.ordinal(series[series.length - 1]?.pos || 8)} in ${team.conf})</span>
         ${compareTeam ? `<span><i style="background:${cmpColor}"></i><b>${esc(compareTeam.name)}</b> (${GM.core.ordinal(compareSeries[compareSeries.length - 1]?.pos || 8)} in ${compareTeam.conf})</span>` : ''}
+        <span class="cs-zone-key"><em class="po">1–6 Playoff</em> <em class="pi">7–10 Play-In</em> <em class="lot">11–15 Lottery</em></span>
       </div>`;
   }
 
-  // ---- Club Site: Overview tab (FM-inspired layout) -------------------------
+  // ---- Club Site: Overview tab (Arena Rafters & Dynasty Timeline) ----------
 
   function overviewTab(state, team) {
     const prof = GM.clubSite.profile(state, team.id);
@@ -111,11 +133,11 @@
       <div class="cs-layout">
         <aside class="cs-side">
           <section class="pf-panel">
-            <header class="pf-panel-head"><h4>About Club</h4></header>
+            <header class="pf-panel-head"><h4>Uniforms &amp; Identity</h4></header>
             <div class="cs-kits">
-              ${jerseySvg(colors[0], colors[1], 'Home')}
-              ${jerseySvg('#f1f5f9', colors[0], 'Away')}
-              ${jerseySvg('#171c24', colors[0], 'Statement')}
+              ${jerseySvg(colors[0], colors[1], 'Association', '1')}
+              ${jerseySvg('#f1f5f9', colors[0], 'Icon', '7')}
+              ${jerseySvg('#171c24', colors[0], 'Statement', '23')}
             </div>
             <dl class="cs-about-grid">
               <div><dt>Founded</dt><dd>${m.founded}</dd></div>
@@ -133,7 +155,7 @@
             <div class="cs-hist-summary">
               <div class="cs-hist-item">
                 <span class="cs-trophy" aria-hidden="true">&#127942;</span>
-                <div><b>${GM.core.plural(totalTitles, 'NBA Championship')}</b><small>${GM.core.plural(totalHonours, 'major honour')}</small></div>
+                <div><b>${GM.core.plural(totalTitles, 'NBA Championship')}</b><small>${GM.core.plural(totalHonours, 'banner')} in the rafters</small></div>
               </div>
               <div class="cs-hist-item">
                 <span class="cs-medal" aria-hidden="true">&#9733;</span>
@@ -170,10 +192,8 @@
 
             <div class="cs-main-right">
               <section class="pf-panel">
-                <header class="pf-panel-head"><h4>Banners & Hardware</h4><span class="pf-muted">${GM.core.plural(totalHonours, 'Honour')}</span></header>
-                <div class="cs-honours">
-                  ${honours.map(h => `<div class="cs-honour-row"><span class="cs-trophy" aria-hidden="true">&#127942;</span><b>${h.count}</b><span>${esc(h.label)}</span></div>`).join('')}
-                </div>
+                <header class="pf-panel-head"><h4>Arena Rafters</h4><span class="pf-muted">${GM.core.plural(totalHonours, 'Banner')}</span></header>
+                ${rafterBanners(honours, colors)}
               </section>
 
               <div class="cs-sub-two">
@@ -257,35 +277,35 @@
             </div>`).join('')}
         </div>
       </section>` : ''}
-      <p class="cs-leg-intro">Ranked by performance, longevity, peak impact, and awards won with the <b>${esc(team.name)}</b> compared against every player in club history. Active players climb tiers as they build their resume.</p>
+      <p class="cs-leg-intro">Ranked by performance, longevity, peak impact, and hardware won with the <b>${esc(team.name)}</b> compared against every player in franchise history. Active players climb into the rafters as they build their resume.</p>
       <div class="cs-leg-grid">
         <section class="pf-panel cs-leg-col">
           <header class="pf-panel-head">
-            <h4>Legends</h4>
+            <h4>All-Time Greats</h4>
             <span class="pf-muted">${leg.legends.length}</span>
           </header>
           <div class="cs-leg-list">
-            ${leg.legends.map(e => withRetire(e, true)).join('') || GM.ui.empty('No club legends yet.')}
+            ${leg.legends.map(e => withRetire(e, true)).join('') || GM.ui.empty('No jerseys in the rafters yet.')}
           </div>
         </section>
 
         <section class="pf-panel cs-leg-col">
           <header class="pf-panel-head">
-            <h4>Icons</h4>
+            <h4>Ring of Honor</h4>
             <span class="pf-muted">${leg.icons.length}</span>
           </header>
           <div class="cs-leg-list">
-            ${leg.icons.map(e => withRetire(e, true)).join('') || GM.ui.empty('No club icons yet.')}
+            ${leg.icons.map(e => withRetire(e, true)).join('') || GM.ui.empty('No Ring of Honor inductees yet.')}
           </div>
         </section>
 
         <section class="pf-panel cs-leg-col">
           <header class="pf-panel-head">
-            <h4>Fan Favorites</h4>
+            <h4>Crowd Favorites</h4>
             <span class="pf-muted">${leg.favoured.length}</span>
           </header>
           <div class="cs-leg-list">
-            ${leg.favoured.map(e => legacyCard(e)).join('') || GM.ui.empty('No favoured personnel yet.')}
+            ${leg.favoured.map(e => legacyCard(e)).join('') || GM.ui.empty('No crowd favorites yet.')}
           </div>
         </section>
       </div>`;
@@ -432,7 +452,7 @@
 
     const heroActions = mine
       ? `${GM.ui.button('Squad', "GM.actions.setNav('squad')", 'primary')}${GM.ui.button('Rotation', "GM.actions.setNav('rotation')")}`
-      : `${GM.ui.button('Start Trade', `GM.actions.setTradePartner('${team.id}'); GM.actions.setTab('foTab', 'trade', 'frontoffice')`, 'primary')}${GM.ui.button('Back to My Club', 'GM.actions.viewMyClub()')}`;
+      : `${GM.ui.button('Start Trade', `GM.actions.setTradePartner('${team.id}'); GM.actions.setTab('foTab', 'trades', 'frontoffice')`, 'primary')}${GM.ui.button('Back to My Club', 'GM.actions.viewMyClub()')}`;
 
     const hero = `
       <header class="cs-hero" style="${GM.ui.clubVars(team.id)}">

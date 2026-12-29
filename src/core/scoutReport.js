@@ -70,5 +70,144 @@
     return { pros: pros.slice(0, MOST), cons: cons.slice(0, MOST), fit: squadFit(state, p, exact, pot), pot };
   }
 
+  function tierFor(v) {
+    if (v >= 88) return 'elite';
+    if (v >= 80) return 'hot';
+    if (v >= 72) return 'warm';
+    if (v >= 64) return 'avg';
+    return 'cold';
+  }
+
+  function zoneValue(v, exact) {
+    return exact ? String(Math.round(v)) : GM.core.letterGrade(Math.round(v));
+  }
+
+  /** Rich basketball scouting dossier: shot/impact zones, ceiling-floor projection, active scheme fit, tendencies & cap intel. */
+  function dossierOn(state, p, exact) {
+    const base = reportOn(state, p, exact);
+    const a = GM.core.attributesFor(p);
+    const avg = list => list.reduce((s, v) => s + (v || 70), 0) / Math.max(1, list.length);
+    const zone = (label, vals) => {
+      const score = avg(vals);
+      return { label, score: Math.round(score), tier: tierFor(score), text: zoneValue(score, exact) };
+    };
+    const zones = {
+      rim: zone('Rim', [a.layup, a.dunk, a.standDunk]),
+      paint: zone('Paint', [a.close, a.post]),
+      mid: zone('Mid-Range', [a.mid, a.shotIq]),
+      corner3: zone('Corner 3', [a.three, a.offball]),
+      pullup3: zone('Top 3', [a.three, a.handle, a.shotIq]),
+      playmaking: zone('Creation', [a.pass, a.vision, a.handle]),
+      perimeterD: zone('PoA D', [a.perimD, a.steal, a.agility]),
+      interiorD: zone('Rim D', [a.interiorD, a.block, a.drb])
+    };
+
+    const pot = base.pot || GM.potential.read(state, p);
+    const now = ratingNow(state, p, exact);
+    const floorVal = Math.max(55, Math.round(Math.min(now, pot.range ? pot.range[0] : now)));
+    const ceilVal = Math.round(pot.range ? pot.range[1] : pot.mid || now);
+    const mediaLabel = pot.media ? pot.media.label : 'Unknown';
+    const mediaSplit = pot.bloomer
+      ? `Sleeper / Late Bloomer · Media sees ${mediaLabel}, tape shows ${pot.cls?.label || 'higher'}`
+      : pot.level >= 3 && pot.gap <= -4
+        ? `Media Overhype · Consensus rates higher than our tape`
+        : pot.level >= 2
+          ? `Consensus: ${mediaLabel} · Tape: ${pot.cls?.label || 'Unknown'}`
+          : 'Early tape only — keep scouting to sharpen range';
+
+    const projection = {
+      floorLabel: exact ? String(floorVal) : GM.core.classOf ? GM.core.classOf(floorVal).label : `Low ${pot.cls?.label || ''}`.trim(),
+      nowLabel: exact ? String(Math.round(now)) : GM.core.letterGrade(Math.round(now)),
+      ceilingLabel: pot.level ? (exact && pot.settled ? String(ceilVal) : (pot.cls?.label || 'Unknown')) : 'Unknown',
+      floorVal,
+      nowVal: Math.round(now),
+      ceilVal,
+      mediaSplit,
+      confidenceLevel: pot.level || 0,
+      confidenceLabel: pot.accuracy?.label || 'Unscouted'
+    };
+
+    // Scheme fit against the user's active offense & defense sets and starting-5 balance gaps.
+    const ut = GM.core.getUserTeam && GM.core.getUserTeam();
+    let schemeFit = { offense: ut?.tactics?.offense || 'Motion 2K', defense: ut?.tactics?.defense || 'Drop Coverage', score: 0, label: 'Balanced fit', fills: [] };
+    if (ut?.tactics && GM.data.OFFENSE_NEEDS && GM.data.DEFENSE_NEEDS) {
+      const scoreNeeds = needs => {
+        if (!needs) return 70;
+        let sum = 0;
+        let wsum = 0;
+        Object.entries({ ...(needs.team || {}), ...(needs.best || {}) }).forEach(([k, w]) => {
+          sum += (a[k] || 70) * w;
+          wsum += w;
+        });
+        return wsum ? sum / wsum : 70;
+      };
+      const offScore = scoreNeeds(GM.data.OFFENSE_NEEDS[ut.tactics.offense]);
+      const defScore = scoreNeeds(GM.data.DEFENSE_NEEDS[ut.tactics.defense]);
+      const fitScore = Math.round((offScore + defScore) / 2);
+      const fills = [];
+      if (GM.core.squadBalance && GM.core.planOf) {
+        const gaps = GM.core.squadBalance(GM.core.planOf(ut).ratings).short || [];
+        gaps.slice(0, 2).forEach(g => fills.push(g.label));
+      }
+      if (!fills.length) {
+        if (zones.corner3.score >= 78 || zones.pullup3.score >= 78) fills.push('Floor spacing');
+        if (zones.interiorD.score >= 78) fills.push('Rim protection');
+        if (zones.playmaking.score >= 78) fills.push('Ball creation');
+        if (zones.perimeterD.score >= 78) fills.push('Point-of-attack D');
+      }
+      schemeFit = {
+        offense: ut.tactics.offense,
+        defense: ut.tactics.defense,
+        score: fitScore,
+        offScore: Math.round(offScore),
+        defScore: Math.round(defScore),
+        label: fitScore >= 82 ? 'Plug-and-play fit' : fitScore >= 75 ? 'Strong scheme fit' : fitScore >= 68 ? 'Workable fit' : 'Scheme adjustment needed',
+        fills: fills.slice(0, 3)
+      };
+    }
+
+    // Signature film tendencies from GM.moves
+    const tendencies = [];
+    if (GM.moves && GM.data.MOVES) {
+      const pick = kind => {
+        const fav = GM.moves.favourite?.(p, kind);
+        const found = GM.data.MOVES[kind]?.find(m => m.id === fav);
+        return found ? found.label : '';
+      };
+      const h = pick('handle');
+      const f = pick('form');
+      if (h) tendencies.push(`${h} handle`);
+      if (f) tendencies.push(`${f} release`);
+      const t = GM.core.takeoverOf?.(p);
+      if (t?.name) tendencies.push(`Takeover: ${t.name}`);
+    }
+
+    const market = GM.sim.marketSalary ? GM.sim.marketSalary(p) : (p.salary || 8);
+    let capIntel = { verdict: 'Rookie-scale / Draft asset', salary: p.salary || 0, market, years: p.contractYears || 0, tone: 'info' };
+    if (p.teamId && p.salary) {
+      const ratio = p.salary / Math.max(1, market);
+      if (ratio <= 0.78 && p.contractYears > 1) capIntel = { verdict: 'Undervalued bargain deal', salary: p.salary, market, years: p.contractYears, tone: 'good' };
+      else if (ratio >= 1.3) capIntel = { verdict: 'Heavy cap hit vs. market', salary: p.salary, market, years: p.contractYears, tone: 'bad' };
+      else if (p.contractYears <= 1) capIntel = { verdict: 'Expiring rental / cap flexibility', salary: p.salary, market, years: p.contractYears, tone: 'warn' };
+      else capIntel = { verdict: 'Fair market value', salary: p.salary, market, years: p.contractYears, tone: 'slate' };
+    } else if (!p.teamId && p.league === 'FA') {
+      capIntel = { verdict: 'Open market free agent', salary: 0, market, years: 0, tone: 'good' };
+    }
+
+    return {
+      ...base,
+      zones,
+      projection,
+      schemeFit,
+      tendencies,
+      capIntel,
+      filmNotes: {
+        offense: base.pros.slice(0, 3),
+        concerns: base.cons.slice(0, 3)
+      }
+    };
+  }
+
   GM.core.reportOn = reportOn;
+  GM.core.dossierOn = dossierOn;
 })(window.GM = window.GM || {});
