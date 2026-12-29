@@ -131,7 +131,7 @@
     const pool = state.worldProPlayers || [];
     const idx = pool.findIndex(p => p.id === playerId);
     if (idx < 0) return { ok: false, message: 'Player not found in Global Pro League.' };
-    const roster = GM.core.teamPlayers(team.id);
+    const roster = GM.core.getTeamPlayers(team.id, 'NBA');
     if (roster.length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
       return { ok: false, message: 'Roster is full (15 players). Waive or assign a player first.' };
     }
@@ -148,6 +148,10 @@
     delete p.globalClubId;
     p.teamId = team.id;
     p.league = 'NBA';
+    p.salary = salary;
+    p.contractYears = years;
+    p.option = null;
+    p.noTrade = false;
     p.contract = { salary, yearsLeft: years, option: null, noTrade: false };
     p.squadRole = p.overall >= 82 ? 'starter' : p.overall >= 76 ? 'sixth' : 'rotation';
     p.acquiredFrom = club ? club.name : 'Global Pro League';
@@ -182,7 +186,7 @@
     const team = GM.core.getUserTeam();
     const p = GM.core.findPlayerById(playerId);
     if (!p || p.teamId !== team.id) return { ok: false, message: 'Player is not on your roster.' };
-    const active = GM.core.teamPlayers(team.id).filter(x => x.league !== 'GLEAGUE');
+    const active = GM.core.getTeamPlayers(team.id, 'NBA');
     if (active.length <= 10) return { ok: false, message: 'Keep at least 10 active players on your NBA roster.' };
     p.league = 'GLEAGUE';
     p.assignedGLeague = true;
@@ -209,14 +213,18 @@
     const p = GM.core.findPlayerById(playerId);
     if (!p) return { ok: false, message: 'G League player not found.' };
     if (p.teamId === team.id) return recallFromGLeague(playerId);
-    if (GM.core.teamPlayers(team.id).length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
+    if (GM.core.getTeamPlayers(team.id, 'NBA').length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
       return { ok: false, message: 'Roster is full (15 players). Waive or assign someone first.' };
     }
     p.teamId = team.id;
     p.league = 'NBA';
     p.twoWay = true;
+    p.salary = 1.2;
+    p.contractYears = 1;
+    p.option = null;
+    p.noTrade = false;
     p.contract = { salary: 1.2, yearsLeft: 1, option: null, noTrade: false };
-    p.squadRole = 'bench';
+    p.squadRole = 'depth';
     if (GM.core.pushInbox) {
       GM.core.pushInbox({
         category: 'contract',
@@ -249,5 +257,53 @@
   });
 
   GM.data.GLOBAL_CLUBS = GLOBAL_CLUBS;
-  Object.assign(GM.sim, { ensureGlobalLeague, playGlobalRound, buyoutFeeOf, signGlobalPlayer, assignToGLeague, recallFromGLeague, callUpGLeaguePlayer });
+
+  /** Resets Global Pro League standings/stats, ages & retires veterans, and replenishes all 12 clubs to 10 players each offseason. */
+  function resetGlobalSeason(state) {
+    ensureGlobalLeague(state);
+    const clubs = state.globalClubs || [];
+    if (!clubs.length) return;
+    // Record outgoing Global Pro League champion if games were played
+    const top = [...clubs].sort((a, b) => (b.w || 0) - (a.w || 0) || ((b.pf || 0) - (b.pa || 0)) - ((a.pf || 0) - (a.pa || 0)))[0];
+    if (top && ((top.w || 0) + (top.l || 0)) > 0) {
+      state.globalHistory = state.globalHistory || [];
+      state.globalHistory.unshift({ year: state.year, champion: top.name, record: `${top.w}-${top.l}` });
+      if (state.globalHistory.length > 30) state.globalHistory.length = 30;
+    }
+    // Reset club standings
+    clubs.forEach(c => { c.w = 0; c.l = 0; c.pf = 0; c.pa = 0; c.recent = []; });
+    // Age players, reset season stats, and retire veterans >= 37
+    state.worldProPlayers = (state.worldProPlayers || []).filter(p => {
+      p.age = (p.age || 24) + 1;
+      p.globalStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0 };
+      if (p.age >= 37) return false;
+      if (p.age <= 24) p.overall = GM.core.clamp(Math.round((p.overall || 75) + 1), 66, 89);
+      else if (p.age >= 33) p.overall = GM.core.clamp(Math.round((p.overall || 75) - 1), 64, 88);
+      return true;
+    });
+    // Replenish each club back to 10 players
+    clubs.forEach((club, ci) => {
+      const roster = state.worldProPlayers.filter(p => p.globalClubId === club.id);
+      for (let i = roster.length; i < 10; i++) {
+        const pos = POS5[i % 5];
+        const fresh = GM.core.createPlayer({
+          teamId: null,
+          league: club.conf,
+          pos,
+          archetype: GM.core.archetypeFor(pos),
+          age: 19 + ((state.year + ci + i) % 7),
+          baseOvr: GM.core.clamp(club.level - 5 + ((state.year + ci + i) % 8), 68, 84),
+          nationality: i % 2 === 0 ? club.country : GM.core.randNation(0.4)
+        });
+        fresh.globalClubId = club.id;
+        fresh.league = club.conf;
+        fresh.globalStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0 };
+        state.worldProPlayers.push(fresh);
+        roster.push(fresh);
+      }
+      club.rosterIds = roster.map(p => p.id);
+    });
+  }
+
+  Object.assign(GM.sim, { ensureGlobalLeague, playGlobalRound, resetGlobalSeason, buyoutFeeOf, signGlobalPlayer, assignToGLeague, recallFromGLeague, callUpGLeaguePlayer });
 })(window.GM = window.GM || {});

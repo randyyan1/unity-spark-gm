@@ -11,6 +11,7 @@
     GM.sim.finishDraft(state);
     GM.sim.finishSummerTournaments(state);
     GM.sim.runSeasonEnd(state);
+    if (GM.sim.resetGlobalSeason) GM.sim.resetGlobalSeason(state);
     GM.moves.endSeason(state);
     GM.shoes.endSeason(state);
     // Only players lost this summer are held back from other clubs, so older cases can move on.
