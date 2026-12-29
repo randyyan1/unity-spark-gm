@@ -2905,10 +2905,6 @@ button.person small { font-weight: 400; }
 .cs-retire-btn:hover { opacity: 1; border-color: var(--club, #38bdf8); }
 
 /* ---- De-FM26 Basketball UI & Unburied Nav -------------------------------- */
-.nav-sub { display: grid; gap: 2px; margin: -2px 0 4px 18px; padding-left: 12px; border-left: 1px solid var(--line); }
-.nav-sub-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); color: var(--dim); font-size: 13px; text-align: left; }
-.nav-sub-item:hover { background: var(--raised); color: var(--text); }
-.nav-sub-item.on { background: var(--on); color: #fff; font-weight: 600; }
 
 .screens button { padding: 4px 10px; border-radius: var(--r-sm); background: rgba(255,255,255,0.045); border: 1px solid var(--line); font-size: 13.5px; color: var(--soft); }
 .screens button:hover { background: var(--on); border-color: var(--act); color: #fff; }

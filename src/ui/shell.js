@@ -100,18 +100,9 @@
     if (!navEl) return;
     const counts = badgeCounts(state);
     const here = groupOf(state.ui.view);
-    navEl.innerHTML = GM.data.NAV_GROUPS.map(g => {
-      const active = g === here;
-      const sub = active && g.screens.length > 1
-        ? `<div class="nav-sub" role="group" aria-label="${g.label} views">${g.screens.map(id => {
-          const item = GM.data.NAV_ITEMS.find(n => n.id === id);
-          if (!item) return '';
-          const on = id === state.ui.view;
-          return `<button onclick="GM.actions.setNav('${id}')" class="nav-sub-item ${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}><span>${item.label}</span>${count(counts[item.badge])}</button>`;
-        }).join('')}</div>`
-        : '';
-      return `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${active ? 'on' : ''}" ${active ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>${sub}`;
-    }).join('');
+    navEl.innerHTML = GM.data.NAV_GROUPS.map(g =>
+      `<button onclick="GM.ui.openGroup('${g.id}')" class="nav-item ${g === here ? 'on' : ''}" ${g === here ? 'aria-current="true"' : ''}>${g.icon}<b>${g.label}</b><small>${g.note}</small>${count(groupCount(g, counts))}</button>`
+    ).join('');
   }
 
   // ---- top bar --------------------------------------------------------------
