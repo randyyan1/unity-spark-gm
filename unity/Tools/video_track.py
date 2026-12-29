@@ -74,9 +74,13 @@ for k in range(1, n):
     cv2.rectangle(mask, (int(x - r), int(y - 1.4 * r)), (int(x + r), int(y + 1.4 * r)), 0, -1)
     mask[int(h * .75):] = 0
     a = cv2.goodFeaturesToTrack(grey[k - 1], 400, .005, 12, mask=mask)
-    b, found, _ = cv2.calcOpticalFlowPyrLK(grey[k - 1], grey[k], a, None, winSize=(31, 31), maxLevel=4)
-    m, _ = cv2.estimateAffinePartial2D(b[found == 1], a[found == 1], ransacReprojThreshold=1.5)
-    steady.append(steady[-1] @ np.vstack([m, [0, 0, 1]]))
+    m = None
+    if a is not None and len(a) >= 4:
+        b, found, _ = cv2.calcOpticalFlowPyrLK(grey[k - 1], grey[k], a, None, winSize=(31, 31), maxLevel=4)
+        ok = found.ravel() == 1
+        if ok.sum() >= 4:
+            m, _ = cv2.estimateAffinePartial2D(b[ok], a[ok], ransacReprojThreshold=1.5)
+    steady.append(steady[-1] if m is None else steady[-1] @ np.vstack([m, [0, 0, 1]]))
 still = np.einsum('nij,nkj->nki', np.array(steady), np.dstack([image, np.ones((n, 33))]))[..., :2]
 
 np.savez_compressed(OUT, world=world, image=image, still=still, seen=seen, fps=fps, size=(w, h))

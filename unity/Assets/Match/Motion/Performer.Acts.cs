@@ -10,11 +10,11 @@ namespace Bm.Match
         static readonly string[] jumpers = { "JumpShot", "SuitJumpShot", "SuitThree", "VideoJumpShot" }, pullups = { "VideoPullUp", "CrossPullup", "DribblePullup" },
             quicks = { "SuitThree", "JumpShot" }, highs = { "SuitJumpShot", "JumpShot", "VideoJumpShot" },
             pushes = { "SetShot", "SuitSetShot" }, frees = { "FreeThrow", "SuitFreeThrow" };
-        static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup", "VideoDriveLayup" }, euros = { "SuitLayup", "VideoDriveLayup" }, reverses = { "VideoDriveLayup", "Layup" },
+        static readonly string[] layups = { "Layup", "SuitLayup", "VideoLayup", "VideoDriveLayup" }, euros = { "VideoEuroStep", "SuitLayup", "VideoDriveLayup" }, reverses = { "VideoReverseLayup", "VideoDriveLayup", "Layup" },
             floaters = { "VideoRunningHook", "SuitLayup" },
-            ones = { "SuitDunk1", "VideoDunk", "SuitLeap" },
+            ones = { "VideoOneHandDunk", "SuitDunk1", "VideoDunk", "SuitLeap" },
             dunks = { "VideoDunk", "SuitDunk1", "SuitDunk2", "TwoFootJump" },
-            lobs = { "VideoTipIn", "SuitDunk2", "SuitDunk1", "SuitLeap" };
+            lobs = { "VideoTipIn", "VideoOneHandDunk", "SuitDunk2", "SuitDunk1", "SuitLeap" };
         static readonly string[] catches = { "CatchFace", "CatchTurn", "CatchStep" }, fakes = { "Fake", "FakeBreakR", "FakeBreakL", "FakeDriveL" };
         static readonly string[] blocks = { "SuitBlock1", "SuitBlock2", "SuitBlock3" }, contests = { "Contest1", "Contest2", "Contest3" }, swipes = { "Swipe1", "Swipe2", "SwipeLow" },
             boards = { "Rebound1", "Rebound2", "Rebound3", "Rebound4" }, tips = { "VideoTipIn", "TipUp" };
@@ -110,8 +110,8 @@ namespace Bm.Match
                 case Act.DunkOne:
                     before = 0.7f;
                     // Route dunk styles to real aerial dunk clips instead of layups.
-                    string oneClip = c.How == Moves.Hawk && library.Has("SuitDunk1") ? "SuitDunk1"
-                        : c.How == Moves.Windmill && library.Has("SuitLeap") ? "SuitLeap"
+                    string oneClip = c.How == Moves.Hawk ? (library.Has("VideoTomahawk") ? "VideoTomahawk" : library.Has("SuitDunk1") ? "SuitDunk1" : null)
+                        : c.How == Moves.Windmill ? (library.Has("VideoWindmill") ? "VideoWindmill" : library.Has("SuitLeap") ? "SuitLeap" : null)
                         : c.How == Moves.Cradle && library.Has("VideoDunk") ? "VideoDunk"
                         : null;
                     return AtRim(oneClip != null ? Pick(library, oneClip, Lefty) : Pick(library, ones, s, Lefty), release, out moment);

@@ -29,12 +29,12 @@ CLIPS = [  # name, track, first and last second (None: to the end), and the mome
     ('CatchFace', 's001', .9, 1.75, 1.3),
     ('CatchTurn', 's006', .5, 1.75, .97),
     ('CatchStep', 's007', 1.0, 1.95, 1.45),
-    # Drop tracked .npz files (s010..s014) in the track folder and uncomment to expand dunk & finish variety:
-    # ('VideoOneHandDunk', 's010', .4, 2.5),
-    # ('VideoTomahawk', 's011', .4, 2.6),
-    # ('VideoWindmill', 's012', .5, 2.7),
-    # ('VideoEuroStep', 's013', .6, 2.9),
-    # ('VideoReverseLayup', 's014', .6, 2.8),
+    # Pexels free-stock dunk & layup tracks (s010=5192026, s011=35925832, s012=32067896, s013=5274901, s014=5192154).
+    ('VideoOneHandDunk', 's010', .55, 2.75),
+    ('VideoTomahawk', 's011', 2.80, 5.00),
+    ('VideoWindmill', 's012', 6.70, 8.90),
+    ('VideoEuroStep', 's013', 6.64, 8.08),
+    ('VideoReverseLayup', 's014', .10, 2.35),
 ]
 # MediaPipe's numbers for each side: shoulder, elbow, wrist, little finger, index finger, hip, knee, ankle, heel, toe.
 TRUNK = [11, 12, 23, 24]
@@ -198,7 +198,7 @@ def flights(track, metre):
     fall = savgol_filter(y, 9, 2, deriv=2, delta=1 / FPS) / metre
     air, k = np.zeros(len(y), bool), 0
     while k < len(y):
-        if fall[k] < 6:
+        if not (fall[k] >= 6):
             k += 1
             continue
         e = k
@@ -259,7 +259,11 @@ def ground(pos, rot, track, metre):
             e += 1
         a, b = max(0, k - 1), min(n - 1, e)
         t, whole = np.arange(b - a + 1) / FPS, (b - a) / FPS
-        hips[a:b + 1, 1] = np.interp(t, [0, whole], hips[[a, b], 1]) + GRAVITY / 2 * t * (whole - t)
+        arc = GRAVITY / 2 * t * (whole - t)
+        peak_arc = arc.max() if len(arc) else 0
+        if peak_arc > 1.05:
+            arc = arc * (1.05 / peak_arc)
+        hips[a:b + 1, 1] = np.interp(t, [0, whole], hips[[a, b], 1]) + arc
         k = e
     hips[:, 1] = smooth(hips[:, 1], .7)
     return hips, down
@@ -335,7 +339,7 @@ def clip(name, file, first, last, moment=None):
     p = d['world'] * [1, -1, 1]
     n = len(p)
     p = np.stack([np.interp(np.arange(n), np.flatnonzero(~np.isnan(c)), c[~np.isnan(c)]) for c in p.reshape(n, -1).T], 1).reshape(n, 33, 3)
-    track = d['still'].copy()
+    track = np.stack([np.interp(np.arange(n), np.flatnonzero(~np.isnan(c)), c[~np.isnan(c)]) for c in d['still'].reshape(n, -1).T], 1).reshape(n, 33, 2)
     if abs(d['fps'] - FPS) > .5:
         when = np.arange(0, n / d['fps'], 1 / FPS) * d['fps']
         p, track = (np.stack([np.interp(when, np.arange(n), c) for c in x.reshape(n, -1).T], 1).reshape((len(when),) + x.shape[1:]) for x in (p, track))
