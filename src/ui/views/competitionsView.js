@@ -121,26 +121,51 @@
   }
 
   function gleagueTab(state) {
-    const { card, table, ovr, playerCell } = GM.ui;
+    const { card, table, ovr, playerCell, button } = GM.ui;
+    const esc = GM.core.escapeHtml;
+    const userTeam = GM.core.getUserTeam();
+    const myPlayers = GM.core.teamPlayers(userTeam.id);
+    const assigned = myPlayers.filter(p => p.league === 'GLEAGUE');
+    const assignable = myPlayers.filter(p => p.league !== 'GLEAGUE' && !p.injury).sort((a, b) => a.overall - b.overall);
+
+    const affiliatePanel = card(`${esc(userTeam.gName)} · Affiliate Assignments`, `
+      <div class="gl-assign-bar">
+        <p class="note">Assign young or deep-bench players to <b>${esc(userTeam.gName)}</b> for heavy G League development reps, or recall them to the NBA anytime.</p>
+        <div class="gl-assign-ctrl">
+          <select id="gl-assign-pick">
+            ${assignable.map(p => `<option value="${p.id}">${esc(p.name)} (${p.pos}, ${Math.round(p.overall)} OVR, age ${Math.floor(p.age)})</option>`).join('')}
+          </select>
+          <button class="btn small primary" onclick="const el=document.getElementById('gl-assign-pick'); if(el&&el.value) GM.actions.assignToGLeague(el.value)">Send to G League</button>
+        </div>
+      </div>
+      ${assigned.length ? table(['OVR', 'Player', 'Pos', 'G League GP', 'Action'], assigned.map(p => [
+        ovr(Math.round(p.overall)), playerCell(p), p.pos, p.farm?.gp || 0,
+        button('Recall to NBA', `GM.actions.recallFromGLeague('${p.id}')`, 'primary')
+      ])) : '<p class="note" style="margin-top:8px">No players currently assigned to your G League affiliate.</p>'}
+    `);
+
     const teams = [...state.teams].sort((a, b) => (b.gw || 0) - (a.gw || 0) || (a.gl || 0) - (b.gl || 0));
     const stand = table(['#', 'Affiliate', 'Parent', 'W', 'L', 'Win%'], teams.map((t, i) => {
       const gp = (t.gw || 0) + (t.gl || 0);
-      return [i + 1, `<b>${GM.core.escapeHtml(t.gName)}</b>`, GM.ui.clubCell(t), t.gw || 0, t.gl || 0, gp ? (t.gw / gp).toFixed(3) : '.000'];
+      return [i + 1, `<b>${esc(t.gName)}</b>`, GM.ui.clubCell(t), t.gw || 0, t.gl || 0, gp ? (t.gw / gp).toFixed(3) : '.000'];
     }));
     const stars = state.players.filter(p => p.league === 'GLEAGUE' || (p.farm && p.farm.gp > 0))
       .sort((a, b) => ((b.farm?.pts || 0) / Math.max(1, b.farm?.gp || 1)) - ((a.farm?.pts || 0) / Math.max(1, a.farm?.gp || 1)) || b.overall - a.overall)
       .slice(0, 15);
-    const leaders = table(['OVR', 'Player', 'GP', 'PPG', 'RPG', 'APG'], stars.map(p => {
+    const leaders = table(['OVR', 'Player', 'GP', 'PPG', 'APG', 'Call-Up'], stars.map(p => {
       const f = p.farm || { gp: 0, pts: 0, reb: 0, ast: 0 };
       const g = Math.max(1, f.gp);
-      return [ovr(GM.ui.knownRating(p)), playerCell(p), f.gp, f.gp ? (f.pts / g).toFixed(1) : '0.0', f.gp ? (f.reb / g).toFixed(1) : '0.0', f.gp ? (f.ast / g).toFixed(1) : '0.0'];
+      const act = p.teamId === userTeam.id
+        ? button('Recall', `GM.actions.recallFromGLeague('${p.id}')`)
+        : (!p.teamId || p.league === 'GLEAGUE' ? button('Two-Way ($1.2M)', `GM.actions.callUpGLeaguePlayer('${p.id}')`, 'primary') : '');
+      return [ovr(GM.ui.knownRating(p)), playerCell(p), f.gp, f.gp ? (f.pts / g).toFixed(1) : '0.0', f.gp ? (f.ast / g).toFixed(1) : '0.0', act];
     }), 'No G League stats recorded yet.');
-    return `<div class="split top">${card('G League Standings (50-Game Season)', stand)}${card('G League Leaders', leaders)}</div>`;
+    return `${affiliatePanel}<div class="split top" style="margin-top:14px">${card('G League Standings (50-Game Season)', stand)}${card('G League Standouts & Call-Ups', leaders)}</div>`;
   }
 
   function globalLeagueTab(state) {
     if (GM.sim.ensureGlobalLeague) GM.sim.ensureGlobalLeague(state);
-    const { card, table, ovr, playerCell } = GM.ui;
+    const { card, table, ovr, playerCell, button } = GM.ui;
     const clubs = [...(state.globalClubs || [])].sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa));
     const stand = table(['#', 'Club', 'League', 'W', 'L', 'Diff'], clubs.map((c, i) => {
       const diff = (c.pf || 0) - (c.pa || 0);
@@ -149,13 +174,14 @@
     const stars = (state.worldProPlayers || []).filter(p => p.globalClubId)
       .sort((a, b) => ((b.globalStats?.pts || 0) / Math.max(1, b.globalStats?.gp || 1)) - ((a.globalStats?.pts || 0) / Math.max(1, a.globalStats?.gp || 1)) || b.overall - a.overall)
       .slice(0, 15);
-    const leaders = table(['OVR', 'Player', 'Club', 'GP', 'PPG', 'APG'], stars.map(p => {
+    const leaders = table(['OVR', 'Player', 'Club', 'PPG', 'APG', 'FIBA Buyout'], stars.map(p => {
       const c = clubs.find(x => x.id === p.globalClubId);
       const gs = p.globalStats || { gp: 0, pts: 0, ast: 0 };
       const g = Math.max(1, gs.gp);
-      return [ovr(GM.ui.knownRating(p)), playerCell(p), c ? c.short : p.league, gs.gp, gs.gp ? (gs.pts / g).toFixed(1) : '0.0', gs.gp ? (gs.ast / g).toFixed(1) : '0.0'];
+      const fee = GM.sim.buyoutFeeOf ? GM.sim.buyoutFeeOf(p) : 1.0;
+      return [ovr(GM.ui.knownRating(p)), playerCell(p), c ? c.short : p.league, gs.gp ? (gs.pts / g).toFixed(1) : '0.0', gs.gp ? (gs.ast / g).toFixed(1) : '0.0', button(`Sign ($${fee}M)`, `GM.actions.signGlobalPlayer('${p.id}')`, 'primary')];
     }), 'Global Pro League tips off alongside the NBA season.');
-    return `<div class="split top">${card('Global Pro League Standings (EuroLeague & NBL)', stand)}${card('Global Scoring Leaders', leaders)}</div>`;
+    return `<div class="split top">${card('Global Pro League Standings (EuroLeague & NBL)', stand)}${card('Global Scoring Leaders & Buyouts', leaders)}</div>`;
   }
 
   GM.views.competitions = function viewCompetitions() {

@@ -375,5 +375,87 @@
     };
   }
 
-  Object.assign(GM.clubSite, { meta, legacy, seasonSeries, profile, facilityLabel, currentSeed });
+
+  function jerseyNumFor(name, seedStr) {
+    const h = Math.round(GM.core.hash01(`jersey:${seedStr}:${name}`) * 55);
+    return [3, 6, 7, 8, 10, 11, 12, 13, 15, 20, 21, 22, 23, 24, 30, 32, 33, 34, 41, 44][h % 20];
+  }
+
+  function retiredJerseysOf(state, teamId) {
+    const team = GM.core.getTeam(teamId) || GM.core.getUserTeam();
+    if (!team) return [];
+    if (!Array.isArray(team.retiredJerseys)) {
+      const leg = legacy(state, team.id);
+      const used = new Set();
+      team.retiredJerseys = (leg.legends || []).slice(0, 2).map(e => {
+        let num = jerseyNumFor(e.name, team.id);
+        while (used.has(num)) num = ((num + 3) % 55) + 1;
+        used.add(num);
+        return { number: num, name: e.name, years: e.years, pos: e.pos };
+      });
+    }
+    return team.retiredJerseys;
+  }
+
+  function retireJersey(playerName, years, pos) {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    if (!team || !playerName) return { ok: false, message: 'Could not retire jersey.' };
+    const list = retiredJerseysOf(state, team.id);
+    if (list.some(r => r.name === playerName)) return { ok: false, message: `${playerName}'s jersey is already in the rafters.` };
+    const used = new Set(list.map(r => r.number));
+    let num = jerseyNumFor(playerName, team.id);
+    while (used.has(num)) num = ((num + 1) % 98) + 1;
+    list.push({ number: num, name: playerName, years: years || GM.core.seasonName(state.season), pos: pos || '' });
+    if (GM.core.pushInbox) {
+      GM.core.pushInbox({
+        category: 'awards',
+        title: `Jersey Retirement: #${num} ${playerName} raised to the rafters`,
+        body: `In a packed ceremony at ${meta(team).arena}, the ${team.name} officially retired #${num} in honor of franchise great ${playerName} (${years || 'Club Era'}). No player will wear #${num} for ${team.short} again.`
+      });
+    }
+    GM.core.saveState();
+    GM.ui.renderAll();
+    return { ok: true, message: `Retired #${num} for ${playerName}!` };
+  }
+
+  function checkLegacyMilestones(state) {
+    const team = GM.core.getUserTeam();
+    if (!state || !team) return;
+    const leg = legacy(state, team.id);
+    state.legacySnapshots = state.legacySnapshots || {};
+    const prev = state.legacySnapshots[team.id];
+    const now = {};
+    (leg.legends || []).forEach(e => { now[e.name] = 'Legend'; });
+    (leg.icons || []).forEach(e => { if (!now[e.name]) now[e.name] = 'Icon'; });
+    (leg.favoured || []).forEach(e => { if (!now[e.name]) now[e.name] = 'Fan Favorite'; });
+    if (!prev) {
+      state.legacySnapshots[team.id] = now;
+      return;
+    }
+    const rank = { 'Fan Favorite': 1, Icon: 2, Legend: 3 };
+    Object.entries(now).forEach(([name, tier]) => {
+      if ((rank[tier] || 0) > (rank[prev[name]] || 0)) {
+        const active = GM.core.teamPlayers(team.id).find(p => p.name === name);
+        if (active && GM.core.pushInbox) {
+          GM.core.pushInbox({
+            category: 'awards',
+            title: `Franchise Legacy: ${name} reaches ${tier} status`,
+            body: `Supporters and franchise historians now recognize ${name} as a ${team.name} ${tier} based on their sustained impact and achievements with the club.`,
+            entityType: 'player',
+            entityId: active.id
+          });
+        }
+      }
+    });
+    state.legacySnapshots[team.id] = now;
+  }
+
+  GM.actions = GM.actions || {};
+  GM.actions.retireJersey = (name, years, pos) => {
+    const r = retireJersey(name, years, pos);
+    if (GM.ui.showToast && r.message) GM.ui.showToast(r.message);
+  };
+
+  Object.assign(GM.clubSite, { meta, legacy, seasonSeries, profile, facilityLabel, currentSeed, retiredJerseysOf, retireJersey, checkLegacyMilestones });
 })(window.GM = window.GM || {});

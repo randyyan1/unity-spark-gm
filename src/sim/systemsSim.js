@@ -25,6 +25,7 @@
   }
 
   function runOfferExpiryAndVarietyMail(state) {
+    if (GM.clubSite && GM.clubSite.checkLegacyMilestones && (state.dayOfYear || 0) % 15 === 0) GM.clubSite.checkLegacyMilestones(state);
     // Expire incoming trade offers after their 7-day window
     (state.tradeOffers || []).forEach(o => {
       if (o.status === 'open' && o.expiresDay && state.dayOfYear > o.expiresDay) {

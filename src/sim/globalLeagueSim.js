@@ -119,6 +119,135 @@
     }
   }
 
+
+  function buyoutFeeOf(p) {
+    const ovr = Math.round(p?.overall || 75);
+    return Math.round(GM.core.clamp(0.5 + Math.max(0, ovr - 72) * 0.16, 0.5, 2.8) * 10) / 10;
+  }
+
+  function signGlobalPlayer(playerId) {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    const pool = state.worldProPlayers || [];
+    const idx = pool.findIndex(p => p.id === playerId);
+    if (idx < 0) return { ok: false, message: 'Player not found in Global Pro League.' };
+    const roster = GM.core.teamPlayers(team.id);
+    if (roster.length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
+      return { ok: false, message: 'Roster is full (15 players). Waive or assign a player first.' };
+    }
+    const p = pool[idx];
+    const club = (state.globalClubs || []).find(c => c.id === p.globalClubId);
+    const fee = buyoutFeeOf(p);
+    const salary = Math.round(GM.core.clamp((p.overall - 68) * 0.65, 2.2, 14.5) * 10) / 10;
+    const years = 2;
+
+    pool.splice(idx, 1);
+    if (club && Array.isArray(club.rosterIds)) {
+      club.rosterIds = club.rosterIds.filter(id => id !== p.id);
+    }
+    delete p.globalClubId;
+    p.teamId = team.id;
+    p.league = 'NBA';
+    p.contract = { salary, yearsLeft: years, option: null, noTrade: false };
+    p.squadRole = p.overall >= 82 ? 'starter' : p.overall >= 76 ? 'sixth' : 'rotation';
+    p.acquiredFrom = club ? club.name : 'Global Pro League';
+    state.players.push(p);
+    if (team.finances) team.finances.cash = Math.round(((team.finances.cash || 20) - fee) * 10) / 10;
+
+    if (GM.core.pushInbox) {
+      GM.core.pushInbox({
+        category: 'contract',
+        title: `International Signing: ${p.name} joins ${team.short}`,
+        body: `${team.name} paid a $${fee}M FIBA buyout to ${club ? club.name : 'his international club'} to bring ${p.name} (${Math.round(p.overall)} OVR) to the NBA on a ${years}-year, $${salary}M/yr deal.`,
+        entityType: 'player',
+        entityId: p.id,
+        attachment: {
+          type: 'dealConfirm',
+          kind: 'signing',
+          playerId: p.id,
+          teamId: team.id,
+          terms: `${years} yrs · $${salary}M / yr (+ $${fee}M buyout from ${club ? club.name : 'Global League'})`,
+          boardReaction: `Front office likes adding proven international talent (${Math.round(p.overall)} OVR) without giving up draft capital.`,
+          fanReaction: `Fans are buzzing to see how ${p.name}'s ${club ? club.conf : 'international'} game translates to the NBA.`
+        }
+      });
+    }
+    GM.core.saveState();
+    GM.ui.renderAll();
+    return { ok: true, message: `Signed ${p.name} ($${fee}M buyout, $${salary}M/yr).` };
+  }
+
+  function assignToGLeague(playerId) {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    const p = GM.core.findPlayerById(playerId);
+    if (!p || p.teamId !== team.id) return { ok: false, message: 'Player is not on your roster.' };
+    const active = GM.core.teamPlayers(team.id).filter(x => x.league !== 'GLEAGUE');
+    if (active.length <= 10) return { ok: false, message: 'Keep at least 10 active players on your NBA roster.' };
+    p.league = 'GLEAGUE';
+    p.assignedGLeague = true;
+    p.farm = p.farm || { gp: 0, pts: 0, reb: 0, ast: 0 };
+    GM.core.saveState();
+    GM.ui.renderAll();
+    return { ok: true, message: `Assigned ${p.name} to ${team.gName} for development minutes.` };
+  }
+
+  function recallFromGLeague(playerId) {
+    const team = GM.core.getUserTeam();
+    const p = GM.core.findPlayerById(playerId);
+    if (!p || p.teamId !== team.id) return { ok: false, message: 'Player not found.' };
+    p.league = 'NBA';
+    p.assignedGLeague = false;
+    GM.core.saveState();
+    GM.ui.renderAll();
+    return { ok: true, message: `Recalled ${p.name} from ${team.gName} to the NBA roster.` };
+  }
+
+  function callUpGLeaguePlayer(playerId) {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    const p = GM.core.findPlayerById(playerId);
+    if (!p) return { ok: false, message: 'G League player not found.' };
+    if (p.teamId === team.id) return recallFromGLeague(playerId);
+    if (GM.core.teamPlayers(team.id).length >= (GM.data.CBA?.MAX_ROSTER || 15)) {
+      return { ok: false, message: 'Roster is full (15 players). Waive or assign someone first.' };
+    }
+    p.teamId = team.id;
+    p.league = 'NBA';
+    p.twoWay = true;
+    p.contract = { salary: 1.2, yearsLeft: 1, option: null, noTrade: false };
+    p.squadRole = 'bench';
+    if (GM.core.pushInbox) {
+      GM.core.pushInbox({
+        category: 'contract',
+        title: `G League Call-Up: ${p.name} signed to Two-Way Deal`,
+        body: `${team.name} called up ${p.name} (${Math.round(p.overall)} OVR) from the G League on a 1-year, $1.2M two-way contract.`,
+        entityType: 'player',
+        entityId: p.id,
+        attachment: {
+          type: 'dealConfirm',
+          kind: 'signing',
+          playerId: p.id,
+          teamId: team.id,
+          terms: '1 yr · $1.2M Two-Way Call-Up',
+          boardReaction: 'Smart low-cost depth addition from the G League pipeline.',
+          fanReaction: `Supporters love seeing a G League grinder earn a shot with ${team.short}.`
+        }
+      });
+    }
+    GM.core.saveState();
+    GM.ui.renderAll();
+    return { ok: true, message: `Called up ${p.name} on a Two-Way deal ($1.2M).` };
+  }
+
+  GM.actions = GM.actions || {};
+  Object.assign(GM.actions, {
+    signGlobalPlayer: id => { const r = signGlobalPlayer(id); if (GM.ui.showToast && r.message) GM.ui.showToast(r.message); },
+    assignToGLeague: id => { const r = assignToGLeague(id); if (GM.ui.showToast && r.message) GM.ui.showToast(r.message); },
+    recallFromGLeague: id => { const r = recallFromGLeague(id); if (GM.ui.showToast && r.message) GM.ui.showToast(r.message); },
+    callUpGLeaguePlayer: id => { const r = callUpGLeaguePlayer(id); if (GM.ui.showToast && r.message) GM.ui.showToast(r.message); }
+  });
+
   GM.data.GLOBAL_CLUBS = GLOBAL_CLUBS;
-  Object.assign(GM.sim, { ensureGlobalLeague, playGlobalRound });
+  Object.assign(GM.sim, { ensureGlobalLeague, playGlobalRound, buyoutFeeOf, signGlobalPlayer, assignToGLeague, recallFromGLeague, callUpGLeaguePlayer });
 })(window.GM = window.GM || {});

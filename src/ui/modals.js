@@ -131,6 +131,153 @@
     };
   }
 
+
+  let negDraft = null; // { offerId, partnerId, outIds, inIds }
+
+  function renderNegotiateModal() {
+    if (!negDraft) return;
+    const state = GM.core.getState();
+    const offer = (state.tradeOffers || []).find(o => o.id === negDraft.offerId);
+    const partner = GM.core.getTeam(negDraft.partnerId);
+    const userTeam = GM.core.getUserTeam();
+    if (!offer || !partner) return closeModal();
+    const esc = GM.core.escapeHtml;
+    const evalRes = GM.sim.evaluateTrade ? GM.sim.evaluateTrade(partner.id, negDraft.outIds, negDraft.inIds) : { ok: false, verdict: 'Evaluating...', score: 0 };
+    const daysLeft = offer.expiresDay ? Math.max(0, offer.expiresDay - (state.dayOfYear || 1)) : 7;
+
+    const myPicks = (state.picks || []).filter(pk => pk.ownerId === userTeam.id && pk.year <= state.year + 2).slice(0, 4);
+    const theirPicks = (state.picks || []).filter(pk => pk.ownerId === partner.id && pk.year <= state.year + 2).slice(0, 4);
+    const myBench = GM.core.teamPlayers(userTeam.id).filter(pl => !negDraft.outIds.includes(pl.id)).sort((a, b) => a.overall - b.overall).slice(0, 5);
+    const theirBench = GM.core.teamPlayers(partner.id).filter(pl => !negDraft.inIds.includes(pl.id)).sort((a, b) => b.overall - a.overall).slice(0, 5);
+
+    const labelAsset = id => {
+      const pl = GM.core.findPlayerById(id);
+      if (pl) return `${esc(pl.name)} (${pl.pos}, ${Math.round(pl.overall)} OVR · $${(pl.contract?.salary || 0).toFixed(1)}M)`;
+      const pk = (state.picks || []).find(x => x.id === id);
+      if (pk) return `${pk.year} Round ${pk.round} Pick (${GM.core.getTeam(pk.origTeamId)?.short || pk.origTeamId})`;
+      return esc(id);
+    };
+
+    const stance = evalRes.ok
+      ? `${partner.short} GM is ready to shake hands on these terms.`
+      : (evalRes.reason || `${partner.short} wants more value — try adding a pick or adjusting the secondary piece.`);
+
+    showModal(`
+      ${modalHead(`Trade Negotiation · ${partner.name}`, `Offer expires in ${daysLeft} day(s) · Adjust picks or players and send a counter-offer`)}
+      <div class="neg-stance ${evalRes.ok ? 'good' : ''}">
+        <b>${esc(partner.short)} Front Office Stance</b>
+        <p>${esc(stance)}</p>
+      </div>
+      <div class="split neg-cols">
+        <div class="card">
+          <header class="card-head"><h3>You Send (${negDraft.outIds.length})</h3></header>
+          <div class="card-body">
+            <div class="neg-list">
+              ${negDraft.outIds.map(id => `<div class="neg-item"><span>${labelAsset(id)}</span><button class="link" onclick="GM.actions.toggleCounterAsset('out','${id}')">Remove</button></div>`).join('') || '<p class="note">Nothing selected.</p>'}
+            </div>
+            <div class="neg-add">
+              <small>Sweeten with pick or player:</small>
+              <div class="neg-chips">
+                ${myPicks.filter(pk => !negDraft.outIds.includes(pk.id)).map(pk => `<button class="btn small plain" onclick="GM.actions.toggleCounterAsset('out','${pk.id}')">+ ${pk.year} R${pk.round}</button>`).join('')}
+                ${myBench.map(pl => `<button class="btn small plain" onclick="GM.actions.toggleCounterAsset('out','${pl.id}')">+ ${esc(pl.name.split(' ').pop())} (${Math.round(pl.overall)})</button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <header class="card-head"><h3>You Receive (${negDraft.inIds.length})</h3></header>
+          <div class="card-body">
+            <div class="neg-list">
+              ${negDraft.inIds.map(id => `<div class="neg-item"><span>${labelAsset(id)}</span><button class="link" onclick="GM.actions.toggleCounterAsset('in','${id}')">Remove</button></div>`).join('') || '<p class="note">Nothing selected.</p>'}
+            </div>
+            <div class="neg-add">
+              <small>Ask for extra pick or player:</small>
+              <div class="neg-chips">
+                ${theirPicks.filter(pk => !negDraft.inIds.includes(pk.id)).map(pk => `<button class="btn small plain" onclick="GM.actions.toggleCounterAsset('in','${pk.id}')">+ ${pk.year} R${pk.round}</button>`).join('')}
+                ${theirBench.map(pl => `<button class="btn small plain" onclick="GM.actions.toggleCounterAsset('in','${pl.id}')">+ ${esc(pl.name.split(' ').pop())} (${Math.round(pl.overall)})</button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn plain" onclick="GM.actions.openFullTradeFromCounter()">Open Full Trade Machine</button>
+        <button class="btn plain" onclick="GM.actions.closeModal()">Cancel</button>
+        <button class="btn primary" onclick="GM.actions.submitCounterOffer()">Send Counter-Offer</button>
+      </div>
+    `, { wide: true });
+  }
+
+  function openNegotiateOfferModal(offerId) {
+    const state = GM.core.getState();
+    const offer = (state.tradeOffers || []).find(o => o.id === offerId && o.status === 'open');
+    if (!offer) return;
+    negDraft = {
+      offerId: offer.id,
+      partnerId: offer.partnerId,
+      outIds: (offer.outIds || []).slice(),
+      inIds: (offer.inIds || []).slice()
+    };
+    renderNegotiateModal();
+  }
+
+  function toggleCounterAsset(side, id) {
+    if (!negDraft) return;
+    const arr = side === 'out' ? negDraft.outIds : negDraft.inIds;
+    const idx = arr.indexOf(id);
+    if (idx >= 0) arr.splice(idx, 1);
+    else arr.push(id);
+    renderNegotiateModal();
+  }
+
+  function openFullTradeFromCounter() {
+    if (!negDraft) return;
+    const state = GM.core.getState();
+    state.trade = { partnerId: negDraft.partnerId, outIds: negDraft.outIds.slice(), inIds: negDraft.inIds.slice() };
+    closeModal();
+    GM.actions.setTab('foTab', 'trade', 'frontoffice');
+  }
+
+  function submitCounterOffer() {
+    if (!negDraft) return;
+    const state = GM.core.getState();
+    const offer = (state.tradeOffers || []).find(o => o.id === negDraft.offerId);
+    const partner = GM.core.getTeam(negDraft.partnerId);
+    if (!offer || !partner) return closeModal();
+    if (!negDraft.outIds.length || !negDraft.inIds.length) {
+      if (GM.ui.showToast) GM.ui.showToast('Both sides must include at least one asset.');
+      return;
+    }
+    const res = GM.sim.executeTrade ? GM.sim.executeTrade(partner.id, negDraft.outIds, negDraft.inIds) : { ok: false, message: 'Trade engine unavailable.' };
+    if (res.ok) {
+      offer.status = 'accepted';
+      (state.inbox || []).forEach(m => { if (m.offerId === offer.id) m.status = 'accepted'; });
+      closeModal();
+      if (GM.ui.showToast) GM.ui.showToast(res.message || `Counter-offer accepted by ${partner.name}!`);
+      GM.core.saveState();
+      GM.ui.renderAll();
+      return;
+    }
+    // Partner pushed back — log counter feedback in Inbox so the negotiation feels alive
+    if (GM.core.pushInbox) {
+      GM.core.pushInbox({
+        category: 'offer',
+        title: `${partner.short} GM responds to your counter-offer`,
+        body: `${partner.name} reviewed your counter-offer: "${res.message || 'The value is still short for us.'}" Their original offer remains open until Day ${offer.expiresDay || (state.dayOfYear + 5)} if you want to revise.`,
+        offerId: offer.id,
+        status: 'open',
+        expiresDay: offer.expiresDay
+      });
+    }
+    if (GM.ui.showToast) GM.ui.showToast(`${partner.short} declined counter: ${res.message || 'Needs more value.'}`);
+    GM.core.saveState();
+    GM.ui.renderAll();
+    renderNegotiateModal();
+  }
+
+  GM.actions = GM.actions || {};
+  Object.assign(GM.actions, { toggleCounterAsset, openFullTradeFromCounter, submitCounterOffer });
+
   Object.assign(GM.ui, {
     showModal,
     modalBack,
@@ -140,6 +287,7 @@
     openTeamPage,
     openQuickSimModal,
     openFibaResultsModal,
-    parkModal
+    parkModal,
+    openNegotiateOfferModal
   });
 })(window.GM = window.GM || {});

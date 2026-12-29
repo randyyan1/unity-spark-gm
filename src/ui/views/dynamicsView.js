@@ -3,7 +3,7 @@
 
   GM.views = GM.views || {};
 
-  GM.views.dynamics = function viewLocker Room() {
+  GM.views.dynamics = function viewDynamics() {
     const state = GM.core.getState();
     const team = GM.core.getUserTeam();
     const chem = GM.core.computeTeamChemistry(team);

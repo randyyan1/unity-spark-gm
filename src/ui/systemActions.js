@@ -198,6 +198,7 @@
   }
 
   function negotiateOffer(offerId) {
+    if (GM.ui.openNegotiateOfferModal) return GM.ui.openNegotiateOfferModal(offerId);
     const state = GM.core.getState();
     const offer = (state.tradeOffers || []).find(o => o.id === offerId && o.status === 'open');
     if (!offer) return;

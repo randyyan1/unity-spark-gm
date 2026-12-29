@@ -1291,6 +1291,21 @@
     s.match.setTactic(field, field === 'pace' ? Number(arg.slice(i + 1)) : arg.slice(i + 1));
   };
 
+  commands.pdir = arg => {
+    const [playerId, key, val] = arg.split(':');
+    const team = GM.core.getUserTeam();
+    if (!team || !playerId || !key) return;
+    team.tactics.playerInstructions = team.tactics.playerInstructions || {};
+    team.tactics.playerInstructions[playerId] = team.tactics.playerInstructions[playerId] || {};
+    const cur = team.tactics.playerInstructions[playerId][key];
+    team.tactics.playerInstructions[playerId][key] = cur === val ? 'balanced' : val;
+    if (s.match && s.match.sides && s.match.sides[s.match.userSide]) {
+      s.match.sides[s.match.userSide].tactics.playerInstructions = team.tactics.playerInstructions;
+    }
+    GM.core.saveState();
+    paint();
+  };
+
   /** What a player's badges look like on the floor, and how often each has decided a play tonight. */
   function badgesHtml(p) {
     const seen = s.badgeCount[p.id] || {};
@@ -1524,6 +1539,24 @@
             ${list('defIntensity', t.defIntensity, DEF_INTENSITY.map(x => [x, x]))}
             <h4>Rebounding / Glass</h4>
             ${list('crashBoards', t.crashBoards, CRASH_BOARDS.map(x => [x, x]))}
+            <h4>Live Player Directives (On Court)</h4>
+            <div class="mv-live-dirs">
+              ${s.snap.sides[s.match.userSide].lineup.map(pid => {
+                const pl = us.players[pid];
+                if (!pl) return '';
+                const d = (GM.core.getUserTeam()?.tactics?.playerInstructions?.[pid]) || {};
+                const chip = (k, v, lbl) => `<button data-do="pdir:${pid}:${k}:${v}" class="${d[k] === v ? 'on' : ''}">${lbl}</button>`;
+                return `<div class="mv-live-dir-row">
+                  <span><b>${esc(pl.pos)}</b> ${esc(pl.name.split(' ').slice(-1)[0])}</span>
+                  <div class="mv-desk-chips">
+                    ${chip('shotVolume', 'green_light', 'Green Light')}
+                    ${chip('attackStyle', 'spot_up', 'Spot Up')}
+                    ${chip('onBall', 'pressure', 'Full Pressure')}
+                    ${chip('helpDef', 'roam', 'Protect Rim')}
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
           </div>
           <div>
             <h4>Offense Set</h4>

@@ -96,7 +96,7 @@
 
   function overviewTab(state, team) {
     const prof = GM.clubSite.profile(state, team.id);
-    const { meta: m, rival, series, totalTitles, totalBanners & Hardware, honours, bestSeason, background, coachHistory, landmarks, facilityLabel } = prof;
+    const { meta: m, rival, series, totalTitles, totalHonours, honours, bestSeason, background, coachHistory, landmarks, facilityLabel } = prof;
     const colors = (GM.data.TEAM_COLORS && GM.data.TEAM_COLORS[team.id]) || ['#0b7a43', '#f4f4f0'];
     const fac = team.facilities || {};
     const facKeys = [
@@ -133,7 +133,7 @@
             <div class="cs-hist-summary">
               <div class="cs-hist-item">
                 <span class="cs-trophy" aria-hidden="true">&#127942;</span>
-                <div><b>${GM.core.plural(totalTitles, 'NBA Championship')}</b><small>${GM.core.plural(totalBanners & Hardware, 'major honour')}</small></div>
+                <div><b>${GM.core.plural(totalTitles, 'NBA Championship')}</b><small>${GM.core.plural(totalHonours, 'major honour')}</small></div>
               </div>
               <div class="cs-hist-item">
                 <span class="cs-medal" aria-hidden="true">&#9733;</span>
@@ -170,7 +170,7 @@
 
             <div class="cs-main-right">
               <section class="pf-panel">
-                <header class="pf-panel-head"><h4>Banners & Hardware</h4><span class="pf-muted">${GM.core.plural(totalBanners & Hardware, 'Honour')}</span></header>
+                <header class="pf-panel-head"><h4>Banners & Hardware</h4><span class="pf-muted">${GM.core.plural(totalHonours, 'Honour')}</span></header>
                 <div class="cs-honours">
                   ${honours.map(h => `<div class="cs-honour-row"><span class="cs-trophy" aria-hidden="true">&#127942;</span><b>${h.count}</b><span>${esc(h.label)}</span></div>`).join('')}
                 </div>
@@ -230,7 +230,33 @@
 
   function legacyTab(state, team) {
     const leg = GM.clubSite.legacy(state, team.id);
+    const rafters = GM.clubSite.retiredJerseysOf ? GM.clubSite.retiredJerseysOf(state, team.id) : [];
+    const retiredNames = new Set(rafters.map(r => r.name));
+    const isMine = team.id === state.userTeamId;
+    const withRetire = (e, allowRetire) => {
+      const cardHtml = legacyCard(e);
+      if (!isMine || !allowRetire || retiredNames.has(e.name) || e.onClub) return cardHtml;
+      const safeName = esc(e.name).replace(/'/g, "\'");
+      const safeYrs = esc(e.years || '').replace(/'/g, "\'");
+      const safePos = esc(e.pos || '').replace(/'/g, "\'");
+      return `<div class="cs-leg-wrap">${cardHtml}<button class="cs-retire-btn" onclick="GM.actions.retireJersey('${safeName}','${safeYrs}','${safePos}')">Retire Jersey</button></div>`;
+    };
     return `
+      ${rafters.length ? `
+      <section class="pf-panel cs-rafters-panel">
+        <header class="pf-panel-head">
+          <h4>Retired Numbers · Arena Rafters</h4>
+          <span class="pf-muted">${rafters.length} retired</span>
+        </header>
+        <div class="cs-rafters-row">
+          ${rafters.map(r => `
+            <div class="cs-rafter-banner">
+              <strong>#${r.number}</strong>
+              <b>${esc(r.name)}</b>
+              <small>${esc(r.years)}</small>
+            </div>`).join('')}
+        </div>
+      </section>` : ''}
       <p class="cs-leg-intro">Ranked by performance, longevity, peak impact, and awards won with the <b>${esc(team.name)}</b> compared against every player in club history. Active players climb tiers as they build their resume.</p>
       <div class="cs-leg-grid">
         <section class="pf-panel cs-leg-col">
@@ -239,7 +265,7 @@
             <span class="pf-muted">${leg.legends.length}</span>
           </header>
           <div class="cs-leg-list">
-            ${leg.legends.map(e => legacyCard(e)).join('') || GM.ui.empty('No club legends yet.')}
+            ${leg.legends.map(e => withRetire(e, true)).join('') || GM.ui.empty('No club legends yet.')}
           </div>
         </section>
 
@@ -249,7 +275,7 @@
             <span class="pf-muted">${leg.icons.length}</span>
           </header>
           <div class="cs-leg-list">
-            ${leg.icons.map(e => legacyCard(e)).join('') || GM.ui.empty('No club icons yet.')}
+            ${leg.icons.map(e => withRetire(e, true)).join('') || GM.ui.empty('No club icons yet.')}
           </div>
         </section>
 

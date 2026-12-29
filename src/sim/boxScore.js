@@ -96,7 +96,22 @@
     const team = players[0]?.teamId ? GM.core.getTeam(players[0].teamId) : null;
     const starterIds = new Set(team && GM.core.startingFive ? GM.core.startingFive(team, { players, minutesById }).map(p => p.id) : players.slice(0, 5).map(p => p.id));
     const dirs = team?.tactics?.playerInstructions || {};
-    const usage = players.map((p, i) => usageOf(p, !starterIds.has(p.id), mins[i], dirs[p.id]));
+    const state = GM.core.getState ? GM.core.getState() : null;
+    const userTeam = state && state.userTeamId && team && team.id !== state.userTeamId ? GM.core.getTeam(state.userTeamId) : null;
+    const oppMap = userTeam?.tactics?.oppMatchups || {};
+    const usage = players.map((p, i) => {
+      const u = usageOf(p, !starterIds.has(p.id), mins[i], dirs[p.id]);
+      const mu = oppMap[p.id];
+      if (mu && mu.coverage && mu.coverage !== 'standard') {
+        const def = mu.defenderId ? GM.core.findPlayerById(mu.defenderId) : null;
+        const stopper = def && (def.overall >= 82 || (GM.core.attributesFor(def).pdef || 75) >= 82);
+        if (mu.coverage === 'lockdown') u.pts *= stopper ? 0.80 : 0.87;
+        else if (mu.coverage === 'double') { u.pts *= 0.78; u.ast *= 1.18; }
+        else if (mu.coverage === 'force_weak') u.pts *= 0.90;
+        else if (mu.coverage === 'under') u.instr = { ...(u.instr || {}), attackStyle: 'rim' };
+      }
+      return u;
+    });
     capLoad(usage, mins);
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));

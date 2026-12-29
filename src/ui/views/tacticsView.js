@@ -117,6 +117,14 @@
     ]
   };
 
+  const OPP_COVERAGES = [
+    ['standard', 'Standard'],
+    ['lockdown', 'Lockdown / Deny'],
+    ['double', 'Double on Catch'],
+    ['force_weak', 'Force Weak Hand'],
+    ['under', 'Go Under / Dare 3s']
+  ];
+
   // Active drag state & left-click popover state
   let dragInfo = null; // { id, role: 'starter'|'bench' }
   let activeMenu = null; // { id, role: 'starter'|'bench' }
@@ -371,6 +379,44 @@
             </div>
           </div>
         </div>`;
+    } else if (schemeTab === 'matchups') {
+      const oppStarters = rival ? startersOf(rival) : [];
+      const myRoster = [...startersOf(team), ...GM.core.unitsOf(team).second];
+      const map = team.tactics.oppMatchups || {};
+      const esc = GM.core.escapeHtml;
+      body = rival ? `
+        <div class="tac-opp-wrap">
+          <p class="note" style="margin-bottom:12px">Assign defensive stoppers and coverages against <b>${esc(rival.name)}</b>'s starting five. Top threats are highlighted.</p>
+          <div class="tac-opp-list">
+            ${oppStarters.map((op, idx) => {
+              const cur = map[op.id] || { defenderId: '', coverage: 'standard' };
+              const threat = op.overall >= 84 || idx < 2;
+              return `
+                <div class="tac-opp-row">
+                  <div class="tac-opp-who">
+                    ${GM.ui.portrait(op)}
+                    <div>
+                      <b>${esc(op.name)} ${threat ? '<span class="tac-threat">Key Threat</span>' : ''}</b>
+                      <small>${GM.core.posLabel(op)} · ${Math.round(op.overall)} OVR · ${esc(op.archetype || 'Scorer')}</small>
+                    </div>
+                  </div>
+                  <div class="tac-opp-ctrl">
+                    <label><span>Primary Defender</span>
+                      <select onchange="GM.actions.setOppMatchup('${op.id}', 'defenderId', this.value)">
+                        <option value="">Auto (By Position)</option>
+                        ${myRoster.map(mp => `<option value="${mp.id}" ${cur.defenderId === mp.id ? 'selected' : ''}>${esc(mp.name)} (${mp.pos}, ${Math.round(mp.overall)})</option>`).join('')}
+                      </select>
+                    </label>
+                    <label><span>Coverage</span>
+                      <select onchange="GM.actions.setOppMatchup('${op.id}', 'coverage', this.value)">
+                        ${OPP_COVERAGES.map(([v, lbl]) => `<option value="${v}" ${(cur.coverage || 'standard') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+                      </select>
+                    </label>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>` : '<p class="note">No upcoming opponent scheduled yet.</p>';
     } else {
       body = `
         <div class="tac-modal-grid2">
@@ -404,6 +450,7 @@
             <button class="${schemeTab === 'philosophy' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('philosophy')">Philosophy & Tempo</button>
             <button class="${schemeTab === 'offense' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('offense')">With the Ball</button>
             <button class="${schemeTab === 'defense' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('defense')">Without the Ball</button>
+            <button class="${schemeTab === 'matchups' ? 'on' : ''}" onclick="GM.actions.setSchemeTab('matchups')">Opp Matchups${rival ? ` (${GM.core.escapeHtml(rival.short)})` : ''}</button>
           </div>
           <div class="tac-modal-body">${body}</div>
         </div>
@@ -510,6 +557,7 @@
         <div class="tac-primary-actions">
           <button class="btn primary" onclick="GM.actions.openSchemeModal('philosophy')">Scheme & Instructions</button>
           <button class="btn plain" onclick="GM.actions.openDirectivesModal()">Player Directives${dirCount ? ` (${dirCount})` : ''}</button>
+          <button class="btn plain" onclick="GM.actions.openSchemeModal('matchups')">Opp Matchups</button>
           <button class="btn plain" onclick="GM.actions.setNav('rotation')">Rotation</button>
         </div>
       </div>
@@ -675,6 +723,14 @@
     team.tactics.playerInstructions = team.tactics.playerInstructions || {};
     team.tactics.playerInstructions[playerId] = team.tactics.playerInstructions[playerId] || {};
     team.tactics.playerInstructions[playerId][key] = val;
+    applied();
+  }
+
+  function setOppMatchup(oppPlayerId, field, value) {
+    const team = GM.core.getUserTeam();
+    team.tactics.oppMatchups = team.tactics.oppMatchups || {};
+    team.tactics.oppMatchups[oppPlayerId] = team.tactics.oppMatchups[oppPlayerId] || { defenderId: '', coverage: 'standard' };
+    team.tactics.oppMatchups[oppPlayerId][field] = value;
     applied();
   }
 
@@ -846,7 +902,7 @@
     tacOpenMenu, tacCloseMenu, tacMoveStarter, tacSubBench,
     openSchemeModal, closeSchemeModal, setSchemeTab,
     openDirectivesModal, closeDirectivesModal, selectDirectivesPlayer,
-    setDirectivesSide, setPlayerDirective, resetPlayerDirectives,
+    setDirectivesSide, setPlayerDirective, setOppMatchup, resetPlayerDirectives,
     togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage
   });
 
