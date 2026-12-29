@@ -1208,10 +1208,11 @@ button.person small { font-weight: 400; }
 }
 .card-head { padding: 7px 12px; border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, 0.22); min-height: 34px; }
 .card-head h3 { font: 700 15px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
-.card-body { padding: 9px 12px; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.card-body { padding: 9px 12px; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .card-body > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.page-body > .split, .page-body > .fit-fill { flex: 1 1 auto; min-height: 0; overflow: hidden; }
-.page-body > .stack { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+.page-body > .fit-fill { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.page-body > .split:not(.fit-fill), .page-body > .stack:not(.fit-fill), .page-body > .squad-layout { flex: none; overflow: visible; }
+.page-body > .stack { display: flex; flex-direction: column; gap: 8px; }
 .scout-job { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
 /* Only a card with a table gives way when the screen is full. Everything else keeps its height, and the page scrolls. */
 .page-body { overflow-y: auto; }
@@ -1392,7 +1393,8 @@ button.person small { font-weight: 400; }
 .draft-need.low { border-color: var(--warn); color: var(--warn); }
 .draft-log-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 4px; align-content: start; }
 .toast button { pointer-events: auto; }
-.squad-layout, .fit-fill { min-height: 0; overflow: hidden; }
+.fit-fill { min-height: 0; overflow: hidden; }
+.squad-layout { min-height: 0; overflow: visible; }
 .squad-layout > .card, .fit-fill > .card { min-height: 0; }
 .spotlight { overflow-y: auto; min-height: 0; max-height: 100%; }
 

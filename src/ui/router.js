@@ -3,6 +3,39 @@
 
   GM.ui = GM.ui || {};
 
+  const SCROLL_SEL = '.page-body, .table-wrap, .mail-list, .letter, .tac-bench-list, .tac-mid, .tac-modal-body, .card-body, .dates, .picks, .order, .spotlight, .draft-board-list, .draft-desk-body, .draft-log-scroll';
+
+  function captureScrolls(root) {
+    const out = [];
+    const nodes = root.querySelectorAll(SCROLL_SEL);
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.scrollTop || el.scrollLeft) {
+        out.push({ i, cls: el.className, top: el.scrollTop, left: el.scrollLeft });
+      }
+    }
+    return out;
+  }
+
+  function restoreScrolls(root, saved) {
+    if (!saved || !saved.length) return;
+    const nodes = root.querySelectorAll(SCROLL_SEL);
+    for (let k = 0; k < saved.length; k++) {
+      const s = saved[k];
+      let el = nodes[s.i];
+      if (!el || el.className !== s.cls) {
+        el = null;
+        for (let j = 0; j < nodes.length; j++) {
+          if (nodes[j].className === s.cls) { el = nodes[j]; break; }
+        }
+      }
+      if (el) {
+        el.scrollTop = s.top;
+        el.scrollLeft = s.left;
+      }
+    }
+  }
+
   function renderAll() {
     const state = GM.core.getState();
     if (state.ui.look !== 4) {
@@ -18,12 +51,24 @@
     GM.ui.applyTheme();
 
     const viewFn = GM.views[state.ui.view] || GM.views.home;
-    const moved = main.dataset.view !== state.ui.view;
+    const tabSig = Object.keys(state.ui || {})
+      .filter(k => k.endsWith('Tab'))
+      .sort()
+      .map(k => `${k}=${state.ui[k]}`)
+      .join('&');
+    const viewKey = `${state.ui.view}|${tabSig}`;
+    const moved = main.dataset.viewKey !== viewKey;
     const top = main.scrollTop;
+    const savedScrolls = moved ? null : captureScrolls(main);
+    const navEl = document.getElementById('nav-container');
+    const navTop = navEl ? navEl.scrollTop : 0;
+
     main.dataset.view = state.ui.view;
+    main.dataset.viewKey = viewKey;
     main.innerHTML = viewFn ? viewFn() : '';
     // After the page, because opening the inbox or the feed changes the unread counts.
     GM.ui.renderSidebar();
+    if (navEl) navEl.scrollTop = navTop;
     GM.ui.renderTopHeader();
 
     if (state.job?.status === 'fired') {
@@ -41,7 +86,14 @@
     }
     GM.ui.restoreSorts(main);
     GM.ui.linkPlayers(main);
-    main.scrollTop = moved ? 0 : top;
+    if (moved) {
+      main.scrollTop = 0;
+      const body = main.querySelector('.page-body');
+      if (body) body.scrollTop = 0;
+    } else {
+      main.scrollTop = top;
+      restoreScrolls(main, savedScrolls);
+    }
   }
 
   GM.ui.renderAll = renderAll;
