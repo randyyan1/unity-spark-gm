@@ -1,7 +1,7 @@
 // Skinned people. One mesh holds the whole outfit; a part number on each corner picks its surface.
 #include "Light.hlsl"
 
-float4 _Bones[87];
+float4 _Bones[105];
 float4 _SkinTint, _HairTint, _Kit, _Trim, _Shoe;
 float4 _Look;               // beard, sleeve, clipped scalp, sweat
 float4 _Pass;               // mirrored below the floor, wristbands (1 left, 2 right), hair alpha cut, how clearly muscles show
@@ -260,7 +260,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         float jaw = saturate(i.part.z + (follicle - 0.5) * 0.3) * _Look.x * (1 - arm) * step(-3.5, i.part.y);
         // Dark under a full beard, so its edge fades into the face.
         c = lerp(c, c * lerp(0.45, 0.22, _Look.x) + lerp(_HairTint.rgb, 0.3, _Age.z * 0.6) * lerp(0.3, 0.7, _Look.x), saturate(jaw * (0.62 + 0.36 * follicle)));
-        if (i.part.y < -4.02 && _Cut.w > 0 && (i.uv.y > 0.374 || i.uv.x < 0.6876))
+        if (i.part.y < -4.02 && _Cut.w > 0 && (i.uv.y > 0.374 || i.uv.x < 0.61056))
         {
             // On dark skin the same hair hardly shows, as in life.
             float3 fuzz = HairAt(i.rest, i.part.z, -4 - i.part.y);
@@ -297,7 +297,7 @@ float beard = Beard(i.rest) * step(0.02, saturate(i.rest.y - 1.9));
         }
         // Creases are measured between pixels, so only while a crease is wider than one.
         c *= 1 - 0.28 * Sunk(n, i.world, 5, 45) * saturate(1.6 - width * 300) * (1 - sleeve);
-        if (i.uv.x > 0.6876) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * (1 - 0.8 * wrist) * smoothstep(1.97, 1.90, i.rest.y));
+        if (i.uv.x > 0.61056) n = Sculpted(n, i.world, i.uv, _Pass.w * (1 - sleeve) * (1 - 0.8 * wrist) * smoothstep(1.97, 1.90, i.rest.y));
         float oily = 0;
         if (close > 0)
         {

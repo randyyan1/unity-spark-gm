@@ -461,14 +461,19 @@
           return;
         }
 
-        const pulse = Math.pow(Math.max(0, Math.sin(seconds * 0.87 + basePhase * 0.7)), 3);
+        // Aperiodic golden-ratio harmonics + dwell envelope prevent metronomic robotic waving while preserving expressive range.
+        const dwell = 0.76 + 0.24 * Math.sin(seconds * 0.41 + basePhase * 0.65);
+        const pulse = Math.pow(Math.max(0, Math.sin(seconds * 0.83 + basePhase * 0.7)), 3);
+        const cascadeGain = [0.90, 1.00, 1.12, 1.26];
         const fingers = moodBase.map((degs, f) => {
           const p = seconds * params.speed + basePhase + f * params.lag;
-          const wave = Math.sin(p) * 0.72 + Math.sin(p * 0.43 + f * 0.35) * 0.28 + (pulse - 0.2) * (mood === 'talk' ? -0.55 : -0.35);
+          const wave = (Math.sin(p) * 0.58 + Math.sin(p * 0.618 + f * 0.41) * 0.28 + Math.sin(p * 0.371 + f * 0.73) * 0.14) * dwell
+            + (pulse - 0.2) * (mood === 'talk' ? -0.52 : -0.32);
+          const g = cascadeGain[f];
           return [
-            degs[0] + wave * params.a0,
-            degs[1] + wave * params.a1,
-            degs[2] + wave * params.a2
+            degs[0] + wave * params.a0 * g,
+            degs[1] + wave * params.a1 * g,
+            degs[2] + wave * params.a2 * g
           ];
         });
         const tw = Math.sin(seconds * (params.speed * 0.75) + basePhase + 1.2);
@@ -494,7 +499,8 @@
       }
       if (fingerBone) {
         fingerBone.quaternion.identity();
-        fingerBone.rotateX(Math.sin(seconds * params.speed + basePhase + 0.4) * params.knuckle);
+        // Only rotate the fallback paddle bone when per-vertex finger rig is unavailable; avoids double-bending/skewing.
+        if (!rig) fingerBone.rotateX(Math.sin(seconds * params.speed + basePhase + 0.4) * params.knuckle);
       }
       if (handBone) handBone.updateMatrixWorld(true);
     });

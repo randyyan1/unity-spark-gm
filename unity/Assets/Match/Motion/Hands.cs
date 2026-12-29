@@ -18,19 +18,22 @@ namespace Bm.Match
     }
 
     /// <summary>
-    /// Gives each hand the joints the files leave out. They have one bone for the four fingers and none for the thumb, which
-    /// makes every hand a stiff paddle. This adds the middle joint of the fingers, one of its own for the little finger, which is much shorter, and the thumb, and shares out the skin between them.
-    /// The numbers come from scripts/player-models/scan/joints.py. Distances are for a hand 9.64 cm from wrist to middle knuckle, along it, across it towards the thumb, and out of the palm.
+    /// Gives each hand independent finger joints (Index, Middle/Tips, Ring, Little) and a two-segment Thumb (CMC + IP)
+    /// so every finger articulates, splays, and cascades naturally instead of moving as a fused paddle.
+    /// Coordinates come from scripts/player-models/scan/joints.py (Ten24 scan fitted to a 9.64 cm wrist-to-knuckle hand).
     /// </summary>
     public static class Hands
     {
         const float Size = 0.0964f;
-        static readonly Vector3 middle = new Vector3(0.1083f, -0.0017f, 0.0111f), little = new Vector3(0.0931f, -0.0422f, 0.0152f), littleTip = new Vector3(0.0978f, -0.0427f, 0.0508f), ringTip = new Vector3(0.1162f, -0.0259f, 0.0611f), thumbRoot = new Vector3(0.0468f, 0.0397f, 0.0254f), thumbTip = new Vector3(0.1001f, 0.0391f, 0.0513f);
+        static readonly Vector3 middle = new Vector3(0.1083f, -0.0017f, 0.0111f), little = new Vector3(0.0931f, -0.0422f, 0.0152f),
+            littleTip = new Vector3(0.0978f, -0.0427f, 0.0508f), ringTip = new Vector3(0.1162f, -0.0259f, 0.0611f),
+            middleTip = new Vector3(0.1305f, -0.0032f, 0.0645f), indexTip = new Vector3(0.1225f, 0.0215f, 0.0598f),
+            thumbRoot = new Vector3(0.0468f, 0.0397f, 0.0254f), thumbMid = new Vector3(0.0745f, 0.0394f, 0.0388f), thumbTip = new Vector3(0.1001f, 0.0391f, 0.0513f);
         /// <summary>The middle of the palm, on the skin.</summary>
         static readonly Vector3 palm = new Vector3(0.082f, 0.002f, 0.017f);
-        // The middle joint of each finger, from the little finger to the first, and which way the finger runs through it. The hand
-        // hangs a little curled at rest, so the skin has to be shared out along the finger. Cut straight across, fingertips tore.
+        // The middle joint of each finger, from the little finger to the index, and the direction each finger runs through it.
         static readonly Vector3[] joint = { new Vector3(0.0931f, -0.0422f, 0.0152f), new Vector3(0.1004f, -0.0242f, 0.0091f), new Vector3(0.1160f, -0.0028f, 0.0117f), new Vector3(0.1085f, 0.0218f, 0.0125f) };
+        static readonly Vector3[] fingerTips = { littleTip, ringTip, middleTip, indexTip };
         static readonly Vector2[] runs = { new Vector2(0.538f, 0.843f), new Vector2(0.673f, 0.740f), new Vector2(0.713f, 0.701f), new Vector2(0.783f, 0.622f) };
 
         /// <summary>A hand's own directions with the body at rest: along the fingers, towards the thumb, and out of the palm.</summary>
@@ -57,27 +60,34 @@ namespace Bm.Match
             public Vector3 Thumb => Vector3.Normalize(Offset(thumbTip - thumbRoot));
         }
 
-        /// <summary>Adds the new bones to a skeleton that was just read.</summary>
+        /// <summary>Adds 12 finger/thumb bones (6 per hand: Tips/Middle, Thumb, Little, Index, Ring, ThumbTip) to a skeleton.</summary>
         public static void Grow(Skeleton s)
         {
             int n = s.Names.Length;
-            Array.Resize(ref s.Names, n + 6);
-            Array.Resize(ref s.Parents, n + 6);
+            Array.Resize(ref s.Names, n + 12);
+            Array.Resize(ref s.Parents, n + 12);
             for (int k = 0; k < 2; k++)
             {
                 string side = k == 0 ? "L" : "R";
                 int hand = Array.IndexOf(s.Names, "Hand" + side);
-                s.Names[n + k * 2] = "Tips" + side;
+                int thumbIdx = n + k * 2 + 1;
+                s.Names[n + k * 2] = "Tips" + side;          // Middle finger PIP/DIP
                 s.Parents[n + k * 2] = hand + 1;
-                s.Names[n + k * 2 + 1] = "Thumb" + side;
-                s.Parents[n + k * 2 + 1] = hand;
-                s.Names[n + 4 + k] = "Little" + side;
+                s.Names[thumbIdx] = "Thumb" + side;          // Thumb CMC/MCP
+                s.Parents[thumbIdx] = hand;
+                s.Names[n + 4 + k] = "Little" + side;        // Pinky PIP/DIP
                 s.Parents[n + 4 + k] = hand + 1;
+                s.Names[n + 6 + k * 3] = "Index" + side;     // Index PIP/DIP
+                s.Parents[n + 6 + k * 3] = hand + 1;
+                s.Names[n + 6 + k * 3 + 1] = "Ring" + side;  // Ring PIP/DIP
+                s.Parents[n + 6 + k * 3 + 1] = hand + 1;
+                s.Names[n + 6 + k * 3 + 2] = "ThumbTip" + side; // Thumb IP/tip
+                s.Parents[n + 6 + k * 3 + 2] = thumbIdx;
             }
             for (int b = 0; b < s.Rest.Length; b++) s.Rest[b] = Joints(s, s.Rest[b]);
         }
 
-        /// <summary>The joints of a body with the new ones added.</summary>
+        /// <summary>The joints of a body with all 12 finger/thumb joints added.</summary>
         public static Vector3[] Joints(Skeleton s, Vector3[] rest)
         {
             int n = rest.Length;
@@ -86,19 +96,25 @@ namespace Bm.Match
             for (int k = 0; k < 2; k++)
             {
                 var f = new Frame(rest, s.Find(k == 0 ? "HandL" : "HandR"));
-                rest[n + k * 2] = f.Place(middle);
-                rest[n + k * 2 + 1] = f.Place(thumbRoot);
-                rest[n + 4 + k] = f.Place(little);
+                rest[n + k * 2] = f.Place(joint[2]);        // Tips = Middle
+                rest[n + k * 2 + 1] = f.Place(thumbRoot);   // Thumb base
+                rest[n + 4 + k] = f.Place(joint[0]);        // Little
+                rest[n + 6 + k * 3] = f.Place(joint[3]);    // Index
+                rest[n + 6 + k * 3 + 1] = f.Place(joint[1]);// Ring
+                rest[n + 6 + k * 3 + 2] = f.Place(thumbMid);// ThumbTip
             }
             return rest;
         }
 
-        /// <summary>Moves the skin past the middle joints, and the skin of the thumb, onto the new bones.</summary>
+        /// <summary>Distributes finger skin across Index, Middle (Tips), Ring, Little, and 2-segment Thumb bones.</summary>
         public static void Share(Skeleton s, Vector3[] joints, Vector3[] at, byte[] bones, byte[] weights)
         {
             for (int k = 0; k < 2; k++)
             {
-                int hand = s.Find(k == 0 ? "HandL" : "HandR"), tips = s.Find(k == 0 ? "TipsL" : "TipsR"), thumb = tips + 1, small = s.Find(k == 0 ? "LittleL" : "LittleR");
+                string side = k == 0 ? "L" : "R";
+                int hand = s.Find("Hand" + side), tips = s.Find("Tips" + side), thumb = tips + 1, small = s.Find("Little" + side);
+                int index = s.Find("Index" + side), ring = s.Find("Ring" + side), thumbTipBone = s.Find("ThumbTip" + side);
+                int[] fingerBones = { small, ring, tips, index };
                 var f = new Frame(joints, hand);
                 for (int i = 0; i < at.Length; i++)
                 {
@@ -112,11 +128,29 @@ namespace Bm.Match
                     float t = Math.Max(0, Math.Min(1, (p.Y - joint[a].Y) / (joint[a + 1].Y - joint[a].Y)));
                     Vector3 bend = Vector3.Lerp(joint[a], joint[a + 1], t);
                     Vector2 run = Vector2.Normalize(Vector2.Lerp(runs[a], runs[a + 1], t));
-                    Give(bones, weights, o, hand + 1, Off(p, joint[0], littleTip) < Off(p, joint[1], ringTip) ? small : tips, Ease(((p.X - bend.X) * run.X + (p.Z - bend.Z) * run.Y + 0.007f) / 0.014f));
-                    // The thumb is what lies along its own line, clear of the palm.
-                    Vector3 line = thumbTip - thumbRoot, d = p - thumbRoot;
-                    float u = Vector3.Dot(d, line) / line.LengthSquared(), off = Off(p, thumbRoot, thumbTip);
-                    Give(bones, weights, o, hand, thumb, Ease((u + 0.16f) / 0.32f) * Ease((0.026f - off) / 0.006f));
+
+                    // Pick the closest individual finger segment (0=Little, 1=Ring, 2=Middle/Tips, 3=Index).
+                    int bestF = 2;
+                    float bestD = float.MaxValue;
+                    for (int fi = 0; fi < 4; fi++)
+                    {
+                        float d = Off(p, joint[fi], fingerTips[fi]);
+                        if (d < bestD) { bestD = d; bestF = fi; }
+                    }
+                    float fingerShare = Ease(((p.X - bend.X) * run.X + (p.Z - bend.Z) * run.Y + 0.007f) / 0.014f);
+                    Give(bones, weights, o, hand + 1, fingerBones[bestF], fingerShare);
+
+                    // Split thumb into proximal (Thumb) and distal (ThumbTip) segments.
+                    Vector3 line = thumbTip - thumbRoot, dv = p - thumbRoot;
+                    float u = Vector3.Dot(dv, line) / line.LengthSquared(), off = Off(p, thumbRoot, thumbTip);
+                    float thumbMask = Ease((u + 0.16f) / 0.32f) * Ease((0.026f - off) / 0.006f);
+                    if (thumbMask > 0f)
+                    {
+                        Give(bones, weights, o, hand, thumb, thumbMask);
+                        float tipMask = Ease((u - 0.44f) / 0.24f) * Ease((0.022f - off) / 0.006f);
+                        if (tipMask > 0f && thumbTipBone >= 0)
+                            Give(bones, weights, o, thumb, thumbTipBone, tipMask);
+                    }
                 }
             }
         }

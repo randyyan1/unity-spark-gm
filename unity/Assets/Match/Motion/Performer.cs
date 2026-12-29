@@ -63,7 +63,7 @@ namespace Bm.Match
         public Vector3 Sway { get; private set; }
 
         /// <summary>Amplifies stature spread around 2.00 m so guard-vs-center height differences read clearly from broadcast distance while staying anatomically natural.</summary>
-        public static float VisualHeight(float heightMetres) => MathF.Max(1.66f, MathF.Min(2.42f, 2.00f + (heightMetres - 2.00f) * 1.45f));
+        public static float VisualHeight(float heightMetres) => MathF.Max(1.76f, MathF.Min(2.30f, 2.00f + (heightMetres - 2.00f) * 1.15f));
 
         public Performer(MotionLibrary library, Skeleton body, int build, float heightMetres, bool lefty)
         {
@@ -88,7 +88,7 @@ namespace Bm.Match
             handL = body.Find("HandL"); handR = body.Find("HandR");
             thighL = body.Find("ThighL"); thighR = body.Find("ThighR");
             footL = body.Find("FootL"); footR = body.Find("FootR");
-            tipsL = body.Find("TipsL"); tipsR = body.Find("TipsR"); littleL = body.Find("LittleL"); littleR = body.Find("LittleR");
+            tipsL = body.Find("TipsL"); tipsR = body.Find("TipsR"); littleL = body.Find("LittleL"); littleR = body.Find("LittleR"); indexL = body.Find("IndexL"); indexR = body.Find("IndexR"); ringL = body.Find("RingL"); ringR = body.Find("RingR"); thumbTipL = body.Find("ThumbTipL"); thumbTipR = body.Find("ThumbTipR");
             palmL = new Hands.Frame(rest, handL); palmR = new Hands.Frame(rest, handR);
             head = body.Find("Head"); neck = body.Find("Neck"); chest = body.Find("Chest");
         }
@@ -347,7 +347,7 @@ namespace Bm.Match
         {
             Remember(handL, ref grabL);
             Remember(handR, ref grabR);
-            if (started && Vector2.Distance(c.At, new Vector2(World.X, World.Z)) > 1.4f) Restart();
+            if (started && Vector2.Distance(c.At, new Vector2(World.X, World.Z)) > MathF.Max(2.2f, c.Speed.Length() * MathF.Max(dt, 0.05f) * 2.5f)) Restart();
             World = new Vector3(c.At.X, 0, c.At.Y);
             aside += Math.Max(-8 * dt, Math.Min(8 * dt, (Aside - aside) * (1 - MathF.Exp(-dt * 14))));
             Aside = 0;
@@ -440,9 +440,10 @@ namespace Bm.Match
             Leave(handR, ref grabR, dt);
             Touch(handL, palmL, ref laidL, ref grabL, dt);
             Touch(handR, palmR, ref laidR, ref grabR, dt);
+            // Resolve self-collision BEFORE Steady(dt) so limb clearances glide smoothly through the anti-pop spring.
+            ShieldBody();
             // Hands that meet somebody else's are timed by the recording.
             if (show) steadied = 0; else Steady(dt);
-            ShieldBody();
             Unwring(armL);
             Unwring(armR);
             Gaze(dt);
@@ -490,15 +491,16 @@ namespace Bm.Match
             {
                 Vector2 v1 = (c.Ahead1 - c.At) / 0.2f;
                 Vector2 v2 = (c.Ahead2 - c.Ahead1) / 0.2f;
-                Vector2 aNear = (v1 - v0) / 0.20f;
+                // v1 is average velocity over [0, 0.2s] (centered at t+0.1s), so proper dt from v0 is 0.10s.
+                Vector2 aNear = (v1 - v0) / 0.10f;
                 Vector2 aAhead = (v2 - v1) / 0.20f;
-                aRaw = 0.45f * aNear + 0.55f * aAhead;
+                aRaw = 0.35f * aNear + 0.65f * aAhead;
                 float speed1 = v1.Length(), speed2 = v2.Length();
                 if (speed1 > 0.8f && speed2 > 0.5f)
                 {
                     Vector2 tHat = v1 / speed1, nHat = new Vector2(-tHat.Y, tHat.X);
                     float dPhi = Wrap(MathF.Atan2(v2.Y, v2.X) - MathF.Atan2(v1.Y, v1.X));
-                    float ac = speed1 * (dPhi / 0.2f);
+                    float ac = Math.Max(-8f, Math.Min(8f, speed1 * (dPhi / 0.2f)));
                     float aPar = Vector2.Dot(aRaw, tHat), aPerp = Vector2.Dot(aRaw, nHat);
                     if (ac * aPerp >= 0 && MathF.Abs(ac) > MathF.Abs(aPerp)) aPerp = ac;
                     aRaw = tHat * aPar + nHat * aPerp;
@@ -522,7 +524,7 @@ namespace Bm.Match
             Fade2(ref gap, ref weightSpeed, 11f, dt);
             weight = targetA + gap;
             float aMag = weight.Length();
-            leanAngle = Math.Min(0.30f, MathF.Atan2(aMag, 9.81f));
+            leanAngle = Math.Min(0.22f, MathF.Atan2(aMag, 9.81f) * 0.85f);
             leanDir = aMag > 1e-4f ? MotionLibrary.Turn(weight / aMag, Yaw) : Vector2.Zero;
         }
 
@@ -558,9 +560,9 @@ namespace Bm.Match
             Pose.Hips += new Vector3(leanDir.X * sinL * h * 0.42f + k.X * 0.14f, 0, leanDir.Y * sinL * h * 0.42f + k.Y * 0.14f);
             Pose.Hips.Y -= h * (1f - cosL) * 0.85f + brakeDrop / Scale + 0.08f * knock.Length();
             Vector2 lVec = leanDir * leanAngle;
-            Pose.Local[0] = Tip(lVec, 0.48f) * Pose.Local[0];
-            Pose.Local[1] = Tip(lVec, 0.18f) * Tip(k, 0.8f) * Pose.Local[1];
-            Pose.Local[2] = Tip(lVec, 0.09f) * Tip(k, 0.7f) * Pose.Local[2];
+            Pose.Local[0] = Tip(lVec, 0.36f) * Pose.Local[0];
+            Pose.Local[1] = Tip(lVec, 0.16f) * Tip(k, 0.8f) * Pose.Local[1];
+            Pose.Local[2] = Tip(lVec, 0.10f) * Tip(k, 0.7f) * Pose.Local[2];
         }
 
         /// <summary>Loose cloth lags whatever the hips do and swings back past them.</summary>
@@ -721,7 +723,7 @@ namespace Bm.Match
             Foot(21, oldFootR);
             bool jump = library.Search(query, c.Tags, clip, (int)frame, out int k2, out int f2, c.Calm ? 1.2f : (c.Tags & (MotionLibrary.Defend | MotionLibrary.Dribble)) == 0 ? 0.35f : 0, since);
             if (!jump && !must) return;
-            if (started) { if (left) Blend(7, 13); else Blend(11, 17); }
+            if (started) { if (left) Blend(6.5f, 10.5f); else Blend(9f, 12.5f); }
             clip = k2;
             frame = f2;
             since = 0;
@@ -759,9 +761,9 @@ namespace Bm.Match
             Array.Copy(Pose.Local, topped, topped.Length);
         }
 
-        /// <summary>How quickly the arms and the back, and the hips and legs, are over to the new motion. Arms take their time.</summary>
-        void Blend(float arms = 19, float legs = 19) { blend = true; quickArms = arms; quickLegs = legs; }
-        float quickArms = 19, quickLegs = 19;
+        /// <summary>How quickly the arms and the back, and the hips and legs, inertialize into the new motion.</summary>
+        void Blend(float arms = 12f, float legs = 13.5f) { blend = true; quickArms = arms; quickLegs = legs; }
+        float quickArms = 12f, quickLegs = 13.5f;
 
         Clip source;
         float sourceFrame, sourceRate, lastDt, stood;
@@ -796,31 +798,44 @@ namespace Bm.Match
         {
             if (blend)
             {
-                // Against where the new motion was a picture ago and two ago, for the gap and how fast it closes.
-                bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f;
+                // True C1 inertialization: compute exact offset and relative angular velocity against the
+                // CURRENT target Pose so clip switches have zero 1-frame discontinuity and carry momentum cleanly.
+                bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f && source != null;
                 float back = dt * MotionLibrary.Fps * sourceRate;
-                var first = Pose;
-                if (moving) { old.Sample(source, sourceFrame - back); first = old; }
-                for (int i = 0; i < slip.Length; i++) { slip[i] = Turned(Quaternion.Conjugate(first.Local[i]) * shown[i]); slipSpeed[i] = Vector3.Zero; }
-                hipsSlip = shownHips - first.Hips;
-                hipsSlipSpeed = Vector3.Zero;
+                if (moving) old.Sample(source, sourceFrame - back);
+                for (int i = 0; i < slip.Length; i++)
+                {
+                    // Instantaneous rotational offset from new target Pose.Local[i] to last shown[i]
+                    slip[i] = Most(Turned(Quaternion.Conjugate(Pose.Local[i]) * shown[i]), 2.2f);
+                    if (moving)
+                    {
+                        Vector3 prevVel = Turned(Quaternion.Conjugate(shownBefore[i]) * shown[i]) / lastDt;
+                        Vector3 targetVel = Turned(Quaternion.Conjugate(old.Local[i]) * Pose.Local[i]) / dt;
+                        slipSpeed[i] = Most(prevVel - targetVel, 8.5f);
+                    }
+                    else slipSpeed[i] = Vector3.Zero;
+                }
+                hipsSlip = Most(shownHips - Pose.Hips, 0.35f);
                 if (moving)
                 {
-                    old.Sample(source, sourceFrame - back - lastDt * MotionLibrary.Fps * sourceRate);
-                    for (int i = 0; i < slip.Length; i++) slipSpeed[i] = Most((slip[i] - Turned(Quaternion.Conjugate(old.Local[i]) * shownBefore[i])) / lastDt, 14);
-                    hipsSlipSpeed = Most((hipsSlip - (shownHipsBefore - old.Hips)) / lastDt, 3);
+                    Vector3 prevHipsV = (shownHips - shownHipsBefore) / lastDt;
+                    Vector3 targetHipsV = (Pose.Hips - old.Hips) / dt;
+                    hipsSlipSpeed = Most(prevHipsV - targetHipsV, 2.0f);
                 }
+                else hipsSlipSpeed = Vector3.Zero;
                 blend = odd = false;
             }
+            float armRate = slow > 0 ? 7f : quickArms;
+            float legRate = slow > 0 ? 8f : quickLegs;
             for (int i = 0; i < slip.Length; i++)
             {
                 bool leg = i == 0 || i >= thighL && i < thighL + 4 || i >= thighR && i < thighR + 4;
-                Fade(ref slip[i], ref slipSpeed[i], slow > 0 ? 8 : leg ? quickLegs : quickArms, dt);
+                Fade(ref slip[i], ref slipSpeed[i], leg ? legRate : armRate, dt);
                 Pose.Local[i] = Quaternion.Normalize(Pose.Local[i] * Turning(slip[i]));
                 shownBefore[i] = shown[i];
                 shown[i] = Pose.Local[i];
             }
-            Fade(ref hipsSlip, ref hipsSlipSpeed, slow > 0 ? 8 : quickLegs, dt);
+            Fade(ref hipsSlip, ref hipsSlipSpeed, legRate, dt);
             Pose.Hips += hipsSlip;
             shownHipsBefore = shownHips;
             shownHips = Pose.Hips;
@@ -997,14 +1012,15 @@ namespace Bm.Match
                 // Frontal hip obliquity and transverse stride swing so legs do not reach from a rigid horizontal bar.
                 float distL = Vector3.Distance(hipL, bL), distR = Vector3.Distance(hipR, bR);
                 float wantObl = (bR.Y - bL.Y) * 0.25f + (distL - distR) * 0.18f + (wL - wR) * 0.015f;
-                wantObl = Math.Max(-0.08f, Math.Min(0.08f, wantObl));
+                wantObl = Math.Max(-0.055f, Math.Min(0.055f, wantObl));
                 for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.01f)
                 {
                     float h = Math.Min(left, 0.01f);
-                    obliquityVel += ((wantObl - obliquity) * 160f - obliquityVel * 24f) * h;
+                    // Critically damped (c = 2 * sqrt(k) = 25.3 for k=160) so hips never oscillate or bob.
+                    obliquityVel += ((wantObl - obliquity) * 160f - obliquityVel * 25.3f) * h;
                     obliquity += obliquityVel * h;
                 }
-                obliquity = Math.Max(-0.09f, Math.Min(0.09f, obliquity));
+                obliquity = Math.Max(-0.06f, Math.Min(0.06f, obliquity));
                 float wantStride = Math.Max(-0.07f, Math.Min(0.07f, (bL.Z - bR.Z) * 0.12f)) * (1f - 0.7f * act);
                 strideYaw += (wantStride - strideYaw) * (1f - MathF.Exp(-dt * 12f));
             }

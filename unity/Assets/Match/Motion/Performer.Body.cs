@@ -37,7 +37,7 @@ namespace Bm.Match
 
             Vector3 l = Pose.Pos[footL], r = Pose.Pos[footR];
             Quaternion turnL = Pose.World[footL], turnR = Pose.World[footR];
-            float balA = leanAngle * 0.75f;
+            float balA = leanAngle * 0.35f;
             Vector3 balanceUp = Vector3.Normalize(new Vector3(leanDir.X * MathF.Sin(balA), MathF.Cos(balA), leanDir.Y * MathF.Sin(balA)));
             Vector3 up = Vector3.Transform(Vector3.UnitY, Pose.World[chest]), side = Vector3.Cross(up, balanceUp);
             float n = side.Length(), over = MathF.Atan2(n, Vector3.Dot(up, balanceUp)) - mayLean;
@@ -207,7 +207,7 @@ namespace Bm.Match
         HandShape shapeL = HandShape.Loose, shapeR = HandShape.Loose, askL, askR;
         bool askedL, askedR;
         Hands.Frame palmL, palmR;
-        int tipsL, tipsR, littleL, littleR;
+        int tipsL, tipsR, littleL, littleR, indexL, indexR, ringL, ringR, thumbTipL, thumbTipR;
 
         /// <summary>Ask for a hand to be held in some way this frame. Without asking, it hangs loose.</summary>
         public void Shape(bool shootingHand, HandShape s)
@@ -274,23 +274,58 @@ namespace Bm.Match
 
         void Curl(int hand, int tips, in Hands.Frame f, HandShape s)
         {
-            // Keep fingers visibly alive even when gripping a ball or gesture prop so hands never freeze flat.
-            float alive = MathF.Max(0.28f, 1f - (hand == handL ? grabL.Have : grabR.Have));
-            float phase = (hand == handL ? 0f : 1.9f) + fingerClock * 2.4f + (Build & 7) * 0.7f;
-            float wave = MathF.Sin(phase) * 0.72f + MathF.Sin(phase * 0.47f) * 0.28f;
-            float tipWave = MathF.Sin(phase + 0.32f) * 0.72f + MathF.Sin(phase * 0.47f + 0.22f) * 0.28f;
-            float pinkyWave = MathF.Sin(phase + 0.78f) * 0.72f + MathF.Sin(phase * 0.47f + 0.45f) * 0.28f;
-            float knuckleFlex = wave * 0.24f * alive;
-            float tipFlex = tipWave * 0.34f * alive;
-            float pinkyFlex = pinkyWave * 0.44f * alive;
-            Vector3 axis = Vector3.Cross(f.Along, f.Out);
-            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(axis, s.Knuckles + knuckleFlex);
-            Pose.Local[tips] = Quaternion.CreateFromAxisAngle(axis, s.Tips + tipFlex);
-            // The little finger always curls a bit more than the rest and lags slightly.
-            Pose.Local[tips == tipsL ? littleL : littleR] = Quaternion.CreateFromAxisAngle(axis, s.Tips * 1.25f + pinkyFlex);
-            float thumbSwing = s.Thumb + MathF.Sin(phase * 0.85f + 1.1f) * 0.28f * alive;
-            Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f), to = thumbSwing < 0 ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -thumbSwing) : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), thumbSwing);
+            bool isLeft = hand == handL;
+            float grip = isLeft ? grabL.Have : grabR.Have;
+            // Suppress idle micro-motion when gripping the ball so fingers stay planted on the leather instead of twitching.
+            float free = MathF.Max(0.03f, 1f - grip * 0.96f);
+            float seed = (isLeft ? 0f : 2.31f) + (Build & 15) * 0.83f;
+            float t = fingerClock;
+            // Aperiodic golden-ratio harmonics + quiet dwell envelope for organic human finger micro-motion.
+            float dwell = 0.55f + 0.45f * MathF.Sin(t * 0.41f + seed * 0.5f);
+            float Wave(float lag) => (MathF.Sin(t * 1.45f + seed + lag) * 0.52f + MathF.Sin(t * 0.896f + seed * 1.3f + lag * 0.7f) * 0.33f + MathF.Sin(t * 0.537f + seed * 0.7f + lag * 1.1f) * 0.15f) * dwell;
+
+            float wKnuckle = Wave(0f) * 0.11f * free;
+            float wIdx = Wave(0.00f) * 0.16f * free;
+            float wMid = Wave(0.24f) * 0.18f * free;
+            float wRng = Wave(0.51f) * 0.21f * free;
+            float wPnk = Wave(0.82f) * 0.25f * free;
+
+            Vector3 curlAxis = Vector3.Cross(f.Along, f.Out);
+            Vector3 splayAxis = f.Out;
+            // Natural finger splay when opening the hand or cupping the basketball.
+            float spread = MathF.Max(0f, s.Thumb * 0.11f) * (1f - MathF.Min(1f, s.Knuckles * 0.85f));
+            bool pointing = s.Knuckles > 0.75f && s.Tips > 0.95f && s.Thumb > -0.55f;
+
+            Pose.Local[hand + 1] = Quaternion.CreateFromAxisAngle(curlAxis, MathF.Max(0f, s.Knuckles + wKnuckle));
+            // Anatomical cascade: Index is straightest, Middle baseline, Ring +12%, Little +26% with natural lateral splay.
+            int idxB = isLeft ? indexL : indexR;
+            int rngB = isLeft ? ringL : ringR;
+            int pnkB = isLeft ? littleL : littleR;
+            int thTipB = isLeft ? thumbTipL : thumbTipR;
+
+            float idxCurl = pointing ? 0.10f + wIdx * 0.3f : MathF.Max(0.02f, s.Tips * 0.86f + wIdx);
+            float midCurl = MathF.Max(0.02f, s.Tips * 1.00f + wMid);
+            float rngCurl = MathF.Max(0.02f, s.Tips * 1.13f + wRng);
+            float pnkCurl = MathF.Max(0.02f, s.Tips * 1.28f + wPnk);
+
+            if (idxB >= 0) Pose.Local[idxB] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(splayAxis, spread * 1.15f) * Quaternion.CreateFromAxisAngle(curlAxis, idxCurl));
+            Pose.Local[tips] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(splayAxis, spread * 0.20f) * Quaternion.CreateFromAxisAngle(curlAxis, midCurl));
+            if (rngB >= 0) Pose.Local[rngB] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(splayAxis, -spread * 0.45f) * Quaternion.CreateFromAxisAngle(curlAxis, rngCurl));
+            if (pnkB >= 0) Pose.Local[pnkB] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(splayAxis, -spread * 1.10f) * Quaternion.CreateFromAxisAngle(curlAxis, pnkCurl));
+
+            float thumbSwing = Math.Max(-1f, Math.Min(1f, s.Thumb + Wave(1.15f) * 0.14f * free));
+            Vector3 beside = new Vector3(0.86f, 0.26f, 0.44f);
+            Vector3 to = thumbSwing < 0
+                ? Vector3.Lerp(beside, new Vector3(0.42f, -0.5f, 0.76f), -thumbSwing)
+                : Vector3.Lerp(beside, new Vector3(0.62f, 0.72f, 0.3f), thumbSwing);
             Pose.Local[tips + 1] = Bm.Match.Pose.Between(f.Thumb, Vector3.Normalize(f.Along * to.X + f.Across * to.Y + f.Out * to.Z));
+            // Distal thumb IP joint flexes naturally when gripping, making a fist, or holding a ball.
+            if (thTipB >= 0)
+            {
+                float thumbIpBend = MathF.Max(0.04f, (thumbSwing < 0 ? 0.52f * -thumbSwing : 0.24f * thumbSwing) + s.Knuckles * 0.22f + Wave(1.45f) * 0.08f * free);
+                Vector3 thumbAxis = Vector3.Normalize(Vector3.Cross(f.Thumb, f.Out));
+                Pose.Local[thTipB] = Quaternion.CreateFromAxisAngle(thumbAxis, thumbIpBend);
+            }
             Pose.Refresh(body, rest, hand);
         }
 
@@ -591,10 +626,13 @@ namespace Bm.Match
                     }
                 }
 
-                if (Vector3.DistanceSquared(newWrist, wrist) > 1e-7f)
+                float shiftSq = Vector3.DistanceSquared(newWrist, wrist);
+                if (shiftSq > 1e-7f)
                 {
                     Vector3 target = seated ? SafeSeatedWrist(shoulder, newWrist) : Unfolded(arm, newWrist);
-                    Pose.Reach(body, rest, arm, target, 1f);
+                    // Gradual reach weight while standing/running prevents sudden arm pops; seated keeps full clearance.
+                    float wReach = seated ? 1f : Math.Min(0.92f, 0.38f + MathF.Sqrt(shiftSq) * 14f);
+                    Pose.Reach(body, rest, arm, target, wReach);
                     Pose.World[hand] = handRot;
                     Pose.Refresh(body, rest, hand);
                     elbow = Pose.Pos[fore];
@@ -668,7 +706,7 @@ namespace Bm.Match
                             if (wantRadial.LengthSquared() > 1e-5f)
                             {
                                 float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(radial, wantRadial), axis), Vector3.Dot(radial, wantRadial));
-                                angle = Math.Max(-0.95f, Math.Min(0.95f, angle)) * bendWeight;
+                                angle = Math.Max(-0.55f, Math.Min(0.55f, angle)) * bendWeight;
                                 if (MathF.Abs(angle) > 0.003f)
                                 {
                                     Swing(arm, axis, angle);

@@ -149,6 +149,24 @@ namespace Bm.Match
             for (int i = 0; i < look.shapes.Length && i < look.amounts.Length; i++) Add(p.Body, look.shapes[i], look.amounts[i]);
             RoundCrown(p.Body);
             Joint(p);
+            // Allometric girth compensation: human height scales ~1.0 while torso/limb girth scales ~height^0.68.
+            // Because Performer applies uniform Scale later, pre-compensating X/Z in rest pose prevents tall centers from looking inflated and guards from looking shrunken.
+            float clampedH = Math.Max(1.75f, Math.Min(2.30f, heightMetres));
+            float girthScale = MathF.Pow(2.00f / clampedH, 0.32f);
+            if (MathF.Abs(girthScale - 1f) > 0.005f)
+            {
+                Vector3 hipC = p.Joints[0];
+                float neckY = p.Joints[skeleton.Find("Neck")].Y;
+                for (int i = 0; i < p.Body.Length; i++)
+                {
+                    // Keep the head/neck at natural proportions (handled by HeadSize) and smoothly taper above the collar.
+                    float tBody = 1f - Math.Max(0f, Math.Min(1f, (p.Body[i].Y - (neckY - 0.04f)) / 0.08f));
+                    float g = 1f + (girthScale - 1f) * tBody;
+                    p.Body[i].X = hipC.X + (p.Body[i].X - hipC.X) * g;
+                    p.Body[i].Z = hipC.Z + (p.Body[i].Z - hipC.Z) * g;
+                }
+                Joint(p);
+            }
             Neck.Build(p.Body, p.Joints[skeleton.Find("Neck")], p.Joints[headBone]);
             // Back on the floor, hips over the origin.
             float floor = float.MaxValue, top = 0;

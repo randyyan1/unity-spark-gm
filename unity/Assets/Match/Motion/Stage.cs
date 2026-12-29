@@ -231,6 +231,7 @@ namespace Bm.Match
                 Style(p, ref c, f, i, speed);
             }
             Separate(f, dt);
+            PairedContact(f);
             for (int i = 0; i < 10; i++)
             {
                 var p = OnFloor[i];
@@ -746,6 +747,96 @@ namespace Bm.Match
         /// Bodies that meet push each other, by how fast they close and how much each one weighs. The moment they run into each
         /// other goes through both of them; after that they lean on each other for as long as they are together.
         /// </summary>
+        /// <summary>
+        /// Paired two-player NBA-style contact posing applied before Performer.Update so both players react on the same frame:
+        /// (1) Screen contact: screener locks wide with chest-guard forearms while the defender dips their lead shoulder and fights over.
+        /// (2) Body-up / hip-ride: defender drops low and rides the driver's hip with their near forearm while the handler shields the ball.
+        /// </summary>
+        void PairedContact(Frame f)
+        {
+            if (f.Phase != Phase.Live) return;
+            for (int i = 0; i < 10; i++)
+                for (int j = i + 1; j < 10; j++)
+                {
+                    if (i / 5 == j / 5) continue; // opposing players only
+                    Performer a = OnFloor[i], b = OnFloor[j];
+                    Vector2 d2 = cues[j].At - cues[i].At;
+                    float gap = d2.Length();
+                    if (gap > 1.15f || gap < 0.05f) continue;
+                    float engage = Smooth01((1.15f - gap) / 0.55f);
+                    ref var ax = ref f.Agents[i];
+                    ref var bx = ref f.Agents[j];
+
+                    // 1. Paired Screen Contact (Screener vs Screened Defender)
+                    if (ax.Act == Act.Screen || bx.Act == Act.Screen)
+                    {
+                        bool aScreens = ax.Act == Act.Screen;
+                        Performer scr = aScreens ? a : b;
+                        Performer def = aScreens ? b : a;
+                        Vector2 toDef2 = aScreens ? d2 / gap : -d2 / gap;
+                        Vector3 toDef = new Vector3(toDef2.X, 0, toDef2.Y);
+
+                        // Screener braces wide & tight with forearms across midsection
+                        scr.Wide = Math.Max(scr.Wide, 0.95f * engage);
+                        scr.Crouch += 0.06f * engage;
+                        scr.Bend += 0.09f * engage;
+                        scr.ReachFrom(true, new Vector3(0.08f, -0.18f, 0.26f), 0.78f * engage);
+                        scr.ReachFrom(false, new Vector3(-0.08f, -0.22f, 0.24f), 0.78f * engage);
+                        scr.Shape(true, HandShape.Fist);
+                        scr.Shape(false, HandShape.Fist);
+
+                        // Screened defender dips inside shoulder and reaches near forearm to fight around screen
+                        Vector3 defRight = new Vector3(def.Forward.Z, 0, -def.Forward.X);
+                        float side = Vector3.Dot(-toDef, defRight) >= 0 ? 1f : -1f;
+                        def.Crouch += 0.08f * engage;
+                        def.Bend += 0.11f * engage;
+                        def.Tip += -side * 0.14f * engage;
+                        def.Twist += side * 0.24f * engage;
+                        Vector3 braceSpot = scr.World + new Vector3(0, 1.18f * scr.Scale, 0) + toDef * (0.24f * scr.Scale);
+                        def.Reach(side > 0, braceSpot, 0.65f * engage);
+                        def.Shape(side > 0, HandShape.Open);
+                        continue;
+                    }
+
+                    // 2. Paired Body-Up / Hip-Ride Contact (Ball-Handler vs On-Ball Defender)
+                    if (f.Holder == i || f.Holder == j)
+                    {
+                        bool aHasBall = f.Holder == i;
+                        int bhIdx = aHasBall ? i : j;
+                        int dfIdx = aHasBall ? j : i;
+                        ref var bhA = ref f.Agents[bhIdx];
+                        ref var dfA = ref f.Agents[dfIdx];
+                        if (!dfA.Stance || bhA.Act != Act.None || dfA.Act != Act.None) continue;
+                        Performer bh = aHasBall ? a : b;
+                        Performer df = aHasBall ? b : a;
+                        Vector2 bhToDf2 = aHasBall ? d2 / gap : -d2 / gap;
+                        Vector3 bhToDf = new Vector3(bhToDf2.X, 0, bhToDf2.Y);
+
+                        // Defender widens base, drops hips, leans chest-in, and rides the driver's hip with near forearm
+                        Vector3 dfRight = new Vector3(df.Forward.Z, 0, -df.Forward.X);
+                        float dfSide = Vector3.Dot(-bhToDf, dfRight) >= 0 ? 1f : -1f;
+                        df.Wide = Math.Max(df.Wide, 0.88f * engage);
+                        df.Crouch += 0.07f * engage;
+                        df.Bend += 0.10f * engage;
+                        df.Twist += dfSide * 0.16f * engage;
+                        Vector3 hipSpot = bh.World + new Vector3(0, 1.06f * bh.Scale, 0) + bhToDf * (0.22f * bh.Scale);
+                        df.Reach(dfSide > 0, hipSpot, 0.58f * engage);
+                        df.Shape(dfSide > 0, HandShape.Open);
+
+                        // Ball-handler dips inside shoulder away from contact and shields/seals with off-arm
+                        Vector3 bhRight = new Vector3(bh.Forward.Z, 0, -bh.Forward.X);
+                        float bhSide = Vector3.Dot(bhToDf, bhRight) >= 0 ? 1f : -1f;
+                        bh.Crouch += 0.06f * engage;
+                        bh.Tip += -bhSide * 0.13f * engage;
+                        bh.Twist += -bhSide * 0.18f * engage;
+                        bool offArmRight = cues[bhIdx].Hand == 0; // if dribbling left (0), off-arm is right; else left
+                        Vector3 wardSpot = df.World + new Vector3(0, 1.24f * df.Scale, 0) - bhToDf * (0.24f * df.Scale);
+                        bh.Reach(offArmRight, wardSpot, 0.48f * engage);
+                        bh.Shape(offArmRight, HandShape.Open);
+                    }
+                }
+        }
+
         void Collide(Frame f, float dt)
         {
             if (dt <= 0.001f) return;
