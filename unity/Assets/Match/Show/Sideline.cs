@@ -28,8 +28,8 @@ namespace Bm.Match
 
         static readonly string[] SeatClose = { "SeatLean", "SeatChin", "SeatRest", "SeatPray" };
         static readonly string[] SeatAhead = { "SeatEasy", "SeatLegs", "SeatTalk", "SeatRest" };
-        static readonly string[] SeatBehind = { "SeatSad", "SeatChin", "SeatChinLap", "SeatRest" };
-        static readonly string[] SeatTired = { "SeatRest", "SeatChinLap", "SeatEasy", "SeatLegs" };
+        static readonly string[] SeatBehind = { "SeatSad", "SeatThink", "SeatChin", "SeatChinLap", "SeatRest" };
+        static readonly string[] SeatTired = { "SeatSweat", "SeatRest", "SeatThink", "SeatChinLap", "SeatEasy", "SeatLegs" };
         static readonly string[] CheerClips = { "SuitCheer", "ArmsWide", "ClapFast", "Point" };
         static readonly string[] BadClips = { "Upset", "HeadDown", "Shrug", "What" };
 

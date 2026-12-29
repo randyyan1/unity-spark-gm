@@ -35,6 +35,12 @@ CLIPS = [  # name, track, first and last second (None: to the end), and the mome
     ('VideoWindmill', 's012', 6.70, 8.90),
     ('VideoEuroStep', 's013', 6.64, 8.08),
     ('VideoReverseLayup', 's014', .10, 2.35),
+    # Pexels free-stock locker room & press interview cutscene tracks (s015=6390163, s016=6764399, s017=6390156, s018=6952251, s019=6952253).
+    ('SeatSweat', 's015', .5, 6.0),
+    ('SeatLace', 's016', .5, 6.0),
+    ('SeatThink', 's017', .5, 6.0),
+    ('TalkPress1', 's018', .5, 6.0),
+    ('TalkPress2', 's019', .5, 6.0),
 ]
 # MediaPipe's numbers for each side: shoulder, elbow, wrist, little finger, index finger, hip, knee, ankle, heel, toe.
 TRUNK = [11, 12, 23, 24]

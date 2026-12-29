@@ -57,7 +57,7 @@ namespace Bm.Match
 
         // ---- hands that go with the words -----------------------------------------
 
-        static readonly string[] stories = { "TalkStory1", "TalkStory2", "TalkStory3", "TalkStory4", "TalkStory5" }, hard = { "TalkHard1", "TalkHard3", "TalkHard2" };
+        static readonly string[] stories = { "TalkStory1", "TalkStory2", "TalkStory3", "TalkStory4", "TalkStory5", "TalkPress1", "TalkPress2" }, hard = { "TalkHard1", "TalkHard3", "TalkHard2" };
         string[] talk;
         Clip words;
         float wordsAt, big = 1;

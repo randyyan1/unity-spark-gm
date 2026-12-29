@@ -365,10 +365,10 @@ namespace Bm.Match
         string Way(Seat s, bool getting)
         {
             string Of(params string[] ways) => ways[s.Job % ways.Length];
-            if (getting) return Ready(s) == Prep.Quiet ? Of("SeatPray", "SeatChin", "SeatRest") : Ready(s) == Prep.Music ? Of("SeatEasy", "SeatLegs") : null;
+            if (getting) return Ready(s) == Prep.Quiet ? Of("SeatPray", "SeatChin", "SeatRest", "SeatThink") : Ready(s) == Prep.Music ? Of("SeatEasy", "SeatLegs") : null;
             if (s == holds || s.Hands.Busy(all)) return null;
-            if (s.Lean > 0.75f) return Of("SeatSad", "SeatRest", "SeatPray", "SeatChin");
-            if (s.Lean > 0.5f) return Of("SeatRest", "SeatChinLap", "SeatChin", "SeatLegs");
+            if (s.Lean > 0.75f) return Of("SeatSad", "SeatSweat", "SeatThink", "SeatRest", "SeatPray", "SeatChin");
+            if (s.Lean > 0.5f) return Of("SeatSweat", "SeatRest", "SeatLace", "SeatChinLap", "SeatChin", "SeatLegs");
             return Of("SeatLegs", "SeatEasy", "SeatChinLap", "SeatLean");
         }
 
