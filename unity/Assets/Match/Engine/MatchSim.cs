@@ -362,7 +362,7 @@ namespace Bm.Match
                     {
                         Agent screenerA = a.Act == Act.Screen ? a : b;
                         Agent defA = screenerA == a ? b : a;
-                        Vec2 toDef = screenerA == a ? -n : n;
+                        Vec2 toDef = screenerA == a ? n * -1f : n;
                         float intoScreen = -Vec2.Dot(defA.Vel, toDef);
                         if (intoScreen > 0)
                         {
@@ -380,7 +380,7 @@ namespace Bm.Match
                         if (df.Stance || df.StanceWeight > 0.35f)
                         {
                             float defEdge = M.Clamp(0.55f + 0.35f * (M.R(df.Rt.strength) + M.R(df.Rt.perimD) - M.R(bh.Rt.strength) - M.R(bh.Rt.handle)), 0.25f, 1.15f);
-                            Vec2 toBh = bh == a ? n : -n;
+                            Vec2 toBh = bh == a ? n : n * -1f;
                             float driveInto = -Vec2.Dot(bh.Vel, toBh);
                             if (driveInto > 0)
                             {
