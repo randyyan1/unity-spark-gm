@@ -169,15 +169,122 @@
     return p.overall + ((p.form || 74) - 74) * 0.12 + Math.min(0, (p.fitness || 90) - 72) * 0.25;
   }
 
+  const STAFF_MINUTES = [34, 33, 32, 31, 30, 24, 22, 18, 16];
+  const staffRank = p => ratingNow(p) + (GM.data.SQUAD_ROLES[p.squadRole || 'rotation']?.rank || 2) * 0.7;
+
   /** The staff pick minutes: best available first, nudged by what players were promised. */
   function autoRotation(team) {
-    const minutes = [34, 33, 32, 31, 30, 24, 22, 18, 16];
-    const roster = GM.core.getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
-    const rank = p => ratingNow(p) + (GM.data.SQUAD_ROLES[p.squadRole || 'rotation'].rank * 0.7);
-    roster.sort((a, b) => rank(b) - rank(a));
+    const all = GM.core.getTeamPlayers(team.id, 'NBA');
+    const healthy = all.filter(p => !p.injury).sort((a, b) => staffRank(b) - staffRank(a));
+    const injured = all.filter(p => p.injury);
+    const raw = Object.fromEntries(healthy.map((p, i) => [p.id, STAFF_MINUTES[i] || 0]));
+    const called = healthy.filter(p => p.calledUp && !raw[p.id]).slice(0, 2);
+    called.forEach(p => { raw[p.id] = p.overall >= 76 ? 16 : 12; });
+    const shared = GM.core.shareOut(raw, healthy.length >= 7 ? called.map(p => p.id) : []);
     team.tactics.starters = [];
-    team.tactics.rotation = roster.map((p, i) => ({ playerId: p.id, minutes: minutes[i] || 0 }));
-    roster.forEach((p, i) => { p.targetMpg = minutes[i] || 0; });
+    team.tactics.rotation = [
+      ...healthy.map(p => ({ playerId: p.id, minutes: shared[p.id] || 0 })),
+      ...injured.map(p => ({ playerId: p.id, minutes: 0 }))
+    ];
+    all.forEach(p => { p.targetMpg = p.injury ? 0 : (shared[p.id] || 0); });
+  }
+
+  /** Staff adjust rotation minutes when availability changes, preserving custom user picks when rotation duty is off. */
+  function adjustRotation(team, { promotedId = null, returnedId = null, addedIds = [] } = {}) {
+    if (!team?.tactics) return;
+    const state = GM.core.getState();
+    const userCustom = Boolean(state && team.id === state.userTeamId && state.duties && !state.duties.rotation && team.tactics.rotation?.length);
+    if (!userCustom) {
+      if (promotedId) {
+        const promoted = GM.core.getTeamPlayers(team.id, 'NBA').find(p => p.id === promotedId);
+        if (promoted) promoted.calledUp = true;
+      }
+      autoRotation(team);
+      return;
+    }
+
+    const hadStarters = Boolean(team.tactics.starters?.length);
+    const depth = GM.core.depthOf(team);
+    const rows = [...depth.five, ...depth.bench];
+    const healthy = rows.filter(r => !r.p.injury).map(r => r.p).sort((a, b) => staffRank(b) - staffRank(a));
+    if (!healthy.length) {
+      rows.forEach(r => { r.minutes = 0; });
+      GM.core.saveDepth(team, depth);
+      return;
+    }
+
+    const staffSlot = p => STAFF_MINUTES[healthy.indexOf(p)] || 0;
+    rows.forEach(r => { if (r.p.injury) r.minutes = 0; });
+
+    const fixed = [];
+    if (promotedId) {
+      const r = rows.find(x => x.p.id === promotedId && !x.p.injury);
+      if (r) {
+        r.p.calledUp = true;
+        if (!r.minutes) r.minutes = Math.max(r.p.overall >= 76 ? 16 : 12, staffSlot(r.p));
+        fixed.push(r.p.id);
+      }
+    }
+
+    const returning = [returnedId, ...addedIds].filter(Boolean);
+    returning.forEach(id => {
+      const r = rows.find(x => x.p.id === id && !x.p.injury);
+      if (r && !r.minutes) {
+        const want = (hadStarters && depth.five.includes(r)) ? Math.max(28, staffSlot(r.p)) : staffSlot(r.p);
+        if (want > 0) r.minutes = want;
+      }
+    });
+
+    if (returnedId && rows.filter(r => !r.p.injury && r.minutes > 0).length > 9) {
+      const extras = depth.bench
+        .filter(r => !r.p.injury && r.minutes > 0 && r.minutes <= 16 && !r.p.calledUp && r.p.id !== promotedId && !returning.includes(r.p.id) && healthy.indexOf(r.p) >= 9)
+        .sort((a, b) => staffRank(a.p) - staffRank(b.p));
+      if (extras[0]) extras[0].minutes = 0;
+    }
+
+    const outPos = depth.five.filter(r => r.p.injury).map(r => r.p.pos);
+    const wantActive = Math.min(9, healthy.length);
+    while (rows.filter(r => !r.p.injury && r.minutes > 0).length < wantActive) {
+      const idle = rows
+        .filter(r => !r.p.injury && r.minutes === 0)
+        .sort((a, b) => ((outPos.includes(b.p.pos) - outPos.includes(a.p.pos)) * 2) + (staffRank(b.p) - staffRank(a.p)))[0];
+      if (!idle) break;
+      idle.minutes = Math.max(14, staffSlot(idle.p));
+    }
+
+    if (hadStarters) {
+      depth.five.forEach(r => {
+        if (!r.p.injury && r.minutes < 4) r.minutes = Math.max(16, staffSlot(r.p));
+      });
+    }
+
+    const activeCount = rows.filter(r => !r.p.injury && r.minutes > 0).length;
+    const shared = GM.core.shareOut(
+      Object.fromEntries(rows.filter(r => !r.p.injury).map(r => [r.p.id, r.minutes])),
+      activeCount >= 7 ? fixed : []
+    );
+    rows.forEach(r => { r.minutes = r.p.injury ? 0 : (shared[r.p.id] || 0); });
+
+    if (hadStarters) {
+      depth.five.forEach(r => {
+        if (!r.p.injury && r.minutes < 4) {
+          const need = 4 - r.minutes;
+          const donor = rows
+            .filter(x => x !== r && !x.p.injury && x.minutes >= need + 8)
+            .sort((a, b) => b.minutes - a.minutes)[0];
+          if (donor) {
+            donor.minutes -= need;
+            r.minutes += need;
+          }
+        }
+      });
+    }
+
+    GM.core.saveDepth(team, depth);
+    if (!hadStarters) {
+      team.tactics.starters = [];
+      team.tactics.rotation.sort((a, b) => b.minutes - a.minutes);
+    }
   }
 
   function runDuties(state, everything) {
@@ -208,6 +315,9 @@
       if (idle && roster.length > 10) {
         idle.league = 'GLEAGUE';
         idle.squadRole = 'prospect';
+        idle.calledUp = false;
+        idle.targetMpg = 0;
+        adjustRotation(team);
       }
     }
   }
@@ -298,6 +408,7 @@
     letStaffGo,
     sendOnCourse,
     autoRotation,
+    adjustRotation,
     backroomAdvice,
     runStaffDay,
     rollStaffContracts

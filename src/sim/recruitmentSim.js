@@ -468,6 +468,9 @@
       }
     }
     if (p.league !== 'GLEAGUE') p.league = 'NBA';
+    if (GM.sim.adjustRotation && p.league === 'NBA' && (!own || state.duties?.rotation)) {
+      GM.sim.adjustRotation(ut, !own ? { addedIds: [p.id] } : {});
+    }
     p.morale = clamp((p.morale || 75) + 6, 1, 100);
     p.trust = clamp((p.trust == null ? 60 : p.trust) + 6, 1, 100);
     if (offer.bonus) ut.finances.cash = Number((ut.finances.cash - offer.bonus).toFixed(2));

@@ -119,7 +119,12 @@
     const state = GM.core.getState();
     const p = state.players.find(x => x.id === playerId);
     if (!p) return;
-    p.league = p.league === 'NBA' ? 'GLEAGUE' : 'NBA';
+    const promoted = p.league !== 'NBA';
+    p.league = promoted ? 'NBA' : 'GLEAGUE';
+    p.calledUp = promoted;
+    if (!promoted) p.targetMpg = 0;
+    const team = GM.core.getTeam(p.teamId);
+    if (team && GM.sim.adjustRotation) GM.sim.adjustRotation(team, promoted ? { promotedId: p.id } : {});
     GM.core.saveState();
     GM.ui.renderAll();
     GM.ui.showToast(p.league === 'NBA' ? `${p.name} is back with the first team.` : `${p.name} joins ${GM.core.getUserTeam().gName}.`);

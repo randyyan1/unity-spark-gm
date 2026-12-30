@@ -53,6 +53,7 @@
    */
   function fillRosters(state, { includeUser = false } = {}) {
     const added = [];
+    const touched = new Map();
     state.teams.forEach(team => {
       const isUser = team.id === state.userTeamId;
       if (isUser && !includeUser) return;
@@ -72,6 +73,7 @@
         let pick = callUp && (!freeAgent || callUp.overall >= freeAgent.overall) ? callUp : freeAgent;
         if (pick) {
           if (pick === freeAgent) pick.salary = Math.max(2, Math.min(GM.sim.marketSalary(pick), GM.sim.getWageRoom(team.id)));
+          if (pick === callUp) pick.calledUp = true;
           // A call-up keeps the deal they are on.
           placeOnRoster(pick, team.id, (pick === callUp && pick.contractYears) || 1 + Math.floor(Math.random() * 3));
         } else {
@@ -86,10 +88,21 @@
           pick.contractYears = 1;
           state.players.push(pick);
         }
+        const info = touched.get(team.id) || { promotedId: null, addedIds: [] };
+        if (pick === callUp) info.promotedId = pick.id;
+        else info.addedIds.push(pick.id);
+        touched.set(team.id, info);
         if (isUser) added.push(pick);
         roster = nbaRoster(state, team.id);
       }
     });
+
+    if (state === GM.core.getState() && GM.sim.adjustRotation) {
+      touched.forEach((info, teamId) => {
+        const team = state.teams.find(t => t.id === teamId);
+        if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) GM.sim.adjustRotation(team, info);
+      });
+    }
 
     if (added.length && GM.core.pushInbox) {
       GM.core.pushInbox({

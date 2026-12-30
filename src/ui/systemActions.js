@@ -79,6 +79,7 @@
   function toggleDuty(key) {
     const state = GM.core.getState();
     state.duties[key] = !state.duties[key];
+    if (key === 'rotation' && state.duties.rotation && GM.sim.adjustRotation) GM.sim.adjustRotation(GM.core.getUserTeam());
     GM.core.logDecision('staff', state.duties[key] ? 'delegate' : 'take_over', { duty: key });
     GM.core.saveState();
     GM.ui.renderAll();

@@ -90,6 +90,11 @@
         p.morale = Math.min(99, (p.morale || 75) + 2);
       }
     });
+    const gotPlayers = state.trade.inIds.filter(id => state.players.some(x => x.id === id && x.league === 'NBA'));
+    if (GM.sim.adjustRotation) {
+      GM.sim.adjustRotation(ut, { addedIds: gotPlayers });
+      if (partner.tactics?.rotation?.length) GM.sim.adjustRotation(partner);
+    }
 
     if (pushInbox) {
       pushInbox({

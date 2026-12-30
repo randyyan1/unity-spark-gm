@@ -59,6 +59,7 @@
       p.post = null;
       p.fitness = 92;
       p.form = 74;
+      p.calledUp = false;
       const cap = GM.potential.trainingCap(p);
       if (p.age < p.peakAge && p.overall < cap) {
         const delta = GM.newgen.yearlyGrowth(p);
@@ -102,6 +103,7 @@
     }
 
     GM.sim.runSeasonStart(state);
+    if (GM.sim.adjustRotation) GM.sim.adjustRotation(getUserTeam());
     if (joined.length) GM.core.announceClubs(state);
     saveState();
     return { type: 'new_season', message: `The ${GM.core.seasonName()} season is here. Opening night is next.` };

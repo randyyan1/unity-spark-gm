@@ -52,8 +52,15 @@
     if (saved.length) {
       rows = saved.map(r => ({ p: squad.find(p => p.id === r.playerId), minutes: Math.max(0, Number(r.minutes) || 0) }));
       squad.filter(p => !saved.some(r => r.playerId === p.id)).sort((a, b) => b.overall - a.overall).forEach(p => rows.push({ p, minutes: 0 }));
+      if (rows.reduce((s, r) => s + r.minutes, 0) > GAME) {
+        const capped = shareOut(Object.fromEntries(rows.map(r => [r.p.id, r.minutes])));
+        rows.forEach(r => { r.minutes = capped[r.p.id] || 0; });
+      }
     } else {
-      rows = [...squad].sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall).map((p, i) => ({ p, minutes: SUGGESTED[i] || 0 }));
+      const fit = [...squad].filter(p => !p.injury).sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall);
+      const hurt = [...squad].filter(p => p.injury).sort((a, b) => b.overall - a.overall);
+      const shared = shareOut(Object.fromEntries(fit.map((p, i) => [p.id, SUGGESTED[i] || 0])));
+      rows = [...fit.map(p => ({ p, minutes: shared[p.id] || 0 })), ...hurt.map(p => ({ p, minutes: 0 }))];
     }
     const most = [...rows].sort((a, b) => b.minutes - a.minutes || b.p.overall - a.p.overall);
     // Once the user has chosen, the bench keeps its order, so nobody jumps about while minutes change.
@@ -101,9 +108,13 @@
   /** Sets one player's minutes and leaves everybody else's alone. */
   function setMinutes(team, id, minutes) {
     const depth = depthOf(team);
-    const row = [...depth.five, ...depth.bench].find(r => r.p.id === id);
+    const rows = [...depth.five, ...depth.bench];
+    const row = rows.find(r => r.p.id === id);
     if (!row || !Number.isFinite(minutes)) return false;
-    const next = GM.core.clamp(Math.round(minutes), depth.five.includes(row) ? LEAST_FOR_A_STARTER : 0, MOST);
+    const others = rows.reduce((s, r) => s + (r === row ? 0 : r.minutes), 0);
+    const top = row.p.injury ? 0 : Math.max(0, Math.min(MOST, GAME - others));
+    const low = Math.min(top, depth.five.includes(row) ? LEAST_FOR_A_STARTER : 0);
+    const next = GM.core.clamp(Math.round(minutes), low, top);
     if (next === row.minutes) return false;
     row.minutes = next;
     saveDepth(team, depth);
@@ -119,5 +130,5 @@
     saveDepth(team, depth);
   }
 
-  Object.assign(GM.core, { GAME_MINUTES: GAME, shareOut, depthOf, startingFive, swapPlaces, setMinutes, evenOut });
+  Object.assign(GM.core, { GAME_MINUTES: GAME, shareOut, depthOf, startingFive, saveDepth, swapPlaces, setMinutes, evenOut });
 })(window.GM = window.GM || {});

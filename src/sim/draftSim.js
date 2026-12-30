@@ -301,6 +301,9 @@
     });
     state.draftClass = state.draftClass.filter(x => x.id !== p.id);
     state.players.push(p);
+    if (state === GM.core.getState() && league === 'NBA' && teamId === state.userTeamId && GM.sim.adjustRotation) {
+      GM.sim.adjustRotation(teamOf(state, teamId), { addedIds: [p.id] });
+    }
   }
 
   function rosterSpot(state, teamId, round) {

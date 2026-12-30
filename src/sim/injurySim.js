@@ -27,6 +27,10 @@
     if (p.teamId === state.userTeamId) GM.fans.hurt(state, p, p.injury.daysLeft);
     p.buckets.physical = GM.core.clamp(p.buckets.physical - p.injury.capHit);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
+    if (state === GM.core.getState() && p.teamId && p.league === 'NBA' && GM.sim.adjustRotation) {
+      const team = GM.core.getTeam(p.teamId);
+      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) GM.sim.adjustRotation(team);
+    }
     if (p.teamId === state.userTeamId) {
       tellUser(p, { title: `${p.name} is injured`, body: `${p.injury.name}. Expected out for ${GM.core.plural(p.injury.daysLeft, 'day')}.` }, 'INJURY');
     }
@@ -38,6 +42,10 @@
     }
     p.injury = null;
     p.fitness = GM.core.clamp((p.fitness || 70) + 8, 40, 100);
+    if (state === GM.core.getState() && p.teamId && p.league === 'NBA' && GM.sim.adjustRotation) {
+      const team = GM.core.getTeam(p.teamId);
+      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) GM.sim.adjustRotation(team, { returnedId: p.id });
+    }
   }
 
   /** Heals everyone by a day, then rolls for new injuries. Free agents heal too, or an injured star could never sign again. */
@@ -61,5 +69,5 @@
     });
   }
 
-  Object.assign(GM.sim, { runInjuryDay, healOverSummer });
+  Object.assign(GM.sim, { runInjuryDay, healOverSummer, hurtPlayer: hurt });
 })(window.GM = window.GM || {});
