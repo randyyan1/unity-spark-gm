@@ -496,7 +496,20 @@
           </header>
           ${seasons.length ? table(['Season', 'Team', 'GP', 'PTS', 'REB', 'AST', 'OVR'], seasons) : empty('No pro seasons recorded yet.')}
           <header class="pf-panel-head" style="margin-top:12px;">
-            <h4>Game Highs</h4>
+            <h4>Season Highs</h4>
+            <span class="pf-muted">Best single game this season</span>
+          </header>
+          ${p.seasonHighs ? `
+            <div class="pf-career-totals" style="padding:10px 14px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;">
+              <span><small>PTS</small><b>${p.seasonHighs.pts || 0}</b></span>
+              <span><small>REB</small><b>${p.seasonHighs.reb || 0}</b></span>
+              <span><small>AST</small><b>${p.seasonHighs.ast || 0}</b></span>
+              <span><small>STL</small><b>${p.seasonHighs.stl || 0}</b></span>
+              <span><small>BLK</small><b>${p.seasonHighs.blk || 0}</b></span>
+              <span><small>3PM</small><b>${p.seasonHighs.tpm || 0}</b></span>
+            </div>` : empty('No season highs recorded yet.')}
+          <header class="pf-panel-head" style="margin-top:8px;">
+            <h4>Career Highs</h4>
             <span class="pf-muted">Best single-game performance</span>
           </header>
           ${p.gameHighs ? `
@@ -507,7 +520,7 @@
               <span><small>STL</small><b>${p.gameHighs.stl || 0}</b></span>
               <span><small>BLK</small><b>${p.gameHighs.blk || 0}</b></span>
               <span><small>3PM</small><b>${p.gameHighs.tpm || 0}</b></span>
-            </div>` : empty('No single-game highs recorded yet.')}
+            </div>` : empty('No career highs recorded yet.')}
         </section>
 
         <section class="pf-panel pf-nat-card">

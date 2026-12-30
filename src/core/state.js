@@ -213,7 +213,10 @@
   }
 
   function getTeamPayroll(teamId) {
-    return Math.round(getTeamPlayers(teamId, 'NBA').reduce((sum, p) => sum + (p.salary || 0), 0));
+    const onCap = getState().players.filter(
+      p => p.teamId === teamId && (p.league === 'NBA' || (p.league === 'GLEAGUE' && !p.twoWay))
+    );
+    return Math.round(onCap.reduce((sum, p) => sum + (p.salary || 0), 0));
   }
 
   function findPlayerById(playerId) {
