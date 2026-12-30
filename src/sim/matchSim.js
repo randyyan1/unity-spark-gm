@@ -81,6 +81,11 @@
     players.forEach(p => {
       const line = lines[p.id];
       if (!line) return;
+      p.gameHighs = p.gameHighs || { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
+      ['pts', 'reb', 'ast', 'stl', 'blk', 'tpm'].forEach(key => {
+        const val = Number(line[key] || 0);
+        if (val > (p.gameHighs[key] || 0)) p.gameHighs[key] = val;
+      });
       if (isPlayoff) {
         p.post = p.post || { gp: 0, min: 0, pts: 0, reb: 0, ast: 0 };
         p.post.gp += 1;
