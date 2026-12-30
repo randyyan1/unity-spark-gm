@@ -49,7 +49,8 @@
         `<button class="btn" onclick="GM.ui.playerTalkSay('${playerId}','${step.topic}','${id}')">${label}</button>`).join('')}</div>`;
     } else {
       line = OPENERS.find(o => o[0](p))[1];
-      body = `<p>Choose what to talk about:</p><div class="form-line">${Object.entries(TALK_TOPICS).map(([id, t]) =>
+      const topics = Object.entries(TALK_TOPICS).filter(([, t]) => !t.when || t.when(p));
+      body = `<p>Choose what to talk about:</p><div class="form-line">${topics.map(([id, t]) =>
         `<button class="btn" onclick="GM.ui.playerTalkTopic('${playerId}','${id}')">${t.label}</button>`).join('')}</div>`;
     }
     GM.ui.showModal(frame(p, body, line), page);

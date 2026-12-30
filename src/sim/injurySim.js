@@ -27,24 +27,33 @@
     if (p.teamId === state.userTeamId) GM.fans.hurt(state, p, p.injury.daysLeft);
     p.buckets.physical = GM.core.clamp(p.buckets.physical - p.injury.capHit);
     p.overall = GM.core.computeOverall(p.buckets, p.archetype);
+    let rotNote = '';
     if (state === GM.core.getState() && p.teamId && p.league === 'NBA' && GM.sim.adjustRotation) {
       const team = GM.core.getTeam(p.teamId);
-      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) GM.sim.adjustRotation(team);
+      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) {
+        GM.sim.adjustRotation(team);
+        if (team.id === state.userTeamId) rotNote = ' Staff adjusted your rotation minutes to cover the gap.';
+      }
     }
     if (p.teamId === state.userTeamId) {
-      tellUser(p, { title: `${p.name} is injured`, body: `${p.injury.name}. Expected out for ${GM.core.plural(p.injury.daysLeft, 'day')}.` }, 'INJURY');
+      tellUser(p, { title: `${p.name} is injured`, body: `${p.injury.name}. Expected out for ${GM.core.plural(p.injury.daysLeft, 'day')}.${rotNote}` }, 'INJURY');
     }
   }
 
   function recover(state, p) {
-    if (p.teamId === state.userTeamId) {
-      tellUser(p, { title: `${p.name} is fit again`, body: `${p.injury.name} healed. Available for selection.` }, 'CLEARED');
-    }
+    const healed = p.injury.name;
     p.injury = null;
     p.fitness = GM.core.clamp((p.fitness || 70) + 8, 40, 100);
+    let rotNote = '';
     if (state === GM.core.getState() && p.teamId && p.league === 'NBA' && GM.sim.adjustRotation) {
       const team = GM.core.getTeam(p.teamId);
-      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) GM.sim.adjustRotation(team, { returnedId: p.id });
+      if (team && (team.id === state.userTeamId || team.tactics?.rotation?.length)) {
+        GM.sim.adjustRotation(team, { returnedId: p.id });
+        if (team.id === state.userTeamId) rotNote = ' Staff worked them back into your rotation.';
+      }
+    }
+    if (p.teamId === state.userTeamId) {
+      tellUser(p, { title: `${p.name} is fit again`, body: `${healed} healed. Available for selection.${rotNote}` }, 'CLEARED');
     }
   }
 

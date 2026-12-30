@@ -135,7 +135,9 @@
     praise_training: { label: 'Praise training', good: p => (p.trainRating || 6.5) >= 7 },
     criticise_form: { label: 'Criticise recent form', good: p => (p.form || 74) <= 70, harsh: true },
     criticise_training: { label: 'Criticise training', good: p => (p.trainRating || 6.5) < 6.2, harsh: true },
-    encourage: { label: 'Offer encouragement', good: p => (p.morale || 75) < 74 }
+    encourage: { label: 'Offer encouragement', good: p => (p.morale || 75) < 74 },
+    explain_gleague: { label: 'Discuss G League role', when: p => p.league === 'GLEAGUE' || Boolean(p.calledUp), good: p => Boolean(p.calledUp) || p.age <= 23 },
+    discuss_minutes: { label: 'Talk about playing time', when: p => p.league === 'NBA' && (p.avgMin || 0) < (p.targetMpg || 18) - 4, good: p => (p.morale || 75) >= 45 }
   };
 
   const TALK_TONES = { calm: 'Calm', assertive: 'Assertive', passionate: 'Passionate' };
