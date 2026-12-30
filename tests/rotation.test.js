@@ -32,8 +32,8 @@ test('two players trade places, and the chosen five start whoever plays more', (
   others.forEach(([id, minutes]) => assert.equal(after[id], minutes));
 
   // A sixth man who plays more than a starter still comes off the bench.
-  GM.core.setMinutes(team, starter.p.id, 40);
   GM.core.setMinutes(team, sub.p.id, 12);
+  GM.core.setMinutes(team, starter.p.id, 40);
   assert.ok(ids(five()).includes(sub.p.id));
   const fixture = GM.sim.nextUserMatch(GM.core.getState());
   const spec = GM.match.createSpec({ ...fixture, userTeamId: team.id, seed: 1 });
@@ -46,7 +46,8 @@ test('changing one player moves nobody else, on the screen or in minutes', () =>
   GM.core.setMinutes(team, last, 0);
   GM.core.swapPlaces(team, depth().bench[0].p.id, depth().bench[1].p.id);
   const order = ids(depth().bench);
-  GM.core.setMinutes(team, last, 30);
+  GM.core.setMinutes(team, depth().five[0].p.id, 6);
+  GM.core.setMinutes(team, last, 20);
   assert.deepEqual(ids(depth().bench), order);
   GM.core.evenOut(team);
   assert.equal([...depth().five, ...depth().bench].reduce((s, r) => s + r.minutes, 0), 240);
@@ -85,4 +86,91 @@ test('the staff can take the rotation back', () => {
   GM.sim.autoRotation(team);
   const most = Object.entries(GM.sim.selectRotation(team).minutesById).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]);
   assert.deepEqual([...ids(five())].sort(), [...most].sort());
+});
+
+test('giving out minutes can never go over 240 or onto an injured player', () => {
+  const { GM, team, depth } = start();
+  const total = () => [...depth().five, ...depth().bench].reduce((s, r) => s + r.minutes, 0);
+  const minutesOf = id => [...depth().five, ...depth().bench].find(r => r.p.id === id).minutes;
+  GM.core.evenOut(team);
+  assert.equal(total(), 240);
+  const last = depth().bench.at(-1).p;
+  assert.equal(GM.core.setMinutes(team, last.id, 10), false);
+  assert.equal(total(), 240);
+  const donor = depth().five[0].p;
+  const donorMin = minutesOf(donor.id);
+  GM.core.setMinutes(team, donor.id, donorMin - 6);
+  assert.equal(total(), 234);
+  GM.core.setMinutes(team, last.id, 20);
+  assert.equal(minutesOf(last.id), 6);
+  assert.equal(total(), 240);
+  last.injury = { name: 'Knee soreness', daysLeft: 4 };
+  GM.core.setMinutes(team, last.id, 10);
+  assert.equal(minutesOf(last.id), 0);
+  assert.ok(total() <= 240);
+});
+
+test('staff automatically edit minutes on G League call-up and send-down', () => {
+  const { GM, team, depth } = start();
+  const state = GM.core.getState();
+  const total = () => [...depth().five, ...depth().bench].reduce((s, r) => s + r.minutes, 0);
+  const minutesOf = id => [...depth().five, ...depth().bench].find(r => r.p.id === id)?.minutes || 0;
+  let kid = state.players.find(p => p.teamId === team.id && p.league === 'GLEAGUE' && !p.injury);
+  if (!kid) {
+    kid = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => a.overall - b.overall)[0];
+    kid.league = 'GLEAGUE';
+  }
+  const toggle = p => {
+    const promoted = p.league !== 'NBA';
+    p.league = promoted ? 'NBA' : 'GLEAGUE';
+    p.calledUp = promoted;
+    if (!promoted) p.targetMpg = 0;
+    GM.sim.adjustRotation(team, promoted ? { promotedId: p.id } : {});
+  };
+  state.duties.rotation = true;
+  toggle(kid);
+  assert.equal(kid.league, 'NBA');
+  assert.ok(minutesOf(kid.id) > 0);
+  assert.equal(total(), 240);
+  GM.sim.runStaffDay(state);
+  assert.ok(minutesOf(kid.id) > 0);
+  assert.equal(total(), 240);
+  toggle(kid);
+  assert.equal(kid.league, 'GLEAGUE');
+  assert.equal(total(), 240);
+
+  state.duties.rotation = false;
+  GM.core.saveDepth(team, depth());
+  toggle(kid);
+  assert.equal(kid.league, 'NBA');
+  assert.ok(minutesOf(kid.id) > 0);
+  assert.equal(total(), 240);
+  toggle(kid);
+  assert.equal(kid.league, 'GLEAGUE');
+  assert.equal(total(), 240);
+});
+
+test('staff automatically edit minutes when a player is injured or recovers', () => {
+  const { GM, team, depth } = start();
+  const state = GM.core.getState();
+  const total = () => [...depth().five, ...depth().bench].reduce((s, r) => s + r.minutes, 0);
+  const minutesOf = id => [...depth().five, ...depth().bench].find(r => r.p.id === id)?.minutes || 0;
+  state.duties.rotation = false;
+  const starter = depth().five[0].p;
+  GM.core.saveDepth(team, depth());
+  assert.ok(minutesOf(starter.id) > 0);
+  GM.sim.hurtPlayer(state, starter);
+  assert.equal(minutesOf(starter.id), 0);
+  assert.equal(total(), 240);
+  starter.injury.daysLeft = 1;
+  const rand = Math.random;
+  Math.random = () => 0.99;
+  try {
+    GM.sim.runInjuryDay(state);
+  } finally {
+    Math.random = rand;
+  }
+  assert.equal(starter.injury, null);
+  assert.ok(minutesOf(starter.id) > 0);
+  assert.equal(total(), 240);
 });

@@ -203,7 +203,8 @@
     discuss_role: { label: 'Clarify offensive role', good: () => true },
     discuss_rumors: { label: 'Quell trade rumors', good: p => !p.wantsOut },
     discuss_contract: { label: 'Talk contract year focus', good: p => (p.contract?.yearsLeft || 2) <= 1 },
-    discuss_playoffs: { label: 'Set playoff expectations', good: () => true }
+    discuss_playoffs: { label: 'Set playoff expectations', good: () => true },
+    discuss_gleague: { label: 'Discuss G League role', when: p => p.league === 'GLEAGUE' || Boolean(p.calledUp), good: p => Boolean(p.calledUp) || p.age <= 23 }
   };
 
   const TALK_TONES = {

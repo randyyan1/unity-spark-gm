@@ -53,6 +53,9 @@
     const amount = Math.round(Number(value));
     if (!team || !(amount > 0)) return;
     team.finances.wageBudget = GM.core.clamp(amount, 50, 999);
+    if (team.finances.wageBudget > GM.core.wageBudgetFor(team, GM.core.getTeamPayroll(team.id))) {
+      state.testWages = true;
+    }
     const goal = state.board?.objectives?.find(o => o.metric === 'payroll');
     if (goal) goal.target = team.finances.wageBudget;
   }

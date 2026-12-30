@@ -184,16 +184,14 @@ test('everyone knows a young player who is already good', () => {
   assert.equal(GM.potential.read(state, p).level, 4);
 });
 
-test('your own players need no scouts, and a newcomer is known after some weeks', () => {
+test('your own players need no scouts, and current league players have exact overall', () => {
   const { GM, state } = start();
   const p = kidAt(state, state.userTeamId);
   assert.equal(GM.sim.assignScout(state.scouts[0].id, p.id).ok, false);
   assert.equal(GM.sim.sendScoutTo(p.id).ok, false);
   p.unseen = 80;
-  const [lo, hi] = GM.potential.rating(state, p);
-  assert(hi - lo > 4 && lo <= p.overall && hi >= p.overall);
-  for (let i = 0; i < 40; i++) GM.sim.studyOwnPlayers(state);
   assert.deepEqual([...GM.potential.rating(state, p)], [68, 68]);
+  GM.sim.studyOwnPlayers(state);
   assert(!('unseen' in p));
 });
 

@@ -325,6 +325,9 @@
     GM.bonds.move('player', p, score * 0.8, good ? 'Your talk helped' : 'Your talk went badly', { flat: true });
     p.morale = clamp(p.morale + score * (topic.harsh ? 0.4 : 0.8), 1, 100);
     if (good) p.form = clamp((p.form || 74) + (topic.harsh ? 4 : 2), 40, 99);
+    if (good && (topicId === 'discuss_minutes' || topicId === 'discuss_role') && Array.isArray(state.concerns)) {
+      state.concerns.filter(c => c.playerId === p.id && c.kind === 'minutes' && c.status === 'open').forEach(c => { c.status = 'closed'; });
+    }
     GM.core.logDecision('talk', topicId, { tone, good });
     GM.core.saveState();
     const message = GM.dialogueEngine && GM.dialogueEngine.talkOutcome

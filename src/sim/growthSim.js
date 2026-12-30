@@ -83,7 +83,10 @@
       if (!mine || p.age >= 30) return;
       const before = GM.potential.knowledge(state, p);
       const settled = GM.potential.settled(p);
-      const gain = settled ? (p.joinedSeason < state.season ? 100 : 3) : Math.min(slow, 90 - before);
+      const reps = p.league === 'GLEAGUE'
+        ? (p.farm?.gp ? p.farm.min / p.farm.gp : 0)
+        : (p.avgMin || 0);
+      const gain = settled ? (p.joinedSeason < state.season ? 100 : 3) : Math.min(slow + Math.min(0.45, reps / 60), 90 - before);
       if (before >= 100 || gain <= 0 || GM.potential.learn(state, p, gain) < 100 || p.age > 25) return;
       const r = GM.potential.read(state, p);
       if (Math.abs(r.gap) < 4) return;
