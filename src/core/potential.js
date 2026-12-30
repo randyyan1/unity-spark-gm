@@ -98,23 +98,17 @@
     if (isLeague(p)) return;
     const known = p.scoutKnowledge || 0;
     p.potKnown = settled(p) ? known : Math.min(YOUNG_LIMIT, known);
-    if (known < 100) p.unseen = Math.round(100 - known);
   }
 
   /** A day of seeing a newcomer play. Your staff work with your own players, so they know them soonest. */
-  function watch(p, mine) {
-    if (!p.unseen) return;
-    p.unseen -= mine ? 2.5 : 1;
-    if (p.unseen <= 0) delete p.unseen;
+  function watch(p) {
+    delete p.unseen;
   }
 
   /** The rating as far as your club knows it, as a range. Both ends are the same once it is certain. */
   function rating(state, p) {
     const now = Math.round(p.overall);
-    const err = state.fogMode === false ? 0 : Math.ceil((p.unseen || 0) / 25);
-    if (!err) return [now, now];
-    const off = Math.round((GM.core.hash01(`${p.id}:rating`) * 2 - 1) * (err - 1));
-    return [Math.max(50, now - err + off), Math.min(99, now + err + off)];
+    return [now, now];
   }
 
   /**

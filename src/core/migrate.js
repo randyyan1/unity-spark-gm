@@ -45,7 +45,7 @@
     if (GM.core.ensurePlaybook) GM.core.ensurePlaybook(team);
 
     const payroll = Math.round(
-      (players || []).filter(p => p.teamId === team.id && p.league === 'NBA').reduce((sum, p) => sum + (p.salary || 0), 0)
+      (players || []).filter(p => p.teamId === team.id && (p.league === 'NBA' || (p.league === 'GLEAGUE' && !p.twoWay))).reduce((sum, p) => sum + (p.salary || 0), 0)
     );
     if (!team.finances) {
       team.finances = {

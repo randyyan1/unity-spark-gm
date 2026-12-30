@@ -81,10 +81,10 @@
     const statusLabel = payroll > apron ? tag('Over Apron', 'bad') : payroll > taxLine ? tag('Luxury Tax', 'warn') : payroll > softCap ? tag('Over Soft Cap', 'info') : tag(`$${capSpace.toFixed(1)}M Cap Space`, 'good');
     const yrs = y => roster.reduce((s, p) => s + ((p.contractYears || 0) >= y ? (p.salary || 0) : 0), 0);
     const cell = (p, y) => ((p.contractYears || 0) >= y ? `$${p.salary}M` : '<span class="pf-muted">–</span>');
-    const testCard = isTestWageMode && isTestWageMode() ? card('Wage budget (Test Mode)', `
+    const testCard = card('Wage budget', `
       <div class="form-line">${field('Budget for the season ($M)', input('wage-budget', fin.wageBudget, 'type="number" min="50" max="999" step="1" onchange="GM.actions.setWageBudget(this.value)"'))}</div>
-      <p class="note">Test mode enabled. The owner covers wages above $${taxLine}M.</p>
-    `) : '';
+      <p class="note">For testing. The owner covers wages above $${taxLine}M.</p>
+    `);
 
     return `
       ${statBand([
