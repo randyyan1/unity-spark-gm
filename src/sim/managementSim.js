@@ -273,10 +273,25 @@
     });
   }
 
+  /** Updates the user team's wage budget (cap) for testing or manual adjustments. */
+  function setWageBudget(amount) {
+    const num = Number(amount);
+    if (!Number.isFinite(num) || num < 0) return { ok: false, message: 'Enter a valid budget amount.' };
+    const state = GM.core.getState();
+    const ut = GM.core.getUserTeam();
+    ut.finances = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
+    ut.finances.wageBudget = Math.round(num);
+    const payrollObj = (state.board?.objectives || []).find(o => o.id === 'payroll');
+    if (payrollObj) payrollObj.target = ut.finances.wageBudget;
+    GM.core.saveState();
+    return { ok: true, wageBudget: ut.finances.wageBudget, message: `Wage budget set to $${ut.finances.wageBudget}M.` };
+  }
+
   Object.assign(GM.sim, {
     marketSalary,
     getWageRoom,
     reSignRoom,
+    setWageBudget,
     applyGameFinance,
     applyPostGameCondition,
     reviewBoard,

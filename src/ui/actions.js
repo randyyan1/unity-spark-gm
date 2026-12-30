@@ -359,6 +359,13 @@
     GM.ui.showToast(result.message);
   }
 
+  function setWageBudget(amount) {
+    const result = GM.sim.setWageBudget(amount);
+    GM.ui.renderAll();
+    GM.ui.showToast(result.message);
+    return result;
+  }
+
   Object.assign(GM.actions, {
     toggleSidebar,
     setNav,
@@ -406,6 +413,7 @@
     setFoTab,
     openContractTalks,
     takeNewJob,
+    setWageBudget,
     closeModal: GM.ui.closeModal,
     handleModalBackdropClick: GM.ui.handleModalBackdropClick,
     openTeamPage: GM.ui.openTeamPage,
