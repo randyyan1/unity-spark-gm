@@ -23,6 +23,8 @@
     cares: ['For me it comes down to {cares}.', 'You know what I want. {Cares}.', 'Money matters. So does {cares}.'],
     ties: ['{first} {tie}. That helps your price.'],
     ask: ['{money} a year for {years}, as a {role}.', 'We want {money} a year. {Years}, as a {role}.'],
+    cap: ['We have looked at your cap. You have about {room}.', 'Your room looks like {room} from where we sit.'],
+    capwalk: ['That does not get to {money}. We are not wasting {first}\'s afternoon.', 'You cannot meet {money}. Call us when the cap is there.'],
     extras: { playerOption: 'And a player option.', noTrade: 'And a no-trade clause.' },
     again: ['You have our number. {money} for {years}.'],
     offer: ['{Years} at {money} a year.', '{money} a year for {years}. That is our offer.'],

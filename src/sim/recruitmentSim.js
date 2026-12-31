@@ -389,6 +389,43 @@
     return contractDemand(p);
   }
 
+  /** Room this club can put toward this player, including Bird room on an own expiring deal. */
+  function capRoomFor(p) {
+    const team = GM.core.getUserTeam();
+    if (GM.sim.reSignRoom) return GM.sim.reSignRoom(team.id, p);
+    const own = p.teamId === team.id;
+    return Math.max(0, (GM.sim.getWageRoom ? GM.sim.getWageRoom(team.id) : 0) + (own ? p.salary || 0 : 0));
+  }
+
+  /** Players hear the cap sheet, not the exact books. The miss stays within about $1.2M and does not jump around mid-talks. */
+  function believedCapRoom(p) {
+    const state = GM.core.getState();
+    const room = Math.max(0, capRoomFor(p));
+    const wobble = (GM.core.hash01(`${p.id}:${state.userTeamId}:${state.dayOfYear}:cap`) - 0.5) * 2.4;
+    return Number(Math.max(0, room + wobble).toFixed(1));
+  }
+
+  /** What the other side thinks the club can pay, and whether they will stay for talks. */
+  function contractCapTalk(p) {
+    const ask = contractDemand(p);
+    const room = Number(Math.max(0, capRoomFor(p)).toFixed(1));
+    const believed = believedCapRoom(p);
+    const refuse = believed + 0.05 < ask.salary;
+    const tight = !refuse && believed < ask.salary + 3;
+    const money = `$${ask.salary}M`;
+    const seen = `$${believed.toFixed(1)}M`;
+    return {
+      room,
+      believed,
+      ask: ask.salary,
+      refuse,
+      tight,
+      message: refuse
+        ? `${p.name}'s agent will not deal. They think the club has about ${seen}, short of the ${money} they want.`
+        : ''
+    };
+  }
+
   /** Why this player's agent will not sit down with you, or '' if they will. */
   function talksBlocked(p) {
     const state = GM.core.getState();
@@ -412,7 +449,7 @@
     return score;
   }
 
-  /** `answer` in the result says how the other side took it: 'signed', 'close', 'low', 'role' or 'walk'. Without one, the offer never reached them. */
+  /** `answer` in the result says how the other side took it: 'signed', 'close', 'low', 'role', 'walk' or 'cap'. Without one, the offer never reached them. */
   function offerContract(playerId, years, salary, terms = {}) {
     const { getState, findPlayerById, getUserTeam, getTeamPayroll, clamp, saveState, pushInbox } = GM.core;
     const { CBA, SQUAD_ROLES } = GM.data;
@@ -444,6 +481,9 @@
     if (baseCap > birdMax + 0.05) return { ok: false, message: `Offer exceeds the $${budget}M wage budget.` };
     if (!own && rosterOf(state, ut.id).length >= CBA.MAX_ROSTER) return { ok: false, message: 'NBA roster is full.' };
     if (offer.bonus && (ut.finances?.cash || 0) - offer.bonus < 5) return { ok: false, message: 'The club cannot afford that signing bonus.' };
+
+    const capTalk = contractCapTalk(p);
+    if (capTalk.refuse) return { ok: false, answer: 'cap', message: capTalk.message };
 
     const score = scoreOffer(p, ask, offer) + (Math.random() - 0.5) * 0.03;
     if (score < 0.99) {
@@ -593,6 +633,7 @@
     contractDemand,
     applyContractPitch,
     clearContractPitch,
+    contractCapTalk,
     talksBlocked,
     offerContract,
     settleOptions,

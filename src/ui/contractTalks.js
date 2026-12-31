@@ -22,8 +22,10 @@
   /** A line of this conversation. It changes from one round of talks to the next. */
   function line(kind, more = {}) {
     const { p, ask } = room;
+    const cap = GM.sim.contractCapTalk ? GM.sim.contractCapTalk(p) : null;
     const say = {
-      first: first(p), cares: GM.core.listOf(ask.cares), money: `$${ask.salary}M`, years: years(ask.years), role: roleOf(ask.squadRole), ...more
+      first: first(p), cares: GM.core.listOf(ask.cares), money: `$${ask.salary}M`, years: years(ask.years), role: roleOf(ask.squadRole),
+      room: cap ? `$${cap.believed.toFixed(1)}M` : '', ...more
     };
     return GM.core.contractLine(kind, say, `${p.id}:${p.talkRounds}:${GM.core.getState().dayOfYear}`);
   }
@@ -140,7 +142,9 @@
     const tries = p.talkRounds == null ? 3 : p.talkRounds;
     const lengths = Array.from({ length: GM.sim.maxContractYears(p.teamId === GM.core.getState().userTeamId) }, (_, i) => i + 1);
     room.step = 'offer';
+    const cap = GM.sim.contractCapTalk ? GM.sim.contractCapTalk(p) : null;
     const facts = [['They ask', `$${ask.salary}M, ${years(ask.years)}`], ['Market value', `$${GM.sim.marketSalary(p)}M`], ['You can pay', `$${wageRoom(p).toFixed(1)}M`]];
+    if (cap) facts.push(['They think you can pay', `$${cap.believed.toFixed(1)}M`]);
     panel(`
       <h2>${esc(p.name)}</h2>
       <p class="of-tries">${GM.core.plural(tries, 'offer')} left</p>
@@ -206,21 +210,25 @@
     const { ask } = room;
     const again = p.talkRounds != null;
     const extras = ['playerOption', 'noTrade'].filter(k => ask[k]).map(k => GM.data.CONTRACT_LINES.extras[k]).join(' ');
+    const cap = GM.sim.contractCapTalk ? GM.sim.contractCapTalk(p) : null;
+    const capLines = cap && (cap.tight || cap.refuse) ? [['agent', line('cap'), 'agent']] : [];
     const mine = room;
     // The first picture takes a moment on the first visit. Nobody talks before it is there.
     room.step = 'scene';
-    room.then = () => offerPanel();
+    room.then = () => (cap && cap.refuse ? endPanel('No deal', cap.message) : offerPanel());
     box.classList.add('film');
     room.set.cut(null, 'side');
     room.set.ready.then(() => {
       if (room !== mine || room.step !== 'scene') return;
-      scene(again ? [[null, '', 'side'], ['agent', line('again'), 'agent']] : [
+      const opening = again ? [[null, '', 'side'], ['agent', line('again'), 'agent']] : [
         [null, '', 'side'],
         ['gm', line('hello'), 'desk'],
         ...(ask.cares.length ? [['player', line('cares'), 'player']] : []),
         ...(ask.ties.length ? [['agent', line('ties', { tie: GM.core.listOf(ask.ties) }), 'guests']] : []),
         ['agent', `${line('ask')}${extras ? ` ${extras}` : ''}`, 'agent']
-      ], () => offerPanel());
+      ];
+      const close = cap && cap.refuse ? [...capLines, ['agent', line('capwalk'), 'agent'], [null, '', 'side']] : capLines;
+      scene([...opening, ...close], () => (cap && cap.refuse ? endPanel('No deal', cap.message) : offerPanel()));
     });
   }
 
@@ -242,6 +250,9 @@
     }
     if (result.answer === 'walk') {
       return void scene([said, ['agent', line('walk'), 'agent'], [null, '', 'side']], () => endPanel('No deal', 'They will not talk for 20 days.'));
+    }
+    if (result.answer === 'cap') {
+      return void scene([said, ['agent', line('cap'), 'agent'], ['agent', line('capwalk'), 'agent'], [null, '', 'side']], () => endPanel('No deal', result.message));
     }
     room.ask = GM.sim.contractDemand(room.p);
     scene([said, [null, '', 'player'], ['agent', line(result.answer), 'agent']], () => offerPanel());

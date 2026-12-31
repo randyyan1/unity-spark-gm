@@ -656,6 +656,18 @@
       'Solve {cares} and the rest falls right into place.', 'You already know {first} lives for {cares}.',
       'Make us comfortable on {cares} and we listen closely.', '{Cares}. Keep that front and center in your offer.'
     ],
+    cap: [
+      'We asked around. The sheet says you have about {room}.',
+      'Do not dress it up. We think the room is {room}.',
+      '{first} knows what a capped-out club looks like. You have about {room}.',
+      'Before the number: we make your room about {room}.'
+    ],
+    capwalk: [
+      'You cannot get to {money} with {room} on the sheet. We are done.',
+      'No sense talking {money} if the room is {room}. Call us when that changes.',
+      '{first} will not sit here for a deal you cannot fund.',
+      'We came for {money}. {room} does not cover it.'
+    ],
     ask: [
       'Here is where our market comps land: {money} a year for {years}, as a {role}.',
       'We kept it clean and direct: {years} at {money} annually, {role} role.',
