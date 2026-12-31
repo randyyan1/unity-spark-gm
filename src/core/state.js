@@ -212,8 +212,8 @@
     return getState().players.filter(p => p.teamId === teamId && (!league || p.league === league));
   }
 
-  function getTeamPayroll(teamId) {
-    const onCap = getState().players.filter(
+  function getTeamPayroll(teamId, state) {
+    const onCap = ((state || getState()).players || []).filter(
       p => p.teamId === teamId && (p.league === 'NBA' || (p.league === 'GLEAGUE' && !p.twoWay))
     );
     return Math.round(onCap.reduce((sum, p) => sum + (p.salary || 0), 0));

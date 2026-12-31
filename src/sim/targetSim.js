@@ -334,7 +334,7 @@
     const state = S();
     const mate = mateOf(state, mateId);
     if (!mate) return no('You can only talk to your own players.');
-    const free = p => p.teamId !== state.userTeamId && !of(state, p.id) && p.league !== 'GLEAGUE' && !p.unseen;
+    const free = p => p.teamId !== state.userTeamId && !of(state, p.id) && p.league !== 'GLEAGUE' && GM.potential.overallExact(state, p);
     const within = p => p.overall >= 72 && p.overall <= mate.overall + 6;
     const pool = state.players.filter(p => free(p) && within(p));
     const best = (a, b) => b.overall - a.overall;

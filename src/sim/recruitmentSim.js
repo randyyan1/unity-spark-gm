@@ -294,14 +294,15 @@
     const f = filters || {};
     const pool = [...state.players, ...(state.worldProPlayers || [])].filter(p => p.league !== 'DRAFT');
     const text = (f.text || '').trim().toLowerCase();
-    // Players you haven't scouted can't be filtered by a rating you don't know.
+    // League overalls are exact. Skills still wait on scouting. Draft overalls stay hidden until scouted.
     const known = p => p.teamId === state.userTeamId || state.fogMode === false || (p.scoutKnowledge || 0) >= 70;
+    const overallKnown = p => GM.potential.overallExact(state, p);
     const reads = new Map();
     const potential = p => reads.get(p) || reads.set(p, GM.potential.read(state, p)).get(p);
     const rows = pool.filter(p => (
       (!text || p.name.toLowerCase().includes(text))
       && (!f.pos || p.pos === f.pos || GM.core.secondaryPos(p) === f.pos)
-      && (!f.minOvr || (known(p) && p.overall >= Number(f.minOvr)))
+      && (!f.minOvr || (overallKnown(p) && p.overall >= Number(f.minOvr)))
       && (!f.maxAge || p.age <= Number(f.maxAge))
       && (!f.maxSalary || (p.salary || 0) <= Number(f.maxSalary))
       && (!f.style || p.archetype === f.style)
@@ -315,7 +316,7 @@
         || (f.status === 'shortlist' && state.shortlist.includes(p.id)))
     ));
     const sorters = {
-      overall: (a, b) => (known(b) ? b.overall : 0) - (known(a) ? a.overall : 0),
+      overall: (a, b) => (overallKnown(b) ? b.overall : 0) - (overallKnown(a) ? a.overall : 0),
       potential: (a, b) => potential(b).mid - potential(a).mid,
       age: (a, b) => a.age - b.age,
       salary: (a, b) => (a.salary || 0) - (b.salary || 0),
