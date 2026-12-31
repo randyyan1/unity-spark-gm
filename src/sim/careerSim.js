@@ -201,13 +201,118 @@
   }
 
   const ALL_STARS = 12;
+  const ALL_STAR_BREAK_GAME = 52;
+  const ALL_STAR_VOTES = [
+    { game: 24, key: 'allStarVoteOpenSeason', title: 'All-Star voting is open', lead: 'The first All-Star returns are in.' },
+    { game: 36, key: 'allStarVoteUpdateSeason', title: 'All-Star voting update', lead: 'Here is where the All-Star vote stands.' }
+  ];
+
+  function clubShort(state, teamId) {
+    return state.teams.find(t => t.id === teamId)?.short || '';
+  }
+
+  function named(state, players) {
+    return players.map(p => `${p.name} (${clubShort(state, p.teamId)})`).join(', ');
+  }
+
+  function conferenceLeaders(state, conf, count, minGames) {
+    const ids = state.teams.filter(t => t.conf === conf).map(t => t.id);
+    return eligible(state, minGames)
+      .filter(p => ids.includes(p.teamId))
+      .sort((a, b) => awardScore(state, b) - awardScore(state, a))
+      .slice(0, count);
+  }
+
+  function voteStandings(state) {
+    const minGames = Math.min(12, Math.max(5, Math.floor(state.gamesPlayed * 0.4)));
+    return GM.core.CONFERENCES.map(conf => `${conf}: ${named(state, conferenceLeaders(state, conf, 5, minGames))}`).join('. ');
+  }
+
+  function yoursInTheVote(state) {
+    const minGames = Math.min(12, Math.max(5, Math.floor(state.gamesPlayed * 0.4)));
+    return GM.core.CONFERENCES.flatMap(conf => conferenceLeaders(state, conf, ALL_STARS, minGames))
+      .filter(p => p.teamId === state.userTeamId);
+  }
+
+  /** League Office notes so the GM can follow the All-Star vote without a separate ballot screen. */
+  function mailAllStarVoting(state) {
+    if (state.phaseIndex > 3 || state.allStarSeason === state.season) return;
+    ALL_STAR_VOTES.forEach(mark => {
+      if (state.gamesPlayed < mark.game || state[mark.key] === state.season) return;
+      state[mark.key] = state.season;
+      const yours = yoursInTheVote(state);
+      const mine = yours.length
+        ? ` Your players in the top 12: ${named(state, yours)}.`
+        : ' None of your players are in the top 12 yet.';
+      GM.core.pushInbox({
+        category: 'awards',
+        title: mark.title,
+        body: `After ${state.gamesPlayed} games, ${mark.lead[0].toLowerCase()}${mark.lead.slice(1)} ${voteStandings(state)}.${mine}`
+      });
+    });
+  }
+
+  function namedAllStars(state, conf) {
+    return state.awards
+      .filter(a => a.season === state.season && a.label === `All-Star (${conf})`)
+      .map(a => GM.core.findPlayerById(a.playerId))
+      .filter(Boolean)
+      .sort((a, b) => awardScore(state, b) - awardScore(state, a));
+  }
 
   function runAllStar(state) {
     if (state.gamesPlayed !== 41 || state.allStarSeason === state.season) return;
     state.allStarSeason = state.season;
     GM.core.CONFERENCES.forEach(conf => {
-      const ids = state.teams.filter(t => t.conf === conf).map(t => t.id);
-      eligible(state, 20).filter(p => ids.includes(p.teamId)).sort((a, b) => awardScore(state, b) - awardScore(state, a)).slice(0, ALL_STARS).forEach(p => giveAward(state, `All-Star (${conf})`, p));
+      conferenceLeaders(state, conf, ALL_STARS, 20).forEach(p => giveAward(state, `All-Star (${conf})`, p));
+    });
+  }
+
+  /** One break note after the last game before the scheduled All-Star break. */
+  function mailAllStarBreak(state) {
+    if (state.gamesPlayed < ALL_STAR_BREAK_GAME || state.phaseIndex > 3 || state.allStarBreakSeason === state.season) return;
+    state.allStarBreakSeason = state.season;
+    const teams = GM.core.CONFERENCES.map(conf => {
+      const picked = namedAllStars(state, conf);
+      const list = picked.length ? picked : conferenceLeaders(state, conf, ALL_STARS, 20);
+      return `${conf}: ${named(state, list)}`;
+    }).join('. ');
+    const yours = GM.core.CONFERENCES.flatMap(conf => namedAllStars(state, conf)).filter(p => p.teamId === state.userTeamId);
+    const mine = yours.length
+      ? ` From your club: ${yours.map(p => p.name).join(', ')}.`
+      : ' None of your players made the team.';
+    GM.core.pushInbox({
+      category: 'awards',
+      title: 'All-Star break',
+      body: `The league is off for the All-Star break. ${teams}.${mine}`
+    });
+  }
+
+  function awardLine(state, label) {
+    const award = state.awards.find(a => a.season === state.season && a.label === label);
+    return award ? `${label}: ${award.name}${award.team ? ` (${award.team})` : ''}` : '';
+  }
+
+  /** Digest of the regular-season awards, including honours that never reach a club inbox on their own. */
+  function mailSeasonAwards(state) {
+    if (state.awardedSeason !== state.season || state.awardsMailSeason === state.season) return;
+    state.awardsMailSeason = state.season;
+    const parts = [
+      'Most Valuable Player',
+      'Defensive Player of the Year',
+      'Sixth Man of the Year',
+      'Rookie of the Year',
+      'Most Improved Player',
+      'Executive of the Year'
+    ].map(label => awardLine(state, label)).filter(Boolean);
+    const first = ['PG', 'SG', 'SF', 'PF', 'C'].map(pos => state.awards.find(a => a.season === state.season && a.label === `All-League First Team (${pos})`)).filter(Boolean);
+    if (first.length) parts.push(`All-League First Team: ${first.map(a => `${a.name} (${a.team})`).join(', ')}`);
+    const eoy = state.awards.find(a => a.season === state.season && a.label === 'Executive of the Year');
+    const yours = eoy && eoy.name === state.manager?.name && state.teams.find(t => t.id === state.userTeamId)?.short === eoy.team;
+    GM.core.pushInbox({
+      category: 'awards',
+      title: 'Season awards',
+      body: `The league has handed out the ${GM.core.seasonName()} awards. ${parts.join('. ')}.${yours ? ' You were named Executive of the Year.' : ''}`
     });
   }
 
@@ -242,10 +347,15 @@
       }
     }
     if (state.phaseIndex <= 3 && state.gamesPlayed > 0 && state.gamesPlayed % MONTH_GAMES === 0 && state.gamesPlayed < 82) monthlyAward(state);
+    mailAllStarVoting(state);
     runAllStar(state);
+    mailAllStarBreak(state);
     if (state.phaseIndex >= 4 && state.awardedSeason !== state.season) {
       seasonAwards(state);
+      mailSeasonAwards(state);
       refreshOpenings(state);
+    } else {
+      mailSeasonAwards(state);
     }
     crownFinalsMvp(state);
     if (state.gamesPlayed === 45 && state.phaseIndex <= 3) refreshOpenings(state, true);
