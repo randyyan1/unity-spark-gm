@@ -22,7 +22,7 @@ test('every player keeps the same agent, and the agent can be drawn', () => {
 
 test('every line in the office has its blanks filled', () => {
   const GM = loadGame();
-  const say = { first: 'Sam', cares: 'winning', money: '$10M', years: '3 years', role: 'starter', tie: 'grew up supporting you' };
+  const say = { first: 'Sam', cares: 'winning', money: '$10M', years: '3 years', role: 'starter', tie: 'grew up supporting you', room: '$12M' };
   Object.keys(GM.data.CONTRACT_LINES).filter(k => k !== 'extras').forEach(kind => {
     for (let i = 0; i < 30; i++) clean(GM.core.contractLine(kind, say, `${i}`));
   });
@@ -137,6 +137,42 @@ test('an opening ask follows market value, and a pitch lowers it', () => {
   const refused = GM.sim.offerContract(p.id, pitched.years, Math.max(1, pitched.salary - 4), { squadRole: pitched.squadRole });
   assert.equal(refused.ok, false);
   assert.match(refused.message, new RegExp(`\\$${pitched.salary}M`));
+});
+
+test('players read the cap loosely, and they refuse when they think the club cannot pay', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const team = GM.core.getUserTeam();
+  const star = state.worldProPlayers.slice().sort((a, b) => b.overall - a.overall)[0];
+  star.noTalksUntil = null;
+  star.talkRounds = null;
+  const ask = GM.sim.contractDemand(star).salary;
+  const payroll = GM.core.getTeamPayroll(team.id);
+
+  team.finances.wageBudget = payroll + Math.max(1, ask - 8);
+  const short = GM.sim.contractCapTalk(star);
+  assert.equal(short.refuse, true, `believed room ${short.believed} should look short of ${ask}`);
+  assert.ok(Math.abs(short.believed - short.room) <= 1.2, `the cap read should stay close to the books: ${short.believed} vs ${short.room}`);
+  assert.match(short.message, /cap|room|short of/i);
+  const refused = GM.sim.offerContract(star.id, 2, Math.min(ask, Math.max(1, short.room)), { squadRole: 'star' });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.answer, 'cap');
+  assert.match(refused.message, /will not deal/);
+
+  team.finances.wageBudget = 900;
+  const open = GM.sim.contractCapTalk(star);
+  assert.equal(open.refuse, false);
+  assert.equal(GM.sim.contractDemand(star).salary, GM.sim.marketSalary(star));
+  assert.equal(GM.sim.talksBlocked(star), '');
+
+  const own = GM.core.getTeamPlayers(team.id, 'NBA').find(p => (p.contractYears || 0) <= 1) || GM.core.getTeamPlayers(team.id, 'NBA')[0];
+  own.wantsOut = false;
+  own.noTalksUntil = null;
+  own.contractYears = 1;
+  team.finances.wageBudget = Math.max(50, GM.core.getTeamPayroll(team.id) - 10);
+  const bird = GM.sim.contractCapTalk(own);
+  assert.ok(GM.sim.reSignRoom(team.id, own) >= GM.sim.contractDemand(own).salary, 'Bird room should still cover the ask');
+  assert.equal(bird.refuse, false, bird.message);
 });
 
 test('stars get long deals, old players and the end of the bench short ones', () => {
