@@ -32,6 +32,8 @@ test('95 and above is Franchise, and every rating has one class', () => {
   assert.deepEqual([99, 95, 94, 86, 85, 81, 80, 77, 76, 73, 72, 69, 68, 40].map(label), [
     'Franchise', 'Franchise', 'Elite', 'Elite', 'Starter', 'Starter', 'Sixth man', 'Sixth man', 'Rotation', 'Rotation', 'Bench', 'Bench', 'G League', 'G League'
   ]);
+  assert.equal(GM.data.DRAFT_CEILINGS.elite.join(), '87,94');
+  assert.equal(GM.data.DRAFT_CEILINGS.franchise.join(), '95,97');
 });
 
 test('more scouting shows a prospect more clearly, in four steps', () => {

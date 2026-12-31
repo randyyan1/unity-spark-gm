@@ -50,7 +50,7 @@
   const FRANCHISE_SHARE = { top: 0.6, upTo: 3, rest: 0.45 };
   const DRAFT_CEILINGS = {
     franchise: [95, 97],
-    elite: [87, 89],
+    elite: [87, 94],
     starter: [82, 88],
     rotation: [75, 80],
     fringe: [66, 74]
