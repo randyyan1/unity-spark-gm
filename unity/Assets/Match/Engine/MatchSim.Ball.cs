@@ -454,7 +454,8 @@ namespace Bm.Match
             var def = Sides[1 - Offense];
             Vec2 rim = Rim(Offense);
             Vec2 to = Ball.State == BallState.Loose ? landing : rim + new Vec2(-Dir(Offense) * 5, 0);
-            int crashers = off.Tactics.crashBoards == "Crash" ? 3 : off.Tactics.crashBoards == "Get Back" ? 1 : 2;
+            var boards = rules.Crash(off.Tactics.crashBoards);
+            int crashers = boards.crashers;
             var byBoard = off.Five.OrderByDescending(a => a.Rt.orb + (a.Brief == "crash" ? 18 : 0) + a.Rt.motor * 0.2f - Vec2.Distance(a.Pos, to) * 2.2f).ToList();
             for (int i = 0; i < 5; i++)
             {
@@ -463,7 +464,7 @@ namespace Bm.Match
                 a.Look = Ball.Floor;
                 if (a.Busy && a.Act != Act.Rebound) continue;
                 if (i < crashers && Vec2.Distance(a.Pos, to) < 22) { a.Target = i == 0 || a == boarder ? to : Beside(a, to, 3); a.Effort = 0.75f + 0.25f * M.R(a.Rt.motor); }
-                else { a.Target = At(Offense, -8 - i * 3, (i - 2) * 6); a.Effort = off.Tactics.crashBoards == "Get Back" ? 0.95f : 0.6f; }
+                else { a.Target = At(Offense, -8 - i * 3, (i - 2) * 6); a.Effort = boards.retreat; }
             }
             var nearest = def.Five.OrderBy(d => Vec2.Distance(d.Pos, to) - 2 * M.R(d.Rt.drb)).Take(2).ToList();
             foreach (var d in def.Five)

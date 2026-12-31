@@ -5,7 +5,9 @@
 
   /**
    * Everything the Unity match engine needs to know about a game, as plain JSON.
-   * Field names match unity/Assets/Match/Engine/Spec.cs.
+   * Field names match unity/Assets/Match/Engine/Spec.cs. Tactics, rotation and
+   * playbook ids come from ordersOf, which the JavaScript fallback also reads.
+   * rules is the shared tactic table from src/data/tacticRules.js.
    */
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -98,6 +100,39 @@
 
   const known = (team, side) => Object.keys(side === 'offense' ? GM.data.OFFENSE_NEEDS : GM.data.DEFENSE_NEEDS).map(name => team.tactics.familiarity?.[side]?.[name] ?? 25);
 
+  /** Playbook ids the match may call, in the same order the Unity spec carries. */
+  function playbookOf(team) {
+    return GM.core.matchPlaybook ? GM.core.matchPlaybook(team, 6) : [];
+  }
+
+  /** Tactics the Unity spec and the JavaScript fallback both start from. */
+  function tacticsOf(team) {
+    const plan = { ...GM.core.defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
+    return {
+      offense: team.tactics.offense,
+      defense: team.tactics.defense,
+      pace: team.tactics.pace || 100,
+      threeVolume: plan.threeVolume,
+      defIntensity: plan.defIntensity,
+      crashBoards: plan.crashBoards,
+      philosophy: team.tactics.philosophy || '',
+      ...GM.core.habitsOf(team.tactics),
+      playbook: playbookOf(team)
+    };
+  }
+
+  /** Rotation, starters and tactics for one club: the contract createSpec writes and createMatch reads. */
+  function ordersOf(teamId) {
+    const team = GM.core.getTeam(teamId);
+    const rotation = GM.sim.selectRotation(team);
+    return {
+      team,
+      rotation,
+      tactics: tacticsOf(team),
+      starters: GM.core.startingFive(team, rotation).map(p => p.id)
+    };
+  }
+
   /** The tables behind every set, so the match weighs tactics exactly as the season does. `even` fades set against set between unequal squads. */
   function planSpec(even = 1) {
     const { OFFENSE_NEEDS, DEFENSE_NEEDS, COUNTERS, PLAN_WEIGHTS, MATCH_LEVEL } = GM.data;
@@ -125,16 +160,14 @@
 
   /** `guests` train with the squad without being in it. */
   function teamSpec(teamId, guests = []) {
-    const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan, attributesFor, intangiblesFor, takeoverOf } = GM.core;
-    const team = getTeam(teamId);
+    const { getTeamPlayers, computeTeamChemistry, attributesFor, intangiblesFor, takeoverOf } = GM.core;
+    const { team, rotation, tactics, starters } = ordersOf(teamId);
+    const { players, minutesById } = rotation;
     const squad = getTeamPlayers(teamId, 'NBA');
-    const { players: rotation, minutesById } = GM.sim.selectRotation(team);
     const available = [...squad.filter(p => !p.injury), ...guests];
     const numbers = GM.match.jerseys(available);
     const called = GM.match.shortNames(available);
-    const plan = { ...defaultMatchPlan(), ...(team.tactics.matchPlan || {}) };
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
-    const starters = GM.core.startingFive(team, { players: rotation, minutesById }).map(p => p.id);
     return {
       id: teamId,
       name: team.name,
@@ -143,18 +176,8 @@
       secondary,
       coach: Math.round(GM.staff.bench(team)),
       chemistry: computeTeamChemistry(team, squad).courtOvrBonus || 0,
-      tactics: {
-        offense: team.tactics.offense,
-        defense: team.tactics.defense,
-        pace: team.tactics.pace || 100,
-        threeVolume: plan.threeVolume,
-        defIntensity: plan.defIntensity,
-        crashBoards: plan.crashBoards,
-        philosophy: team.tactics.philosophy || '',
-        ...GM.core.habitsOf(team.tactics),
-        playbook: GM.core.matchPlaybook ? GM.core.matchPlaybook(team, 6) : []
-      },
-      balance: GM.core.squadBalance(GM.core.planOf(team, { players: rotation, minutesById }).ratings).worth * GM.data.PLAN_WEIGHTS.balance,
+      tactics,
+      balance: GM.core.squadBalance(GM.core.planOf(team, { players, minutesById }).ratings).worth * GM.data.PLAN_WEIGHTS.balance,
       knownOffense: known(team, 'offense'),
       knownDefense: known(team, 'defense'),
       starters,
@@ -227,6 +250,7 @@
       autoSubs: true,
       label,
       plan: planSpec(GM.core.evenness(...[homeId, awayId].map(id => GM.core.levelOf(GM.core.getTeam(id))))),
+      rules: GM.data.packedTacticRules(),
       teams: [teamSpec(homeId), teamSpec(awayId)]
     };
   }
@@ -255,6 +279,7 @@
       autoSubs: false,
       label: 'Practice',
       plan: planSpec(),
+      rules: GM.data.packedTacticRules(),
       practice: { drills: practice.drills.map(id => { const { kind, reps, seconds = 0 } = GM.data.DRILLS[id]; return { id, kind, reps, seconds }; }) },
       teams: sides
     };
@@ -292,6 +317,7 @@
       autoSubs: false,
       label: 'Film',
       plan: planSpec(),
+      rules: GM.data.packedTacticRules(),
       film: {
         clips: clips.map(c => {
           const man = c.playerId && GM.core.findPlayerById(c.playerId);
@@ -302,5 +328,5 @@
     };
   }
 
-  Object.assign(GM.match, { createSpec, createPracticeSpec, createFilmSpec, lookFor, styleFor });
+  Object.assign(GM.match, { createSpec, createPracticeSpec, createFilmSpec, lookFor, styleFor, ordersOf, tacticsOf, playbookOf });
 })(window.GM = window.GM || {});
