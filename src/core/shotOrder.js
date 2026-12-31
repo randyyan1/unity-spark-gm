@@ -43,23 +43,58 @@
     return 'finisher';
   }
 
+  /** How far this player sits below the best scorer on the club. A chosen option who is already the best needs only a small lift. */
+  function ratingGap(team, playerId) {
+    const player = GM.core.findPlayerById ? GM.core.findPlayerById(playerId) : null;
+    if (!player || !team) return 0;
+    const best = Math.max(player.overall || 0, ...GM.core.getTeamPlayers(team.id, 'NBA').map(p => p.overall || 0));
+    return Math.max(0, best - (player.overall || 0));
+  }
+
+  /** A player's build still decides how he scores and who sets up the shots. */
+  function buildLean(playerId) {
+    const player = GM.core.findPlayerById ? GM.core.findPlayerById(playerId) : null;
+    if (!player) return { pts: 1, ast: 1 };
+    const family = GM.core.archetypeFamily ? GM.core.archetypeFamily(player.archetype) : '';
+    const a = GM.core.attributesFor ? GM.core.attributesFor(player) : {};
+    const passing = ((a.pass || 70) + (a.vision || 70)) / 2;
+    const pts = family === 'Shot Creator' ? 1.05
+      : family === '3&D Wing' ? 1.02
+      : family === 'Floor General' ? 0.95
+      : family === 'Two-Way Anchor' ? 0.97
+      : 1;
+    const astBase = family === 'Floor General' ? 1.42
+      : family === 'Shot Creator' ? 1.08
+      : family === '3&D Wing' ? 0.98
+      : family === 'Rim Runner' ? 0.94
+      : family === 'Two-Way Anchor' ? 0.9
+      : 1;
+    const passLift = 1 + (GM.core.clamp ? GM.core.clamp((passing - 78) * 0.011, -0.1, 0.18) : 0);
+    return { pts, ast: astBase * passLift };
+  }
+
   /**
    * How much of the scoring and the passing runs through this player.
-   * An order the coach set outweighs the rating gap. With no order, the
-   * Primary Creator / Secondary / Play Finisher directives still lean the split.
+   * An order the coach set puts the first and second options in front.
+   * Everyone else still scores from his minutes, his build and the tactics.
+   * Assists follow the passer, so a third or fourth option can still set up the offense.
+   * With no order, the Primary Creator / Secondary / Play Finisher directives still lean the split.
    */
   function usageLean(team, playerId) {
     const dir = team?.tactics?.playerInstructions?.[playerId] || {};
     const role = shotRole(team, playerId);
     const order = offenseOrder(team);
     const volume = dir.shotVolume === 'green_light' ? 1.08 : dir.shotVolume === 'selective' ? 0.9 : 1;
+    const build = buildLean(playerId);
+    const gap = ratingGap(team, playerId);
     if (role === 'first') {
-      const creates = !order.builtAround || playerId === order.builtAround;
-      return { pts: 2.45 * volume, ast: creates ? 1.75 : 1.2 };
+      // A lesser player named first still leads. A star named first leads without taking everyone else's shots.
+      return { pts: (1.08 + gap * 0.18) * volume * Math.max(1, build.pts), ast: build.ast };
     }
-    if (role === 'second') return { pts: 1.32 * volume, ast: playerId === order.builtAround ? 1.45 : 1.15 };
+    if (role === 'second') return { pts: (1.12 + gap * 0.03) * volume * build.pts, ast: build.ast };
     if (role === 'finisher') {
-      return { pts: 0.58 * volume, ast: playerId === order.builtAround ? 1.35 : 0.68 };
+      const hub = playerId === order.builtAround;
+      return { pts: (hub ? 1.04 : 1) * volume * build.pts, ast: build.ast * (hub ? 1.08 : 1) };
     }
     const ptsDir = dir.shotVolume === 'green_light' ? 1.34 : dir.shotVolume === 'selective' ? 0.74 : 1;
     const playPts = dir.playmaking === 'creator' ? 1.3 : dir.playmaking === 'finisher' ? 0.84 : 1;
@@ -73,26 +108,24 @@
     return team.tactics.playerInstructions[playerId];
   }
 
-  /** Keep Primary Creator, Secondary and Play Finisher in line with the order. */
+  /** Keep the first and second options in line with the order. Everyone else keeps his own role. */
   function syncDirectives(team) {
     const order = offenseOrder(team);
     if (!order.set) return;
-    clubIds(team).forEach(id => {
-      const d = instructionOf(team, id);
-      const first = firstOption(order);
-      if (id === first) {
-        d.playmaking = 'creator';
-        d.shotVolume = 'green_light';
-      } else if (id === order.builtAround && id !== order.second) {
-        d.playmaking = 'creator';
-      } else if (id === order.second) {
-        d.playmaking = 'balanced';
-        if (d.shotVolume === 'green_light') d.shotVolume = 'balanced';
-      } else {
-        d.playmaking = 'finisher';
-        if (d.shotVolume === 'green_light') d.shotVolume = 'selective';
-      }
-    });
+    const first = firstOption(order);
+    if (first) {
+      const d = instructionOf(team, first);
+      d.playmaking = 'creator';
+      d.shotVolume = 'green_light';
+    }
+    if (order.builtAround && order.builtAround !== first && order.builtAround !== order.second) {
+      instructionOf(team, order.builtAround).playmaking = 'creator';
+    }
+    if (order.second) {
+      const d = instructionOf(team, order.second);
+      d.playmaking = 'balanced';
+      if (d.shotVolume === 'green_light') d.shotVolume = 'balanced';
+    }
   }
 
   function ensureOrder(team) {

@@ -750,7 +750,7 @@
     const name = id => men.find(p => p.id === id)?.name || GM.core.findPlayerById(id)?.name;
     const shooter = order.first || (order.second === order.builtAround ? '' : order.builtAround);
     const note = order.set
-      ? `${name(order.builtAround) || name(shooter)} is who this team is built around. ${name(shooter) || 'Nobody yet'} takes the shots${order.second ? `, and ${name(order.second)} is the second option` : ''}. Everyone else finishes plays.`
+      ? `${name(order.builtAround) || name(shooter)} is who this team is built around. ${name(shooter) || 'Nobody yet'} takes the shots${order.second ? `, and ${name(order.second)} is the second option` : ''}. The rest of the rotation still scores and sets up plays from their minutes, builds and the tactics.`
       : 'Until you choose, the better players still take more of the shots. Pick who this team is built around and who takes the shots.';
     return `
       <section class="card tac-order-card">
