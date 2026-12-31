@@ -12,6 +12,19 @@
   const LEAST_FOR_A_STARTER = 4;
   const BIGS = ['PF', 'C'];
   const SUGGESTED = [32, 32, 32, 32, 32, 20, 20, 20, 20];
+  const STAFF_MINUTES = [34, 33, 32, 31, 30, 24, 22, 18, 16];
+
+  /** Default minutes for a fit player at this place in the depth chart, before the total is brought to 240. */
+  const suggestedAt = i => SUGGESTED[i] || 0;
+
+  /** Minutes the staff give a fit player at this place in their ranking. */
+  const staffMinutesAt = i => STAFF_MINUTES[i] || 0;
+
+  /** Minutes the rotation screen shows for this club, keyed by player id. */
+  function minutesOf(team) {
+    const depth = depthOf(team);
+    return Object.fromEntries([...depth.five, ...depth.bench].map(r => [r.p.id, r.minutes]));
+  }
 
   /** Brings minutes to 240 in proportion, with nobody above 42 unless the squad is too small. Those in `fixed` keep theirs. */
   function shareOut(minutes, fixed = []) {
@@ -56,7 +69,7 @@
     } else {
       const fit = [...squad].filter(p => !p.injury).sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall);
       const hurt = [...squad].filter(p => p.injury).sort((a, b) => b.overall - a.overall);
-      const shared = shareOut(Object.fromEntries(fit.map((p, i) => [p.id, SUGGESTED[i] || 0])));
+      const shared = shareOut(Object.fromEntries(fit.map((p, i) => [p.id, suggestedAt(i)])));
       rows = [...fit.map(p => ({ p, minutes: shared[p.id] || 0 })), ...hurt.map(p => ({ p, minutes: 0 }))];
     }
     const most = [...rows].sort((a, b) => b.minutes - a.minutes || b.p.overall - a.p.overall);
@@ -151,5 +164,5 @@
     return true;
   }
 
-  Object.assign(GM.core, { GAME_MINUTES: GAME, shareOut, depthOf, startingFive, saveDepth, swapPlaces, setMinutes, evenOut, eligiblePositions, toggleEligiblePos });
+  Object.assign(GM.core, { GAME_MINUTES: GAME, SUGGESTED_MINUTES: SUGGESTED, STAFF_MINUTES, suggestedAt, staffMinutesAt, minutesOf, shareOut, depthOf, startingFive, saveDepth, swapPlaces, setMinutes, evenOut, eligiblePositions, toggleEligiblePos });
 })(window.GM = window.GM || {});

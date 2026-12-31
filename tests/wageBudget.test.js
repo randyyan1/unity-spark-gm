@@ -55,6 +55,32 @@ test('when opted in, the testing budget follows the user to a new club', () => {
   assert.equal(old.finances.wageBudget, GM.core.wageBudgetFor(old, GM.core.getTeamPayroll(old.id)));
 });
 
+test('a non-two-way G League salary hits the cap sheet and the migrate path the same way', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const team = GM.core.getUserTeam();
+  const farmHands = state.players.filter(p => p.teamId === team.id && p.league === 'GLEAGUE');
+  assert.ok(farmHands.length, 'the club has a G League player');
+  farmHands.forEach(p => { p.twoWay = true; });
+  const farm = farmHands[0];
+  farm.salary = 7;
+  const twoWayPay = GM.core.getTeamPayroll(team.id);
+  farm.twoWay = false;
+  const capPay = GM.core.getTeamPayroll(team.id);
+  assert.equal(capPay, GM.core.getTeamPayroll(team.id, state));
+  assert.ok(capPay > twoWayPay, 'a non-two-way G League salary counts against the cap');
+  const nbaOnly = Math.round(state.players.filter(p => p.teamId === team.id && p.league === 'NBA').reduce((s, p) => s + (p.salary || 0), 0));
+  assert.equal(twoWayPay, nbaOnly);
+  delete team.finances;
+  GM.core.migrateState(state);
+  assert.equal(team.finances.wageBudget, GM.core.wageBudgetFor(team, capPay));
+  farm.twoWay = true;
+  delete team.finances;
+  GM.core.migrateState(state);
+  assert.equal(GM.core.getTeamPayroll(team.id), twoWayPay);
+  assert.equal(team.finances.wageBudget, GM.core.wageBudgetFor(team, twoWayPay));
+});
+
 test('a high payroll does not empty the cash while in test wage mode', () => {
   const GM = loadGame();
   GM.sim.setTestWageMode(true);
