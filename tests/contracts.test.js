@@ -108,6 +108,37 @@ test('deals run up to five years with your own players and four with new ones, o
   assert.equal(free.contractYears, 4);
 });
 
+test('an opening ask follows market value, and a pitch lowers it', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const team = GM.core.getUserTeam();
+  const p = GM.core.getTeamPlayers(team.id, 'NBA').sort((a, b) => b.overall - a.overall)[0];
+  p.wantsOut = false;
+  p.noTalksUntil = null;
+  p.talkRounds = null;
+  GM.sim.clearContractPitch(p);
+  const q = GM.core.ensurePersonality(p);
+  Object.assign(q, { ambition: 10, loyalty: 10 });
+  p.trust = 60;
+  state.manager.attrs.negotiation = 10;
+  team.w = 41;
+  team.l = 41;
+  const market = GM.sim.marketSalary(p);
+  const opening = GM.sim.contractDemand(p).salary;
+  assert.equal(opening, market);
+
+  const pitched = GM.sim.applyContractPitch(p.id, 'winning');
+  assert.ok(pitched.salary < opening, `pitch should lower the ask from ${opening} to ${pitched.salary}`);
+  assert.equal(GM.sim.contractDemand(p).salary, pitched.salary);
+  assert.equal(GM.sim.applyContractPitch(p.id, 'winning'), null);
+  assert.equal(GM.sim.contractDemand(p).salary, pitched.salary);
+
+  team.finances.wageBudget = 900;
+  const refused = GM.sim.offerContract(p.id, pitched.years, Math.max(1, pitched.salary - 4), { squadRole: pitched.squadRole });
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, new RegExp(`\\$${pitched.salary}M`));
+});
+
 test('stars get long deals, old players and the end of the bench short ones', () => {
   const GM = loadGame();
   const years = (age, overall) => GM.sim.dealLength({ age, overall }, true);

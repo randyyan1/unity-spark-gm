@@ -8,7 +8,7 @@
    * The names say what a player can become, not what the player is today.
    */
   const POTENTIAL_CLASSES = [
-    { id: 'franchise', label: 'Franchise', min: 90, note: 'Someone to build the whole club around.' },
+    { id: 'franchise', label: 'Franchise', min: 95, note: 'Someone to build the whole club around.' },
     { id: 'elite', label: 'Elite', min: 86, note: 'Can be one of the best in the league at the position.' },
     { id: 'starter', label: 'Starter', min: 81, note: 'Can hold a place in a good starting five.' },
     { id: 'sixth', label: 'Sixth man', min: 77, note: 'Can lead a bench and start when needed.' },
