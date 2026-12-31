@@ -117,7 +117,8 @@
       crashBoards: plan.crashBoards,
       philosophy: team.tactics.philosophy || '',
       ...GM.core.habitsOf(team.tactics),
-      playbook: playbookOf(team)
+      playbook: playbookOf(team),
+      offenseOrder: GM.core.offenseOrder ? GM.core.offenseOrder(team) : { builtAround: '', first: '', second: '', set: false }
     };
   }
 
@@ -168,6 +169,18 @@
     const numbers = GM.match.jerseys(available);
     const called = GM.match.shortNames(available);
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
+    // The committed coached match decides who wants the shot from overall and from the live focus.
+    // Until that build reads the order itself, the order is written into those two.
+    const order = GM.core.offenseOrder ? GM.core.offenseOrder(team) : null;
+    const shooter = order && GM.core.firstOption ? GM.core.firstOption(order) : '';
+    const best = Math.max(0, ...squad.map(p => p.overall || 0));
+    const matchOverall = p => {
+      const ovr = GM.core.ratingAt(p, GM.core.placeOf(team, p));
+      if (!order || !order.set) return ovr;
+      if (p.id === shooter) return Math.min(99, Math.max(ovr, best + 2));
+      if (p.id === order.second) return Math.min(99, Math.max(ovr, best));
+      return ovr;
+    };
     return {
       id: teamId,
       name: team.name,
@@ -222,7 +235,7 @@
           archetype: p.archetype,
           archetypeFamily: GM.core.archetypeFamily(p.archetype),
           heightCm: p.heightCm || 200,
-          overall: GM.core.ratingAt(p, GM.core.placeOf(team, p)),
+          overall: matchOverall(p),
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           targetMin: minutesById[p.id] || 0,

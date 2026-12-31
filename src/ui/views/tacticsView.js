@@ -43,10 +43,10 @@
       {
         key: 'playmaking',
         label: 'Ball Handling & Playmaking',
-        hint: 'Sets how much creation responsibility they carry.',
+        hint: 'Primary Creator takes the shots. Secondary is the next option. Play Finisher scores off the play.',
         options: [
-          ['creator', 'Primary Creator', 'Initiates sets & creates assists'],
-          ['balanced', 'Secondary', 'Keeps the ball moving'],
+          ['creator', 'Primary Creator', 'First option: the shots and the creation'],
+          ['balanced', 'Secondary', 'Second option, keeps the ball moving'],
           ['finisher', 'Play Finisher', 'Cuts, spots up, finishes plays']
         ]
       },
@@ -562,6 +562,8 @@
         </div>
       </div>
 
+      ${orderCard(team, rotation)}
+
       <div class="tac-summary-strip">
         <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('philosophy')"><small>Philosophy</small><b>${GM.core.escapeHtml(philObj?.label || 'Balanced')}</b></button>
         <button class="tac-sum-pill" onclick="GM.actions.openSchemeModal('philosophy')"><small>Tempo</small><b>${GM.core.escapeHtml(GM.core.tempoOf(team.tactics.pace).label)}</b></button>
@@ -723,7 +725,45 @@
     team.tactics.playerInstructions = team.tactics.playerInstructions || {};
     team.tactics.playerInstructions[playerId] = team.tactics.playerInstructions[playerId] || {};
     team.tactics.playerInstructions[playerId][key] = val;
+    if (GM.core.orderFromDirective) GM.core.orderFromDirective(team, playerId, key, val);
     applied();
+  }
+
+  function setOffenseOrder(field, playerId) {
+    GM.core.setOffenseOrder(GM.core.getUserTeam(), field, playerId || '');
+    applied();
+  }
+
+  /** Who the offense is built around, and who takes the shots. */
+  function orderCard(team, rotation) {
+    const order = GM.core.offenseOrder(team);
+    const esc = GM.core.escapeHtml;
+    const men = (rotation.players || []).filter(p => (rotation.minutesById[p.id] || 0) > 0);
+    const pick = (field, chosen, blank) => `
+      <div class="tac-order-pick">
+        <span>${field === 'builtAround' ? 'Built around' : field === 'first' ? 'Takes the shots' : 'Second option'}</span>
+        <div class="tac-order-names">
+          <button class="${chosen ? '' : 'on'}" onclick="GM.actions.setOffenseOrder('${field}', '')">${blank}</button>
+          ${men.map(p => `<button class="${chosen === p.id ? 'on' : ''}" onclick="GM.actions.setOffenseOrder('${field}', '${p.id}')">${esc(p.name.split(' ').slice(-1)[0])} <em>${Math.round(p.overall)}</em></button>`).join('')}
+        </div>
+      </div>`;
+    const name = id => men.find(p => p.id === id)?.name || GM.core.findPlayerById(id)?.name;
+    const shooter = order.first || (order.second === order.builtAround ? '' : order.builtAround);
+    const note = order.set
+      ? `${name(order.builtAround) || name(shooter)} is who this team is built around. ${name(shooter) || 'Nobody yet'} takes the shots${order.second ? `, and ${name(order.second)} is the second option` : ''}. Everyone else finishes plays.`
+      : 'Until you choose, the better players still take more of the shots. Pick who this team is built around and who takes the shots.';
+    return `
+      <section class="card tac-order-card">
+        <header class="card-head"><h3>Who we play through</h3></header>
+        <div class="card-body">
+          <p class="note">${esc(note)}</p>
+          <div class="tac-order-grid">
+            ${pick('builtAround', order.builtAround, 'Not chosen')}
+            ${pick('first', order.first || (order.second === order.builtAround ? '' : order.builtAround), 'Same as built around')}
+            ${pick('second', order.second, 'No second option')}
+          </div>
+        </div>
+      </section>`;
   }
 
   function setOppMatchup(oppPlayerId, field, value) {
@@ -902,7 +942,7 @@
     tacOpenMenu, tacCloseMenu, tacMoveStarter, tacSubBench,
     openSchemeModal, closeSchemeModal, setSchemeTab,
     openDirectivesModal, closeDirectivesModal, selectDirectivesPlayer,
-    setDirectivesSide, setPlayerDirective, setOppMatchup, resetPlayerDirectives,
+    setDirectivesSide, setPlayerDirective, setOffenseOrder, setOppMatchup, resetPlayerDirectives,
     togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage
   });
 

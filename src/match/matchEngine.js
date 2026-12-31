@@ -167,7 +167,7 @@
         timeouts: TIMEOUTS,
         momentum: 0,
         run: 0,
-        focusTarget: null,
+        focusTarget: teamId === userTeamId && GM.core.offenseOrder ? (GM.core.firstOption(GM.core.offenseOrder(team)) || null) : null,
         play: { type: 'auto', playerId: null, keep: false },
         doubleId: null,
         matchups: {},
@@ -250,7 +250,10 @@
     const effort = side => (elapsed() < side.effect.until ? side.effect : { effort: 0, calm: 0 });
 
     function usage(p) {
-      return Math.pow(Math.max(1, (skill(p, 'shooting') + skill(p, 'technical') + p.overall) / 3 - 52), 1.7);
+      const base = Math.pow(Math.max(1, (skill(p, 'shooting') + skill(p, 'technical') + p.overall) / 3 - 52), 1.7);
+      const side = sides.find(s => s.players[p.id]);
+      const lean = side && GM.core.usageLean ? GM.core.usageLean(GM.core.getTeam(side.id), p.id).pts : 1;
+      return base * lean;
     }
 
     function zoneMix(side, play) {
@@ -607,7 +610,9 @@
     /** Pass chain that ends with the shooter. The last passer gets the assist if the shot counts as assisted. */
     function buildTouches(offSide, shooter, play, dur, startType, firstId) {
       const five = offSide.lineup;
-      const handler = firstId && five.includes(firstId) ? firstId : five[0];
+      const order = GM.core.offenseOrder ? GM.core.offenseOrder(GM.core.getTeam(offSide.id)) : null;
+      const lead = order && (order.builtAround || order.first);
+      const handler = firstId && five.includes(firstId) ? firstId : (lead && five.includes(lead) ? lead : five[0]);
       const chain = [handler];
       if (firstId && handler !== five[0] && startType === 'rebound' && dur > 6) chain.push(five[0]);
       const pDef = playDef(play.type);
@@ -616,7 +621,10 @@
       for (let i = 0; i < extra; i++) {
         const options = five.filter(id => id !== chain[chain.length - 1] && id !== shooter.id);
         // Playmakers touch the ball more, so the best passers collect the assists.
-        const w = options.map(id => Math.max(1, skill(offSide.players[id], 'technical') - 55));
+        const w = options.map(id => {
+          const touch = order && id === order.builtAround ? 1.8 : order && id === order.second ? 1.25 : 1;
+          return Math.max(1, skill(offSide.players[id], 'technical') - 55) * touch;
+        });
         let r = rng() * w.reduce((a, b) => a + b, 0), k = 0;
         while (k < w.length - 1 && (r -= w[k]) > 0) k++;
         chain.push(options[k]);
