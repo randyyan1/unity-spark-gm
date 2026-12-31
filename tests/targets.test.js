@@ -43,7 +43,6 @@ test('a scout, then staff, then you can watch a target, even one whose potential
 
 test('talking about a target makes them keener and cheaper, and it wears off', () => {
   const { GM, state, other } = start();
-  const ask = GM.sim.contractDemand(other).salary;
   const price = () => GM.sim.evaluateTrade(other.teamId, [], [other.id]).asking;
   const cost = price();
   GM.targets.add(other.id);
@@ -51,11 +50,11 @@ test('talking about a target makes them keener and cheaper, and it wears off', (
   assert.equal(GM.targets.speak(other.id, 'place').ok, true);
   assert.equal(GM.targets.speak(other.id, 'praise').ok, false, 'one headline at a time');
   assert.ok(GM.targets.interest(state, other) > keen);
-  assert.ok(GM.sim.contractDemand(other).salary < ask);
+  assert.equal(GM.sim.contractDemand(other).salary, GM.sim.marketSalary(other));
   assert.ok(price() < cost);
   const t = GM.targets.of(state, other.id);
   t.pull = 50;
-  assert.ok(GM.sim.contractDemand(other).salary > ask * 0.85, 'never more than a fair discount');
+  assert.equal(GM.sim.contractDemand(other).salary, GM.sim.marketSalary(other));
   GM.targets.runDay(state);
   assert.ok(t.pull < 50);
 });

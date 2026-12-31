@@ -90,7 +90,7 @@
         <div>
           <h3>${preview.grade}</h3>
           <p>${preview.scout} rates ${preview.standout.name} highest and sees the most depth at ${preview.deep}. You know ${plural(full, 'prospect')} well out of ${ours.length}.</p>
-          <p>Potential runs from Franchise (90 or better) down to G League. Four bars mean your scouts are certain. A late bloomer only shows after heavy scouting.</p>
+          <p>Potential runs from Franchise (95 or better) down to G League. Four bars mean your scouts are certain. A late bloomer only shows after heavy scouting.</p>
         </div>
         <div class="class-cards">${ours.slice(0, 5).map((p, i) => prospectCard(p, seen.get(p.id), `Media No. ${p.draft.rank}<br>${GM.ui.potentialLine(p, seen.get(p.id).pot)}`)).join('')}</div>
       </section>

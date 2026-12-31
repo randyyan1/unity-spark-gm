@@ -353,22 +353,15 @@
     const q = GM.core.ensurePersonality(p);
     const market = GM.sim.marketSalary(p);
     const own = p.teamId === team.id;
-    const games = team.w + team.l;
-    const winPct = games ? team.w / games : 0.5;
-    let mult = 1.02 + (q.ambition - 10) * 0.012 - (winPct - 0.5) * 0.12;
-    if (own) mult -= (q.loyalty - 10) * 0.01 + ((p.trust == null ? 60 : p.trust) - 60) * 0.002;
-    mult -= ((state.manager?.attrs?.negotiation || 10) - 10) * 0.006;
-    // Where a player comes from: what they need most, and what ties them to your club.
+    // Where a player comes from still shapes the role they ask for. The opening wage is market value.
     const needs = GM.story.needs(p);
     const tie = GM.story.pull(state, p, team.id);
-    mult -= GM.targets.discount(state, p);
-    mult += needs.contract * 0.03 - tie.points * (0.03 + q.loyalty * 0.001);
     const roster = rosterOf(state, team.id).filter(x => x.id !== p.id).sort((a, b) => b.overall - a.overall);
     const better = roster.filter(x => x.overall > p.overall).length;
     const rank = Math.max(0, better - (needs.minutes >= 0.5 ? 1 : 0));
     const squadRole = rank < 2 ? 'star' : rank < 5 ? 'starter' : rank < 6 ? 'sixth' : rank < 9 ? 'rotation' : p.age <= 22 ? 'prospect' : 'depth';
     return {
-      salary: Number(Math.max(2, market * mult).toFixed(1)),
+      salary: Number(Math.max(1, market - (p.pitchCut || 0)).toFixed(1)),
       years: Math.min(GM.sim.maxContractYears(own), GM.sim.dealLength(p, own) + GM.story.extraYears(p)),
       squadRole,
       cares: GM.story.cares(p),
@@ -376,6 +369,24 @@
       playerOption: q.ambition >= 14,
       noTrade: p.overall >= 86 && q.loyalty >= 11
     };
+  }
+
+  function clearContractPitch(p) {
+    if (!p) return;
+    p.pitchCut = 0;
+    p.pitched = [];
+  }
+
+  /** A pitch that lands takes its shift off the ask the rest of these talks will use. */
+  function applyContractPitch(playerId, pitchId) {
+    const p = GM.core.findPlayerById(playerId);
+    const pitch = GM.data.DIALOGUE_BANK?.CONTRACT_PITCHES?.[pitchId];
+    if (!p || !pitch) return null;
+    p.pitched = p.pitched || [];
+    if (p.pitched.includes(pitchId)) return null;
+    p.pitched.push(pitchId);
+    p.pitchCut = Number(((p.pitchCut || 0) + Math.abs(pitch.shift || 0)).toFixed(1));
+    return contractDemand(p);
   }
 
   /** Why this player's agent will not sit down with you, or '' if they will. */
@@ -441,6 +452,7 @@
       if (!terms.delegated) GM.core.logDecision('contract', 'rejected', { ratio: Number((offer.salary / ask.salary).toFixed(2)) });
       if (p.talkRounds <= 0) {
         p.talkRounds = null;
+        clearContractPitch(p);
         p.noTalksUntil = now + SULK_DAYS;
         if (own) p.morale = clamp((p.morale || 75) - 4, 1, 100);
         saveState();
@@ -463,6 +475,7 @@
     p.noTrade = offer.noTrade;
     p.squadRole = offer.squadRole;
     p.talkRounds = null;
+    clearContractPitch(p);
     p.tradeListed = false;
     if (!own) {
       GM.potential.keepScouting(p);
@@ -578,6 +591,8 @@
     toggleShortlist,
     toggleTradeListed,
     contractDemand,
+    applyContractPitch,
+    clearContractPitch,
     talksBlocked,
     offerContract,
     settleOptions,

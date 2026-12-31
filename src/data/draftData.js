@@ -46,11 +46,11 @@
     { upTo: 99, star: 0.01, starter: 0.07, rotation: 0.22 }
   ];
 
-  // Highest rating each outcome can reach. A star is either Franchise (90 or better) or Elite.
+  // Highest rating each outcome can reach. A star is either Franchise (95 or better) or Elite.
   const FRANCHISE_SHARE = { top: 0.6, upTo: 3, rest: 0.45 };
   const DRAFT_CEILINGS = {
-    franchise: [90, 97],
-    elite: [87, 89],
+    franchise: [95, 97],
+    elite: [87, 94],
     starter: [82, 88],
     rotation: [75, 80],
     fringe: [66, 74]

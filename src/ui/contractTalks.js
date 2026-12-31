@@ -170,7 +170,9 @@
     const d = GM.dialogueEngine && GM.dialogueEngine.contractPitch ? GM.dialogueEngine.contractPitch(pitchId, { first: room.p.name.split(' ')[0] }) : null;
     if (!d) return;
     room.pitched.add(pitchId);
-    room.ask.salary = Math.max(1, Number((room.ask.salary + d.shift).toFixed(1)));
+    const next = GM.sim.applyContractPitch ? GM.sim.applyContractPitch(room.p.id, pitchId) : null;
+    if (next) room.ask = next;
+    else room.ask.salary = Math.max(1, Number((room.ask.salary + d.shift).toFixed(1)));
     if (room.p.talkRounds != null && d.patience) room.p.talkRounds = Math.min(4, room.p.talkRounds + 1);
     scene([['gm', d.gm, 'gm'], ['agent', d.agent, 'agent']], () => offerPanel(`${d.label} pitch landed.`));
   }
@@ -188,6 +190,7 @@
     const blocked = GM.sim.talksBlocked(p);
     if (blocked) return void GM.ui.showToast(blocked);
     if (room) shut();
+    if (GM.sim.clearContractPitch) GM.sim.clearContractPitch(p);
     const back = GM.ui.parkModal();
     room = { p, agent: GM.core.agentOf(p), ask: GM.sim.contractDemand(p), back, signed: false, last: null, steps: [] };
     const box = host();

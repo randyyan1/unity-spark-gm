@@ -17,7 +17,7 @@ function hiddenStar(state) {
   p.age = 19;
   p.overall = 68;
   p.pa = 74;
-  p.arc.ceiling = 93;
+  p.arc.ceiling = 96;
   return p;
 }
 
@@ -26,12 +26,14 @@ const readAt = (GM, state, p, known) => {
   return GM.potential.read(state, p);
 };
 
-test('90 and above is Franchise, and every rating has one class', () => {
+test('95 and above is Franchise, and every rating has one class', () => {
   const { GM } = start();
   const label = r => GM.potential.classOf(r).label;
-  assert.deepEqual([99, 90, 89, 86, 85, 81, 80, 77, 76, 73, 72, 69, 68, 40].map(label), [
+  assert.deepEqual([99, 95, 94, 86, 85, 81, 80, 77, 76, 73, 72, 69, 68, 40].map(label), [
     'Franchise', 'Franchise', 'Elite', 'Elite', 'Starter', 'Starter', 'Sixth man', 'Sixth man', 'Rotation', 'Rotation', 'Bench', 'Bench', 'G League', 'G League'
   ]);
+  assert.equal(GM.data.DRAFT_CEILINGS.elite.join(), '87,94');
+  assert.equal(GM.data.DRAFT_CEILINGS.franchise.join(), '95,97');
 });
 
 test('more scouting shows a prospect more clearly, in four steps', () => {
@@ -90,7 +92,7 @@ test('what you scouted stays with you after the draft, and what you missed stays
   state.players.push(p);
   assert.equal(GM.potential.knowledge(state, p), 60);
   const { range } = GM.potential.read(state, p);
-  assert(range[0] >= p.overall && range[1] < 93, `the ceiling is still a secret: ${range}`);
+  assert(range[0] >= p.overall && range[1] < 96, `the ceiling is still a secret: ${range}`);
 });
 
 test('players of other clubs can be scouted too', () => {

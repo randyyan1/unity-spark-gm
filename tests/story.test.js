@@ -75,14 +75,15 @@ test('a past changes needs, demands, voice and moves', () => {
   past(p, 'walk_on');
   const humble = { morale: GM.sim.happinessFactors(state, p, team).minutes, ask: GM.sim.contractDemand(p), voice: GM.playerVoice.prior(p), moves: GM.moveStart.odds(p, 'dribble') };
   assert.ok(spoiled.morale <= humble.morale);
-  assert.ok(spoiled.ask.salary > humble.ask.salary);
+  assert.equal(spoiled.ask.salary, GM.sim.marketSalary(p));
+  assert.equal(humble.ask.salary, GM.sim.marketSalary(p));
   assert.ok(spoiled.voice[0] > humble.voice[0]);
   assert.ok(humble.moves.hesi > spoiled.moves.hesi);
 
-  const away = GM.sim.contractDemand(p).salary;
   p.story.fan = team.id;
   const fan = GM.sim.contractDemand(p);
-  assert.ok(fan.salary < away && fan.ties.length === 1);
+  assert.equal(fan.salary, GM.sim.marketSalary(p));
+  assert.equal(fan.ties.length, 1);
 });
 
 test('going without something makes it matter more', () => {
