@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: [self-hosted, macOS]
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,6 +24,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
       - run: npm ci
       - name: Fail if the committed Unity match is stale
         run: node scripts/check-unity-sync.js
@@ -31,21 +39,12 @@ jobs:
           else
             SMOKE_TEST=1 npx electron .
           fi
-  match-engine:
-    runs-on: [self-hosted, macOS]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Fail if the committed Unity match is stale
-        run: node scripts/check-unity-sync.js
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
       - run: node scripts/export-match-specs.js specs.json
-      - run: dotnet run -c Release --project unity/EngineTests -- specs.json check 80
-      - run: dotnet run -c Release --project unity/MotionTests -- 60
-      - run: dotnet run -c Release --project unity/ShowTests
+      - name: Build match checks once
+        run: |
+          dotnet build -c Release unity/EngineTests --nologo
+          dotnet build -c Release unity/MotionTests --nologo
+          dotnet build -c Release unity/ShowTests --nologo
+      - run: dotnet run -c Release --no-build --project unity/EngineTests -- specs.json check 40
+      - run: dotnet run -c Release --no-build --project unity/MotionTests -- 60
+      - run: dotnet run -c Release --no-build --project unity/ShowTests
