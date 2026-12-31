@@ -6,31 +6,11 @@
   const AVERAGE_SCORE = 112;
   const POINTS_PER_RATING = 0.55;
 
-  function defaultMinutes(roster) {
-    const sorted = [...roster].sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall);
-    const mins = {};
-    sorted.forEach((p, idx) => {
-      if (idx < 5) mins[p.id] = 32;
-      else if (idx < 9) mins[p.id] = 20;
-      else mins[p.id] = 0;
-    });
-    return mins;
-  }
-
   function selectRotation(team) {
     const { getTeamPlayers } = GM.core;
     const healthy = getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
     const plan = team.tactics?.matchPlan || {};
-    const assigned = Array.isArray(team.tactics?.rotation) ? team.tactics.rotation : [];
-    const minutesById = {};
-
-    if (assigned.length) {
-      assigned.forEach(row => {
-        minutesById[row.playerId] = Math.max(0, Number(row.minutes) || 0);
-      });
-    } else {
-      Object.assign(minutesById, defaultMinutes(healthy));
-    }
+    const minutesById = { ...GM.core.minutesOf(team) };
 
     let pool = healthy
       .filter(p => (minutesById[p.id] || 0) > 0)
@@ -38,7 +18,7 @@
 
     if (pool.length < 5) {
       pool = healthy.sort((a, b) => b.overall - a.overall).slice(0, 9);
-      Object.assign(minutesById, defaultMinutes(pool));
+      pool.forEach((p, i) => { minutesById[p.id] = GM.core.suggestedAt(i); });
     }
 
     const rested = plan.restStars ? pool.slice(0, 2).map(p => p.id) : [];
@@ -387,7 +367,6 @@
     simGamePair,
     commitLiveGame,
     teamStrength,
-    selectRotation,
-    defaultMinutes
+    selectRotation
   });
 })(window.GM = window.GM || {});

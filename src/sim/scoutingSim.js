@@ -56,8 +56,9 @@
   function fileReport(state, scout, player) {
     const fog = state.fogMode !== false;
     const err = Math.max(1, Math.round((100 - (scout.accuracy || 80)) / 8));
-    const ovrLow = Math.max(55, player.overall - err);
-    const ovrHigh = Math.min(99, player.overall + err);
+    const exact = GM.potential.overallExact(state, player);
+    const ovrLow = exact ? Math.round(player.overall) : Math.max(55, player.overall - err);
+    const ovrHigh = exact ? Math.round(player.overall) : Math.min(99, player.overall + err);
     const seen = GM.potential.read(state, player);
     const [paLow, paHigh] = seen.range || [player.overall, 99];
     const report = {
@@ -70,7 +71,7 @@
       ovrHigh,
       paLow,
       paHigh,
-      exact: !fog || (player.scoutKnowledge || 0) >= 92,
+      exact: exact || !fog,
       notes: `${scoutOpinion(scout, player, seen)} ${player.archetype}, ${GM.core.posLabel(player)}, rated ${ovrLow} to ${ovrHigh}, ${GM.potential.say(state, player)}.`,
       ...(player.league === 'DRAFT' ? prospectReport(state, scout, player) : {})
     };
@@ -319,7 +320,7 @@
       const seen = GM.draftClass.read(state, player);
       return `OVR ${span(seen.ovr)} / PA ${span(seen.ceiling)}`;
     }
-    if (player.teamId === state.userTeamId || state.fogMode === false || (player.scoutKnowledge || 0) >= 92) {
+    if (GM.potential.overallExact(state, player)) {
       const seen = GM.potential.read(state, player);
       return `OVR ${span(GM.potential.rating(state, player))} / PA ${seen.level ? span(seen.range) : 'unknown'}`;
     }

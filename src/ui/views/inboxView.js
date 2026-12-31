@@ -153,7 +153,7 @@
     if (att.type === 'scoutReport') {
       const p = GM.core.findPlayerById(att.playerId);
       const country = p && GM.ui.nationLabel ? GM.ui.nationLabel(p.nationality) : '';
-      const exact = !!p && (state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= 92));
+      const exact = !!p && GM.potential.overallExact(state, p);
       const isTarget = p && GM.targets?.of?.(state, p.id);
       const onList = p && (state.shortlist || []).includes(p.id);
       return `

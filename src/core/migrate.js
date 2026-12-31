@@ -60,7 +60,7 @@
     }
   }
 
-  function ensureTeam(team, players) {
+  function ensureTeam(team, state) {
     const { CRASH_BOARDS, THREE_VOLUME, DEF_INTENSITY } = GM.data;
     team.tactics = team.tactics || { offense: 'Motion 2K', defense: 'Drop Coverage', pace: 100 };
     team.tactics.matchPlan = team.tactics.matchPlan || defaultMatchPlan();
@@ -71,9 +71,7 @@
     if (!Array.isArray(team.tactics.rotation)) team.tactics.rotation = [];
     if (GM.core.ensurePlaybook) GM.core.ensurePlaybook(team);
 
-    const payroll = Math.round(
-      (players || []).filter(p => p.teamId === team.id && (p.league === 'NBA' || (p.league === 'GLEAGUE' && !p.twoWay))).reduce((sum, p) => sum + (p.salary || 0), 0)
-    );
+    const payroll = GM.core.getTeamPayroll(team.id, state);
     if (!team.finances) {
       team.finances = {
         cash: Number((32 + (team.prestige || 80) * 0.35).toFixed(1)),
@@ -112,7 +110,7 @@
     extras.forEach(p => ensurePlayer(p));
     GM.core.ensureNumbers(state);
 
-    (state.teams || []).forEach(t => ensureTeam(t, players));
+    (state.teams || []).forEach(t => ensureTeam(t, state));
 
     if (!Array.isArray(state.inbox)) state.inbox = [];
     if (!Array.isArray(state.scoutReports)) state.scoutReports = [];

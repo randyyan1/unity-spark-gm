@@ -79,7 +79,7 @@
     const slow = 0.35 + (coach - 60) * 0.01;
     state.players.forEach(p => {
       const mine = p.teamId === state.userTeamId;
-      GM.potential.watch(p, mine);
+      GM.potential.watch(p);
       if (!mine || p.age >= 30) return;
       const before = GM.potential.knowledge(state, p);
       const settled = GM.potential.settled(p);
@@ -116,7 +116,7 @@
     const team = teamOf(state, p.teamId);
     const arrived = p.overall >= 80 && p.overall - gain < 80;
     if (mine) {
-      delete p.unseen;
+      GM.potential.watch(p);
       GM.core.pushInbox({
         category: 'draft',
         title: arrived && isLongShot(p) ? `${p.name}, ${originOf(p)}, now looks like a starter` : `${p.name} has taken a leap`,

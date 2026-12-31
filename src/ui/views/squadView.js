@@ -10,6 +10,7 @@
     const groups = GM.core.groupRatings(p);
     const heat = GM.core.takeoverOf(p);
     const s = GM.sim.perGame(p);
+    const exact = GM.potential.overallExact(GM.core.getState(), p);
     return `
       <aside class="spotlight">
         ${playerCard(p, { rating: GM.ui.knownRating(p), line: s.gp ? `${s.pts.toFixed(1)} pts, ${s.reb.toFixed(1)} reb, ${s.ast.toFixed(1)} ast` : '' })}
@@ -19,7 +20,7 @@
           ${button('New contract', `GM.actions.openContractTalks('${p.id}')`)}
         </div>
         <div class="spot-groups">
-          ${Object.entries(ATTRIBUTE_GROUPS).map(([id, label]) => `<div><span>${label}</span>${attr(p.unseen ? GM.core.letterGrade(groups[id]) : groups[id])}${p.unseen ? '' : meter(groups[id])}</div>`).join('')}
+          ${Object.entries(ATTRIBUTE_GROUPS).map(([id, label]) => `<div><span>${label}</span>${attr(exact ? groups[id] : GM.core.letterGrade(groups[id]))}${exact ? meter(groups[id]) : ''}</div>`).join('')}
         </div>
         ${heat.active ? tag(`Takeover: ${heat.name}`, 'info') : ''}
       </aside>`;
