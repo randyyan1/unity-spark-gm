@@ -6,31 +6,16 @@
   const AVERAGE_SCORE = 112;
   const POINTS_PER_RATING = 0.55;
 
-  function defaultMinutes(roster) {
-    const sorted = [...roster].sort((a, b) => b.targetMpg - a.targetMpg || b.overall - a.overall);
-    const mins = {};
-    sorted.forEach((p, idx) => {
-      if (idx < 5) mins[p.id] = 32;
-      else if (idx < 9) mins[p.id] = 20;
-      else mins[p.id] = 0;
-    });
-    return mins;
+  /** The shared three-volume row for this club's match plan. Crash and intensity still score through planPoints. */
+  function tacticPlan(team) {
+    return GM.data.tacticRule('threeVolume', team.tactics?.matchPlan?.threeVolume);
   }
 
   function selectRotation(team) {
     const { getTeamPlayers } = GM.core;
     const healthy = getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
     const plan = team.tactics?.matchPlan || {};
-    const assigned = Array.isArray(team.tactics?.rotation) ? team.tactics.rotation : [];
-    const minutesById = {};
-
-    if (assigned.length) {
-      assigned.forEach(row => {
-        minutesById[row.playerId] = Math.max(0, Number(row.minutes) || 0);
-      });
-    } else {
-      Object.assign(minutesById, defaultMinutes(healthy));
-    }
+    const minutesById = { ...GM.core.minutesOf(team) };
 
     let pool = healthy
       .filter(p => (minutesById[p.id] || 0) > 0)
@@ -38,7 +23,7 @@
 
     if (pool.length < 5) {
       pool = healthy.sort((a, b) => b.overall - a.overall).slice(0, 9);
-      Object.assign(minutesById, defaultMinutes(pool));
+      pool.forEach((p, i) => { minutesById[p.id] = GM.core.suggestedAt(i); });
     }
 
     const rested = plan.restStars ? pool.slice(0, 2).map(p => p.id) : [];
@@ -132,7 +117,7 @@
         const rot = scoringHome ? hRot : aRot;
         const shooter = pickScorer(rot);
         if (!shooter) break;
-        const three = Math.random() < (team.tactics?.matchPlan?.threeVolume === 'High' ? 0.42 : 0.28);
+        const three = Math.random() < tacticPlan(team).rate;
         const pts = three ? 3 : 2;
         if (scoringHome) hs = Math.min(targetH, hs + pts);
         else as = Math.min(targetA, as + pts);
@@ -190,7 +175,7 @@
 
     const paceFactor = ((ht.tactics?.pace || 100) + (at.tactics?.pace || 100)) / 200;
     // A night's shooting moves a score by about nine points either way, more when teams live on threes.
-    const threes = [ht, at].filter(t => t.tactics?.matchPlan?.threeVolume === 'High').length;
+    const threes = [ht, at].reduce((n, t) => n + tacticPlan(t).extraVariance, 0);
     const edge = (hStrength - aStrength) * POINTS_PER_RATING;
     // What each bench gets out of its plan: the right sets for the squad, the right answer to the other side, and players who know it.
     const [hPlan, aPlan] = GM.core.planPoints(ht, at, hRot, aRot);
@@ -387,7 +372,6 @@
     simGamePair,
     commitLiveGame,
     teamStrength,
-    selectRotation,
-    defaultMinutes
+    selectRotation
   });
 })(window.GM = window.GM || {});

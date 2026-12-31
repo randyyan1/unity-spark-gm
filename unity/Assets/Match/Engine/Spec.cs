@@ -15,8 +15,70 @@ namespace Bm.Match
         public TeamSpec[] teams;
         public OccasionSpec occasion = new OccasionSpec();   // left out, a plain regular-season night
         public PlanSpec plan;
+        public TacticRules rules;           // left out, the coached engine uses TacticRules.BuiltIn
         public PracticeSpec practice;       // left out, or without drills, it is a match
         public FilmSpec film;               // the same for a film session
+    }
+
+    /// <summary>One named order from src/data/tacticRules.js. Unused fields stay at the balanced default.</summary>
+    [Serializable]
+    public class TacticRuleRow
+    {
+        public string name = "Balanced";
+        public float mix, shot, rate = 0.28f, extraVariance;
+        public int crashers = 2;
+        public float oreb = 1, boxOut = 1, leak, retreat = 0.6f;
+        public float make, to, foul, drain = 1, foulMult = 1, tight, hot = 1;
+    }
+
+    /// <summary>The shared tactic table. Unity is the coached engine; these defaults match src/data/tacticRules.js.</summary>
+    [Serializable]
+    public class TacticRules
+    {
+        public TacticRuleRow[] threeVolume;
+        public TacticRuleRow[] crashBoards;
+        public TacticRuleRow[] defIntensity;
+
+        public bool Ready =>
+            threeVolume != null && threeVolume.Length > 0 &&
+            crashBoards != null && crashBoards.Length > 0 &&
+            defIntensity != null && defIntensity.Length > 0;
+
+        public static TacticRules BuiltIn() => new TacticRules
+        {
+            threeVolume = new[]
+            {
+                new TacticRuleRow { name = "Low", mix = -0.11f, shot = -0.11f, rate = 0.22f },
+                new TacticRuleRow { name = "Balanced", mix = 0, shot = 0, rate = 0.28f },
+                new TacticRuleRow { name = "High", mix = 0.09f, shot = 0.09f, rate = 0.42f, extraVariance = 1 }
+            },
+            crashBoards = new[]
+            {
+                new TacticRuleRow { name = "Get Back", crashers = 1, oreb = 0.84f, boxOut = 1, leak = -0.1f, retreat = 0.95f },
+                new TacticRuleRow { name = "Balanced", crashers = 2, oreb = 1, boxOut = 1, leak = 0, retreat = 0.6f },
+                new TacticRuleRow { name = "Crash", crashers = 3, oreb = 1.22f, boxOut = 0.9f, leak = 0.14f, retreat = 0.6f }
+            },
+            defIntensity = new[]
+            {
+                new TacticRuleRow { name = "Conservative", make = 0.01f, to = -0.008f, foul = -0.035f, drain = 0.88f, foulMult = 0.78f, tight = 0.9f, hot = 0.7f },
+                new TacticRuleRow { name = "Balanced", make = 0, to = 0, foul = 0, drain = 1, foulMult = 1, tight = 0, hot = 1 },
+                new TacticRuleRow { name = "Aggressive", make = -0.014f, to = 0.012f, foul = 0.055f, drain = 1.2f, foulMult = 1.3f, tight = -0.8f, hot = 1.35f }
+            }
+        };
+
+        static TacticRuleRow Find(TacticRuleRow[] rows, string name)
+        {
+            if (rows != null)
+            {
+                foreach (var row in rows) if (row != null && row.name == name) return row;
+                foreach (var row in rows) if (row != null && row.name == "Balanced") return row;
+            }
+            return new TacticRuleRow();
+        }
+
+        public TacticRuleRow Three(string name) => Find(threeVolume, name);
+        public TacticRuleRow Crash(string name) => Find(crashBoards, name);
+        public TacticRuleRow Intensity(string name) => Find(defIntensity, name);
     }
 
     /// <summary>A film session instead of a match: your side first, the side on film second.</summary>

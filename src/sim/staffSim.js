@@ -169,8 +169,8 @@
     return p.overall + ((p.form || 74) - 74) * 0.12 + Math.min(0, (p.fitness || 90) - 72) * 0.25;
   }
 
-  const STAFF_MINUTES = [34, 33, 32, 31, 30, 24, 22, 18, 16];
   const staffRank = p => ratingNow(p) + (GM.data.SQUAD_ROLES[p.squadRole || 'rotation']?.rank || 2) * 0.7;
+  const staffSlotAt = i => GM.core.staffMinutesAt(i);
 
   /** The staff pick minutes: best available first, nudged by what players were promised. */
   function autoRotation(team) {
@@ -181,7 +181,7 @@
     const wanted = {};
     roster.forEach((p, i) => {
       const role = GM.data.SQUAD_ROLES[p.squadRole || 'rotation']?.minutes || 0;
-      wanted[p.id] = Math.min(40, Math.max(STAFF_MINUTES[i] || 0, role > 0 && i < 11 ? role + 1 : 0));
+      wanted[p.id] = Math.min(40, Math.max(staffSlotAt(i), role > 0 && i < 11 ? role + 1 : 0));
     });
     const called = roster.filter(p => p.calledUp && !wanted[p.id]).slice(0, 2);
     called.forEach(p => { wanted[p.id] = p.overall >= 76 ? 16 : 12; });
@@ -218,7 +218,7 @@
       return;
     }
 
-    const staffSlot = p => STAFF_MINUTES[healthy.indexOf(p)] || 0;
+    const staffSlot = p => staffSlotAt(healthy.indexOf(p));
     rows.forEach(r => { if (r.p.injury) r.minutes = 0; });
 
     const fixed = [];

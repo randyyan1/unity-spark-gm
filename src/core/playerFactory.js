@@ -124,7 +124,9 @@
       scouted: !isProspect,
       pts: 0,
       reb: 0,
-      ast: 0
+      ast: 0,
+      gameHighs: { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 },
+      seasonHighs: { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 }
     };
     if (GM.neural && typeof GM.neural.shapePlayer === 'function') {
       GM.neural.shapePlayer(player, { baseOvr });

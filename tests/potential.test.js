@@ -195,6 +195,31 @@ test('your own players need no scouts, and current league players have exact ove
   assert(!('unseen' in p));
 });
 
+test('current league overalls follow one visibility rule', () => {
+  const { GM, state } = start();
+  const league = state.players.find(p => p.teamId && p.teamId !== state.userTeamId && p.league === 'NBA');
+  const farm = state.players.find(p => p.league === 'GLEAGUE');
+  const free = state.players.find(p => !p.teamId || p.league === 'FA') || league;
+  [league, farm, free].forEach(p => {
+    p.unseen = 80;
+    p.scoutKnowledge = 0;
+    assert.equal(GM.potential.overallExact(state, p), true, p.name);
+    assert.deepEqual([...GM.potential.rating(state, p)], [Math.round(p.overall), Math.round(p.overall)]);
+    assert.match(GM.sim.scoutingViewLabel(p), new RegExp(`^OVR ${Math.round(p.overall)} `));
+  });
+  const prospect = state.draftClass[8];
+  prospect.scoutKnowledge = 0;
+  prospect.teamId = null;
+  assert.equal(GM.potential.overallExact(state, prospect), false);
+  assert.deepEqual([...GM.potential.rating(state, prospect)], [...GM.draftClass.read(state, prospect).ovr]);
+  prospect.scoutKnowledge = 92;
+  assert.equal(GM.potential.overallExact(state, prospect), true);
+  assert.deepEqual([...GM.potential.rating(state, prospect)], [Math.round(prospect.overall), Math.round(prospect.overall)]);
+  state.fogMode = false;
+  prospect.scoutKnowledge = 0;
+  assert.equal(GM.potential.overallExact(state, prospect), true);
+});
+
 test('the numbers show who is better than the media think', () => {
   const { GM, state } = start();
   const p = kidAt(state, state.userTeamId);

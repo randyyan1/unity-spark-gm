@@ -150,6 +150,31 @@ test('staff automatically edit minutes on G League call-up and send-down', () =>
   assert.equal(total(), 240);
 });
 
+test('a league sim with no saved rotation uses the same minutes as the rotation screen', () => {
+  const { GM, team, depth, tonight } = start();
+  team.tactics.rotation = [];
+  team.tactics.starters = [];
+  team.tactics.matchPlan.restStars = false;
+  GM.core.getTeamPlayers(team.id, 'NBA').forEach(p => { p.injury = null; });
+  const screen = Object.fromEntries([...depth().five, ...depth().bench].map(r => [r.p.id, r.minutes]));
+  const sim = tonight().minutesById;
+  const playing = Object.keys(sim).filter(id => sim[id] > 0);
+  assert.ok(playing.length >= 5);
+  playing.forEach(id => assert.equal(sim[id], screen[id], id));
+  Object.entries(screen).forEach(([id, minutes]) => {
+    if (minutes > 0) assert.equal(sim[id], minutes, id);
+  });
+  const other = GM.core.getState().teams.find(t => t.id !== team.id);
+  other.tactics.rotation = [];
+  other.tactics.starters = [];
+  other.tactics.matchPlan = other.tactics.matchPlan || {};
+  other.tactics.matchPlan.restStars = false;
+  GM.core.getTeamPlayers(other.id, 'NBA').forEach(p => { p.injury = null; });
+  const otherScreen = GM.core.minutesOf(other);
+  const otherSim = GM.sim.selectRotation(other).minutesById;
+  Object.keys(otherSim).forEach(id => assert.equal(otherSim[id], otherScreen[id], id));
+});
+
 test('staff automatically edit minutes when a player is injured or recovers', () => {
   const { GM, team, depth } = start();
   const state = GM.core.getState();

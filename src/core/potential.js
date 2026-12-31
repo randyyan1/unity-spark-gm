@@ -91,8 +91,21 @@
   }
 
   /**
-   * Call before a prospect joins the league, so what your scouts saw is kept and what they missed stays hidden.
-   * `unseen` is how much of the rating itself is still a guess. It goes down day by day, see `watch`.
+   * Current league overalls are exact. Draft overalls stay hidden until scouted.
+   * `enough` is the scout-knowledge line a draft prospect must pass.
+   */
+  function overallExact(state, p, enough = 92) {
+    if (!p) return false;
+    if (p.league !== 'DRAFT') return true;
+    if (!state) return false;
+    if (state.fogMode === false) return true;
+    if (p.teamId && p.teamId === state.userTeamId) return true;
+    return (p.scoutKnowledge || 0) >= enough;
+  }
+
+  /**
+   * Call before a prospect joins the league, so what your scouts saw of potential is kept.
+   * Current overall is already exact once the player is in the league.
    */
   function keepScouting(p) {
     if (isLeague(p)) return;
@@ -100,7 +113,7 @@
     p.potKnown = settled(p) ? known : Math.min(YOUNG_LIMIT, known);
   }
 
-  /** A day of seeing a newcomer play. Your staff work with your own players, so they know them soonest. */
+  /** Clears leftover overall fog from older saves. League overalls are exact. */
   function watch(p) {
     delete p.unseen;
   }
@@ -108,6 +121,8 @@
   /** The rating as far as your club knows it, as a range. Both ends are the same once it is certain. */
   function rating(state, p) {
     const now = Math.round(p.overall);
+    if (overallExact(state, p)) return [now, now];
+    if (p.league === 'DRAFT' && p.arc && GM.draftClass?.read) return GM.draftClass.read(state, p).ovr;
     return [now, now];
   }
 
@@ -173,5 +188,5 @@
     return r.level === 4 ? `around age ${at}` : `between ${Math.max(Math.floor(p.age), at - 1)} and ${at + 1}`;
   }
 
-  GM.potential = { classOf, classIndex, truth, hype, settled, settledAge, promise, trainingCap, knowledge, learn, keepScouting, watch, rating, read, span, say, stride };
+  GM.potential = { classOf, classIndex, truth, hype, settled, settledAge, promise, trainingCap, knowledge, learn, keepScouting, watch, overallExact, rating, read, span, say, stride };
 })(window.GM = window.GM || {});

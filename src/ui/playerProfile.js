@@ -62,16 +62,13 @@
     return entry ? `${entry[0]} ${entry[1]}` : raw;
   }
 
-  /** Whether you may see real ratings. Draft prospects stay a scouts' opinion until they are picked. */
+  /** Whether you may see real ratings. The rule lives in `GM.potential.overallExact`. */
   function isExact(p, enough = 92) {
-    const state = GM.core.getState();
-    if (p.league !== 'DRAFT') return true;
-    return p.teamId === state.userTeamId || state.fogMode === false || (p.league !== 'DRAFT' && (p.scoutKnowledge || 0) >= enough);
+    return GM.potential.overallExact(GM.core.getState(), p, enough);
   }
 
   /** Overall as far as you know it: exact once in the league, a range or "??" for unscouted draft prospects. */
   function knownRating(p) {
-    if (p.league !== 'DRAFT') return Math.round(p.overall);
     if (isExact(p)) return Math.round(p.overall);
     const label = GM.sim.scoutingViewLabel(p);
     return label.startsWith('OVR') ? label.split(' / ')[0].replace('OVR ', '') : '??';
