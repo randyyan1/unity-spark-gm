@@ -118,12 +118,67 @@
       return u;
     });
     capLoad(usage, mins);
+    // Stars, a post set, and a slow pace keep more of the shots with the best scorers.
+    if (team && GM.core.habitsOf) {
+      const habits = GM.core.habitsOf(team.tactics || {});
+      const offense = team.tactics?.offense || '';
+      const pace = team.tactics?.pace || 100;
+      const shotPull = (habits.star > 0 ? 1.16 : 1)
+        * (offense === 'Triangle Split' || offense === 'Pick & Roll Spread' ? 1.06 : 1)
+        * (pace <= 96 ? 1.05 : 1);
+      const totalMin = mins.reduce((a, b) => a + b, 0) || 1;
+      const meanPts = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) / totalMin || 1;
+      usage.forEach(u => {
+        if (shotPull !== 1) u.pts = meanPts * (1 + (u.pts / meanPts - 1) * shotPull);
+        if (habits.ball) {
+          const passing = ((u.a.pass || 70) + (u.a.vision || 70)) / 2;
+          u.ast *= 1 + habits.ball * GM.core.clamp((passing - 76) * 0.012, -0.12, 0.2);
+        }
+      });
+    }
     // The coach's order is applied after the load is shared, so a chosen option is not flattened back toward the ratings.
+    const beforeOrder = usage.map(u => u.pts);
     usage.forEach((u, i) => {
       const lean = GM.core.usageLean ? GM.core.usageLean(team, players[i].id) : { pts: 1, ast: 1 };
       u.pts *= lean.pts;
       u.ast *= lean.ast;
     });
+    // When the first option is already one of the club's best, lifting him must not take the rest of the rotation's night.
+    // A clearly lesser player named first still gets the shots the coach asked for.
+    const orderNow = team && GM.core.offenseOrder ? GM.core.offenseOrder(team) : null;
+    const leadId = orderNow && GM.core.firstOption ? GM.core.firstOption(orderNow) : '';
+    const lead = leadId && GM.core.findPlayerById ? GM.core.findPlayerById(leadId) : null;
+    const clubBest = team ? Math.max(0, ...GM.core.getTeamPlayers(team.id, 'NBA').map(p => p.overall || 0)) : 0;
+    if (team && GM.core.shotRole && orderNow?.set && lead && (clubBest - (lead.overall || 0)) <= 3) {
+      const rest = players.map((p, i) => (GM.core.shotRole(team, p.id) === 'finisher' ? i : -1)).filter(i => i >= 0);
+      const weight = ptsAt => rest.reduce((sum, i) => sum + ptsAt(i) * mins[i], 0);
+      const totalBefore = beforeOrder.reduce((sum, pts, i) => sum + pts * mins[i], 0) || 1;
+      const restBefore = weight(i => beforeOrder[i]);
+      const totalAfter = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
+      const restAfter = weight(i => usage[i].pts);
+      const want = (restBefore / totalBefore) * 0.98;
+      const have = restAfter / totalAfter;
+      if (restAfter > 0 && have < want) {
+        const topAfter = totalAfter - restAfter;
+        const scale = (want * topAfter) / (restAfter * (1 - want));
+        rest.forEach(i => { usage[i].pts *= scale; });
+      }
+    }
+    // Everyone, a fast set, and a running pace share the night across the starting five.
+    if (team && GM.core.habitsOf) {
+      const habits = GM.core.habitsOf(team.tactics || {});
+      const offense = team.tactics?.offense || '';
+      const pace = team.tactics?.pace || 100;
+      const starterShare = (habits.star < 0 ? 0.42 : 1)
+        * (offense === '5-Out Pace' ? 0.78 : offense === 'Motion 2K' ? 0.92 : 1)
+        * (pace >= 105 ? 0.84 : 1);
+      if (starterShare < 1) {
+        const idx = players.map((p, i) => (starterIds.has(p.id) ? i : -1)).filter(i => i >= 0);
+        const starterMin = idx.reduce((sum, i) => sum + mins[i], 0) || 1;
+        const mean = idx.reduce((sum, i) => sum + usage[i].pts * mins[i], 0) / starterMin || 1;
+        idx.forEach(i => { usage[i].pts = mean * (1 + (usage[i].pts / mean - 1) * starterShare); });
+      }
+    }
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
     // The player the offense is built around has the odd night nobody forgets. Otherwise it is the best player on the floor.
@@ -139,18 +194,17 @@
     const ast = share('ast', round(score * 0.24 + gauss() * 3.2), 0.35);
     // Stars sometimes fill every column: pull a few boards and dimes toward the best all-round player.
     const star3 = players.reduce((best, p, i) => {
-      const f = usage[i].reb * usage[i].ast * pts[i] * mins[i];
+      const f = usage[i].reb * pts[i] * mins[i];
       return f > best.f ? { i, f } : best;
     }, { i: -1, f: 0 }).i;
+    // A big night can fill the glass. Assists stay with whoever is setting up the shots.
     if (star3 >= 0 && pts[star3] >= 10 && random() < 0.16 + (players[star3].overall - 75) * 0.006) {
-      [reb, ast].forEach(arr => {
-        for (let guard = 0; arr[star3] < 10 && guard < 6; guard++) {
-          const from = arr.reduce((b, v, i) => (i !== star3 && v > (arr[b] || 0) ? i : b), star3 === 0 ? 1 : 0);
-          if (from === star3 || arr[from] < 2) break;
-          arr[from] -= 1;
-          arr[star3] += 1;
-        }
-      });
+      for (let guard = 0; reb[star3] < 10 && guard < 6; guard++) {
+        const from = reb.reduce((b, v, i) => (i !== star3 && v > (reb[b] || 0) ? i : b), star3 === 0 ? 1 : 0);
+        if (from === star3 || reb[from] < 2) break;
+        reb[from] -= 1;
+        reb[star3] += 1;
+      }
     }
     const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
     players.forEach((p, i) => {

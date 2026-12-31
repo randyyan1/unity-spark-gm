@@ -600,7 +600,11 @@
         else if (role === 'shooter') v *= Math.pow(p.shooting / 72, 2.2);
         else if (role === 'cutter') v *= Math.pow((p.iq + p.physical) / 145, 1.8);
         else if (role === 'handler' || role === 'iso') v *= Math.pow((p.technical + p.shooting) / 145, 1.5);
-        if (offSide.focusTarget === p.id) v *= 1.6;
+        if (offSide.focusTarget === p.id) {
+          const clubBest = Math.max(...Object.values(offSide.players).map(man => man.overall || 0));
+          // A lesser player named first needs a bigger pull. The club's best player already leads without taking the night.
+          v *= (clubBest - (p.overall || 0)) >= 4 ? 2.25 : 1.55;
+        }
         v *= { shoot: 1.35, attack: zone === 'rim' ? 1.35 : 1, space: zone === 'three' ? 1.35 : 0.9, feed: 0.7, rest: 0.6 }[p.brief.kind] || 1;
         return v;
       };
@@ -622,8 +626,13 @@
         const options = five.filter(id => id !== chain[chain.length - 1] && id !== shooter.id);
         // Playmakers touch the ball more, so the best passers collect the assists.
         const w = options.map(id => {
-          const touch = order && id === order.builtAround ? 1.8 : order && id === order.second ? 1.25 : 1;
-          return Math.max(1, skill(offSide.players[id], 'technical') - 55) * touch;
+          const man = offSide.players[id];
+          const family = man.archetypeFamily || (GM.core.archetypeFamily ? GM.core.archetypeFamily(man.archetype) : '');
+          const passing = ((man.ratings?.pass || 70) + (man.ratings?.vision || man.vision || 70)) / 2;
+          // A playmaker still sets up the shot when he is not the first or second option.
+          const setup = family === 'Floor General' ? 1.45 : 1;
+          const hub = order && id === order.builtAround ? 1.2 : 1;
+          return Math.max(1, passing - 52) * setup * hub;
         });
         let r = rng() * w.reduce((a, b) => a + b, 0), k = 0;
         while (k < w.length - 1 && (r -= w[k]) > 0) k++;
