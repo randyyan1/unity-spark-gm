@@ -17,6 +17,11 @@
     return mins;
   }
 
+  /** The shared three-volume row for this club's match plan. Crash and intensity still score through planPoints. */
+  function tacticPlan(team) {
+    return GM.data.tacticRule('threeVolume', team.tactics?.matchPlan?.threeVolume);
+  }
+
   function selectRotation(team) {
     const { getTeamPlayers } = GM.core;
     const healthy = getTeamPlayers(team.id, 'NBA').filter(p => !p.injury);
@@ -132,7 +137,7 @@
         const rot = scoringHome ? hRot : aRot;
         const shooter = pickScorer(rot);
         if (!shooter) break;
-        const three = Math.random() < (team.tactics?.matchPlan?.threeVolume === 'High' ? 0.42 : 0.28);
+        const three = Math.random() < tacticPlan(team).rate;
         const pts = three ? 3 : 2;
         if (scoringHome) hs = Math.min(targetH, hs + pts);
         else as = Math.min(targetA, as + pts);
@@ -190,7 +195,7 @@
 
     const paceFactor = ((ht.tactics?.pace || 100) + (at.tactics?.pace || 100)) / 200;
     // A night's shooting moves a score by about nine points either way, more when teams live on threes.
-    const threes = [ht, at].filter(t => t.tactics?.matchPlan?.threeVolume === 'High').length;
+    const threes = [ht, at].reduce((n, t) => n + tacticPlan(t).extraVariance, 0);
     const edge = (hStrength - aStrength) * POINTS_PER_RATING;
     // What each bench gets out of its plan: the right sets for the squad, the right answer to the other side, and players who know it.
     const [hPlan, aPlan] = GM.core.planPoints(ht, at, hRot, aRot);

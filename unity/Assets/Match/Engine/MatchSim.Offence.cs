@@ -639,7 +639,7 @@ namespace Bm.Match
                 foreach (var m in a.Team.Roster) { shots += m.Box.fga; threes += m.Box.tpa; }
                 if (shots > 15) ev -= MathF.Max(0, threes / shots - 0.40f) * 0.8f;
             }
-            if (three) ev += t.threeVolume == "High" ? 0.09f : t.threeVolume == "Low" ? -0.11f : 0;
+            if (three) ev += rules.Three(t.threeVolume).shot;
             // The maths undersells a clean pull-up: it is the shot defences leave, so good shooters take it in rhythm.
             if (zone == 1) ev += 0.06f + 0.14f * M.R(a.Rt.mid) + (drive != null && drive.By == a ? 0.1f : 0) - contest * 0.1f;
             if (zone == 2) ev -= 0.13f;

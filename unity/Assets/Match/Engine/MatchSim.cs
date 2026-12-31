@@ -57,14 +57,18 @@ namespace Bm.Match
 
         readonly Rng rng;
         readonly MatchSpec spec;
+        readonly TacticRules rules;
         readonly Agent[] all = new Agent[10];
         int tipWinner;
+
+        internal TacticRules Rules => rules;
 
         public MatchSim(MatchSpec spec)
         {
             // Unity fills in a plan with nothing in it when the game sent none.
             if (spec.plan != null && (spec.plan.offense == null || spec.plan.defense == null)) spec.plan = null;
             this.spec = spec;
+            rules = spec.rules != null && spec.rules.Ready ? spec.rules : TacticRules.BuiltIn();
             rng = new Rng(spec.seed);
             Sides = new[] { new Side(spec.teams[0], 0), new Side(spec.teams[1], 1) };
             UserSide = spec.userSide;
@@ -182,7 +186,7 @@ namespace Bm.Match
             foreach (var side in Sides)
             {
                 bool defending = side.Index != Offense;
-                float work = defending ? ShellDrain(side.Tactics.defense) * IntensityDrain(side.Tactics.defIntensity) : 1;
+                float work = defending ? ShellDrain(side.Tactics.defense) * rules.Intensity(side.Tactics.defIntensity).drain : 1;
                 work *= 1 + (side.Tactics.pace - 100) * 0.012f;
                 if (Elapsed < side.EffectUntil) work *= 1 + side.EffortBoost * 0.25f;
                 foreach (var a in side.Roster)

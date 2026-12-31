@@ -10,8 +10,7 @@ namespace Bm.Match
         static readonly Vec2[] zone = Spots(24, 7, 24, -7, 33, 14, 33, -14, 38, 0);
 
         static float ShellDrain(string d) => d == "Full-Court Press" ? 1.35f : d == "2-3 Zone" ? 0.88f : d == "Switch Everything" ? 1.05f : 1;
-        static float IntensityDrain(string i) => i == "Aggressive" ? 1.2f : i == "Conservative" ? 0.88f : 1;
-        static float IntensityFoul(string i) => i == "Aggressive" ? 1.3f : i == "Conservative" ? 0.78f : 1;
+        float IntensityFoul(string i) => rules.Intensity(i).foulMult;
 
         Agent Nearest(Vec2 p, Side s) => s.Five.OrderBy(a => Vec2.Distance(a.Pos, p)).First();
         Agent Guarding(Agent a)
@@ -53,7 +52,7 @@ namespace Bm.Match
             bool ballBack = !InFrontcourt(ball, Offense);
             bool press = t.defense == "Full-Court Press";
             bool zoned = t.defense == "2-3 Zone";
-            float tight = t.defIntensity == "Aggressive" ? -0.8f : t.defIntensity == "Conservative" ? 0.9f : 0;
+            float tight = rules.Intensity(t.defIntensity).tight;
             var h = Ball.Holder ?? (Ball.State == BallState.Pass ? Ball.To : null);
             Agent onBall = zoned && h != null && !ballBack ? def.Five.OrderBy(d => Vec2.Distance(d.Pos, h.Pos) + (d.Big ? 3 : 0)).First() : h != null ? Guarding(h) : null;
 
@@ -197,7 +196,7 @@ namespace Bm.Match
             if (gap > 4.2f || dist0(h) > 60) return;
             bool driving = drive != null;
             float press = def.Tactics.defense == "Full-Court Press" ? 1.7f : 1;
-            float hot = def.Tactics.defIntensity == "Aggressive" ? 1.35f : def.Tactics.defIntensity == "Conservative" ? 0.7f : 1;
+            float hot = rules.Intensity(def.Tactics.defIntensity).hot;
             hot *= 1 + 0.35f * def.Tactics.risk;
             float poke = (driving ? 0.062f : 0.022f) * press * hot * (0.25f + 1.2f * man.Skill(man.Rt.steal)) * (1 + 0.18f * man.Perk("pick_pocket")) * (1.5f - 1.1f * h.Skill(h.Rt.handle)) * (1 - 0.15f * Calm(h.Team)) * (1 + 0.1f * Effort(def));
             if (rng.Chance(poke * dt * 0.2f)) { Strip(h, man); return; }

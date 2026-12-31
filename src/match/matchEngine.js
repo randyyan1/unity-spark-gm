@@ -4,7 +4,10 @@
   GM.match = GM.match || {};
 
   /**
-   * Possession engine for coached games. No DOM and no rendering: each call to
+   * Possession engine used as the coached-game fallback when Unity cannot run.
+   * Unity is the coached engine. This file reads the same tactic table and the
+   * same matchSpec orders (tactics, rotation, playbook) so a fallback game
+   * starts from the same plan. No DOM and no rendering: each call to
    * nextPossession() resolves one trip and returns a record that a renderer can
    * act out (2D, 3D, or an external client). Court positions are in feet with
    * the offence attacking +x: rim at x=41.75, sideline at z=25.
@@ -78,11 +81,9 @@
     '2-3 Zone': { rim: -0.04, mid: 0, three: 0.045, to: 0.003, foul: -0.02, drain: 0.88 },
     'Full-Court Press': { rim: 0.032, mid: 0, three: 0, to: 0.045, foul: 0.03, drain: 1.35 }
   };
-  const INTENSITY = {
-    Conservative: { make: 0.01, to: -0.008, foul: -0.035, drain: 0.88 },
-    Balanced: { make: 0, to: 0, foul: 0, drain: 1 },
-    Aggressive: { make: -0.014, to: 0.012, foul: 0.055, drain: 1.2 }
-  };
+  const intensityOf = name => GM.data.tacticRule('defIntensity', name);
+  const boardsOf = name => GM.data.tacticRule('crashBoards', name);
+  const threesOf = name => GM.data.tacticRule('threeVolume', name);
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -97,7 +98,7 @@
   }
 
   function createMatch({ homeId, awayId, userTeamId, isPlayoff = false, label = '', seed = null }) {
-    const { getTeam, getTeamPlayers, computeTeamChemistry, defaultMatchPlan } = GM.core;
+    const { getTeam, getTeamPlayers, computeTeamChemistry } = GM.core;
     const rng = seed == null ? Math.random : seededRandom(seed);
     const rand = (lo, hi) => lo + rng() * (hi - lo);
     const chance = p => rng() < p;
@@ -112,8 +113,8 @@
     };
 
     function buildSide(teamId) {
-      const team = getTeam(teamId);
-      const { players: rotation, minutesById } = GM.sim.selectRotation(team);
+      const { team, rotation, tactics, starters } = GM.match.ordersOf(teamId);
+      const { minutesById } = rotation;
       const available = getTeamPlayers(teamId, 'NBA').filter(p => !p.injury);
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
@@ -148,7 +149,7 @@
           foulsOut: false
         };
       });
-      const lineup = GM.core.startingFive(team, { players: rotation, minutesById }).map(p => p.id);
+      const lineup = starters.slice();
       return {
         id: teamId,
         name: team.name,
@@ -157,16 +158,7 @@
         coach: Math.round(GM.staff.bench(team)),
         chemistry: chem.courtOvrBonus,
         known: { offense: { ...team.tactics.familiarity?.offense }, defense: { ...team.tactics.familiarity?.defense } },
-        tactics: {
-          offense: team.tactics.offense,
-          defense: team.tactics.defense,
-          pace: team.tactics.pace || 100,
-          ...defaultMatchPlan(),
-          ...(team.tactics.matchPlan || {}),
-          philosophy: team.tactics.philosophy || '',
-          ...GM.core.habitsOf(team.tactics),
-          playbook: GM.core.matchPlaybook ? GM.core.matchPlaybook(team, 6) : ['pnr', 'iso', 'post', 'three', 'cut']
-        },
+        tactics: { ...tactics, playbook: tactics.playbook.slice() },
         players,
         lineup,
         score: 0,
@@ -265,7 +257,7 @@
       const base = SET_MIX[side.tactics.offense] || SET_MIX['Motion 2K'];
       const pMix = playDef(play)?.mix || PLAY_MIX[play];
       const mix = (pMix ? base.map((v, i) => v * 0.3 + pMix[i] * 0.7) : base).slice();
-      const shift = side.tactics.threeVolume === 'High' ? 0.08 : side.tactics.threeVolume === 'Low' ? -0.08 : 0;
+      const shift = threesOf(side.tactics.threeVolume).mix;
       mix[2] = clamp(mix[2] + shift, 0.03, 0.9);
       mix[0] = Math.max(0.05, mix[0] - shift * 0.6);
       mix[1] = Math.max(0.05, mix[1] - shift * 0.4);
@@ -497,8 +489,8 @@
     }
 
     function rebound(offSide, defSide) {
-      const crash = offSide.tactics.crashBoards === 'Crash' ? 1.22 : offSide.tactics.crashBoards === 'Get Back' ? 0.84 : 1;
-      const boxOut = defSide.tactics.crashBoards === 'Crash' ? 0.9 : 1;
+      const crash = boardsOf(offSide.tactics.crashBoards).oreb;
+      const boxOut = boardsOf(defSide.tactics.crashBoards).boxOut;
       const weight = p => Math.pow((skill(p, 'physical') * 0.6 + (p.heightCm - 170) * 0.9) / 60, 3) * (1 + badge(p, 'rebound_chaser') * 0.08);
       const off = onFloor(offSide);
       const def = onFloor(defSide);
@@ -541,7 +533,7 @@
 
     function makeChance({ shooter, defender, zone, offSide, defSide, play, transition, helped, doubled, rushed }) {
       const shell = SHELLS[defSide.tactics.defense] || SHELLS['Drop Coverage'];
-      const grit = INTENSITY[defSide.tactics.defIntensity] || INTENSITY.Balanced;
+      const grit = intensityOf(defSide.tactics.defIntensity);
       const attack = zone === 'rim'
         ? skill(shooter, 'physical') * 0.55 + skill(shooter, 'technical') * 0.45 + badge(shooter, 'posterizer')
         : skill(shooter, 'shooting') * 0.8 + skill(shooter, 'technical') * 0.2 + badge(shooter, 'deadeye') + (zone === 'three' ? badge(shooter, 'limitless_range') : 0);
@@ -640,7 +632,7 @@
     function drainEnergy(seconds, offSide, defSide) {
       [offSide, defSide].forEach((side, i) => {
         const shell = SHELLS[side.tactics.defense] || SHELLS['Drop Coverage'];
-        const grit = INTENSITY[side.tactics.defIntensity] || INTENSITY.Balanced;
+        const grit = intensityOf(side.tactics.defIntensity);
         const work = (i === 1 ? shell.drain * grit.drain : 1) * (1 + (side.tactics.pace - 100) * 0.012) * (1 + effort(side).effort * 0.25);
         onFloor(side).forEach(p => {
           p.energy = clamp(p.energy - seconds * 0.04 * work * (1.35 - p.physical * 0.0042), 5, 100);
@@ -673,12 +665,12 @@
       const startClock = m.clock;
       const startType = m.startType;
       // Sending bodies to the offensive glass leaves fewer back to stop the break.
-      const leak = { Crash: 0.14, 'Get Back': -0.1 }[defSide.tactics.crashBoards] || 0;
+      const leak = boardsOf(defSide.tactics.crashBoards).leak;
       const transition = startType === 'steal' || (startType === 'rebound' && chance(0.1 + (offSide.tactics.pace - 96) * 0.012 + leak));
       const play = choosePlay(offSide);
       const matchup = matchupsFor(defSide, offSide);
       const shell = SHELLS[defSide.tactics.defense] || SHELLS['Drop Coverage'];
-      const grit = INTENSITY[defSide.tactics.defIntensity] || INTENSITY.Balanced;
+      const grit = intensityOf(defSide.tactics.defIntensity);
       const record = {
         q: m.q, clockStart: startClock, side: offIdx, startType, transition, subs,
         play: play.type, called: play.called, set: offSide.tactics.offense, defense: defSide.tactics.defense,
