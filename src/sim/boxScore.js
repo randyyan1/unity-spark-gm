@@ -35,18 +35,15 @@
       ? 1 + GM.core.clamp((scoreAvg - 72) * 0.015 + (benchRole ? 0.14 : 0.04), 0.08, 0.34)
       : 1;
     // Individual player directives from Tactics
-    const ptsDir = instr?.shotVolume === 'green_light' ? 1.18 : instr?.shotVolume === 'selective' ? 0.84 : 1;
-    const playDir = instr?.playmaking === 'creator' ? 1.22 : instr?.playmaking === 'finisher' ? 0.86 : 1;
-    const finPts = instr?.playmaking === 'finisher' ? 1.07 : 1;
     const rebDir = (instr?.offBoards === 'crash' ? 1.12 : instr?.offBoards === 'get_back' ? 0.94 : 1)
       * (instr?.defBoards === 'box_out' ? 1.12 : instr?.defBoards === 'leak_out' ? 0.90 : 1);
     return {
       a,
       lift,
       instr,
-      pts: lift * benchBoost * ptsDir * finPts * exp((skill - 80) / 14.5) * (1 + Math.max(0, (p.overall || 0) - 86) * 0.014) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
+      pts: lift * benchBoost * exp((skill - 80) / 14.5) * (1 + Math.max(0, (p.overall || 0) - 86) * 0.014) * badgeLift(p, (id, cat) => POINT_CATS.includes(cat)),
       reb: lift * rebDir * exp((a.orb * 0.3 + a.drb * 0.7 - 74) / 20) * badgeLift(p, id => REBOUND_BADGES.includes(id)),
-      ast: lift * playDir * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13.5) * badgeLift(p, id => ASSIST_BADGES.includes(id))
+      ast: lift * exp((a.pass * 0.5 + a.vision * 0.5 - 74) / 13.5) * badgeLift(p, id => ASSIST_BADGES.includes(id))
     };
   }
 
@@ -121,10 +118,19 @@
       return u;
     });
     capLoad(usage, mins);
+    // The coach's order is applied after the load is shared, so a chosen option is not flattened back toward the ratings.
+    usage.forEach((u, i) => {
+      const lean = GM.core.usageLean ? GM.core.usageLean(team, players[i].id) : { pts: 1, ast: 1 };
+      u.pts *= lean.pts;
+      u.ast *= lean.ast;
+    });
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
-    // A franchise player has the odd night nobody forgets: a 55-point game, once in a rare while 65.
-    const star = players.reduce((best, p, i) => ((p.overall || 0) > (players[best].overall || 0) ? i : best), 0);
+    // The player the offense is built around has the odd night nobody forgets. Otherwise it is the best player on the floor.
+    const order = team && GM.core.offenseOrder ? GM.core.offenseOrder(team) : null;
+    const chosen = order && (order.builtAround || order.first);
+    const picked = chosen ? players.findIndex(p => p.id === chosen) : -1;
+    const star = picked >= 0 ? picked : players.reduce((best, p, i) => ((p.overall || 0) > (players[best].overall || 0) ? i : best), 0);
     const ovr = players[star].overall || 0;
     const monster = ovr >= 85 && random() < (ovr - 82) * 0.0016 + (ovr >= 92 ? 0.004 : 0) ? (random() < 0.12 ? 8.5 : 4.8) : 0;
     const weights = usage.map((u, i) => u.pts * mins[i] * Math.max(0.15, 1 + gauss() * (i === star ? 0.16 : 0.3)) * (i === star && monster ? monster : 1));

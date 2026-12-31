@@ -2461,6 +2461,46 @@ button.person small { font-weight: 400; }
   max-width: 100%;
 }
 
+.tac-order-card { margin-bottom: 14px; }
+.tac-order-card .note { margin: 0 0 10px; }
+.tac-order-grid {
+  display: grid;
+  gap: 10px;
+}
+.tac-order-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.tac-order-pick span {
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  opacity: .7;
+}
+.tac-order-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tac-order-names button {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line, rgba(255,255,255,.12));
+  background: var(--surface-2, rgba(255,255,255,.04));
+  color: inherit;
+  cursor: pointer;
+}
+.tac-order-names button em {
+  font-style: normal;
+  opacity: .65;
+  margin-left: 4px;
+}
+.tac-order-names button.on {
+  border-color: var(--club, #38bdf8);
+  background: color-mix(in oklab, var(--club, #38bdf8) 18%, transparent);
+}
+
 .tac-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);

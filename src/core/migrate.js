@@ -69,6 +69,7 @@
     if (!DEF_INTENSITY.includes(team.tactics.matchPlan.defIntensity)) team.tactics.matchPlan.defIntensity = 'Balanced';
     if (team.tactics.matchPlan.restStars == null) team.tactics.matchPlan.restStars = false;
     if (!Array.isArray(team.tactics.rotation)) team.tactics.rotation = [];
+    if (GM.core.ensureOffenseOrder) GM.core.ensureOffenseOrder(team);
     if (GM.core.ensurePlaybook) GM.core.ensurePlaybook(team);
 
     const payroll = GM.core.getTeamPayroll(team.id, state);

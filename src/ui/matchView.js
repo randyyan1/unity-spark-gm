@@ -223,6 +223,7 @@
       if (s.pregame) return commands.intro();
       s.started = true;
       s.unity.send('start');
+      playThrough();
       s.air.tip();
       refresh();
     };
@@ -468,6 +469,17 @@
 
   const clockText = sec => (sec < 60 && s.started && sec > 0 ? sec.toFixed(1) : s.match.clockText(sec));
 
+  /** Tip-off follows the coach's first option until the coach names someone else. */
+  function playThrough() {
+    if (!s || s.match.userSide < 0 || !GM.core.offenseOrder) return;
+    const order = GM.core.offenseOrder(GM.core.getUserTeam());
+    const id = order.first || (order.second === order.builtAround ? '' : order.builtAround);
+    if (!id) return;
+    const side = s.match.sides[s.match.userSide];
+    if (side.focusTarget && side.focusTarget !== id) return;
+    s.match.setFocus(id);
+  }
+
   function resume() {
     if (s.unity && s.loaded < 1) return;
     const first = s.stage === 'pre' || s.stage === 'intro'; // skipping the show has to end it too
@@ -477,6 +489,7 @@
     s.stage = 'live';
     if (first) s.air.tip();
     else s.air.again();
+    if (first) playThrough();
     if (s.unity) {
       s.started = true;
       if (first) { s.caption = null; stopVoice(); }
@@ -682,6 +695,7 @@
       s.stage = 'live';
       s.overlay = null;
       s.started = true;
+      playThrough();
       s.air.tip();
       return refresh();
     }
@@ -1298,10 +1312,14 @@
     team.tactics.playerInstructions = team.tactics.playerInstructions || {};
     team.tactics.playerInstructions[playerId] = team.tactics.playerInstructions[playerId] || {};
     const cur = team.tactics.playerInstructions[playerId][key];
+    const before = GM.core.firstOption ? GM.core.firstOption(GM.core.offenseOrder(team)) : '';
     team.tactics.playerInstructions[playerId][key] = cur === val ? 'balanced' : val;
+    if (GM.core.orderFromDirective) GM.core.orderFromDirective(team, playerId, key, team.tactics.playerInstructions[playerId][key]);
     if (s.match && s.match.sides && s.match.sides[s.match.userSide]) {
       s.match.sides[s.match.userSide].tactics.playerInstructions = team.tactics.playerInstructions;
     }
+    const after = GM.core.firstOption ? GM.core.firstOption(GM.core.offenseOrder(team)) : '';
+    if (after && after !== before && s.match) s.match.setFocus(after);
     GM.core.saveState();
     paint();
   };
