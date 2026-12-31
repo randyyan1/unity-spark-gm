@@ -6,25 +6,48 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 
+function latestUnityAssetsCommit() {
+  const git = spawnSync('git', ['log', '-1', '--format=%H', '--', 'unity/Assets'], { cwd: ROOT, encoding: 'utf8' });
+  if (git.status !== 0) {
+    const detail = (git.stderr || git.stdout || '').trim() || 'unknown error';
+    throw new Error(`git log for unity/Assets failed: ${detail}`);
+  }
+  const sha = git.stdout.trim();
+  if (!sha) throw new Error('git log found no commits for unity/Assets');
+  return sha;
+}
+
 function checkUnitySync() {
   const metaPath = path.join(ROOT, 'match-web', 'build-meta.json');
-  const git = spawnSync('git', ['log', '-1', '--format=%H', '--', 'unity/Assets'], { cwd: ROOT, encoding: 'utf8' });
-  if (git.status !== 0 || !git.stdout.trim()) return;
-  const latestUnitySha = git.stdout.trim();
+  const latestUnitySha = latestUnityAssetsCommit();
 
   if (!fs.existsSync(metaPath)) {
-    console.warn(`[unity-sync] Warning: match-web/build-meta.json is missing. Latest unity/Assets commit is ${latestUnitySha.slice(0, 7)}. Rebuild Unity WebGL if C# changes are missing in-game.`);
-    return;
+    throw new Error(`match-web/build-meta.json is missing. Latest unity/Assets commit is ${latestUnitySha.slice(0, 7)}. Rebuild Unity WebGL.`);
   }
+
+  let meta;
   try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    if (meta.unityCommit && meta.unityCommit !== latestUnitySha) {
-      console.warn(`[unity-sync] Warning: match-web/ was built from ${meta.unityCommit.slice(0, 7)}, but unity/Assets is at ${latestUnitySha.slice(0, 7)}. Rebuild Unity WebGL to pick up recent C# changes.`);
-    }
+    meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
   } catch (err) {
-    console.warn('[unity-sync] Warning: could not parse match-web/build-meta.json:', err.message);
+    throw new Error(`could not parse match-web/build-meta.json: ${err.message}`);
+  }
+
+  if (!meta.unityCommit) {
+    throw new Error('match-web/build-meta.json has no unityCommit. Rebuild Unity WebGL.');
+  }
+
+  if (meta.unityCommit !== latestUnitySha) {
+    throw new Error(`match-web/ was built from ${String(meta.unityCommit).slice(0, 7)}, but unity/Assets is at ${latestUnitySha.slice(0, 7)}. Rebuild Unity WebGL.`);
   }
 }
 
-if (require.main === module) checkUnitySync();
+if (require.main === module) {
+  try {
+    checkUnitySync();
+  } catch (err) {
+    console.error(`[unity-sync] ${err.message}`);
+    process.exit(1);
+  }
+}
+
 module.exports = { checkUnitySync };
