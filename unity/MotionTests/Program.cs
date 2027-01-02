@@ -147,6 +147,11 @@ static class Program
         foreach (var q in apartBy.OrderByDescending(q => q.Value).Take(12)) Console.WriteLine($"  ball apart from the hands {q.Value,4} frames: {q.Key}");
         Console.WriteLine($"ball held: {palmN / 60f:0}s, nearest palm {palmGap / Math.Max(1, palmN) * 100:0.0} cm on average, over 25 cm {palmFar * 100.0 / Math.Max(1, palmN):0.0}% of the time");
         Console.WriteLine($"ball: fastest {fastest:0.0} m/s, leaps {leaps}; in the air {airborne / 60f:0}s, bent {bends} times; floor {floorHits}, rim {rimHits}; through the net without a score {throughOnMiss}; palm to ball at the catch {catchGap / Math.Max(1, catches) * 100:0} cm over {catches}");
+        // The same counter the game has under Options, Metrics. It must agree with the count above.
+        var trial = new Trial(JsonSerializer.Deserialize<MatchSpec>(File.ReadAllText(res + "sample-match.json"), new JsonSerializerOptions { IncludeFields = true }), lib, bodies.Skeleton, seconds);
+        while (!trial.Done) trial.Next();
+        var own = trial.Meter;
+        Console.WriteLine($"in the game's own meter: {own.Seconds:0}s, {own.JerksAMinute:0} jerks a minute, feet slide {own.Slide:0.0} cm/s, bodies overlap {own.Overlap:0.00}% of the time, ball away from the hands {own.BallAway:0.0}%, leaps {own.Leaps}");
         return nan > 0 | !Greetings(lib, bodies.Skeleton) ? 1 : 0;
     }
 

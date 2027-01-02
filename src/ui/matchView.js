@@ -73,6 +73,8 @@
       sound: true,
       announcers: false, // off until the voices are chosen
       pregame: true,
+      metrics: false,
+      trial: null,
       quality: 'auto',
       panels: true,
       drawTimer: 0
@@ -197,14 +199,14 @@
 
   function readPrefs() {
     try {
-      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false, pregame = true } = JSON.parse(localStorage.getItem(PREFS)) || {};
-      return { camera, sound, announcers, quality, panels, details, pregame };
+      const { camera = 'broadcast', sound = true, announcers = false, quality = 'auto', panels = true, details = false, pregame = true, metrics = false } = JSON.parse(localStorage.getItem(PREFS)) || {};
+      return { camera, sound, announcers, quality, panels, details, pregame, metrics };
     } catch {
       return {};
     }
   }
 
-  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details, pregame: s.pregame }));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify({ camera: s.camera, sound: s.sound, announcers: s.announcers, quality: s.quality, panels: s.panels, details: s.details, pregame: s.pregame, metrics: s.metrics }));
 
   function startUnity(url, fixture) {
     root().classList.add('unity');
@@ -220,6 +222,7 @@
       s.unity.send('speed', s.speed);
       s.unity.send('volume', s.sound ? 0.7 : 0);
       s.unity.send('quality', detail());
+      if (s.metrics) s.unity.send('metrics', 1);
       if (s.pregame) return commands.intro();
       s.started = true;
       s.unity.send('start');
@@ -233,6 +236,7 @@
       spec: GM.match.createSpec(fixture),
       handlers: {
         loading: news => { if (s.loaded < 1) { s.loaded = Math.min(0.99, news.progress); refreshSoon(); } },
+        metrics: drawMetrics,
         failed: news => { console.warn('Unity match:', news.message); leaveUnity(); },
         state(news) {
           arrive();
@@ -863,6 +867,18 @@
       s.pregame = !s.pregame;
       savePrefs();
     },
+    metrics() {
+      s.metrics = !s.metrics;
+      s.trial = null;
+      savePrefs();
+      s.unity.send('metrics', s.metrics ? 1 : 0);
+      drawMetrics();
+    },
+    trial() {
+      s.trial = { share: 0 };
+      s.unity.send('trial', 120);
+      drawMetrics();
+    },
     announcers() {
       s.announcers = !s.announcers;
       if (!s.announcers) s.air.hush();
@@ -1064,6 +1080,7 @@
       <div id="mv-banner" aria-live="polite"></div>
       <div id="mv-replay" aria-live="polite"></div>
       <div id="mv-line" aria-live="polite"></div>
+      <div id="mv-metrics"></div>
       <div id="mv-bottom"></div>
       <div id="mv-overlay"></div>`;
   }
@@ -1122,9 +1139,36 @@
         ${s.unity ? `<span>Graphics</span><select data-quality="1" aria-label="Graphics quality" title="Auto keeps your computer cool: 30 pictures a second, and less detail if it falls behind">${QUALITY.map(([id, label]) => `<option value="${id}" ${s.quality === id ? 'selected' : ''}>${label}</option>`).join('')}</select>
         <span>Sound</span><button class="mv-btn" data-do="sound">${s.sound ? 'On' : 'Off'}</button>` : `<span>Court</span>${seg([['3d', '3D'], ['2d', '2D']], s.want3d ? '3d' : '2d', 'render')}`}
         ${s.sound ? `<span>Announcers</span><button class="mv-btn" data-do="announcers">${s.announcers ? 'On' : 'Off'}</button>` : ''}
-        ${s.unity ? `<span>Pregame show</span><button class="mv-btn" data-do="pregame" title="Interview, locker room and introductions before the tip">${s.pregame ? 'On' : 'Off'}</button>` : ''}
+        ${s.unity ? `<span>Pregame show</span><button class="mv-btn" data-do="pregame" title="Interview, locker room and introductions before the tip">${s.pregame ? 'On' : 'Off'}</button>
+        <span>Metrics</span><button class="mv-btn" data-do="metrics" title="Frame rate and how clean the movement is">${s.metrics ? 'On' : 'Off'}</button>` : ''}
         <span>Side panels</span><button class="mv-btn" data-do="panels" title="H">${s.panels ? 'Hide' : 'Show'}</button>
       </div>`;
+  }
+
+  /** What Unity measured in the match itself: on screen now, and in an even test run that builds can be compared by. */
+  function drawMetrics(news) {
+    const box = el('mv-metrics');
+    if (!box) return;
+    if (!s.metrics || !s.unity) return put('mv-metrics', '');
+    if (news) {
+      s.measured = news;
+      if (news.trial) s.trial = news.trial;
+    }
+    const { fps = 0, slowest = 0, live } = s.measured || {};
+    const test = s.trial;
+    const rows = [
+      ['Jerks a minute', 'jerks', 0, ''], ['Feet slide', 'slide', 1, ' cm/s'], ['Bodies overlap', 'overlap', 1, '%'],
+      ['Ball off the hand', 'ballAway', 1, '%'], ['Ball leaps', 'leaps', 0, '']
+    ];
+    const cell = (from, key, digits, unit) => (from && from.seconds > 0 ? from[key].toFixed(digits) + unit : '–');
+    const busy = test && test.share < 1;
+    put('mv-metrics', `
+      <table>
+        <tr><th>${Math.round(fps)} fps</th><th>Live</th><th>Test</th></tr>
+        ${rows.map(([label, key, digits, unit]) => `<tr><td>${label}</td><td>${cell(live, key, digits, unit)}</td><td>${cell(test, key, digits, unit)}</td></tr>`).join('')}
+        <tr><td>Slowest picture</td><td>${Math.round(slowest)} ms</td><td></td></tr>
+      </table>
+      <button class="mv-btn" data-do="trial" ${busy ? 'disabled' : ''} title="Plays two minutes behind the scenes, always in the same small steps">${busy ? `Testing ${Math.round(test.share * 100)}%` : 'Run test'}</button>`);
   }
 
   function topHtml() {

@@ -129,6 +129,12 @@ div.mv-man { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 
 /* Bottom bar */
 #mv-line { position: absolute; left: 282px; right: 326px; bottom: 104px; text-align: center; font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px #000, 0 0 12px #000; pointer-events: none; }
+#mv-metrics { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); z-index: 3; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: rgba(16, 18, 21, 0.9); font-size: 13px; font-variant-numeric: tabular-nums; }
+#mv-metrics:empty { display: none; }
+#mv-metrics table { border-collapse: collapse; }
+#mv-metrics th, #mv-metrics td { padding: 2px 0 2px 16px; text-align: right; font-weight: 600; }
+#mv-metrics th:first-child, #mv-metrics td:first-child { padding-left: 0; text-align: left; }
+#mv-metrics th, #mv-metrics td:first-child { color: var(--dim); font-weight: 500; }
 #mv-line span { margin-right: 8px; color: var(--warn); font-variant-numeric: tabular-nums; }
 #mv-bottom { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 20px; align-items: stretch; justify-content: space-between; padding: 0 6px; }
 #mv-bottom h4 { margin: 0 0 6px; white-space: nowrap; }
