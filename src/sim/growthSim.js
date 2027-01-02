@@ -315,6 +315,8 @@
       row.age = p.age;
       if (p.gp >= 30 && GM.sim.perGame(p).min >= 24) row.starts = (row.starts || 0) + 1;
     }));
+    // Three years on, whoever nobody took and who never became a player is off the books. The draft screen hides them as well.
+    (state.draftHistory || []).slice(3).forEach(cls => { cls.undrafted = cls.undrafted.filter(r => r.teamId || (r.best || 0) >= 74); });
   }
 
   Object.assign(GM.sim, {

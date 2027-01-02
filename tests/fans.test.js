@@ -49,8 +49,8 @@ test('fans hate losing the best player for a reserve and love it the other way r
 test('every game you play has a chat with the real score, and old ones make way', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  for (let i = 0; i < 20; i++) {
-    GM.sim.advanceDay();
+  for (let i = 1; i <= 20; i++) {
+    while (state.gamesPlayed < i) GM.sim.advanceDay();
     const m = state.lastMatch;
     const home = m.homeId === state.userTeamId;
     const [us, them] = home ? [m.hScore, m.aScore] : [m.aScore, m.hScore];
@@ -103,7 +103,7 @@ test('a whole season reads well and stays small in the save', () => {
   const GM = loadGame();
   const state = GM.core.getState();
   const seen = new Map();
-  for (let day = 0; day < 200 && state.phaseIndex < 6; day++) {
+  for (let day = 0; day < 400 && state.phaseIndex < 6; day++) {
     state.job = { ...state.job, status: 'employed', firedDay: null };
     GM.core.getUserTeam().ownerPatience = 70;
     GM.sim.advanceDay();

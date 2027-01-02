@@ -131,7 +131,7 @@
     if (!p) return;
     const promoted = p.league !== 'NBA';
     p.league = promoted ? 'NBA' : 'GLEAGUE';
-    p.calledUp = promoted;
+    if (promoted) p.calledUp = true; else delete p.calledUp;
     if (!promoted) p.targetMpg = 0;
     const team = GM.core.getTeam(p.teamId);
     if (team && GM.sim.adjustRotation) GM.sim.adjustRotation(team, promoted ? { promotedId: p.id } : {});

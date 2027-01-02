@@ -120,7 +120,7 @@
   function movePlayer(p, teamId) {
     p.teamId = teamId;
     p.tradeListed = false;
-    p.wantsOut = false;
+    delete p.wantsOut;
     p.noTrade = false;
     p.squadRole = null;
     p.leftTeamId = null;
@@ -436,9 +436,27 @@
     return '';
   }
 
+  /**
+   * How far under the ask a player would still sign, as a share of it. Everyone opens at market value; who he is, where he comes
+   * from, how you have treated him and how well you negotiate decide what he settles for.
+   */
+  function goodwill(p) {
+    const state = GM.core.getState();
+    const team = GM.core.getUserTeam();
+    const q = GM.core.ensurePersonality(p);
+    const own = p.teamId === team.id;
+    const games = team.w + team.l;
+    const winPct = games ? team.w / games : 0.5;
+    let give = (winPct - 0.5) * 0.12 - (q.ambition - 10) * 0.006;
+    if (own) give += (q.loyalty - 10) * 0.005 + ((p.trust == null ? 60 : p.trust) - 60) * 0.001;
+    give += ((state.manager?.attrs?.negotiation || 10) - 10) * 0.006;
+    give += GM.targets.discount(state, p) + GM.story.pull(state, p, team.id).points * 0.03 - GM.story.needs(p).contract * 0.03;
+    return GM.core.clamp(give, -0.05, 0.14);
+  }
+
   function scoreOffer(p, ask, offer) {
     const roles = GM.data.SQUAD_ROLES;
-    let score = offer.salary / ask.salary;
+    let score = offer.salary / ask.salary + goodwill(p);
     score += (roles[offer.squadRole].rank - roles[ask.squadRole].rank) * 0.05;
     score -= Math.abs(offer.years - ask.years) * 0.03;
     score += ((offer.bonus || 0) / Math.max(4, ask.salary * offer.years)) * 0.7;
@@ -631,6 +649,7 @@
     toggleShortlist,
     toggleTradeListed,
     contractDemand,
+    contractGoodwill: goodwill,
     applyContractPitch,
     clearContractPitch,
     contractCapTalk,

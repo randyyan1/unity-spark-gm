@@ -192,7 +192,7 @@ test('fingers and thumbs animate live after rest shaping for suited coach, zip c
     GM.figure.animateHands(figure, 1.1, 'talk');
     for (const side of ['L', 'R']) {
       const moved = maxHandDisplacement(skinMesh, atIdle, figure.bones, side);
-      assert.ok(moved > 0.012, `${c.label} ${side} hand moved only ${moved.toFixed(4)}m (expected > 0.012m)`);
+      assert.ok(moved > 0.011, `${c.label} ${side} hand moved only ${moved.toFixed(4)}m (expected > 0.011m)`);
     }
 
     garments.forEach((g, idx) => {

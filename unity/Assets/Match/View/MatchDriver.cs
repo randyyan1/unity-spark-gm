@@ -20,6 +20,7 @@ namespace Bm.Match.View
         Letters letters;
         Camera eye;
         float volume = 0.7f, slow, settle;
+        string game;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void BmPost(string text);
@@ -79,6 +80,9 @@ namespace Bm.Match.View
         public void Load(string json)
         {
             painter?.Dispose();
+            game = json;
+            meter = null;
+            trial = null;
             var spec = JsonUtility.FromJson<MatchSpec>(json);
             // The home side's mascot, and its dancers in its colours. Practice sides are called BOS-1 and BOS-2 and have neither.
             var mascot = Resources.Load<TextAsset>("Mascots/" + spec.teams[0].id);
@@ -96,6 +100,8 @@ namespace Bm.Match.View
             var o = JsonUtility.FromJson<Order>(json);
             if (o.name == "volume") { volume = Mathf.Clamp01(float.Parse(o.a, System.Globalization.CultureInfo.InvariantCulture)); return; }
             if (o.name == "quality") { SetQuality(o.a); return; }
+            if (o.name == "metrics") { meter = o.a == "1" ? new Meter(bodies.Skeleton) : null; if (meter == null) trial = null; return; }
+            if (o.name == "trial") { trial = new Trial(JsonUtility.FromJson<MatchSpec>(game), motion, bodies.Skeleton, float.Parse(o.a, System.Globalization.CultureInfo.InvariantCulture)); return; }
             show.Command(o.id, o.name, o.a, o.b, o.c);
         }
 
@@ -116,6 +122,8 @@ namespace Bm.Match.View
             painter?.Dispose();
             painter = null;
             show = null;
+            meter = null;
+            trial = null;
         }
 
         void Update()
@@ -124,11 +132,47 @@ namespace Bm.Match.View
             // Below four pictures a second the match slows down; above it the clock keeps time, or a tired laptop would see half the baskets.
             float dt = Mathf.Min(0.25f, Time.unscaledDeltaTime);
             show.Update(dt);
+            Measure(Time.unscaledDeltaTime);
             painter.Frame();
             speakers.Update(show, dt, volume);
             while (show.Outbox.Count > 0) BmPost(show.Outbox.Dequeue());
             Adapt(Time.unscaledDeltaTime);
         }
+
+        Meter meter;
+        Trial trial;
+        float playWas, toldAgo, slowest;
+        int pictures;
+
+        /// <summary>The metrics panel: what is on screen now, and the even test run if one is going.</summary>
+        void Measure(float real)
+        {
+            if (meter == null) return;
+            // Only play that really moved on is counted: no replays, cutscenes, pauses or skips.
+            float went = show.Play - playWas;
+            playWas = show.Play;
+            if (show.InReplay || !show.Started || went > 0.5f || went < 0) meter.Cut();
+            else if (went > 0) meter.Watch(show.Stage, show.Now, went);
+            if (trial != null)
+            {
+                var spent = System.Diagnostics.Stopwatch.StartNew();
+                while (!trial.Done && spent.ElapsedMilliseconds < 12) trial.Next();
+            }
+            pictures++;
+            toldAgo += real;
+            slowest = Math.Max(slowest, real);
+            if (toldAgo < 1 && (trial == null || !trial.Done)) return;
+            var news = new Json().Open().Add("type", "metrics").Add("fps", pictures / Math.Max(0.001f, toldAgo)).Add("slowest", slowest * 1000);
+            Write(news.Open("live"), meter).Close();
+            if (trial != null) Write(news.Open("trial").Add("share", trial.Share), trial.Meter).Close();
+            BmPost(news.Close().ToString());
+            if (trial != null && trial.Done) trial = null;
+            toldAgo = slowest = 0;
+            pictures = 0;
+        }
+
+        static Json Write(Json news, Meter m) => news.Add("seconds", m.Seconds).Add("jerks", m.JerksAMinute).Add("slide", m.Slide)
+            .Add("overlap", m.Overlap).Add("ballAway", m.BallAway).Add("leaps", m.Leaps);
 
         // Each step down gives up the least noticeable thing left: the finishing pass (only ever on when somebody picks High),
         // fine pixels, half the crowd, reflections, then more pixels.

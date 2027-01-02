@@ -64,7 +64,8 @@
 
   function financePane(ut) {
     const { statBand, card, table, money, field, input, tag } = GM.ui;
-    const { CBA, isTestWageMode } = GM.data;
+    const { CBA, TEST_WAGE_BUDGET } = GM.data;
+    const testing = !!GM.core.getState().testWages;
     const fin = ut.finances || { cash: 0, wageBudget: 0, incomeYtd: 0, expenseYtd: 0, ledger: [] };
     const softCap = CBA.SOFT_CAP || 141;
     const taxLine = CBA.LUXURY_TAX || 165;
@@ -83,7 +84,7 @@
     const cell = (p, y) => ((p.contractYears || 0) >= y ? `$${p.salary}M` : '<span class="pf-muted">–</span>');
     const testCard = card('Wage budget', `
       <div class="form-line">${field('Budget for the season ($M)', input('wage-budget', fin.wageBudget, 'type="number" min="50" max="999" step="1" onchange="GM.actions.setWageBudget(this.value)"'))}</div>
-      <p class="note">For testing. The owner covers wages above $${taxLine}M.</p>
+      <label class="switch"><input type="checkbox" ${testing ? 'checked' : ''} onchange="GM.actions.setTestBudget(this.checked)" /><i></i><span><b>Testing budget, $${TEST_WAGE_BUDGET}M</b><small>The owner covers wages above $${taxLine}M, so there is no tax.</small></span></label>
     `);
 
     return `

@@ -39,7 +39,7 @@
     player.teamId = teamId;
     player.league = 'NBA';
     player.contractYears = years;
-    player.reSignedThisOffseason = false;
+    delete player.reSignedThisOffseason;
     player.leftTeamId = null;
   }
 

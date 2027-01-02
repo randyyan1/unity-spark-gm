@@ -1608,8 +1608,8 @@ button.person small { font-weight: 400; }
 .pf-close { position: absolute; top: 12px; right: 14px; }
 .pf-id-col { display: flex; align-items: center; gap: 12px; }
 .pf-face-wrap {
-  width: 78px;
-  height: 78px;
+  width: 176px;
+  height: 196px;
   border-radius: 6px;
   overflow: hidden;
   flex: none;
@@ -1617,6 +1617,8 @@ button.person small { font-weight: 400; }
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 .pf-face-wrap img, .pf-face-wrap svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-face-wrap .figure-stage { height: 100%; }
+.pf-hero .figure-tools { margin: 0; }
 .pf-pager { display: grid; gap: 4px; }
 .pf-pager button {
   width: 24px;
@@ -1699,7 +1701,9 @@ button.person small { font-weight: 400; }
   cursor: pointer;
   color: inherit;
 }
-.pf-club-btn span { display: grid; gap: 1px; min-width: 0; }
+.pf-club-btn > span:not(.crest) { display: grid; gap: 1px; min-width: 0; }
+.pf-club-btn .crest { min-width: 0; flex: none; }
+.pf-club-btn .crest b { display: none; }
 .pf-ability-cell { gap: 6px; }
 .pf-ability-cell > div > div { display: flex; align-items: center; gap: 6px; }
 .pf-ovr-num { font-size: 13px; color: var(--act); }
@@ -3004,10 +3008,9 @@ button.person small { font-weight: 400; }
 .hz-pillar { display: grid; justify-items: center; padding: 6px 4px; border-radius: 4px; border: 1px solid var(--line); }
 .hz-pillar small { font-size: 11px; color: var(--soft); }
 .hz-pillar b { font-size: 14px; color: #fff; }
-.pf-lineup-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
-.pf-lineup-strip .pf-role-row { display: grid; justify-items: center; gap: 2px; padding: 6px 3px; text-align: center; border-radius: 4px; background: var(--raised); border: 1px solid transparent; }
+.pf-lineup-strip { display: grid; gap: 4px; margin-top: 10px; }
+.pf-lineup-strip .pf-role-row { background: var(--raised); border: 1px solid transparent; }
 .pf-lineup-strip .pf-role-row.on { border-color: var(--act); background: var(--on); }
-.pf-lineup-strip .pf-role-name { font-size: 10px; color: var(--dim); }
 
 /* Tape & Intel Dossier */
 .dossier-grid { display: grid; grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }

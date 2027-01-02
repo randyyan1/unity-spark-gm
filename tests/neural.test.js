@@ -11,7 +11,7 @@ const start = () => {
   return { GM, state: GM.core.getState() };
 };
 
-const play = (GM, days) => { for (let i = 0; i < days; i++) GM.sim.advanceDay(); };
+const play = (GM, games) => { while (GM.core.getState().gamesPlayed < games) GM.sim.advanceDay(); };
 
 test('the network learns from every league game and beats the home-court average', () => {
   const { GM, state } = start();

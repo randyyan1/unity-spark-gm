@@ -65,9 +65,9 @@
     const steps = { win_now: [0, 3, 5], balanced: [0, 4, 7], rebuild: [0, 6, 12] }[team.ownerType] || [0, 4, 7];
     const plans = steps.map(step => Math.max(first, Math.min(58, first + step)));
     const culture = {
-      win_now: [['stars', 'Keep a star rated 88 or better', 'Required'], ['fans', 'Keep fanbase support above 60%', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Desired']],
-      balanced: [['youth', 'Give players under 23 real minutes', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Required'], ['harmony', 'Keep a united locker room', 'Preferred']],
-      rebuild: [['youth', 'Give players under 23 real minutes', 'Required'], ['age', 'Keep the average age under 27', 'Preferred'], ['budget', 'Keep payroll inside the salary cap', 'Required']]
+      win_now: [['stars', 'Keep a star rated 88 or better', 'Required'], ['fans', 'Keep fanbase support above 60%', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Desired']],
+      balanced: [['youth', 'Give players under 23 real minutes', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Required'], ['harmony', 'Keep a united locker room', 'Preferred']],
+      rebuild: [['youth', 'Give players under 23 real minutes', 'Required'], ['age', 'Keep the average age under 27', 'Preferred'], ['budget', 'Keep payroll inside the wage budget', 'Required']]
     }[team.ownerType] || [];
     return {
       startSeason: state.season,
@@ -239,7 +239,7 @@
       return { ok: false, message: argument === 'ultimatum' ? 'The board did not like being threatened.' : 'The board said no this time.' };
     }
     if (req.cost) team.finances.cash = Number((team.finances.cash - req.cost).toFixed(2));
-    if (requestId === 'wages') GM.sim.setWageBudget(team.finances.wageBudget + 8);
+    if (requestId === 'wages') GM.sim.setWageBudget(team.finances.wageBudget + 8, state, { granted: true });
     else if (requestId === 'time') team.ownerPatience = clamp(team.ownerPatience + 10, 1, 95);
     else if (requestId === 'scout') {
       const regions = ['South America', 'Africa', 'Balkans', 'Asia-Oceania'];

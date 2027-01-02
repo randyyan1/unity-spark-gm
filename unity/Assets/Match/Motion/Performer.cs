@@ -196,7 +196,7 @@ namespace Bm.Match
             grabL = grabR = new Grab { Turned = Quaternion.Identity };
             stood = overlaid = aside = 0; kept = default; Leap = leapt = 0; begun = -99;
             play = default; carried = null; stray = Vector2.Zero; strayYaw = 0; laidL = laidR = default;
-            started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = weightSpeed = leanDir = Vector2.Zero; brakeDrop = leanAngle = cutUrgency = 0; hasYaw = false; lastYaw = pelvisYaw = pelvisYawVel = thoraxYaw = thoraxYawVel = turnLead = stepSink = stepSinkVel = plantDrop = obliquity = obliquityVel = strideYaw = 0; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0; exertion = 0; dunkTuck = rimHang = hangSwing = hangSwingVel = 0;
+            shielding = started = settled = staged = settledIn = false; wander = wanderSpeed = wandered = Vector3.Zero; sat = slow = 0; blend = false; Sway = swaySpeed = Vector3.Zero; knock = knockSpeed = shoved = weight = weightSpeed = leanDir = Vector2.Zero; brakeDrop = leanAngle = cutUrgency = 0; hasYaw = false; lastYaw = pelvisYaw = pelvisYawVel = thoraxYaw = thoraxYawVel = turnLead = stepSink = stepSinkVel = plantDrop = obliquity = obliquityVel = strideYaw = 0; fresh = true; steadied = 0; landed = landSpeed = lastLift = liftFall = 0; exertion = 0; dunkTuck = rimHang = hangSwing = hangSwingVel = 0;
         }
 
         float landed, landSpeed, lastLift, liftFall;
@@ -478,7 +478,7 @@ namespace Bm.Match
             Touch(handL, palmL, ref laidL, ref grabL, dt);
             Touch(handR, palmR, ref laidR, ref grabR, dt);
             // Resolve self-collision BEFORE Steady(dt) so limb clearances glide smoothly through the anti-pop spring.
-            ShieldBody();
+            ShieldEased(dt);
             // Hands that meet somebody else's are timed by the recording.
             if (show) steadied = 0; else Steady(dt);
             Unwring(armL);
@@ -838,31 +838,27 @@ namespace Bm.Match
         {
             if (blend)
             {
-                // True C1 inertialization: compute exact offset and relative angular velocity against the
-                // CURRENT target Pose so clip switches have zero 1-frame discontinuity and carry momentum cleanly.
+                // The new motion is joined from the place and with the speed he has, so a change of recording does not show.
                 bool moving = !odd && stood > 0 && lastDt > 0.002f && dt > 0.002f && source != null;
                 float back = dt * MotionLibrary.Fps * sourceRate;
                 if (moving) old.Sample(source, sourceFrame - back);
+                // Both are compared at the moment of the last picture, where the new motion was then: against where it is now, the gap would
+                // be wrong by one picture of movement and every change of recording would show as a twitch.
+                var then = moving ? old : Pose;
                 for (int i = 0; i < slip.Length; i++)
                 {
-                    // Instantaneous rotational offset from new target Pose.Local[i] to last shown[i]
-                    slip[i] = Most(Turned(Quaternion.Conjugate(Pose.Local[i]) * shown[i]), 2.2f);
+                    Quaternion gap = Quaternion.Conjugate(then.Local[i]) * shown[i];
+                    slip[i] = Most(Turned(gap), 2.2f);
                     if (moving)
                     {
-                        Vector3 prevVel = Turned(Quaternion.Conjugate(shownBefore[i]) * shown[i]) / lastDt;
-                        Vector3 targetVel = Turned(Quaternion.Conjugate(old.Local[i]) * Pose.Local[i]) / dt;
-                        slipSpeed[i] = Most(prevVel - targetVel, 8.5f);
+                        Vector3 had = Turned(Quaternion.Conjugate(shownBefore[i]) * shown[i]) / stood;
+                        Vector3 goes = Turned(Quaternion.Conjugate(old.Local[i]) * Pose.Local[i]) / dt;
+                        slipSpeed[i] = Most(had - Vector3.Transform(goes, Quaternion.Conjugate(Quaternion.Normalize(gap))), 8.5f);
                     }
                     else slipSpeed[i] = Vector3.Zero;
                 }
-                hipsSlip = Most(shownHips - Pose.Hips, 0.35f);
-                if (moving)
-                {
-                    Vector3 prevHipsV = (shownHips - shownHipsBefore) / lastDt;
-                    Vector3 targetHipsV = (Pose.Hips - old.Hips) / dt;
-                    hipsSlipSpeed = Most(prevHipsV - targetHipsV, 2.0f);
-                }
-                else hipsSlipSpeed = Vector3.Zero;
+                hipsSlip = Most(shownHips - then.Hips, 0.35f);
+                hipsSlipSpeed = moving ? Most((shownHips - shownHipsBefore) / stood - (Pose.Hips - old.Hips) / dt, 2f) : Vector3.Zero;
                 blend = odd = false;
             }
             float armRate = slow > 0 ? 7f : quickArms;

@@ -23,8 +23,17 @@ function keepJob(GM, state) {
 test('a season day reports your game, the other games and six lines of news', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  for (let i = 0; i < 12; i++) {
+  let restDays = 0;
+  for (let i = 0; i < 20; i++) {
+    const played = state.gamesPlayed;
     const report = day(GM, state);
+    if (state.gamesPlayed === played) {
+      restDays += 1;
+      assert.equal(report.match, null);
+      assert.deepEqual(report.results, []);
+      assert.ok(report.lines.every(([label, text]) => label && text && !/undefined|NaN|null/.test(text)), JSON.stringify(report.lines));
+      continue;
+    }
     const round = state.schedule[state.gamesPlayed - 1].games;
     const own = round.find(g => mine(state, g));
     assert.equal(report.newSeason, false);
@@ -36,12 +45,13 @@ test('a season day reports your game, the other games and six lines of news', ()
     assert.equal(report.lines.length, 6);
     assert.ok(report.lines.every(([label, text]) => label && text && !/undefined|NaN|null/.test(text)), JSON.stringify(report.lines));
   }
+  assert.ok(restDays > 0, 'the season has days off');
 });
 
 test('playoff days report only the games of that day', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  for (let i = 0; i < 200 && state.phaseIndex < 5; i++) {
+  for (let i = 0; i < 400 && state.phaseIndex < 5; i++) {
     keepJob(GM, state);
     GM.sim.advanceDay();
   }
@@ -80,7 +90,7 @@ test('a run of days can be stopped at any day and leaves no holiday behind', () 
   for (let i = 0; i < 5; i++) GM.sim.advanceStep(run);
   assert.equal(run.done, false);
   assert.equal(run.days, 5);
-  assert.equal(state.gamesPlayed, 5);
+  assert.equal(state.gamesPlayed, state.schedule.filter(r => r.gameDay <= state.dayOfYear).length);
   assert.equal(state.onHoliday, false);
   assert.match(GM.sim.advanceNote(run), /5 days played\. You stopped here\./);
   assert.match(GM.sim.advanceUntil('week', true).message, /7 days played\. Reached: one week\./);

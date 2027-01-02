@@ -33,8 +33,7 @@
     return Number((budget - getTeamPayroll(teamId)).toFixed(1));
   }
 
-  /** Sets what the user's club may spend on wages, and the board's payroll target with it. */
-  /** Opt-in toggle for the $300M testing wage budget without mutating normal saves by default. */
+  /** Switches the $300M testing budget on or off. The owner pays what goes over the tax line while it is on. */
   function setTestWageMode(enabled, state = GM.core.getState()) {
     const on = !!enabled;
     try {
@@ -48,12 +47,14 @@
     }
   }
 
-  function setWageBudget(value, state = GM.core.getState()) {
+  /** Sets what the user's club may spend on wages, and the board's payroll target with it. */
+  function setWageBudget(value, state = GM.core.getState(), { granted = false } = {}) {
     const team = state.teams.find(t => t.id === state.userTeamId);
     const amount = Math.round(Number(value));
     if (!team || !(amount > 0)) return;
     team.finances.wageBudget = GM.core.clamp(amount, 50, 999);
-    if (team.finances.wageBudget > GM.core.wageBudgetFor(team, GM.core.getTeamPayroll(team.id))) {
+    // More than the club can carry is a testing budget, unless the board itself granted it.
+    if (!granted && team.finances.wageBudget > GM.core.wageBudgetFor(team, GM.core.getTeamPayroll(team.id))) {
       state.testWages = true;
     }
     const goal = state.board?.objectives?.find(o => o.metric === 'payroll');
@@ -279,7 +280,7 @@
     state.players.forEach(p => {
       if (!p.teamId) return;
       if (p.reSignedThisOffseason) {
-        p.reSignedThisOffseason = false;
+        delete p.reSignedThisOffseason;
         return;
       }
       p.contractYears = Math.max(0, (p.contractYears || 1) - 1);

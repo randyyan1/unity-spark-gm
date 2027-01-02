@@ -114,7 +114,6 @@
       badges: [],
       badgeTokens: isProspect ? 1 : 2,
       injury: null,
-      injuryCapLoss: { physical: 0, technical: 0 },
       trainingFocus: 'Balanced',
       peakOverall: overall,
       peakAge: Math.max(26, age + 3),
@@ -125,8 +124,8 @@
       pts: 0,
       reb: 0,
       ast: 0,
-      gameHighs: { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 },
-      seasonHighs: { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 }
+      gameHighs: {},
+      seasonHighs: {}
     };
     if (GM.neural && typeof GM.neural.shapePlayer === 'function') {
       GM.neural.shapePlayer(player, { baseOvr });

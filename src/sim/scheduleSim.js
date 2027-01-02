@@ -255,7 +255,7 @@
       round: r + 1,
       games: shuffled(games).map(([a, b]) => {
         const [h, v] = home[a][r] ? [a, b] : [b, a];
-        return { homeId: clubs[h].id, awayId: clubs[v].id, played: false, hScore: null, aScore: null };
+        return { homeId: clubs[h].id, awayId: clubs[v].id, played: false };
       })
     }));
     return assignGameDays(schedule, 2, 1, seasonSeed);

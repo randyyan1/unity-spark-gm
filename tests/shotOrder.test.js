@@ -55,14 +55,19 @@ test('a second option scores more than a finisher of similar standing', () => {
   const GM = loadGame();
   GM.core.resetState();
   const { team, players, best } = roster(GM);
-  const second = players[1];
-  const finisher = players[2];
   GM.core.setOffenseOrder(team, 'builtAround', best.id);
-  GM.core.setOffenseOrder(team, 'second', second.id);
-  assert.equal(GM.core.shotRole(team, second.id), 'second');
-  assert.equal(GM.core.shotRole(team, finisher.id), 'finisher');
-  const rates = ratesOver(GM, team, [second.id, finisher.id], 48);
-  assert.ok(rates[second.id] > rates[finisher.id], `${second.name} ${rates[second.id]} vs ${finisher.name} ${rates[finisher.id]}`);
+  // Both men get both jobs, so it is the job that is measured and not who is the better scorer.
+  let asSecond = 0;
+  let asFinisher = 0;
+  [[players[1], players[2]], [players[2], players[1]]].forEach(([second, finisher]) => {
+    GM.core.setOffenseOrder(team, 'second', second.id);
+    assert.equal(GM.core.shotRole(team, second.id), 'second');
+    assert.equal(GM.core.shotRole(team, finisher.id), 'finisher');
+    const rates = ratesOver(GM, team, [second.id, finisher.id], 48);
+    asSecond += rates[second.id];
+    asFinisher += rates[finisher.id];
+  });
+  assert.ok(asSecond > asFinisher, `second option ${asSecond} vs finisher ${asFinisher}`);
 });
 
 test('Primary Creator becomes the first option', () => {

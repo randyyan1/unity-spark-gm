@@ -73,38 +73,38 @@ test('press, TV, talks, shouts, huddle topics, and asks expose expanded options 
   const GM = loadGame();
   const state = GM.core.getState();
 
-  assert.equal(Object.keys(GM.data.TALK_TOPICS).length, 24);
+  assert.equal(Object.keys(GM.data.TALK_TOPICS).length, 25);
   assert.equal(Object.keys(GM.data.TALK_TONES).length, 6);
   assert.equal(Object.keys(GM.match.SHOUTS).length, 8);
 
-  // Press conference exposes 7 answers + sub-tone answering + cycleAnswers.
+  // Press conference exposes 5 answers + sub-tone answering + cycleAnswers.
   const conf = GM.interviews.startConference('general');
   assert.ok(conf.questions.length > 0);
   const prQ = conf.questions.find(q => !q.player);
   assert.ok(prQ, 'expected coach question');
-  assert.equal(prQ.answers.length, 7);
+  assert.equal(prQ.answers.length, 5);
   const beforeTexts = prQ.answers.map(a => a.text).join('|');
   GM.interviews.cycleAnswers(prQ, 1, false);
-  assert.equal(prQ.answers.length, 7);
+  assert.equal(prQ.answers.length, 5);
   assert.notEqual(prQ.answers.map(a => a.text).join('|'), beforeTexts, 'cycleAnswers should refresh press text');
   const subAns = prQ.answers.find(a => a.sub);
   assert.ok(subAns, 'expected rotating sub-tone press answer');
   const prEntry = GM.interviews.answerQuestion(conf, subAns.id, { save: false });
   assert.ok(prEntry && prEntry.answer, 'sub-tone press answer should resolve cleanly');
 
-  // TV interview exposes 6 answers.
+  // TV interview exposes 4 answers.
   const tvMatch = GM.match.createMatch(state.userTeamId, state.teams.find(t => t.id !== state.userTeamId).id);
   const tvConf = GM.interviews.startTv('tvPre', tvMatch);
   const tvQ = tvConf.questions.find(q => !q.player);
-  if (tvQ) assert.equal(tvQ.answers.length, 6);
+  if (tvQ) assert.equal(tvQ.answers.length, 4);
 
-  // Speech expansion exposes 8 opening options & cycles cleanly.
+  // Speech expansion exposes 5 opening options & cycles cleanly.
   const talk = GM.match.openTalk(tvMatch, 'pre');
   assert.equal(talk.step.id, 'open');
-  assert.equal(talk.step.options.length, 8);
+  assert.equal(talk.step.options.length, 5);
   const spBefore = talk.step.options[0].label;
   GM.match.cycleSpeechOptions(talk);
-  assert.equal(talk.step.options.length, 8);
+  assert.equal(talk.step.options.length, 5);
   assert.notEqual(talk.step.options[0].label, spBefore);
 
   // questions.js source contains at least 20 topics.

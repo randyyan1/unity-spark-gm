@@ -84,6 +84,18 @@
     const subKeys = Object.keys(subDefs);
     const rot = (opts.page || 0) % Math.max(1, subKeys.length);
     const wantTotal = opts.count || 5;
+    const sub = id => ({
+      id,
+      baseTone: subDefs[id].base,
+      label: subDefs[id].label,
+      sub: true,
+      text: compose(id, vars, { seed: `${opts.seed || ''}:${opts.page || 0}:${id}`, channel: 'press', short: opts.short })
+    });
+    // A full list of plain answers leaves no room for the sharper ones, so every other "More options" is theirs.
+    if ((opts.page || 0) % 2 === 1 && (existingAnswers || []).length >= wantTotal && subKeys.length) {
+      const turn = subKeys.map((_, i) => subKeys[(Math.floor(opts.page / 2) * wantTotal + i) % subKeys.length]);
+      return turn.slice(0, wantTotal).map(sub);
+    }
     const out = [];
     (existingAnswers || []).forEach(a => {
       out.push({
@@ -93,15 +105,7 @@
     });
     const extraCount = Math.max(0, wantTotal - out.length);
     for (let i = 0; i < extraCount && i < subKeys.length; i++) {
-      const id = subKeys[(rot + i) % subKeys.length];
-      const def = subDefs[id];
-      out.push({
-        id,
-        baseTone: def.base,
-        label: def.label,
-        sub: true,
-        text: compose(id, vars, { seed: `${opts.seed || ''}:${opts.page || 0}:${id}`, channel: 'press', short: opts.short })
-      });
+      out.push(sub(subKeys[(rot + i) % subKeys.length]));
     }
     return out.slice(0, wantTotal);
   }
@@ -121,7 +125,9 @@
       const alt = compose(tone, { opp: teamName, team: facts?.name || 'us' }, { seed: `sp:${moment}:${o.id}:${page}`, channel: `speech:${moment}`, short: true });
       return { ...o, label: alt };
     });
-    extras.forEach(ex => {
+    // Only so many fit, so each round of "More options" starts with others.
+    const fit = Math.max(1, 5 - baseOptions.length);
+    extras.map((_, i) => extras[(page * fit + i) % extras.length]).forEach(ex => {
       const line = fill(pickOne(`sp:${moment}:${ex.id}`, ex.lines, `sp:${moment}:${ex.id}:${page}`), { them: teamName, team: facts?.name || 'us' });
       mapped.push({
         id: ex.id,
