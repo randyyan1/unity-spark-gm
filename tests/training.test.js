@@ -45,10 +45,12 @@ test('the calendar shows who is played on each day', () => {
   const days = GM.sim.daysAhead(state);
   assert.strictEqual(days.length, 21);
   const next = GM.sim.nextUserMatch(state);
-  assert.ok([next.homeId, next.awayId].includes(days[0].game.oppId));
-  const planned = days[3].game;
-  for (let i = 0; i < 3; i += 1) GM.sim.advanceDay();
-  assert.strictEqual(GM.sim.nextRival(state).id, planned.oppId, 'the game shown three days ahead is the one that comes');
+  const games = days.map((d, ahead) => ({ ...d, ahead })).filter(d => d.game);
+  assert.ok(games.length >= 7 && games.length < 21, `${games.length} games in three weeks, with days off between them`);
+  assert.ok([next.homeId, next.awayId].includes(games[0].game.oppId));
+  const { game: planned, ahead } = games[2];
+  for (let i = 0; i < ahead; i += 1) GM.sim.advanceDay();
+  assert.strictEqual(GM.sim.nextRival(state).id, planned.oppId, 'the third game on the calendar is the one that comes');
 });
 
 test('the staff recommend real sessions, with reasons, and never the one beside it', () => {

@@ -41,7 +41,7 @@
       Object.assign(this, { box, p, model, age: Math.floor(p.age), view, turn: 0.16, spin: 0, detail: GM.figure.noCard ? 0.75 : 1, slow: 0, still: GM.figure.noCard || matchMedia('(prefers-reduced-motion: reduce)').matches });
       this.canvas = box.querySelector('canvas');
       this.pen = this.canvas.getContext('2d');
-      this.tools = box.closest('.hero')?.querySelector('.figure-tools');
+      this.tools = box.closest('.hero, .pf-hero')?.querySelector('.figure-tools');
       this.listen();
       this.zoom = view === 'full' ? 1 : 0;
       this.last = 0;
@@ -241,7 +241,7 @@
     const p = GM.core.findPlayerById(box.dataset.figure);
     if (!p || !box.isConnected) return;
     if (!model) {
-      box.closest('.hero')?.querySelector('.figure-tools')?.remove();
+      box.closest('.hero, .pf-hero')?.querySelector('.figure-tools')?.remove();
       return;
     }
     live.add(new Live(box, p, model));

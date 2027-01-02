@@ -200,11 +200,18 @@
     }).filter(Boolean);
   }
 
-  /** Puts a player at a position. Whoever has that slot among the starters cleanly swaps into his old slot. */
+  /** Puts a player at a position. Whoever has it in the same unit, starters or bench, takes his old one. */
   function setSpot(team, id, pos) {
-    const { starters } = unitsOf(team);
+    const { starters, second } = unitsOf(team);
     const p = GM.core.findPlayerById(id);
     if (!p || p.teamId !== team.id || !POSITIONS.includes(pos)) return false;
+    if (second.includes(p)) {
+      const from = placeOf(team, p);
+      if (from === pos) return false;
+      const other = second.find(x => x !== p && placeOf(team, x) === pos);
+      writeSpots(team, { [id]: pos, ...(other ? { [other.id]: from } : {}) });
+      return true;
+    }
     const slots = starterSlots(team, starters);
     const curEntry = slots.find(s => s.p.id === id);
     const from = curEntry ? curEntry.pos : placeOf(team, p);

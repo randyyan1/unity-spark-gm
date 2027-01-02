@@ -66,8 +66,9 @@
     players.forEach(p => {
       const line = lines[p.id];
       if (!line) return;
-      p.gameHighs = p.gameHighs || { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
-      if (!isPlayoff) p.seasonHighs = p.seasonHighs || { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
+      // Only what he has done: a zero is left out, or the saved career grows by a tenth.
+      p.gameHighs = p.gameHighs || {};
+      if (!isPlayoff) p.seasonHighs = p.seasonHighs || {};
       ['pts', 'reb', 'ast', 'stl', 'blk', 'tpm'].forEach(key => {
         const val = Number(line[key] || 0);
         if (val > (p.gameHighs[key] || 0)) p.gameHighs[key] = val;

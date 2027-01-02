@@ -42,7 +42,7 @@ test('an offer says how the other side took it', () => {
   };
 
   assert.equal(GM.sim.offerContract(a.id, 1, 5000).answer, undefined); // over the budget, so it never reached them
-  assert.equal(make(a, 0.85).answer, 'low');
+  assert.equal(make(a, 0.86 - GM.sim.contractGoodwill(a)).answer, 'low'); // a little too low, whoever he is
   assert.equal(a.talkRounds, 2);
   assert.equal(make(a, 1.3).answer, 'signed');
 
@@ -181,4 +181,21 @@ test('stars get long deals, old players and the end of the bench short ones', ()
   assert.deepEqual([years(26, 88), years(26, 78), years(32, 78), years(37, 78), years(28, 70)], [5, 4, 3, 1, 2]);
   const left = GM.core.getState().players.filter(p => p.league === 'NBA').map(p => p.contractYears);
   assert.ok(left.every(n => n >= 1 && n <= 5) && left.includes(4));
+});
+
+test('every ask opens at market value, and who the player is decides how far under it he signs', () => {
+  const GM = loadGame();
+  const team = GM.core.getUserTeam();
+  const p = GM.core.getTeamPlayers(team.id, 'NBA')[0];
+  const q = GM.core.ensurePersonality(p);
+  Object.assign(q, { loyalty: 18, ambition: 6 });
+  p.trust = 90;
+  const ask = GM.sim.contractDemand(p).salary;
+  const loyal = GM.sim.contractGoodwill(p);
+  Object.assign(q, { loyalty: 4, ambition: 18 });
+  p.trust = 20;
+  const cold = GM.sim.contractGoodwill(p);
+  assert.ok(loyal > cold + 0.05, `${loyal} vs ${cold}`);
+  assert.ok(loyal <= 0.14 && cold >= -0.05);
+  assert.equal(GM.sim.contractDemand(p).salary, ask, 'the opening ask does not move');
 });

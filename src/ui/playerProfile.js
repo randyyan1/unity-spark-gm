@@ -414,7 +414,7 @@
     const { card, empty } = GM.ui;
     return `
       ${GM.ui.numbersCard(state, p)}
-      ${seen ? GM.ui.reportCard(state, p, exact) : ''}
+      ${seen ? `<div class="split">${card('Skills', GM.ui.skillWeb(p, exact))}${GM.ui.reportCard(state, p, exact)}</div>` : ''}
       <div class="split">
         ${exact ? takeoverPanel(p) : ''}
         ${card('Badges', seen ? GM.ui.badgeList(p) : empty('Not scouted yet.'), mine && p.badgeTokens ? `${GM.core.plural(p.badgeTokens, 'token')} to spend in Training` : '')}
@@ -496,7 +496,7 @@
             <h4>Season Highs</h4>
             <span class="pf-muted">Best single game this season</span>
           </header>
-          ${p.seasonHighs ? `
+          ${Object.keys(p.seasonHighs || {}).length ? `
             <div class="pf-career-totals" style="padding:10px 14px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;">
               <span><small>PTS</small><b>${p.seasonHighs.pts || 0}</b></span>
               <span><small>REB</small><b>${p.seasonHighs.reb || 0}</b></span>
@@ -509,7 +509,7 @@
             <h4>Career Highs</h4>
             <span class="pf-muted">Best single-game performance</span>
           </header>
-          ${p.gameHighs ? `
+          ${Object.keys(p.gameHighs || {}).length ? `
             <div class="pf-career-totals" style="padding:10px 14px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;">
               <span><small>PTS</small><b>${p.gameHighs.pts || 0}</b></span>
               <span><small>REB</small><b>${p.gameHighs.reb || 0}</b></span>
@@ -679,10 +679,29 @@
   }
 
   /** The player's page, dense basketball layout, as a pop-up from anywhere. */
+  /** Only what is out of the ordinary about him, worst news first. */
+  function heroTags({ p, state, mine, seen, team }) {
+    const { tag, moodTag, bondWord } = GM.ui;
+    const rarity = GM.core.archetypeRarity(p.archetype);
+    return [
+      p.injury && tag(`Out ${p.injury.daysLeft}d`, 'bad'),
+      p.wantsOut && tag('Wants out', 'bad'),
+      p.tradeListed && tag('Trade block', 'warn'),
+      team?.captainId === p.id && tag('Captain', 'warn'),
+      mine && moodTag(p),
+      mine && bondWord('player', p),
+      seen && rarity === 'unicorn' && tag('Unicorn', 'warn'),
+      seen && rarity === 'rare' && tag('Rare archetype', 'good'),
+      p.wasArchetype && tag(`Evolved from ${p.wasArchetype}`, 'slate'),
+      GM.potential.read(state, p).bloomer && tag('Late bloomer', 'good'),
+      ...state.scouts.filter(s => s.targetId === p.id).map(s => tag(`${s.name} is watching`, 'info'))
+    ].filter(Boolean).join('');
+  }
+
   function openPlayerModal(playerId, turn = false) {
     const { SQUAD_ROLES } = GM.data;
     const { findPlayerById } = GM.core;
-    const { tag, ovr } = GM.ui;
+    const { ovr } = GM.ui;
     const p = findPlayerById(playerId);
     if (!p) return;
     const view = viewOf(p);
@@ -699,19 +718,19 @@
         <header class="pf-hero" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>
           <button onclick="GM.actions.closeModal()" class="close pf-close" aria-label="Close">✕</button>
           <div class="pf-id-col">
-            <div class="pf-face-wrap" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>${GM.ui.portrait(p)}</div>
+            <div class="pf-face-wrap" ${team ? `style="${GM.ui.clubVars(team.id)}"` : ''}>${GM.figure.stage(p)}</div>
             ${pager(state, p)}
             <div class="pf-name-block">
               <div class="pf-name-row">
                 <h3>${esc(p.name)}</h3>
                 ${jerseyNum !== '' ? `<span class="pf-num">${jerseyNum}</span>` : ''}
-                ${p.injury ? tag(`Out ${p.injury.daysLeft}d`, 'bad') : ''}
-                ${p.tradeListed ? tag('Trade block', 'warn') : ''}
+                ${heroTags(view)}
               </div>
               <p class="pf-sub">${GM.core.posLabel(p)} · ${esc(country)} · ${Math.floor(p.age)} years old</p>
               <div class="pf-hero-btns">
                 ${actionsDropdown(view)}
                 ${GM.ui.scoutButton(state, p)}
+                ${GM.figure.controls()}
               </div>
             </div>
           </div>

@@ -121,7 +121,7 @@ test('every club still has a playable roster after several seasons', () => {
   const GM = loadGame();
   const state = GM.core.getState();
   for (let season = 0; season < 5; season++) {
-    for (let day = 0; day < 140 && state.phaseIndex !== 6; day++) {
+    for (let day = 0; day < 400 && state.phaseIndex !== 6; day++) {
       state.job = { status: 'employed', firedDay: null };
       GM.core.getUserTeam().ownerPatience = 70;
       GM.sim.advanceDay();

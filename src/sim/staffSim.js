@@ -320,7 +320,7 @@
       if (idle && roster.length > 10) {
         idle.league = 'GLEAGUE';
         idle.squadRole = 'prospect';
-        idle.calledUp = false;
+        delete idle.calledUp;
         idle.targetMpg = 0;
         adjustRotation(team);
       }

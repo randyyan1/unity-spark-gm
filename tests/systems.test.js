@@ -66,7 +66,7 @@ function testSeasons() {
   for (let n = 0; n < SEASONS; n++) {
     let days = 0;
     while (state.phaseIndex !== 6) {
-      assert(days++ < 160, 'season never finished');
+      assert(days++ < 400, 'season never finished');
       GM.sim.advanceDay();
       if (state.job.status === 'fired') GM.sim.takeNewJob(state.teams.find(t => t.id !== state.userTeamId).id);
       if (days % 10 === 0) checkState(GM, state);

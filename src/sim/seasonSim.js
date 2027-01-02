@@ -61,7 +61,7 @@
       delete p.posMin;
       p.fitness = 92;
       p.form = 74;
-      p.calledUp = false;
+      delete p.calledUp;
       const cap = GM.potential.trainingCap(p);
       if (p.age < p.peakAge && p.overall < cap) {
         const delta = GM.newgen.yearlyGrowth(p);

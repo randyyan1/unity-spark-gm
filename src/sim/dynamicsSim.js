@@ -48,7 +48,7 @@
         // The staff you take over already know their own players, the grown ones for certain.
         if (firstLook && p.teamId === state.userTeamId) p.potKnown = GM.potential.settled(p) ? 100 : 60;
         p.clubId = p.teamId;
-        p.wantsOut = false;
+        delete p.wantsOut;
         p.avgMin = null;
       }
     });

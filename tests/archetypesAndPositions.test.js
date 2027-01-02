@@ -70,9 +70,14 @@ test('playing 5-Out Pace and Switch Everything naturally grows relevant skills a
   const team = GM.core.getUserTeam();
   team.tactics.offense = '5-Out Pace';
   team.tactics.defense = 'Switch Everything';
-  const p = GM.core.getTeamPlayers(team.id, 'NBA').find(x => x.age <= 25);
-  p.tacticSkill = {};
-  p.buckets = { shooting: 70, technical: 70, physical: 70, iq: 70 };
+  // Fit runs from -1 to 1, so it takes somebody with room to rise in both plans.
+  const p = state.players.filter(x => x.league === 'NBA' && x.age <= 25).find(x => {
+    x.tacticSkill = {};
+    x.buckets = { shooting: 70, technical: 70, physical: 70, iq: 70 };
+    const five = [GM.core.attributesFor(x)];
+    return Math.abs(GM.core.setFits('offense', five)['5-Out Pace']) < 0.9 && Math.abs(GM.core.setFits('defense', five)['Switch Everything']) < 0.9;
+  });
+  p.teamId = team.id;
   p.overall = GM.core.computeOverall(p.buckets, p.archetype);
   const before = { ...GM.core.attributesFor(p) };
   const rot = { players: [p], minutesById: { [p.id]: 34 } };

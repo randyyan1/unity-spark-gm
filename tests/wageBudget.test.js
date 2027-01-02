@@ -91,3 +91,17 @@ test('a high payroll does not empty the cash while in test wage mode', () => {
   const most = GM.data.CBA.LUXURY_TAX / 120 + GM.sim.staffBill(team) / 82;
   assert.ok(team.finances.expenseYtd - before <= most + 0.01);
 });
+
+test('a raise the board grants is real money, not the testing budget', () => {
+  const GM = loadGame();
+  const state = GM.core.getState();
+  const fin = GM.core.getUserTeam().finances;
+  const before = fin.wageBudget;
+  GM.sim.setWageBudget(before + 8, state, { granted: true });
+  assert.equal(fin.wageBudget, before + 8);
+  assert.ok(!state.testWages);
+  GM.sim.setTestWageMode(true, state);
+  assert.equal(fin.wageBudget, GM.data.TEST_WAGE_BUDGET);
+  GM.sim.setTestWageMode(false, state);
+  assert.ok(!state.testWages && fin.wageBudget < GM.data.TEST_WAGE_BUDGET);
+});

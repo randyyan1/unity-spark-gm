@@ -585,9 +585,9 @@
       }
       p.gp = 0;
       p.minTotal = 0;
-      p.monthMark = null;
+      delete p.monthMark;
       p.seasonGain = 0;
-      p.seasonHighs = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
+      p.seasonHighs = {};
     });
   }
 

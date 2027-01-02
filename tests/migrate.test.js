@@ -20,8 +20,9 @@ function everyPlayer(state) {
 
 function assertHighs(p, label) {
   HIGH_KEYS.forEach(key => {
-    assert.equal(typeof p.gameHighs?.[key], 'number', `${label} gameHighs.${key}`);
-    assert.equal(typeof p.seasonHighs?.[key], 'number', `${label} seasonHighs.${key}`);
+    // A zero is left out of the save.
+    assert.ok(p.gameHighs && (p.gameHighs[key] ?? 1) > 0, `${label} gameHighs.${key}`);
+    assert.ok(p.seasonHighs && (p.seasonHighs[key] ?? 1) > 0, `${label} seasonHighs.${key}`);
   });
 }
 
@@ -61,8 +62,8 @@ test('a fixture save from before gameHighs and seasonHighs existed loads with th
   everyPlayer(state).forEach(p => {
     assertHighs(p, p.name);
     HIGH_KEYS.forEach(key => {
-      assert.equal(p.gameHighs[key], 0);
-      assert.equal(p.seasonHighs[key], 0);
+      assert.equal(p.gameHighs[key] ?? 0, 0);
+      assert.equal(p.seasonHighs[key] ?? 0, 0);
     });
   });
   assert.ok(state.players[0].form != null);

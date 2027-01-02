@@ -30,7 +30,7 @@ function boot({ seed = 7, storage = {}, live = null } = {}) {
     console, Date, JSON, Math: math,
     setTimeout: () => 1, clearTimeout: () => {},
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    document: { getElementById: () => null, createElement: () => ({}), body: { classList: { toggle() {} } } },
+    document: { addEventListener: () => {}, getElementById: () => null, createElement: () => ({}), body: { classList: { toggle() {} } } },
     addEventListener: () => {},
     desktopAPI: { isDesktop: true, readStudyForgeSignals: () => live, writeBmSignals: p => { written.push(JSON.parse(JSON.stringify(p))); return { ok: true }; } }
   };

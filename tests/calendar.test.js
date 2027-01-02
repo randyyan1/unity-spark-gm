@@ -31,16 +31,17 @@ test('the calendar counts from today and marks the trade deadline and the playof
   const state = GM.core.getState();
   let [coming, results] = lines();
   assert.equal(coming.length, GM.data.CBA.REG_GAMES + 2);
-  assert.match(coming[0], /^Today /);
-  assert.match(coming[1], /^Tomorrow /);
-  assert.match(coming[2], /^In 2 days /);
+  // Clubs have days off between games, so the label follows the day of the game and not its number.
+  state.schedule.slice(0, 5).forEach((round, i) => {
+    const away = round.gameDay - state.dayOfYear - 1;
+    assert.match(coming[i], new RegExp(`^${away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`} `));
+  });
   assert.equal(coming[GM.sim.DEADLINE_GAME], 'Trade deadline');
   assert.equal(coming.at(-1), 'Playoffs');
   assert.equal(results.length, 0);
 
   const today = coming[0].replace('Today ', '');
-  GM.sim.advanceDay();
-  GM.sim.advanceDay();
+  while (state.gamesPlayed < 2) GM.sim.advanceDay();
   [coming, results] = lines();
   assert.equal(coming.length, GM.data.CBA.REG_GAMES);
   assert.equal(results.length, 2);

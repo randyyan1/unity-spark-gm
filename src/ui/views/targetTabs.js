@@ -64,7 +64,7 @@
       ['Watched', `${Math.floor(t.seen)}%`],
       court ? ['Interest', interestTag(state, p)] : null,
       cares.length ? ['Cares about', seenBy(t, 'cares') ? GM.core.listOf(cares) : 'Watch them to find out'] : null,
-      court ? ['Would ask for', ask ? `$${ask.salary}M a year${saved >= 0.1 ? `, $${saved.toFixed(1)}M less thanks to you` : ''}` : 'Watch them to find out'] : null
+      court ? ['Would ask for', ask ? `$${ask.salary}M a year${saved >= 0.1 ? `, $${saved.toFixed(1)}M of it can go thanks to you` : ''}` : 'Watch them to find out'] : null
     ].filter(Boolean);
   }
 

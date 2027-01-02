@@ -158,6 +158,13 @@
     GM.ui.setLoadBar(root(), '', 100);
     if (activeCutscene && activeCutscene.setProgress) activeCutscene.setProgress(100, 'Ready');
     const room = GM.locker && GM.locker.isOpen();
+    if (room && !calm()) {
+      // Out of the arrivals and through the locker room door. The menu waits until the walk is over.
+      stopCutscene();
+      GM.locker.walkIn();
+      await wait(GM.locker.WALK_IN);
+      return;
+    }
     if (room) GM.locker.walkIn();
     await wait(Math.max(220, 650 - (performance.now() - began)));
     stopCutscene();

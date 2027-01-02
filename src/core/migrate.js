@@ -6,7 +6,6 @@
   // Unversioned careers are schema 0. Bump SCHEMA_VERSION when a named step
   // below has to rewrite stored data, and keep ensurePlayer / ensureTeam last.
   const SCHEMA_VERSION = 3;
-  const HIGH_KEYS = ['pts', 'reb', 'ast', 'stl', 'blk', 'tpm'];
 
   function defaultMatchPlan() {
     return {
@@ -24,16 +23,10 @@
     return Math.max(seeded, Math.round((payroll || 0) + 12));
   }
 
-  function emptyHighs() {
-    return { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
-  }
-
+  /** Best games hold only what a player has done: a missing number is a zero. */
   function ensureHighs(value) {
-    const highs = value && typeof value === 'object' ? value : emptyHighs();
-    HIGH_KEYS.forEach(key => {
-      if (highs[key] == null) highs[key] = 0;
-    });
-    return highs;
+    const highs = value && typeof value === 'object' ? value : {};
+    return Object.fromEntries(Object.entries(highs).filter(([, best]) => best > 0));
   }
 
   function allPlayers(state) {
@@ -50,7 +43,9 @@
     if (p.fitness == null) p.fitness = 92;
     if (p.contractYears == null) p.contractYears = p.isProspect || p.league === 'DRAFT' ? 0 : 2;
     if (p.scoutKnowledge == null) p.scoutKnowledge = p.scouted ? 100 : 0;
-    if (p.reSignedThisOffseason == null) p.reSignedThisOffseason = false;
+    if (!p.reSignedThisOffseason) delete p.reSignedThisOffseason;
+    ['calledUp', 'wantsOut', 'monthMark'].forEach(key => { if (!p[key]) delete p[key]; });
+    delete p.injuryCapLoss; // nothing reads it, and every save carried it
     if (p.buckets && !p.bornPos) p.bornPos = p.pos;
     if (p.buckets && p.pos2 === undefined && GM.core.secondaryPos) p.pos2 = GM.core.secondaryPos(p);
     fillPlayerHighs(p);
@@ -96,7 +91,7 @@
       warningSent: false,
       objectives: [
         { id: 'wins', title: `Win ${winsTarget} games`, metric: 'wins', target: winsTarget },
-        { id: 'payroll', title: 'Keep payroll inside the salary cap', metric: 'payroll', target: team.finances?.wageBudget || 165 },
+        { id: 'payroll', title: 'Keep payroll inside the wage budget', metric: 'payroll', target: team.finances?.wageBudget || 165 },
         { id: 'chem', title: 'Keep chemistry at 72% or better', metric: 'chemistry', target: 72 },
         { id: 'cash', title: 'Keep operating cash above $8M', metric: 'cash', target: 8 }
       ]
@@ -202,7 +197,6 @@
     MIGRATE_STEPS,
     defaultMatchPlan,
     wageBudgetFor,
-    emptyHighs,
     migrateState,
     defaultBoard
   });

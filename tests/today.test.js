@@ -28,7 +28,7 @@ test('the button follows the schedule: practice, film, match, then the next day'
   GM.sim.simulatePractice();
   assert.equal(label(), 'Film');
   GM.sim.simulateFilm();
-  assert.equal(label(), 'Match day');
+  assert.equal(label(), 'Game Day');
   GM.sim.setDayPlan(3, { sessions: ['rest', 'rest'] });
   GM.sim.advanceDay();
   assert.equal(label(), 'Film', 'a rest day has no practice');

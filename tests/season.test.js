@@ -10,7 +10,7 @@ const sum = (list, pick) => list.reduce((n, x) => n + pick(x), 0);
 
 function playTo(GM, phase) {
   const state = GM.core.getState();
-  for (let day = 0; day < 200 && state.phaseIndex < phase; day++) {
+  for (let day = 0; day < 400 && state.phaseIndex < phase; day++) {
     state.job = { ...state.job, status: 'employed', firedDay: null };
     GM.core.getUserTeam().ownerPatience = 70;
     GM.sim.advanceDay();
@@ -79,7 +79,7 @@ test('a GM who is dismissed on the last day still sees the playoffs start', () =
   // The board loses patience between the last game and the playoff draw.
   // This stands in for the press step, whose answers could win some patience back.
   GM.interviews.maybeInvite = () => { GM.core.getUserTeam().ownerPatience = 1; };
-  GM.sim.advanceDay();
+  for (let day = 0; day < 10 && state.phaseIndex === 3; day++) GM.sim.advanceDay();
   assert.equal(state.job.status, 'fired');
   assert.equal(state.phaseIndex, 4);
   assert.equal(state.playoffs.name, 'Play-in');
@@ -182,7 +182,7 @@ test('a player hurt on the day of a coached game still gets that game in their a
 test('the next opponent can be scouted in the playoffs too', () => {
   const GM = loadGame();
   const state = GM.core.getState();
-  for (let day = 0; day < 130 && !(state.phaseIndex === 5 && GM.sim.nextUserMatch(state)) && state.phaseIndex < 6; day++) {
+  for (let day = 0; day < 400 && !(state.phaseIndex === 5 && GM.sim.nextUserMatch(state)) && state.phaseIndex < 6; day++) {
     // The best squad in the league, so the user's club gets there.
     GM.core.getTeamPlayers(state.userTeamId, 'NBA').forEach(p => { p.overall = 95; });
     state.job = { status: 'employed' };

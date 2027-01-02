@@ -191,7 +191,7 @@
       .filter(p => open(p))
       .sort((a, b) =>
         (b.tradeListed ? 1 : 0) - (a.tradeListed ? 1 : 0) ||
-        ((a.yearsLeft || 9) <= 1 ? 1 : 0) - ((b.yearsLeft || 9) <= 1 ? 1 : 0) ||
+        ((b.contractYears ?? 9) <= 1 ? 1 : 0) - ((a.contractYears ?? 9) <= 1 ? 1 : 0) ||
         (b.overall || 0) - (a.overall || 0)
       );
     return [...listed, ...targets].find(p => wanted.includes(p.id) && open(p))
