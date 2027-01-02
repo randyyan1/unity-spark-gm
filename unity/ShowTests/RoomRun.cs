@@ -77,7 +77,7 @@ static class RoomRun
             var skel = bodies.Skeleton;
             int armL = skel.Find("ArmL"), armR = skel.Find("ArmR"), thighL = skel.Find("ThighL"), thighR = skel.Find("ThighR"), chest = skel.Find("Chest");
             float maxSitHip = 0f, minLimbLeg = 9f, minArmSide = 9f;
-            string limbWho = "";
+            string limbWho = "", armWho = "";
             foreach (string m in new[] { "pre", "half", "post" })
             {
                 show.Command("", "room", m, "0", "");
@@ -97,7 +97,7 @@ static class RoomRun
                             if (!b.Sitting)
                             {
                                 var way = System.Numerics.Vector3.Transform(System.Numerics.Vector3.Normalize(elbow - b.Pose.Pos[arm]), System.Numerics.Quaternion.Conjugate(b.Pose.World[chest]));
-                                if (-way.Y > 0.75f && MathF.Abs(way.Z) < 0.1f) minArmSide = Math.Min(minArmSide, way.X * (s == 0 ? -1 : 1));
+                                if (-way.Y > 0.75f && MathF.Abs(way.Z) < 0.1f && way.X * (s == 0 ? -1 : 1) < minArmSide) { minArmSide = way.X * (s == 0 ? -1 : 1); armWho = $"{a.Name} m={m} step={step} s={s} {b.Showing}"; }
                             }
                             for (int l = 0; l < 2; l++)
                             {
@@ -120,7 +120,7 @@ static class RoomRun
             }
             check(maxSitHip < 0.72f, $"seated players never spawn or drop from standing height (max seated hip {maxSitHip:0.00} m)");
             check(minLimbLeg > 0.115f, $"elbows, forearms and hands clear thighs and knees (closest {minLimbLeg * 100f:0.0} cm; {limbWho})");
-            check(minArmSide > 0.12f, $"hanging arms stay clear of the trunk without fusing ({minArmSide:0.00})");
+            check(minArmSide > 0.12f, $"hanging arms stay clear of the trunk without fusing ({minArmSide:0.00}; {armWho})");
         }
     }
 }

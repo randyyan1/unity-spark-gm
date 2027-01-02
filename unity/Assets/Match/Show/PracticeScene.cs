@@ -574,7 +574,7 @@ namespace Bm.Match
                     for (; run < drill.reps; run++)
                     {
                         // Two lengths, plus what getting going, turning and pulling up cost.
-                        foreach (var r in runners) if (!r.Home) Arrive(r, 4 * Far / r.Top + 0.42f * r.Top);
+                        foreach (var r in runners) if (!r.Home) Arrive(r, 4 * Far / r.Top + 0.51f * r.Top);
                         if (run + 1 >= drill.reps) break;
                         Pay();
                         int now = ++run;

@@ -539,6 +539,34 @@ namespace Bm.Match
             return shoulder + dir * 0.16f;
         }
 
+        readonly Quaternion[] unshielded = new Quaternion[6];
+        readonly Vector3[] shield = new Vector3[6];
+        bool shielding;
+
+        /// <summary>
+        /// The forcefield decides anew every picture which way is out, so its answer can turn round from one to the next. What it asks of
+        /// each arm bone is followed within a few pictures instead of at once: the arm clears the body and never twitches on the way.
+        /// </summary>
+        void ShieldEased(float dt)
+        {
+            for (int k = 0; k < 6; k++) unshielded[k] = Pose.Local[(k < 3 ? armL : armR) + k % 3];
+            ShieldBody();
+            float follow = shielding ? 1 - MathF.Exp(-dt * 16) : 1;
+            shielding = true;
+            for (int k = 0; k < 6; k++)
+            {
+                int bone = (k < 3 ? armL : armR) + k % 3;
+                shield[k] += (Turned(Quaternion.Conjugate(unshielded[k]) * Pose.Local[bone]) - shield[k]) * follow;
+                Pose.Local[bone] = Quaternion.Normalize(unshielded[k] * Turning(shield[k]));
+            }
+            for (int arm = armL; ; arm = armR)
+            {
+                Pose.World[arm] = Quaternion.Normalize(Pose.World[body.Parents[arm]] * Pose.Local[arm]);
+                Pose.Refresh(body, rest, arm);
+                if (arm == armR) break;
+            }
+        }
+
         /// <summary>
         /// Self-collision forcefield: keeps hands, wrists, forearms, elbows and upper arms from perforating the body's own
         /// thighs, knees, shins, torso, head, or opposite arm when sitting, standing, walking or gesturing.
@@ -930,9 +958,12 @@ namespace Bm.Match
             float side = arm == armL ? -1f : 1f;
             float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
             // If the elbow is poking forward (+Z) or nearly locked straight while hanging down, re-solve with a gentle natural bend.
-            bool hyper = radLocal.Z > 0.004f;
+            // Arms folded or reaching across the chest have their elbows in front for a reason: turned back, they would go through the ribs.
+            float hangs = Smooth((cLocal.X * side + 0.14f) / 0.12f) * Smooth((0.08f - cLocal.Y) / 0.15f);
+            float hyper = Smooth(radLocal.Z / 0.02f) * hangs;
             bool stiff = cLocal.Y < -0.25f && len > (ab + bc) * 0.965f;
-            if (!hyper && !stiff) return;
+            if (hyper < 0.01f && !stiff) return;
+            float turns = stiff ? Math.Max(hyper, hangs) : hyper;
             Quaternion handRot = Pose.World[hand];
             if (stiff)
             {
@@ -951,7 +982,7 @@ namespace Bm.Match
                 if (has.LengthSquared() > 1e-6f && want.LengthSquared() > 1e-5f)
                 {
                     float ang = MathF.Atan2(Vector3.Dot(Vector3.Cross(has, want), dir), Vector3.Dot(has, want));
-                    Swing(arm, dir, ang);
+                    Swing(arm, dir, ang * turns);
                 }
             }
             Pose.World[hand] = handRot;
