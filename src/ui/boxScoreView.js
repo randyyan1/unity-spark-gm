@@ -74,14 +74,20 @@
     const best = [...ours].sort((a, b) => worth(b) - worth(a)).slice(0, 3);
     const who = l => {
       const p = GM.core.findPlayerById(l.id);
-      return p ? GM.ui.playerCell(p) : l.name;
+      return p ? GM.ui.playerCell(p) : l.name || 'Former player';
     };
     const hurt = (state.inbox || []).filter(m => m.category === 'injury' && m.season === item.season && m.day === item.day);
     const opp = GM.core.getTeam(home ? game.awayId : game.homeId);
+    // What you asked for and what came of it, as it stood that night.
+    const asked = (game.book.asked || []).map(([id, key, n, most, got]) => ({ id, key, got, want: { n, ...(most ? { most: true } : {}) } }));
+    const targets = asked.length ? `
+      <table class="table"><thead><tr><th>Stat targets</th><th>You asked</th><th>He had</th></tr></thead>
+        <tbody>${asked.map(r => `<tr><td>${who(r)}</td><td>${GM.core.targetText({ [r.key]: r.want })}</td><td class="${GM.core.targetReached(r.want, r.got) ? 'good' : 'bad'}"><b>${r.got}</b></td></tr>`).join('')}</tbody></table>` : '';
     return `
       <div class="after-game">
         <table class="table"><thead><tr>${['Your best', 'PTS', 'REB', 'AST', 'FG'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
           <tbody>${best.map(l => `<tr><td>${who(l)}</td><td><b>${l.pts}</b></td><td>${l.reb}</td><td>${l.ast}</td><td>${l.fgm}/${l.fga}</td></tr>`).join('')}</tbody></table>
+        ${targets}
         <table class="table"><thead><tr><th></th><th>${GM.core.getTeam(item.entityId).short}</th><th>${opp.short}</th></tr></thead>
           <tbody>${rows.map(r => `<tr><td>${r.label}${r === key && edge(r) >= 1 ? ` ${GM.ui.tag('Decided it', won ? 'good' : 'bad')}` : ''}</td><td>${r.us}${r.unit}</td><td>${r.them}${r.unit}</td></tr>`).join('')}</tbody></table>
       </div>

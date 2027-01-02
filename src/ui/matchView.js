@@ -223,6 +223,8 @@
       s.unity.send('volume', s.sound ? 0.7 : 0);
       s.unity.send('quality', detail());
       if (s.metrics) s.unity.send('metrics', 1);
+      // The stat targets they were given, in the words Unity's players understand.
+      Object.values(user().players).filter(p => p.brief.kind).forEach(p => s.unity.send('brief', p.id, p.brief.kind, `${p.brief.fits}:0`));
       if (s.pregame) return commands.intro();
       s.started = true;
       s.unity.send('start');
@@ -1284,6 +1286,28 @@
       </div>`;
   }
 
+  /** The numbers you asked for and how far along they are. Those on the floor come first. */
+  function targetsHtml() {
+    const all = Object.entries(GM.core.targetsOf(GM.core.getUserTeam())).filter(([id]) => user().players[id]);
+    if (!all.length) return '';
+    const on = s.snap.sides[s.match.userSide].lineup;
+    const row = ([id, { want }]) => {
+      const b = s.snap.box[id];
+      const now = { ...b, reb: b.oreb + b.dreb };
+      const cell = ([key, w]) => {
+        const there = GM.core.targetReached(w, now[key]);
+        const tone = w.most ? (there ? '' : 'over') : there ? 'met' : '';
+        return `<span class="${tone}" title="${esc(GM.core.targetText({ [key]: w }))}">${now[key]}/${w.n} ${key === 'tpm' ? '3PM' : key.toUpperCase()}</span>`;
+      };
+      return `<p><b>${esc(user().players[id].last)}</b>${Object.entries(want).map(cell).join('')}</p>`;
+    };
+    return `
+        <div class="mv-desk-box">
+          <h5>Stat targets</h5>
+          <div class="mv-desk-targets">${all.sort(([a], [b]) => on.includes(b) - on.includes(a)).slice(0, 4).map(row).join('')}</div>
+        </div>`;
+  }
+
   function rightHtml() {
     const u = s.match.userSide;
     const us = user();
@@ -1323,6 +1347,7 @@
             }).join('')}
           </div>
         </div>
+        ${targetsHtml()}
         <div class="mv-desk-box">
           <h5>Box Snapshot <button class="mv-link" data-do="modal:stats">Box score</button></h5>
           <div class="mv-desk-stats">

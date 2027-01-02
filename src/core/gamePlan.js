@@ -234,7 +234,8 @@
       return (side(off, planOff, 'offense', c) - side(def, planDef, 'defense', 0)) * POINTS_PER_EDGE
         + choiceWorth(planOff.ratings, off.tactics.matchPlan)
         + habitWorth(planOff.ratings, habitsOf(off.tactics))
-        + directiveWorth(off, rotOff);
+        + directiveWorth(off, rotOff)
+        + GM.core.targetWorth(off, rotOff);
     };
     return [attack(a, pa, rotA, b, pb), attack(b, pb, rotB, a, pa)];
   }

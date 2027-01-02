@@ -132,7 +132,8 @@
   let schemeTab = 'philosophy'; // 'philosophy' | 'offense' | 'defense'
   let directivesOpen = false;
   let directivesPlayerId = '';
-  let directivesSide = 'offense'; // 'offense' | 'defense'
+  let directivesSide = 'offense'; // 'offense' | 'defense' | 'targets'
+  let targetDraft = null; // { id, want: { pts: 27 } }, what is on screen but not said yet
 
   /** Half court floor. Units are tenths of a foot: 500 wide, 430 deep. */
   function floor() {
@@ -255,6 +256,7 @@
             </div>
             <div class="tac-pop-links">
               <button class="btn small primary" onclick="GM.actions.openDirectivesModal('${p.id}')">Player Directives</button>
+              <button class="btn small plain" onclick="GM.actions.openStatTargets('${p.id}')">Stat Targets</button>
               <button class="btn small plain" onclick="GM.actions.openPlayerModal('${p.id}')">Player Profile</button>
               <button class="btn small plain" onclick="GM.actions.tacCloseMenu()">Close</button>
             </div>
@@ -288,6 +290,7 @@
           </div>
           <div class="tac-pop-links">
             <button class="btn small primary" onclick="GM.actions.openDirectivesModal('${p.id}')">Player Directives</button>
+            <button class="btn small plain" onclick="GM.actions.openStatTargets('${p.id}')">Stat Targets</button>
             <button class="btn small plain" onclick="GM.actions.openPlayerModal('${p.id}')">Player Profile</button>
             <button class="btn small plain" onclick="GM.actions.tacCloseMenu()">Close</button>
           </div>
@@ -510,9 +513,10 @@
                 <div class="tac-modal-tabs compact">
                   <button class="${directivesSide === 'offense' ? 'on' : ''}" onclick="GM.actions.setDirectivesSide('offense')">On Offense</button>
                   <button class="${directivesSide === 'defense' ? 'on' : ''}" onclick="GM.actions.setDirectivesSide('defense')">On Defense</button>
+                  <button class="${directivesSide === 'targets' ? 'on' : ''}" onclick="GM.actions.setDirectivesSide('targets')">Stat Targets</button>
                 </div>
               </div>
-              <div class="tac-inst-grid">
+              ${directivesSide === 'targets' ? targetsPanel(team, p) : `<div class="tac-inst-grid">
                 ${list.map(d => {
                   const activeVal = cur[d.key] || (d.options.find(o => o[0] === 'standard' || o[0] === 'balanced') || d.options[0])[0];
                   return `
@@ -524,7 +528,7 @@
                       </div>
                     </div>`;
                 }).join('')}
-              </div>
+              </div>`}
             </div>
           </div>
         </div>
@@ -547,6 +551,7 @@
     const moved = Object.keys(team.tactics.spots || {}).length;
     const philObj = (GM.data.PHILOSOPHIES || []).find(ph => ph.id === team.tactics.philosophy);
     const dirCount = totalDirectives(team);
+    const targetCount = Object.keys(GM.core.targetsOf(team)).length;
 
     return `
       <div class="tac-top-bar">
@@ -557,6 +562,7 @@
         <div class="tac-primary-actions">
           <button class="btn primary" onclick="GM.actions.openSchemeModal('philosophy')">Scheme & Instructions</button>
           <button class="btn plain" onclick="GM.actions.openDirectivesModal()">Player Directives${dirCount ? ` (${dirCount})` : ''}</button>
+          <button class="btn plain" onclick="GM.actions.openStatTargets()">Stat Targets${targetCount ? ` (${targetCount})` : ''}</button>
           <button class="btn plain" onclick="GM.actions.openSchemeModal('matchups')">Opp Matchups</button>
           <button class="btn plain" onclick="GM.actions.setNav('rotation')">Rotation</button>
         </div>
@@ -701,12 +707,14 @@
     activeMenu = null;
     schemeOpen = false;
     if (playerId) directivesPlayerId = playerId;
+    if (directivesSide === 'targets') directivesSide = 'offense';
     directivesOpen = true;
     GM.ui.renderAll();
   }
 
   function closeDirectivesModal() {
     directivesOpen = false;
+    targetDraft = null;
     GM.ui.renderAll();
   }
 
@@ -716,8 +724,86 @@
   }
 
   function setDirectivesSide(side) {
-    directivesSide = side === 'defense' ? 'defense' : 'offense';
+    directivesSide = ['defense', 'targets'].includes(side) ? side : 'offense';
     GM.ui.renderAll();
+  }
+
+  // ---- Stat targets ----------------------------------------------------------
+
+  function openStatTargets(playerId) {
+    openDirectivesModal(playerId);
+    setDirectivesSide('targets');
+  }
+
+  /** The numbers on screen: what is being put together, or what he was told last. */
+  function draftFor(team, id) {
+    if (targetDraft?.id !== id) {
+      const rec = GM.core.targetsOf(team)[id];
+      targetDraft = { id, want: Object.fromEntries(Object.entries(rec?.want || {}).map(([k, w]) => [k, w.n])) };
+    }
+    return targetDraft.want;
+  }
+
+  /** The numbers you ask one player for, what he normally gives, and what he said to it. */
+  function targetsPanel(team, p) {
+    const esc = GM.core.escapeHtml;
+    const usual = GM.core.usualLines(team)[p.id];
+    if (!usual) return `<p class="note">${esc(p.name)} is not in the rotation. Give him minutes first.</p>`;
+    const want = draftFor(team, p.id);
+    const rec = GM.core.targetsOf(team)[p.id];
+    const told = Object.fromEntries(Object.entries(rec?.want || {}).map(([k, w]) => [k, w.n]));
+    const changed = Object.keys(GM.core.TARGET_STATS).some(k => want[k] !== told[k]);
+    const full = Object.keys(want).length >= GM.core.MOST_TARGETS;
+    const rows = Object.entries(GM.core.TARGET_STATS).map(([key, stat]) => {
+      const n = want[key];
+      const set = n != null;
+      const word = set ? GM.core.reachWord(key, n, usual[key]) : null;
+      const most = changed ? word?.label === 'Less than usual' : Boolean(rec?.want[key]?.most);
+      const press = by => `onclick="GM.actions.nudgeStatTarget('${p.id}', '${key}', ${by})"`;
+      return `<div class="tac-target ${set ? 'on' : ''}">
+        <b>${stat.label}</b><small>Usually ${usual[key].toFixed(1)}</small>
+        <div class="tac-target-step">
+          <button ${press(-1)} ${(set ? n <= (stat.less ? 0 : 1) : full || !stat.less) ? 'disabled' : ''} aria-label="Fewer ${stat.unit}">&minus;</button>
+          <output>${set ? `${most ? '<i>max</i> ' : ''}${n}` : '&ndash;'}</output>
+          <button ${press(1)} ${(set ? n >= stat.max : full) ? 'disabled' : ''} aria-label="More ${stat.unit}">+</button>
+        </div>
+        <span class="${word ? word.tone : ''}">${word ? word.label : ''}</span>
+        ${set ? `<button class="link" onclick="GM.actions.dropStatTarget('${p.id}', '${key}')">Remove</button>` : '<span></span>'}
+      </div>`;
+    }).join('');
+    const record = rec?.games ? `<small>Did it in ${rec.met} of ${GM.core.plural(rec.games, 'game')}</small>` : '';
+    return `
+      <p class="note">Pick up to three numbers a game and tell him. Shots he takes are shots others give up.</p>
+      <div class="tac-targets">${rows}</div>
+      <div class="tac-target-tell">
+        <button class="btn primary" ${changed ? '' : 'disabled'} onclick="GM.actions.tellStatTargets('${p.id}')">${Object.keys(want).length || !rec ? `Tell ${esc(lastName(p))}` : 'Take his targets away'}</button>
+        ${rec && !changed ? `<blockquote>&ldquo;${esc(rec.reply)}&rdquo;${record}</blockquote>` : ''}
+      </div>`;
+  }
+
+  function nudgeStatTarget(playerId, key, way) {
+    const team = GM.core.getUserTeam();
+    const stat = GM.core.TARGET_STATS[key];
+    const usual = GM.core.usualLines(team)[playerId];
+    if (!stat || !usual) return;
+    const want = draftFor(team, playerId);
+    if (want[key] == null && Object.keys(want).length >= GM.core.MOST_TARGETS) return;
+    const from = want[key] ?? Math.round(usual[key]);
+    want[key] = GM.core.clamp(from + way * stat.step, stat.less ? 0 : 1, stat.max);
+    GM.ui.renderAll();
+  }
+
+  function dropStatTarget(playerId, key) {
+    delete draftFor(GM.core.getUserTeam(), playerId)[key];
+    GM.ui.renderAll();
+  }
+
+  function tellStatTargets(playerId) {
+    const team = GM.core.getUserTeam();
+    const said = GM.core.tellTargets(team, playerId, draftFor(team, playerId));
+    targetDraft = null;
+    if (!said.ok) GM.ui.showToast(said.message);
+    applied();
   }
 
   function setPlayerDirective(playerId, key, val) {
@@ -942,7 +1028,7 @@
     tacOpenMenu, tacCloseMenu, tacMoveStarter, tacSubBench,
     openSchemeModal, closeSchemeModal, setSchemeTab,
     openDirectivesModal, closeDirectivesModal, selectDirectivesPlayer,
-    setDirectivesSide, setPlayerDirective, setOffenseOrder, setOppMatchup, resetPlayerDirectives,
+    setDirectivesSide, openStatTargets, nudgeStatTarget, dropStatTarget, tellStatTargets, setPlayerDirective, setOffenseOrder, setOppMatchup, resetPlayerDirectives,
     togglePlaybook, movePlaybook, resetPlaybook, resetPlaybookUsage
   });
 

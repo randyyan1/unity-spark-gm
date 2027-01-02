@@ -166,6 +166,7 @@
     const { players, minutesById } = rotation;
     const squad = getTeamPlayers(teamId, 'NBA');
     const available = [...squad.filter(p => !p.injury), ...guests];
+    const leans = GM.core.targetLean(team, rotation);
     const numbers = GM.match.jerseys(available);
     const called = GM.match.shortNames(available);
     const [primary, secondary] = (GM.data.TEAM_COLORS || {})[teamId] || ['#1f5fae', '#ffffff'];
@@ -243,7 +244,7 @@
           rookie: p.rookieSeason === GM.core.getState().season,
           // A young player with a lot left to give plays above the rating, as in simulated games. So does a man in a better position, and below it in a worse one.
           takeover: (takeover.active ? takeover.boost * 2 : (p.coldStreak || 0) >= 3 ? -1.5 : 0) + GM.potential.promise(p) * 0.15 + GM.core.effectFor(team, p),
-          ratings: baseRatings,
+          ratings: GM.match.withTargets(baseRatings, leans[p.id]),
           directives: dir,
           badges: (p.badges || []).map(b => ({ id: b.id, tier: b.tier })),
           look: lookFor(p),

@@ -97,6 +97,13 @@
     };
   }
 
+  /** Ratings with what the coach's stat targets make a player lean on, and let go. */
+  function withTargets(ratings, lean) {
+    Object.entries(GM.core.targetNudges(lean)).forEach(([key, by]) => { if (ratings[key] != null) ratings[key] = clamp(ratings[key] + by, 25, 99); });
+    return ratings;
+  }
+  GM.match.withTargets = withTargets;
+
   function createMatch({ homeId, awayId, userTeamId, isPlayoff = false, label = '', seed = null }) {
     const { getTeam, getTeamPlayers, computeTeamChemistry } = GM.core;
     const rng = seed == null ? Math.random : seededRandom(seed);
@@ -115,6 +122,9 @@
     function buildSide(teamId) {
       const { team, rotation, tactics, starters } = GM.match.ordersOf(teamId);
       const { minutesById } = rotation;
+      // What he was told in the week is on his mind from the tip, until a timeout changes it.
+      const briefs = GM.core.targetBriefs(team, rotation);
+      const leans = GM.core.targetLean(team, rotation);
       const available = getTeamPlayers(teamId, 'NBA').filter(p => !p.injury);
       const chem = computeTeamChemistry(team, getTeamPlayers(teamId, 'NBA'));
       const players = {};
@@ -140,10 +150,10 @@
           badges: (p.badges || []).reduce((m, b) => { m[b.id] = b.tier; return m; }, {}),
           form: p.form == null ? 74 : p.form,
           targetMin: minutesById[p.id] || 0,
-          ratings: { ...GM.core.attributesFor(p), ...GM.core.intangiblesFor(p) },
+          ratings: withTargets({ ...GM.core.attributesFor(p), ...GM.core.intangiblesFor(p) }, leans[p.id]),
           vision: GM.core.visionOf(p),
           lessons: { ...p.lessons },
-          brief: { kind: '', fits: 0 },
+          brief: briefs[p.id] || { kind: '', fits: 0 },
           energy: clamp(p.fitness == null ? 90 : p.fitness, 45, 100),
           confidence: clamp(50 + ((p.morale || 75) - 75) * 0.5 + ((p.form || 74) - 74) * 0.5, 20, 80),
           foulsOut: false

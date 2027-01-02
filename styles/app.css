@@ -491,6 +491,8 @@ button.mu-game:hover { background: rgba(255, 255, 255, 0.16); }
 .after-game { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 24px 32px; margin: 22px 0 14px; }
 .after-game .table :is(th, td) { padding: 7px 0 7px 12px; text-align: right; }
 .after-game .table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.after-game td.good b { color: var(--good); }
+.after-game td.bad b { color: var(--bad); }
 .after-game .table thead th { font-size: 13px; font-weight: 500; color: var(--dim); }
 .letter-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 
@@ -2882,6 +2884,43 @@ button.person small { font-weight: 400; }
 }
 .tac-dir-hero h4 { margin: 0; font-size: 16px; }
 .tac-dir-hero small { opacity: .72; font-size: 12px; }
+
+/* Stat targets: one line per number, then what he says to it. */
+.tac-targets { display: grid; }
+.tac-target {
+  display: grid;
+  grid-template-columns: 120px 110px auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line, rgba(255,255,255,.09));
+  font-size: 14px;
+}
+.tac-target b { font-weight: 600; }
+.tac-target small { font-size: 13px; opacity: .7; }
+.tac-target:not(.on) b { opacity: .75; }
+.tac-target span { font-size: 13px; }
+.tac-target span.good { color: var(--good); }
+.tac-target span.warn { color: var(--warn); }
+.tac-target span.bad { color: var(--bad); }
+.tac-target span.info { color: var(--info); }
+.tac-target-step { display: flex; align-items: center; }
+.tac-target-step button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line, rgba(255,255,255,.16));
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1;
+}
+.tac-target-step button:disabled { opacity: .3; }
+.tac-target-step output { width: 64px; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tac-target-step output i { font-style: normal; font-size: 13px; font-weight: 400; opacity: .7; }
+.tac-target-tell { display: flex; align-items: center; gap: 16px; }
+.tac-target-tell .btn { flex: none; }
+.tac-target-tell .btn:disabled { opacity: .45; }
+.tac-target-tell blockquote { margin: 0; font-size: 14px; line-height: 1.4; }
+.tac-target-tell blockquote small { display: block; font-size: 13px; opacity: .7; }
 
 /* ---- Opposition Matchups, G League/Global Actions, Negotiation Room, Live Directives & Rafters ---- */
 .tac-opp-list { display: flex; flex-direction: column; gap: 10px; }
