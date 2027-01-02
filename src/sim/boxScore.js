@@ -80,8 +80,8 @@
     return n;
   }
 
-  /** Steals, blocks and threes for one night. Threes are part of the points already scored. */
-  function sideStats(a, min, pts, lift = 1, instr = null) {
+  /** Steals, blocks and threes on a normal night. Threes are part of the points already scored. */
+  function sideMeans(a, min, pts, lift = 1, instr = null) {
     const threeMod = instr?.attackStyle === 'spot_up' || instr?.postScreen === 'pop' ? 1.24 : instr?.attackStyle === 'rim' || instr?.postScreen === 'post' ? 0.76 : 1;
     const stlNav = instr?.screenNav === 'over' ? 1.06 : instr?.screenNav === 'switch' ? 1.03 : 1;
     const blkNav = instr?.screenNav === 'switch' ? 1.05 : instr?.screenNav === 'under' ? 1.06 : 1;
@@ -89,14 +89,21 @@
     const blkMod = (instr?.helpDef === 'roam' ? 1.24 : instr?.helpDef === 'stay_home' ? 0.85 : 1) * blkNav;
     const deep = GM.core.clamp((0.34 + (a.three - 78) * 0.016) * threeMod, 0.02, 0.55);
     return {
-      stl: chanceCount(lift * stlMod * min * 0.026 * exp((a.steal - 76) / 25)),
-      blk: chanceCount(lift * blkMod * min * 0.0105 * exp((a.block - 72) / 14)),
-      tpm: Math.min(Math.floor(pts / 3), chanceCount((pts * deep) / 3))
+      stl: lift * stlMod * min * 0.026 * exp((a.steal - 76) / 25),
+      blk: lift * blkMod * min * 0.0105 * exp((a.block - 72) / 14),
+      tpm: (pts * deep) / 3
     };
   }
 
-  /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
-  function simBoxScore({ players, minutesById }, score) {
+  /** One night of them. `lean` is how much more or less of each the coach asked for. */
+  function sideStats(u, min, pts, lean = {}) {
+    const mean = sideMeans(u.a, min, pts, u.lift, u.instr);
+    const roll = key => chanceCount(mean[key] * (lean[key] || 1));
+    return { stl: roll('stl'), blk: roll('blk'), tpm: Math.min(Math.floor(pts / 3), roll('tpm')) };
+  }
+
+  /** How much of the night runs through each player, by his ratings and everything the coach set except stat targets. */
+  function loadsOf({ players, minutesById }) {
     const mins = players.map(p => minutesById[p.id] || 12);
     const team = players[0]?.teamId ? GM.core.getTeam(players[0].teamId) : null;
     const starterIds = new Set(team && GM.core.startingFive ? GM.core.startingFive(team, { players, minutesById }).map(p => p.id) : players.slice(0, 5).map(p => p.id));
@@ -179,6 +186,31 @@
         idx.forEach(i => { usage[i].pts = mean * (1 + (usage[i].pts / mean - 1) * starterShare); });
       }
     }
+    return { team, mins, usage };
+  }
+
+  const REBOUNDS = 43;
+  const ASSISTS = 0.24; // of the points
+
+  /** What each player gives on a normal night under this plan, before stat targets. */
+  function expectedLines(rotation, score) {
+    const { mins, usage } = loadsOf(rotation);
+    const total = key => usage.reduce((sum, u, i) => sum + u[key] * mins[i], 0) || 1;
+    const all = { pts: score / total('pts'), reb: REBOUNDS / total('reb'), ast: (score * ASSISTS) / total('ast') };
+    return Object.fromEntries(rotation.players.map((p, i) => {
+      const u = usage[i];
+      const pts = u.pts * mins[i] * all.pts;
+      return [p.id, { pts, reb: u.reb * mins[i] * all.reb, ast: u.ast * mins[i] * all.ast, ...sideMeans(u.a, mins[i], pts, u.lift, u.instr) }];
+    }));
+  }
+
+  /** One team's lines for a simulated game, keyed by player id. Points always add up to the score. */
+  function simBoxScore(rotation, score) {
+    const { players } = rotation;
+    const { team, mins, usage } = loadsOf(rotation);
+    // What the coach told each player to go for moves the shares; what one takes, the others give up.
+    const leans = team && GM.core.targetLean ? GM.core.targetLean(team, rotation) : {};
+    usage.forEach((u, i) => ['pts', 'reb', 'ast'].forEach(key => { u[key] *= leans[players[i].id]?.[key] || 1; }));
     const lines = {};
     const share = (key, total, swing) => split(total, usage.map((u, i) => u[key] * mins[i] * Math.max(0.15, 1 + gauss() * swing)));
     // The player the offense is built around has the odd night nobody forgets. Otherwise it is the best player on the floor.
@@ -190,8 +222,8 @@
     const monster = ovr >= 85 && random() < (ovr - 82) * 0.0016 + (ovr >= 92 ? 0.004 : 0) ? (random() < 0.12 ? 8.5 : 4.8) : 0;
     const weights = usage.map((u, i) => u.pts * mins[i] * Math.max(0.15, 1 + gauss() * (i === star ? 0.16 : 0.3)) * (i === star && monster ? monster : 1));
     const pts = split(score, weights);
-    const reb = share('reb', round(43 + gauss() * 5), 0.32);
-    const ast = share('ast', round(score * 0.24 + gauss() * 3.2), 0.35);
+    const reb = share('reb', round(REBOUNDS + gauss() * 5), 0.32);
+    const ast = share('ast', round(score * ASSISTS + gauss() * 3.2), 0.35);
     // Stars sometimes fill every column: pull a few boards and dimes toward the best all-round player.
     const star3 = players.reduce((best, p, i) => {
       const f = usage[i].reb * pts[i] * mins[i];
@@ -208,7 +240,7 @@
     }
     const load = usage.reduce((sum, u, i) => sum + u.pts * mins[i], 0) || 1;
     players.forEach((p, i) => {
-      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i].a, mins[i], pts[i], usage[i].lift, usage[i].instr), expected: (usage[i].pts * mins[i] / load) * score };
+      lines[p.id] = { min: mins[i], pts: pts[i], reb: reb[i], ast: ast[i], ...sideStats(usage[i], mins[i], pts[i], leans[p.id]), expected: (usage[i].pts * mins[i] / load) * score };
     });
     return lines;
   }
@@ -236,5 +268,5 @@
     return Object.entries(lines).sort(([, a], [, b]) => b.pts + b.reb * 0.8 + b.ast * 1.1 - a.pts - a.reb * 0.8 - a.ast * 1.1)[0];
   }
 
-  Object.assign(GM.sim, { gauss, chanceCount, simBoxScore, liveBoxScore, topLine, lineText });
+  Object.assign(GM.sim, { gauss, chanceCount, expectedLines, simBoxScore, liveBoxScore, topLine, lineText });
 })(window.GM = window.GM || {});

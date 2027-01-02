@@ -257,6 +257,9 @@
         away: GM.sim.writeSide(aRot.players, aLines, live?.box),
         ...(live?.quarters ? { q: live.quarters } : {})
       };
+      const mine = homeId === state.userTeamId;
+      const asked = GM.core.settleTargets(mine ? ht : at, mine ? hRot : aRot, mine ? hLines : aLines);
+      if (asked.length) result.book.asked = asked;
     }
     if (involvesUser || logPlay) {
       result.events = live ? live.events : buildPlayLog(ht, at, hScore, aScore, hRot, aRot);
